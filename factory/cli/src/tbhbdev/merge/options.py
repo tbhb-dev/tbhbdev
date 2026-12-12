@@ -40,6 +40,11 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
         metavar="SHA",
         help="also require this approved 40-character SHA",
     )
+    parser.add_argument(
+        "--rearm",
+        action="store_true",
+        help="turn auto-merge off first, so the merge queue sees the PR again",
+    )
     parser.add_argument("--dry-run", action="store_true", help="show it, merge nothing")
     return parser
 
@@ -53,6 +58,11 @@ def merge_args(number: int, head: str, subject: str) -> list[str]:
         "pr", "merge", str(number), "--merge", "--subject", subject,
         "--body-file", "-", "--match-head-commit", head,
     ]  # fmt: skip
+
+
+def disarm_args(number: int) -> list[str]:
+    """Turn auto-merge off on the pull request."""
+    return ["pr", "merge", str(number), "--disable-auto"]
 
 
 def edit_args(number: int) -> list[str]:

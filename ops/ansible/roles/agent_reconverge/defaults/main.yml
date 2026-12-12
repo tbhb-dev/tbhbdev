@@ -2,7 +2,7 @@
 agent_reconverge_account: agent
 agent_reconverge_config_dir: ""
 agent_reconverge_interval_seconds: 900
-agent_reconverge_macos_python_version: "3.14.10"
-agent_reconverge_macos_python_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/\
-  cpython-3.14.10%2B20261124-aarch64-apple-darwin-install_only.tar.gz"
-agent_reconverge_macos_python_sha256: 4fc4f7f83df874d623ae6aa700d6024a10bc7c401ef35df8b1117778616ec420
+agent_reconverge_macos_python_version: "3.14.11"
+agent_reconverge_macos_python_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/\
+  cpython-3.14.11%2B20261211-aarch64-apple-darwin-install_only.tar.gz"
+agent_reconverge_macos_python_sha256: a1dc7f402ad6c4939b080bf2d63ba9cd2b1a47d33d21402cec1f97c58a5d89f6

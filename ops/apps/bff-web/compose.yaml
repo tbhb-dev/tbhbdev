@@ -6,13 +6,18 @@ name: frontend
 services:
   frontend:
     image: ${IMAGE:?Set IMAGE to the web BFF image pinned by SHA-256 digest}
+    ports: ["127.0.0.1:18081:8080"]
     environment:
       API_URL: http://api:8080
-      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN to the HTTPS origin of the web name}
-      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?Set GITHUB_CLIENT_ID to the GitHub App client ID}
-      SESSION_KEYS_FILE: /run/secrets/session_keys
-      API_TOKEN_FILE: /run/secrets/api_token
-    # The files must exist as 0400 for uid 65532 before the first start.
+      # Sign-in turns on when all four settings are set; with none the backend
+      # starts without it, and with only some it refuses to start. The secret
+      # files default to the ones the deploy role writes under ./.secrets, so
+      # setting WEB_ORIGIN is what turns the file settings on.
+      WEB_ORIGIN: ${WEB_ORIGIN:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      SESSION_KEYS_FILE: ${WEB_ORIGIN:+/run/secrets/session_keys}
+      API_TOKEN_FILE: ${WEB_ORIGIN:+/run/secrets/api_token}
+    # With sign-in on, the files must exist as 0400 for uid 65532 before the first start.
     secrets:
       - source: session_keys
         target: session_keys
@@ -29,7 +34,8 @@ services:
       traefik:
         # Traefik's bff route names the upstream bff-web.
         aliases: [bff-web]
-    runtime: runsc
+    # Docker's embedded resolver resolves the API by service name under runc.
+    runtime: runc
     mem_limit: 64m
     cpus: 0.5
     pids_limit: 32

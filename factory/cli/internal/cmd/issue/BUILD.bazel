@@ -11,7 +11,11 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_library(
     name = "issue",
-    srcs = ["issue.go"],
+    srcs = [
+        "check.go",
+        "issue.go",
+        "typed.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/issue",
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
@@ -26,7 +30,10 @@ go_library(
 
 go_test(
     name = "issue_test",
-    srcs = ["issue_test.go"],
+    srcs = [
+        "check_test.go",
+        "issue_test.go",
+    ],
     data = glob(["testdata/**"]),
     visibility = ["//factory/cli:__subpackages__"],
     deps = [

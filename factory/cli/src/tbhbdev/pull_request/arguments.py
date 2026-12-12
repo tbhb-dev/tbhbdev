@@ -21,6 +21,9 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     again = sub.add_parser("rerun")
     again.add_argument("pr", type=int)
     again.add_argument("--stuck", action="store_true")
+    retitle = sub.add_parser("retitle", help="retitle N TITLE: change only the title")
+    retitle.add_argument("pr", type=int)
+    retitle.add_argument("title")
     sub.add_parser("delete-branch").add_argument("pr", type=int)
     orphan = sub.add_parser(
         "delete-orphan-branch",
@@ -31,6 +34,9 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     orphan.add_argument("--expect", required=True, metavar="SHA")
     sub.add_parser(
         "reopen", help="reopen N: reopen a closed pull request"
+    ).add_argument("pr", type=int)
+    sub.add_parser(
+        "update-branch", help="update-branch N: merge the base into the PR branch"
     ).add_argument("pr", type=int)
     sub.add_parser("checks").add_argument("pr", type=int)
     # `tbhbdev pr close` runs in close.py before this parser sees it, so

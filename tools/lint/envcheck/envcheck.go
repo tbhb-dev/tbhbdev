@@ -25,6 +25,7 @@ var Analyzer = &analysis.Analyzer{
 }
 
 var registeredEnv = map[string]struct{}{
+	"GH_TOKEN":               {},
 	"GIT_COMMON_DIR":         {},
 	"GIT_DIR":                {},
 	"GIT_WORK_TREE":          {},

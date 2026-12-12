@@ -5,7 +5,14 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.install.hooks import agy_hooks, claude_hooks, codex_hooks, ours
+from tbhbdev.install.hooks import (
+    AGY_MEMORY_GROUP,
+    MEMORY_PROGRAM,
+    agy_hooks,
+    claude_hooks,
+    codex_hooks,
+    ours,
+)
 from tbhbdev.install.model import AGENT_ENVIRONMENT, CLAUDE, CODEX, InstallError
 
 if TYPE_CHECKING:
@@ -84,7 +91,13 @@ def merge_events(
     return {**config, "hooks": hooks} if should_merge else config
 
 
-def merged_config(harness: str, config: JSON, *, install_missing: bool = True) -> JSON:
+def merged_config(
+    harness: str,
+    config: JSON,
+    *,
+    install_missing: bool = True,
+    memory_program: str | None = MEMORY_PROGRAM,
+) -> JSON:
     """A harness config with this command's hooks merged in."""
     if harness == CLAUDE:
         env = config.get("env", {})
@@ -92,13 +105,46 @@ def merged_config(harness: str, config: JSON, *, install_missing: bool = True) -
             message = "its env key is not an object"
             raise InstallError(message)
         fields = cast("JSON", env)  # pragma: no mutate
-        merged = merge_events(config, claude_hooks(), install_missing=install_missing)
+        merged = merge_events(
+            config,
+            claude_hooks(memory_program=memory_program),
+            install_missing=install_missing,
+        )
         if merged is config:
             return config
         return {**merged, "env": {**fields, **AGENT_ENVIRONMENT}}
     if harness == CODEX:
-        return merge_events(config, codex_hooks(), install_missing=install_missing)
-    return {**config, **agy_hooks()}
+        return merge_events(
+            config,
+            codex_hooks(memory_program=memory_program),
+            install_missing=install_missing,
+        )
+    merged = {**config, **agy_hooks(memory_program=memory_program)}
+    if memory_program is None:
+        strip_agy_memory_guard(merged)
+    return merged
+
+
+def strip_agy_memory_guard(config: JSON) -> None:
+    """Remove the managed memory handler from Antigravity's named group."""
+    current = config.get(AGY_MEMORY_GROUP)
+    if not isinstance(current, dict):
+        return
+    events = dict(cast("JSON", current))  # pragma: no mutate
+    groups = events.get("PreToolUse")
+    if not isinstance(groups, list):
+        return
+    kept, first = strip_ours(cast("list[object]", groups))
+    if first is None:
+        return
+    if kept:
+        config[AGY_MEMORY_GROUP] = {**events, "PreToolUse": kept}
+    else:
+        del events["PreToolUse"]
+        if events:
+            config[AGY_MEMORY_GROUP] = events
+        else:
+            del config[AGY_MEMORY_GROUP]
 
 
 def parse_config(text: str | None) -> JSON:

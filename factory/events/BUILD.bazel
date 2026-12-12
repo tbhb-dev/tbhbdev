@@ -47,6 +47,7 @@ GO_TARGETS = [
     "//factory/events/cmd/tbhbdev-events",
     "//factory/events/envelope",
     "//factory/events/envelope:envelope_test",
+    "//factory/events/internal/adapters/archive",
     "//factory/events/internal/adapters/httpin",
     "//factory/events/internal/adapters/httpin:httpin_test",
     "//factory/events/internal/adapters/httpserver",

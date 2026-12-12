@@ -21,6 +21,8 @@ INVENTORY_ENV = "TBHBOPS_INVENTORY_DIR"
 REFUSAL_EXIT = 2
 TASK_RE = re.compile(r"^(?:TASK|RUNNING HANDLER) \[(?P<name>.+)\](?:\s*\*+)?\s*$")
 CHANGED_RE = re.compile(r"^changed:\s*\[(?P<host>[^\]]+)\]")
+RECAP_HEADER_RE = re.compile(r"^PLAY RECAP(?:\s*\*+)?\s*$")
+RECAP_LINE_RE = re.compile(r"^\S+\s*:\s*ok=\d+\b")
 
 
 def stream_process(
@@ -143,6 +145,24 @@ def _stream_playbook(
     return status
 
 
+def _stream_recap(
+    argv: Sequence[str], env: Mapping[str, str], system: System, out: TextIO
+) -> int:
+    in_recap = False
+
+    def on_line(line: str) -> None:
+        nonlocal in_recap
+        stripped = line.rstrip("\r\n")
+        if RECAP_HEADER_RE.match(stripped):
+            in_recap = True
+            return
+        if in_recap and RECAP_LINE_RE.match(stripped):
+            out.write(line if line.endswith("\n") else f"{line}\n")
+            out.flush()
+
+    return system.stream(argv, env, on_line)
+
+
 def dispatch(args: argparse.Namespace, system: System, out: TextIO, err: TextIO) -> int:
     """Validate arguments, ensure collections, and run the playbook."""
     limit = args.limit.strip()
@@ -221,5 +241,5 @@ def dispatch(args: argparse.Namespace, system: System, out: TextIO, err: TextIO)
         child_env["ANSIBLE_NO_LOG"] = "true"
         child_env["ANSIBLE_LOG_PATH"] = os.devnull
         out.write("playbook output suppressed for --vars-file\n")
-        return system.stream(argv, child_env, lambda _: None)
+        return _stream_recap(argv, child_env, system, out)
     return _stream_playbook(argv, child_env, system, out)

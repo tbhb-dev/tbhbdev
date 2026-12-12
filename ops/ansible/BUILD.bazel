@@ -1,3 +1,4 @@
+load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
     "@tbhb_rules_ansible//:defs.bzl",
@@ -23,6 +24,7 @@ filegroup(
         "tasks/**",
     ]) + [
         "ansible.cfg",
+        "scripts/canary-gate.sh",
         "scripts/first-run-macos.sh",
     ],
     visibility = ["//ops:__pkg__"],
@@ -99,6 +101,7 @@ ansible_syntax_check_test(
         "playbooks/host-health-proof.yml",
         "playbooks/host-health.yml",
         "playbooks/host-health-schedule.yml",
+        "playbooks/host-pull-macos.yml",
         "playbooks/agent-harness.yml",
         "playbooks/agent-signing.yml",
         "playbooks/lab-accounts.yml",
@@ -125,6 +128,8 @@ ansible_syntax_check_test(
         "playbooks/ops-tbhbdev.yml",
         "playbooks/postgres-proof.yml",
         "playbooks/postgres.yml",
+        "playbooks/pull-linux.yml",
+        "playbooks/pull-macos.yml",
         "playbooks/registry-proof.yml",
         "playbooks/registry.yml",
         "playbooks/retire-temporal-worker.yml",
@@ -187,4 +192,11 @@ filegroup(
     name = "python_files",
     srcs = glob(["**/*.py"]),
     visibility = ["//:__pkg__"],
+)
+
+js_test(
+    name = "refresh_release_digests_test",
+    size = "small",
+    data = ["scripts/refresh_release_digests.mjs"],
+    entry_point = "scripts/refresh_release_digests_test.mjs",
 )

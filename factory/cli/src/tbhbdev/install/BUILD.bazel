@@ -90,6 +90,7 @@ cli_py_library(
         ":model",
         ":session",
         ":shims",
+        ":supervise",
         ":version_check",
         "//factory/cli/src/tbhbdev/install/git:hooks",
         "//factory/cli/src/tbhbdev/install/statusline:pin",
@@ -104,6 +105,7 @@ cli_py_library(
     deps = [
         ":codex",
         ":files",
+        ":hooks",
         ":model",
         ":settings",
     ],
@@ -186,6 +188,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "supervise",
+    srcs = ["supervise.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "settings",
     srcs = ["settings.py"],
     imports = ["../.."],
@@ -198,12 +207,25 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "next_binary",
+    srcs = ["next_binary.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":go_asset",
+        ":model",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
     name = "shims",
     srcs = ["shims.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
+        ":next_binary",
         ":scripts",
         "//factory/cli/src/tbhbdev/gh_app:shim",
     ],
@@ -231,6 +253,17 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:resolve",
+    ],
+)
+
+cli_py_library(
+    name = "version_repair",
+    srcs = ["version_repair.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":command",
+        ":version_check",
     ],
 )
 

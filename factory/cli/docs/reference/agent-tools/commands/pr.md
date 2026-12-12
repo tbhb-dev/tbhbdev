@@ -13,6 +13,8 @@ Both default to `.github/PULL_REQUEST_DRAFT.md`.
 `pr edit DRAFT --pr N` updates pull request N and requires the draft path.
 It reads the LLM trailers from the pull request's commits on GitHub and refuses the edit if it cannot list those commits.
 `pr ready N [N...]` marks each one ready for review, only when the pull request's GitHub author is the account the agent's own `gh` runs as.
+`pr retitle N TITLE` changes only the title of pull request N, leaving its body and labels as they were.
+It applies the title rules of `pr create` (a Conventional Commit header of at most 64 characters, and the secret scan).
 `pr rerun N` reads every page of runs for pull request N's current head commit and reruns the failed jobs of every failed run.
 Passing and unfinished runs are skipped.
 It reports an error when no failed run exists.
@@ -29,6 +31,9 @@ It refuses `main`, invalid names, protected branches, a branch whose tip isn't `
 `tbhbdev pr rebase N [N...]` asks Renovate to rebase open pull requests in the repository named by `origin`.
 It ticks the rebase checkbox only for pull requests from the Renovate bot and preserves the rest of each body.
 It skips checked boxes and stops at the first failure.
+
+`tbhbdev pr update-branch N` merges the base branch into the head branch of any pull request through the GitHub API, and prints gh's result.
+Unlike `pr rebase`, it isn't limited to Renovate pull requests.
 
 `tbhbdev pr check` and `pr create` count lines added by `HEAD` after linting the draft. They run a bundled copy of the rules size counter through Bash and `scc` 4.1.0, without starting Bazel. The commands refresh the required remote-tracking refs on `origin` together and use local refs during a dry run. They report added code and raw line counts against limits of 400 code lines and 1,500 raw lines. If either count exceeds its limit, the check fails with a message to split the change into stacked pull requests. When both counts exceed their limits, the problem reports the code count. If the counter is unavailable or returns an error or invalid JSON, the check fails with `size count unavailable: <reason>`, and `pr create` refuses to open the pull request.
 

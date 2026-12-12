@@ -134,12 +134,13 @@ func ciBackfillConfig(env func(string) string) (reconcile.CIConfig, error) {
 func newConsumers(
 	ctx context.Context,
 	exporting bool,
-	cfg reconcileConfig,
-	scope repofilter.Filter,
+	settings Settings,
 	meter metric.Meter,
 	repo *store.Bolt,
 	log *slog.Logger,
 ) (worker.Recorder, *reconcile.Loop, *ghclient.Reader, error) {
+	cfg, scope := settings.Reconcile, settings.Scope
+
 	// cspell:ignore contextcheck
 	consumer, err := newRecorder( //nolint:contextcheck // Recorder setup seeds its counters.
 		exporting,
@@ -147,6 +148,7 @@ func newConsumers(
 		repo,
 		repo,
 		log,
+		settings.IssueEpoch,
 	)
 	if err != nil {
 		return nil, nil, nil, err

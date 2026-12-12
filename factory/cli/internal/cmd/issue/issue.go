@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package issue builds the issue create, edit and comment commands. Each command reads a draft
+// Package issue builds the issue create, edit, comment and check commands. Each command reads a draft
 // from standard input and sends it through write.Sender, so the rules, the lint and the secret scan
 // read the exact text that GitHub receives. A create or edit draft is a level-1 title heading and a
 // body, and a comment draft is the comment text.
@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -41,12 +42,15 @@ type Deps struct {
 	Audit   write.Audit
 	Stdin   io.Reader
 	Stdout  io.Writer
+	// Store holds the issue files the check commands read, one folder per status.
+	Store fs.FS
 }
 
 // commentKind selects the comment rules, which the transport sends as a comment on the issue.
 const commentKind ref.KindName = "issue-comment"
 
-// Run executes args as an issue subcommand: create, edit or comment.
+// Run executes args as an issue subcommand: create, edit or comment. Create reads a draft from standard
+// input, or with --type writes a Decision or a Request from flags.
 func Run(ctx context.Context, deps Deps, args []string) error {
 	group := new(cobra.Command)
 	group.Use = "issue"
@@ -58,6 +62,7 @@ func Run(ctx context.Context, deps Deps, args []string) error {
 		subcommand(ctx, deps, nameEdit),
 		subcommand(ctx, deps, nameComment),
 	)
+	group.AddCommand(checkCommands(deps)...)
 	group.SetArgs(args)
 
 	err := group.ExecuteContext(ctx)
@@ -121,6 +126,7 @@ func short(name string) string {
 // values holds what the flags of one subcommand set.
 type values struct {
 	repo, snapshot string
+	typed          typed
 	number         int
 	version        int64
 	dryRun         bool
@@ -138,6 +144,17 @@ func subcommand(ctx context.Context, deps Deps, name string) *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVar(&got.repo, "repo", "", "repository as owner/name")
 	flags.BoolVar(&got.dryRun, "dry-run", false, "run every check and print the exact body without sending it")
+
+	if !existing {
+		flags.StringVar(&got.typed.kind, "type", "", "write a Decision or a Request from flags instead of a draft")
+		flags.StringVar(&got.typed.title, "title", "", "title of a typed issue")
+		flags.StringVar(&got.typed.question, "question", "", "question of a Request")
+		flags.StringArrayVar(&got.typed.options, "option", nil, "option of a Decision, two to six times")
+		flags.StringVar(&got.typed.recommend, "recommend", "", "the recommended option of a Decision")
+		flags.StringVar(&got.typed.reason, "reason", "", "why the recommended option is best")
+		flags.StringVar(&got.typed.undo, "undo", "", "how to undo the Decision")
+		flags.StringArrayVar(&got.typed.checked, "checked", nil, "earlier Decision the author checked, as owner/name#N")
+	}
 
 	if existing {
 		flags.IntVar(&got.number, "number", 0, "issue number")
@@ -184,15 +201,41 @@ func (v *values) run(ctx context.Context, deps Deps, cmd *cobra.Command, name st
 		}
 	}
 
-	return send(ctx, deps, target, write.ApplyOptions{Expect: expect, LockHeld: false}, v.dryRun)
-}
-
-func send(ctx context.Context, deps Deps, target ref.Ref, options write.ApplyOptions, dryRun bool) error {
-	draft, err := io.ReadAll(deps.Stdin)
+	draft, err := v.draft(deps, name)
 	if err != nil {
-		return fmt.Errorf("read the draft: %w", err)
+		return err
 	}
 
+	issueType := ""
+	if name == nameCreate {
+		issueType = v.typed.kind
+	}
+
+	return send(
+		ctx,
+		deps,
+		target,
+		draft,
+		write.ApplyOptions{Expect: expect, LockHeld: false, IssueType: issueType},
+		v.dryRun,
+	)
+}
+
+// draft returns the text to send: the typed issue the flags describe, or the draft on standard input.
+func (v *values) draft(deps Deps, name string) ([]byte, error) {
+	if name == nameCreate && v.typed.kind != "" {
+		return v.typed.draft()
+	}
+
+	draft, err := io.ReadAll(deps.Stdin)
+	if err != nil {
+		return nil, fmt.Errorf("read the draft: %w", err)
+	}
+
+	return draft, nil
+}
+
+func send(ctx context.Context, deps Deps, target ref.Ref, draft []byte, options write.ApplyOptions, dryRun bool) error {
 	text := string(draft)
 
 	var patch edit.Patch

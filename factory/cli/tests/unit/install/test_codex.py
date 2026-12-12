@@ -12,6 +12,7 @@ from tbhbdev.install import config as harness_config
 from tbhbdev.install import files
 from tbhbdev.testing.builders.install_expectations import (
     FOREIGN_CONFIG,
+    MEMORY_GUARD_HASH,
     THEIRS,
     marked,
     our_trust,
@@ -88,7 +89,7 @@ def test_install_config_codex_trusts_only_its_own_among_foreign_groups(
     )
     config = codex / "config.toml"
     old = f"{hooks}:pre_tool_use:1:2"
-    new = f"{hooks}:pre_tool_use:8:1"
+    new = f"{hooks}:pre_tool_use:9:1"
     config.write_text(f'[hooks.state."{old}"]\ntrusted_hash = "sha256:user"\n')
     assert harness_config.install_config("codex", env, dry_run=False) == 0
     written = json.loads(hooks.read_text())["hooks"]["PreToolUse"]
@@ -101,12 +102,13 @@ def test_install_config_codex_trusts_only_its_own_among_foreign_groups(
         "^(Bash|shell)$",
         "apply_patch",
         "^Bash$",
+        "^(apply_patch|Bash|shell)$",
         "x",
         "^Bash$",
     ]
     assert [g["hooks"] for g in written] == [
         [THEIRS],
-        *(g["hooks"] for g in written[1:8]),
+        *(g["hooks"] for g in written[1:9]),
         [THEIRS, THEIRS],
         [THEIRS],
     ]
@@ -138,6 +140,7 @@ def test_install_config_codex_trusts_only_its_own_among_foreign_groups(
         f"{hooks}:pre_tool_use:7:0": trust_hash(
             "pre_tool_use", "^Bash$", "guard-gh-config-dir"
         ),
+        f"{hooks}:pre_tool_use:8:0": MEMORY_GUARD_HASH,
     }
     expected[new] = "sha256:user"
     assert trusted_in(config) == expected
@@ -159,7 +162,7 @@ def test_install_config_codex_keeps_everything_else_in_config_toml(
     assert harness_config.install_config("codex", env, dry_run=False) == 0
     backup = codex / "config.toml.tbhbdev-backup.T"
     assert capsys.readouterr().out.endswith(
-        f"codex: trusted 12 hooks in {config}; the old one is {backup}\n"
+        f"codex: trusted 13 hooks in {config}; the old one is {backup}\n"
     )
     assert backup.read_text() == FOREIGN_CONFIG
     assert stat.S_IMODE(config.stat().st_mode) == 0o644
@@ -188,7 +191,7 @@ def test_install_config_codex_twice_changes_nothing_the_second_time(
     assert harness_config.install_config("codex", env, dry_run=False) == 0
     assert capsys.readouterr().out == (
         f"codex: {codex / 'hooks.json'} is up to date\n"
-        f"codex: 12 hooks already trusted in {config}\n"
+        f"codex: 13 hooks already trusted in {config}\n"
     )
     assert config.read_bytes() == first
     assert sorted(p.name for p in codex.iterdir()) == [
@@ -214,7 +217,7 @@ def test_install_config_codex_trusts_again_when_only_config_toml_was_lost(
     assert harness_config.install_config("codex", env, dry_run=False) == 0
     assert capsys.readouterr().out == (
         f"codex: {codex / 'hooks.json'} is up to date\n"
-        f"codex: trusted 12 hooks in {codex / 'config.toml'}\n"
+        f"codex: trusted 13 hooks in {codex / 'config.toml'}\n"
     )
     assert trusted_in(codex / "config.toml") == our_trust(codex / "hooks.json")
 
@@ -357,5 +360,5 @@ def test_install_config_codex_dry_run_with_trust_up_to_date_prints_no_diff(
     assert harness_config.install_config("codex", env, dry_run=True) == 0
     assert capsys.readouterr().out == (
         f"codex: {codex / 'hooks.json'} is up to date\n"
-        f"codex: 12 hooks already trusted in {codex / 'config.toml'}\n"
+        f"codex: 13 hooks already trusted in {codex / 'config.toml'}\n"
     )

@@ -54,6 +54,25 @@ func run(ctx context.Context, args ...string) (int, string) {
 	return code, stdout.String() + stderr.String()
 }
 
+func waitForHealth(t *testing.T, address string) {
+	t.Helper()
+
+	deadline := time.Now().Add(drainDeadline)
+
+	for {
+		code, out := run(t.Context(), "healthcheck", listenFlag, address)
+		if code == 0 {
+			return
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("serve never answered /healthz: exit %d: %s", code, out)
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // TestServeAnswersHealthThenDrains probes /healthz of a running serve, cancels the
 // context as a signal would, and expects exit 0 within the drain deadline.
 func TestServeAnswersHealthThenDrains(t *testing.T) {
@@ -71,21 +90,7 @@ func TestServeAnswersHealthThenDrains(t *testing.T) {
 		exited <- code
 	}()
 
-	deadline := time.Now().Add(drainDeadline)
-
-	for {
-		code, out := run(t.Context(), "healthcheck", listenFlag, addr)
-		if code == 0 {
-			break
-		}
-
-		if time.Now().After(deadline) {
-			t.Fatalf("serve never answered /healthz: exit %d: %s", code, out)
-		}
-
-		time.Sleep(50 * time.Millisecond)
-	}
-
+	waitForHealth(t, addr)
 	stop()
 
 	select {

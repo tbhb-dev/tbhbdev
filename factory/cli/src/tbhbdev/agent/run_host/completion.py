@@ -118,7 +118,7 @@ def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
         and result is not None
         and run.request.job_kind != "mech-fix"
     ):
-        draft_pr.open_draft(run, workspace, rc, result)
+        draft_pr.open_draft(run, workspace, result)
     branch = run.files.path("branch")
     if branch.is_file() and not run.files.path("pr").exists():
         publication.record_pull_request(run, branch.read_text().strip())

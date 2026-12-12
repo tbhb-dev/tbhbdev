@@ -31,7 +31,11 @@ if TYPE_CHECKING:
 
 def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:
     assert command.main([], "p") == 0
-    assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == ["gh", "ssh"]
+    assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == [
+        "gh",
+        "ssh",
+        "tbhbdev-next",
+    ]
     del world
 
 
@@ -48,6 +52,7 @@ def test_main_fails_when_only_the_statusline_step_fails(
     for name in (
         "install_git_hooks",
         "install_gh_shim",
+        "install_next_shim",
         "install_config",
     ):
         monkeypatch.setattr(command, name, step)
@@ -60,14 +65,49 @@ def test_main_installs_the_git_hooks_and_every_harness(
 ) -> None:
     assert command.main([], "tbhbdev install") == 0
     out = capsys.readouterr().out
-    for path in (
-        world.home / ".claude" / "settings.json",
-        world.home / ".codex" / "hooks.json",
-        world.home / ".gemini" / "config" / "hooks.json",
-    ):
+    for harness, path in harness_paths(world).items():
         assert f"wrote {path}\n" in out
-        assert path.is_file()
+        assert (
+            hooks.command(
+                f"guard memory {harness}",
+                program=str(gh_shim.bin_dir() / "tbhbdev-next"),
+            )
+            in path.read_text()
+        )
     assert (world.hooks / "commit-msg").is_file()
+
+
+def harness_paths(world: World) -> dict[str, Path]:
+    return {
+        "claude": world.home / ".claude/settings.json",
+        "codex": world.home / ".codex/hooks.json",
+        "antigravity": world.home / ".gemini/config/hooks.json",
+    }
+
+
+def test_memory_guard_follows_the_executable_on_path(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    executable = world.bin / "tbhbdev-next"
+    executable.touch()
+    executable.chmod(0o755)
+    paths = harness_paths(world)
+    missing = "memory guard: skipped because tbhbdev-next is not installed"
+
+    assert command.main(["--hooks-only"], "p") == 0
+    assert missing not in capsys.readouterr().out
+    for harness, path in paths.items():
+        assert (
+            f"tbhbdev-next guard memory {harness} # tbhbdev install" in path.read_text()
+        )
+
+    executable.unlink()
+    assert command.main(["--hooks-only"], "p") == 0
+    assert capsys.readouterr().out.splitlines().count(missing) == 1
+    for path in paths.values():
+        assert "guard memory" not in path.read_text()
+        assert "guard-gh-pr" in path.read_text()
+    assert "tbhbdev-memory" not in json.loads(paths["antigravity"].read_text())
 
 
 def test_main_adds_a_missing_designs_root_without_rewriting_settings(
@@ -180,6 +220,7 @@ def test_main_dry_run_writes_nothing(
     assert out.count("+++ ") == 4
     assert out.count(f"+++ {world.home / '.codex' / 'config.toml'}\n") == 1
     assert f"gh-shim: would write {gh_shim.bin_dir() / 'gh'}\n" in out
+    assert f"next-binary: would write {gh_shim.bin_dir() / 'tbhbdev-next'}\n" in out
     assert list(world.home.iterdir()) == []
     assert not gh_shim.bin_dir().parent.exists()
     assert world.prek_calls() == []
@@ -342,7 +383,7 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
     assert command.main([], "p") == 0
     out = capsys.readouterr().out
     assert f"claude: {settings} is up to date\n" in out
-    assert f"codex: 12 hooks already trusted in {config}\n" in out
+    assert f"codex: 13 hooks already trusted in {config}\n" in out
     assert "wrote" not in out
     assert snapshot == {
         p: (p.read_bytes(), p.stat().st_mtime_ns)
@@ -350,7 +391,7 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
         if p.is_file()
     }
     backups = [p for p in world.home.rglob("*") if "tbhbdev-backup" in p.name]
-    assert len(backups) == 3
+    assert len(backups) == 4
 
 
 USER_CODEX_CONFIG = """# my Codex settings
@@ -390,7 +431,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
         for at, group in enumerate(groups)
         for one in group["hooks"]
     ]
-    assert len(ours) == 12
+    assert len(ours) == 13
     state = parsed["hooks"]["state"]
     for event, at, one in ours:
         assert one["timeout"] == hooks.CODEX_TIMEOUT
@@ -424,7 +465,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
     )
     assert trusted_in(config) == {
         "/elsewhere/hooks.json:pre_tool_use:0:0": "sha256:foreign",
-        **our_trust(hooks_path),
+        **our_trust(hooks_path, memory_program=str(gh_shim.bin_dir() / "tbhbdev-next")),
     }
     # The environment is set, and none of the user's keys is lost.
     assert parsed["shell_environment_policy"] == {
@@ -442,7 +483,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
     }
     assert command.main([], "p") == 0
     out = capsys.readouterr().out
-    assert f"codex: 12 hooks already trusted in {config}\n" in out
+    assert f"codex: 13 hooks already trusted in {config}\n" in out
     assert "wrote" not in out
     assert config.read_bytes() == first
     assert snapshot == {
@@ -485,3 +526,18 @@ def test_main_preserves_home_mise_files(
         assert "would remove" not in out
         assert str(config) not in out
         assert str(lock) not in out
+
+
+def test_main_supervise_passes_the_loop_and_interval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[list[str], float]] = []
+
+    def run(argv: list[str], interval: float) -> int:
+        calls.append((argv, interval))
+        return 7
+
+    monkeypatch.setattr(command.supervise, "run", run)
+    argv = ["supervise", "--interval", "5", "--", "loop", "--once"]
+    assert command.main(argv, "p") == 7
+    assert calls == [(["loop", "--once"], 5.0)]

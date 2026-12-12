@@ -5,27 +5,26 @@
 # codex_cli_activate is true. Never delete an old version here; point
 # the link back at it to roll back.
 codex_cli_account: agent
-codex_cli_version: 0.171.0
+codex_cli_version: 0.177.1
 codex_cli_activate: false
 # The release is openai/codex rust-v<version>. Each key is a release asset's
 # platform: codex-<key>.tar.gz holds one executable, codex-<key>. The digests
 # are the ones GitHub publishes for the assets in the release API, which
 # the release's codex-package_SHA256SUMS does not cover for these plain
-# archives. Trust on first download: on 2026-11-29 in UTC, the release API
-# digests were read for the 0.171.0 assets, and the x86_64 Linux host archive
-# was fetched from the release URL and hashed to the same digest.
+# archives. Trust on the release API: on 2026-12-12 in UTC, the release API
+# digests were read for the rust-v0.177.1 assets (published 2026-12-11).
 codex_cli_sha256:
-  aarch64-apple-darwin: 9414c8c967f110b11e8324c0cfa2b20f012094ef890110a561c92ee535a2681a
-  x86_64-unknown-linux-musl: 01baa2e47809f8597be5b2f8abd4e4dfe3fb5bcb6e504c2fbaaad97056c15e8d
-  aarch64-unknown-linux-musl: bcf50b836385e51bd2976ab2bbe92b1b08a1cbe37712eb8dbe378aa78d24871c
+  aarch64-apple-darwin: fa0640e9c260af6d9165c773e521c1644d62b9a922eed4c3d4604ba97b9dbc7c
+  x86_64-unknown-linux-musl: 0304e5c3ff83b47a2aa6ba64799b9c5fcbb94ade19c6129afa10b64900e154d5
+  aarch64-unknown-linux-musl: e62e2d1610d6d98aed7885e88f7042f9d77f94dcd4dbf44f6fde35b9ebd58186
 # The release's second asset, codex-code-mode-host-<key>.tar.gz, holds one
 # executable, codex-code-mode-host-<key>. Codex runs it from beside its own
 # executable under the unsuffixed name, so it is pinned and installed with the
 # same version, with a codex-code-mode-host link beside it.
 codex_cli_host_sha256:
-  aarch64-apple-darwin: 7a05606c29b08cc44b50689e9aa3ec17f766a726abd6105cc9fa5306ee6335a7
-  x86_64-unknown-linux-musl: d78619030c1b8d0a4d9c9c67667c1bfa23ad9d9edc63d87ffeaa86796f3d868c
-  aarch64-unknown-linux-musl: 7669c881b78669b5f13ddb99996b5cef3fb10dab5b69f43be31d19e82e9cd62b
+  aarch64-apple-darwin: c9e3fd6ac5d3c0be745680dfeb396dc8ee031296659b49a7bc626da46eefdae8
+  x86_64-unknown-linux-musl: bb7b732c395abb83a985245cd522b42d4c21bbbf6a8efdf236137d211eb6b135
+  aarch64-unknown-linux-musl: 01f0e5dd1dbe0468f259d9069e2cef024edfbc7c0ff1f6bc88469b93b6673b05
 codex_cli_platform: >-
   {{ 'aarch64-apple-darwin'
   if ansible_facts['system'] == 'Darwin' and ansible_facts['architecture'] in ['arm64', 'aarch64']

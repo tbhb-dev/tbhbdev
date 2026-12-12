@@ -1,0 +1,4 @@
+---
+host_pull_state_dir: "{{ '/var/db/host-pull' if ansible_facts.system == 'Darwin' else '/var/lib/host-pull' }}"
+host_pull_wrapper_dir: "{{ '/Library/tbhb-host-pull' if ansible_facts.system == 'Darwin' else '/usr/local/sbin' }}"
+host_pull_macos_path: /opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin

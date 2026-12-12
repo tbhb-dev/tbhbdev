@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.install.codex import trust_codex_hooks
 from tbhbdev.install.files import read_config, write_config
+from tbhbdev.install.hooks import MEMORY_PROGRAM
 from tbhbdev.install.model import CODEX, PROG, InstallError
 from tbhbdev.install.settings import (
     config_diff,
@@ -19,7 +20,12 @@ if TYPE_CHECKING:
 
 
 def install_config(
-    harness: str, env: Mapping[str, str], *, dry_run: bool, refresh: bool = False
+    harness: str,
+    env: Mapping[str, str],
+    *,
+    dry_run: bool,
+    refresh: bool = False,
+    memory_program: str | None = MEMORY_PROGRAM,
 ) -> int:
     """Merge one harness's hooks into its user-level config.
 
@@ -30,7 +36,12 @@ def install_config(
     try:
         old, config = read_config(path)
         install_missing = not refresh or old is None
-        merged = merged_config(harness, config, install_missing=install_missing)
+        merged = merged_config(
+            harness,
+            config,
+            install_missing=install_missing,
+            memory_program=memory_program,
+        )
     except InstallError as exc:
         print(f"{PROG}: {harness}: cannot merge into {path}: {exc}", file=sys.stderr)
         return 1

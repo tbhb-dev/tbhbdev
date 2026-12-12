@@ -1224,6 +1224,87 @@ groups:
               conditions:
                 - evaluator: {type: gt, params: [0]}
 
+  # Both nats rules ignore samples older than 90 seconds. The down rule reads
+  # the exporter's health status, where 0 passes and 1 fails. The quorum rule
+  # counts clustered servers with JetStream enabled that name a meta leader.
+  # With three voters, two keep the meta group's quorum.
+  - orgId: 1
+    name: nats
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: nats-node-down
+        title: NATS server down
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: "NATS server {{ $labels.host_name }} has been down for 5 minutes."
+          description: >-
+            Its health check fails, or the host sent a sample in the last 2
+            days but none for 90 seconds. Check the nats service and the
+            exporter on the host.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (host_name) (gnatsd_healthz_status{job="nats"}
+                  and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
+                or (max by (host_name) (last_over_time(gnatsd_healthz_status{job="nats"}[2d])) * 0 + 1)
+                  unless on (host_name) (gnatsd_healthz_status{job="nats"}
+                    and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: nats-quorum-lost
+        title: NATS quorum lost
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: Fewer than 2 NATS voters have reported a meta leader for 5 minutes.
+          description: >-
+            JetStream needs two of its three voters to agree on a meta
+            leader. The count uses clustered voters that name a leader in
+            samples under 90 seconds old, so isolated voters that answer
+            health checks do not count, and stream catch-up does not trip it.
+            Check the routes between the voters and restore one at once.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                count(jetstream_server_jetstream_disabled{job="nats", cluster!="", meta_leader!=""} == 0
+                  and time()
+                    - timestamp(jetstream_server_jetstream_disabled{job="nats", cluster!="", meta_leader!=""})
+                    < 90)
+                or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [2]}
+
   # These queries assume OpenTelemetry host metrics with host_name and,
   # for filesystems, mountpoint. Memory availability includes reclaimable pages.
   - orgId: 1
@@ -1557,3 +1638,151 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: lt, params: [1]}
+
+  - orgId: 1
+    name: ci
+    folder: o11y
+    interval: 1m
+    rules:
+      # The selection-metric job in ci.yml sends one OTLP count per run with
+      # mode selected or fallback. Alloy sums the deltas, and Mimir stores
+      # them as ci_target_selection_total{mode}.
+      # The rule fires when fallback runs, those that test every target, are
+      # more than 10 percent of all runs in 24 hours. No runs divide by
+      # nothing and return no data, which stays quiet. The rule leaves
+      # notification_settings out, so the default policy routes it to the
+      # o11y contact point.
+      - uid: ci-target-selection-fallback
+        title: CI target selection falls back too often
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: ci, severity: warning, env: prd}
+        annotations:
+          summary: More than 10 percent of CI runs in a day fell back to every test.
+          description: >-
+            Fallback runs are over 10 percent of CI runs in the last 24
+            hours. Read the affected-targets job log for the reason the
+            selection fell back.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 86400, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum(increase(ci_target_selection_total{mode="fallback"}[24h]))
+                / sum(increase(ci_target_selection_total[24h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.1]}
+
+  - orgId: 1
+    name: host-pull
+    folder: o11y
+    interval: 1m
+    rules:
+      # Each pull run appends one JSON line to host-pull.jsonl, shipped to Loki
+      # as service_name="host-pull". These rules leave notification_settings
+      # out, so the default policy routes them to event-gateway (opening a
+      # Trackers row) and the o11y contact point.
+      - uid: host-pull-failed
+        title: Host pull failed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: host-pull, severity: high, env: prd}
+        annotations:
+          summary: "Host pull failed on {{ $labels.host }} ({{ $labels.ref }}): {{ $labels.reason }}."
+          description: >-
+            A host-pull run on {{ $labels.host }} for ref {{ $labels.ref }}
+            failed with reason {{ $labels.reason }}.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (host, ref, reason) (count_over_time({service_name="host-pull"}
+                | json | ok="false" or failed > 0 [1h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: host-pull-drift
+        title: Host pull detected drift
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: host-pull, severity: warning, env: prd}
+        annotations:
+          summary: "Host pull detected drift on {{ $labels.host }} ({{ $labels.ref }})."
+          description: >-
+            A host-pull run on {{ $labels.host }} reported changed > 0 on commit
+            {{ $labels.commit }}, matching the previous run's commit.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (host, ref, commit) (count_over_time({service_name="host-pull"}
+                | json | drift="true" [1h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: host-pull-missing
+        title: Host pull missing for 3 hours
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: host-pull, severity: warning, env: prd}
+        annotations:
+          summary: "Host pull has written no line on {{ $labels.host }} for 3 hours."
+          description: >-
+            {{ $labels.host }} reported host-pull runs in the last 7 days but
+            has written no line in the last 3 hours. Check host-pull.timer and
+            Alloy.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 10800, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (host) (count_over_time({service_name="host-pull"}[7d]))
+                unless sum by (host) (count_over_time({service_name="host-pull"}[3h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}

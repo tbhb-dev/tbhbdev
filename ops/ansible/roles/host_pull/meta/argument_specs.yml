@@ -1,0 +1,31 @@
+---
+argument_specs:
+  main:
+    short_description: Pull a signed ref hourly and converge this host
+    options:
+      host_pull_signing_key:
+        type: str
+        required: true
+        description: ASCII-armored public release signing key. The keyring holds only this key.
+      host_pull_account:
+        type: str
+        default: ops
+        description: Existing account that runs the pull.
+      host_pull_repo:
+        type: str
+        default: https://github.com/tbhb-dev/tbhbdev.git
+        description: Repository to pull.
+      host_pull_ref:
+        type: str
+        description: Ref the host pulls. Defaults to candidate on Linux and macos/stable on macOS.
+      host_pull_playbook:
+        type: str
+        description: Entry playbook inside the checkout. Defaults to the entry playbook for the platform.
+      host_pull_vars_file:
+        type: path
+        default: /etc/host-pull/vars.yml
+        description: This host's own vars file, the only vars the pull reads.
+      host_pull_check:
+        type: bool
+        default: true
+        description: Run with --check --diff, so a run reports drift and changes nothing.

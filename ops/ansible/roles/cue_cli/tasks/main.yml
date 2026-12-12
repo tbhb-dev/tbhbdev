@@ -1,12 +1,35 @@
 ---
 # Runs as the agent account, so nothing under its home ends up root-owned.
 # The role never acts on any other account.
+- name: Read the cue pin from the repository's mise.toml
+  ansible.builtin.set_fact:
+    cue_cli_version: >-
+      {{ lookup('ansible.builtin.file', role_path + '/../../../../mise.toml')
+      | regex_search('(?m)^cue = "([0-9]+\.[0-9]+\.[0-9]+)"$', '\1') | default([], true) | first | default('', true) }}
+
+# mise.lock holds the release checksums of the pinned cue, one per platform.
+- name: Take the cue archive checksums from the repository's mise.lock
+  ansible.builtin.set_fact:
+    cue_cli_sha256: >-
+      {{ {
+        'darwin_arm64': lock | regex_search(pattern % 'macos-arm64', '\1')
+          | default([], true) | first | default('', true),
+        'linux_amd64': lock | regex_search(pattern % 'linux-x64', '\1')
+          | default([], true) | first | default('', true),
+        'linux_arm64': lock | regex_search(pattern % 'linux-arm64', '\1')
+          | default([], true) | first | default('', true),
+      } }}
+  vars:
+    lock: "{{ lookup('ansible.builtin.file', role_path + '/../../../../mise.lock') }}"
+    pattern: '(?m)^\[tools\.cue\."platforms\.%s"\]\nchecksum = "sha256:([0-9a-f]{64})"$'
+
 - name: Check the account name
   ansible.builtin.assert:
     that:
       - cue_cli_account not in ['root', 'tony']
       - cue_cli_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
       - cue_cli_platform in cue_cli_sha256
+      - cue_cli_sha256[cue_cli_platform] is match('^[0-9a-f]{64}$')
     fail_msg: >-
       cue_cli_account must be the agent account, never root or tony, and the version a plain x.y.z;
       the host must be Apple silicon macOS or Linux on x86_64 or aarch64

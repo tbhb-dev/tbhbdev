@@ -6,6 +6,7 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/config"
 	"go.tbhb.dev/tbhbdev/factory/config/load"
@@ -25,6 +26,7 @@ const (
 	storeFileEnv    = "STORE_FILE"
 	floorResetEnv   = "RECONCILE_FLOOR_RESET"
 	backfillEnv     = "GITHUB_CI_BACKFILL"
+	issueEpochEnv   = "ISSUE_METRICS_EPOCH"
 	otlpEndpointEnv = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	defaultListen   = ":8080"
 )
@@ -47,6 +49,7 @@ func settingBindings() []setting {
 		{"github_metrics.app_key_file", appKeyFileEnv, "", ""},
 		{"github_metrics.api_url", apiURLEnv, "", ""},
 		{"github_metrics.ci_backfill", backfillEnv, "", ""},
+		{"github_metrics.issue_epoch", issueEpochEnv, "", ""},
 		{"github_metrics.otlp_endpoint", otlpEndpointEnv, "", ""},
 		{"github_metrics.sdk_disabled", "OTEL_SDK_DISABLED", "", ""},
 		{"github_metrics.telemetry_endpoint", "TBHB_TELEMETRY_ENDPOINT", "", ""},
@@ -57,6 +60,8 @@ func settingBindings() []setting {
 
 // Settings is every startup setting, read once and checked before the service listens.
 type Settings struct {
+	// IssueEpoch is the import time; issue metrics skip issues created before it. Zero counts all issues.
+	IssueEpoch        time.Time
 	Backfill          reconcile.CIConfig
 	Scope             repofilter.Filter
 	Listen            string
@@ -158,6 +163,11 @@ func parseSettings(get func(string) string) (Settings, error) {
 
 	backfill.Scope = scope
 
+	epoch, err := issueEpoch(get(issueEpochEnv))
+	if err != nil {
+		return Settings{}, err
+	}
+
 	return Settings{
 		Scope:             scope,
 		Metrics:           metrics,
@@ -167,5 +177,20 @@ func parseSettings(get func(string) string) (Settings, error) {
 		WebhookSecretFile: get(webhookFileEnv),
 		StoreFile:         get(storeFileEnv),
 		FloorReset:        get(floorResetEnv) == "1",
+		IssueEpoch:        epoch,
 	}, nil
+}
+
+// issueEpoch parses the import epoch. An empty value means no epoch.
+func issueEpoch(value string) (time.Time, error) {
+	if value == "" {
+		return time.Time{}, nil
+	}
+
+	epoch, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("configure %s as an RFC 3339 time: %w", issueEpochEnv, err)
+	}
+
+	return epoch, nil
 }

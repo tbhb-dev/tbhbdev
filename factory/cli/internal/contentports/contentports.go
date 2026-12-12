@@ -65,6 +65,8 @@ const (
 	OpPRTitle
 	// OpPRClose closes pull request Ref.Number without merging it.
 	OpPRClose
+	// OpRelease creates a draft release for Tag on Commit with Title and the notes in Body.
+	OpRelease
 )
 
 // Payload is a checked write. A write on a Ref with a number is refused with CodeStale when the
@@ -75,9 +77,15 @@ type Payload struct {
 	// Head and Base name the branches of OpPRCreate.
 	Head string
 	Base string
-	Ref  Ref
-	Seen [32]byte
-	Op   Op
+	// Tag names the tag of OpRelease.
+	Tag string
+	// Commit names the commit OpRelease targets.
+	Commit string
+	// IssueType names the issue type OpIssue gives a created issue. Empty leaves it unset.
+	IssueType string
+	Ref       Ref
+	Seen      [32]byte
+	Op        Op
 }
 
 // Result names the issue or pull request a write reached.

@@ -1,0 +1,40 @@
+---
+- name: Converge the macOS agent account and harness from the signed checkout
+  hosts: all
+  connection: local
+  gather_facts: false
+  become: true
+  pre_tasks:
+    - name: Require operations to manage only the local agent account
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.pipe', '/usr/bin/id -un') == 'ops'
+          - ansible_play_hosts_all | length == 1
+          - ansible_become_user | default('root') == 'root'
+          - not (agent_account_launch_controller | default(false) | bool)
+          - >-
+            agent_harness_accounts | default([{'name': 'agent'}])
+            | map(attribute='name') | unique | list == ['agent']
+          - agent_reconverge_account | default('agent') == 'agent'
+          - codex_cli_account | default('agent') == 'agent'
+          - cue_cli_account | default('agent') == 'agent'
+          - claude_code_account | default('agent') == 'agent'
+          - agy_cli_account | default('agent') == 'agent'
+        fail_msg: Run this play as ops for the local agent account only.
+        quiet: true
+
+    - name: Gather host facts
+      ansible.builtin.setup:
+
+  roles:
+    - agent_account
+    - agent_reconverge
+    - role: codex_cli
+      vars:
+        codex_cli_activate: true
+    - cue_cli
+    - claude_code
+    - role: agy_cli
+      vars:
+        agy_cli_activate: true
+    - agent_harness

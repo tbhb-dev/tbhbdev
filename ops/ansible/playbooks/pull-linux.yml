@@ -1,0 +1,10 @@
+---
+# Entry playbook of the Linux hosts that pull. ansible-pull runs it with a
+# one-host inventory, so `all` is this host. Add only roles that touch this
+# host: no reboots, and no plays that reach other hosts.
+- name: Converge this Linux host from its pulled checkout
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - host_pull

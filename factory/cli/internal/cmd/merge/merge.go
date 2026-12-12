@@ -50,7 +50,11 @@ func Message(ctx context.Context, writer write.Writer, pull Pull) (write.Sealed,
 	reference := ref.Ref{
 		Kind: mergeKind, Repo: pull.Repo, ID: "", Commit: "", Path: "", Number: pull.Number,
 	}
-	options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false}
+	options := write.ApplyOptions{
+		Expect:    write.Expect{Version: nil, Digest: [32]byte{}},
+		LockHeld:  false,
+		IssueType: "",
+	}
 
 	sealed, err := writer.Apply(ctx, reference, patch, options)
 	if err != nil {
