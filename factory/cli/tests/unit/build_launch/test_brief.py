@@ -919,8 +919,7 @@ def test_check_prints_each_broken_rule_with_its_line(
 ) -> None:
     text = FILLED.replace(*change, 1)
     line = next((n for n, x in enumerate(text.splitlines(), 1) if needle in x), 1)
-    file = tmp_path / "brief.md"
-    file.write_text(text, encoding="utf-8")
+    (file := tmp_path / "brief.md").write_text(text, encoding="utf-8")
     assert brief.main(["check", str(file)], PROG) == 1
     assert capsys.readouterr().out == f"{file}:{line}: {message}\n"
 
@@ -930,8 +929,8 @@ def test_check_takes_the_pre_launch_flags(
 ) -> None:
     file = tmp_path / "brief.md"
     file.write_text(FILLED, encoding="utf-8")
-    argv = ["check", "--profile", "build", "--start-branch", "agent/pr-12", str(file)]
-    assert brief.main(argv, PROG) == 0
+    flags = ["--profile", "build", "--start-branch", "agent/pr-12"]
+    assert brief.main(["check", *flags, str(file)], PROG) == 0
     assert capsys.readouterr().out == f"OK: {file} {TEMPLATE_NOTE}\n"
     text = FILLED.replace("Completed", "Update agent/other-pr then.", 1)
     assert len(brief.check(text)) == len(brief.check(text, start_branch="x")) + 1
