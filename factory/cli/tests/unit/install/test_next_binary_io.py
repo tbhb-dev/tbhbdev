@@ -5,12 +5,15 @@ import json
 import stat
 from typing import TYPE_CHECKING
 
+import httpx2
 import pytest
 
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import next_binary
 
 if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
     from tbhbdev.testing.builders.install_world import World
 
 MANIFEST_URL = f"{next_binary.RELEASE_URL}/manifest.json"
@@ -31,22 +34,15 @@ def test_install_puts_the_verified_release_asset_on_the_path(
 
 
 def test_second_install_leaves_the_binary_in_place(
-    world: World,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    world: World, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     del world
     path = gh_shim.bin_dir() / "tbhbdev-next"
     assert next_binary.install_next(dry_run=False) == 0
     first = path.stat()
-    served = next_binary.fetch
-    fetched: list[str] = []
-
-    def fetch(url: str) -> bytes:
-        fetched.append(url)
-        return served(url)
-
-    monkeypatch.setattr(next_binary, "fetch", fetch)
+    fetch = mocker.patch.object(
+        next_binary, "fetch", autospec=True, side_effect=next_binary.fetch
+    )
     capsys.readouterr()
 
     assert next_binary.install_next(dry_run=False) == 0
@@ -56,7 +52,7 @@ def test_second_install_leaves_the_binary_in_place(
         first.st_ino,
         first.st_mtime_ns,
     )
-    assert fetched == [MANIFEST_URL]
+    assert fetch.call_args_list == [mocker.call(MANIFEST_URL)]
 
 
 def test_dry_run_lists_the_step_and_writes_nothing(
@@ -88,24 +84,25 @@ def test_install_replaces_a_stale_binary(world: World) -> None:
     [
         (b"tampered", "does not match the release manifest"),
         (OSError("offline"), "offline"),
+        (httpx2.ConnectError("offline"), "offline"),
     ],
 )
 def test_install_fails_without_writing_a_binary_it_cannot_verify(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
-    fail: bytes | OSError,
+    fail: bytes | Exception,
     message: str,
 ) -> None:
     del world
     served = next_binary.fetch
 
     def fetch(url: str) -> bytes:
-        if isinstance(fail, OSError):
+        if isinstance(fail, Exception):
             raise fail
         return served(url) if url == MANIFEST_URL else fail
 
-    monkeypatch.setattr(next_binary, "fetch", fetch)
+    mocker.patch.object(next_binary, "fetch", autospec=True, side_effect=fetch)
 
     assert next_binary.install_next(dry_run=False) == 1
 

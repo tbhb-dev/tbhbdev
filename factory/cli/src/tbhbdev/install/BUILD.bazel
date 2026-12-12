@@ -207,6 +207,7 @@ cli_py_library(
         ":go_asset",
         ":model",
         "//factory/cli/src/tbhbdev/gh_app:shim",
+        "@cli_pip//httpx2",
     ],
 )
 

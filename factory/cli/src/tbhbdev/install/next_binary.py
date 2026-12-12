@@ -12,8 +12,9 @@ import platform
 import shutil
 import stat
 import sys
-import urllib.request
 from typing import TYPE_CHECKING
+
+import httpx2
 
 from tbhbdev.gh_app.shim import bin_dir
 from tbhbdev.install import go_asset
@@ -28,13 +29,14 @@ MODE = 0o755
 RELEASE_URL = (
     f"https://github.com/tbhb-dev/tbhbdev/releases/download/v{go_asset.GO_RELEASE}"
 )
-TIMEOUT = 60
+TIMEOUT = httpx2.Timeout(60.0, connect=10.0)
 
 
 def fetch(url: str) -> bytes:
     """The bytes at the release URL."""
-    with urllib.request.urlopen(url, timeout=TIMEOUT) as response:  # noqa: S310  # nosec B310
-        return bytes(response.read())
+    response = httpx2.get(url, timeout=TIMEOUT, follow_redirects=True)
+    response.raise_for_status()
+    return response.content
 
 
 def in_place(path: Path, asset: go_asset.Asset) -> bool:
@@ -67,7 +69,7 @@ def install_next(*, dry_run: bool) -> int:
         shutil.copyfile(staged.source, tmp)
         tmp.chmod(MODE)
         tmp.replace(path)
-    except (InstallError, OSError, ValueError) as exc:
+    except (InstallError, OSError, ValueError, httpx2.HTTPError) as exc:
         print(f"{PROG}: {LABEL}: cannot install {path}: {exc}", file=sys.stderr)
         return 1
     print(f"{LABEL}: wrote {path}")
