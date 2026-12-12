@@ -5,5 +5,5 @@ temporal_dev_sha256: 4c1500e2ce2d4de136e5fe8852d9b7f82eb62f19b6b383b3e0c040519a9
 temporal_dev_install: /usr/local/lib/temporal-{{ temporal_dev_version }}
 temporal_dev_data: /var/lib/temporal-dev
 temporal_dev_metrics_port: 9233
-temporal_dev_namespace: workflows
+temporal_dev_namespace: factory
 temporal_dev_namespace_retention_hours: 336

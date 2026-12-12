@@ -15,7 +15,7 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	exitCode := cli.Run(ctx, os.Getenv("API_URL"), os.Stderr)
+	exitCode := cli.Run(ctx, os.Getenv, os.Stderr)
 	stop()
 	os.Exit(exitCode)
 }

@@ -31,6 +31,8 @@ var ErrInvalid = errors.New("invalid session")
 // Session is what a cookie holds.
 type Session struct {
 	Expires time.Time `json:"expires"`
+	ID      string    `json:"id"`
+	UserID  string    `json:"userId"`
 	Login   string    `json:"login"`
 }
 

@@ -1,5 +1,5 @@
 // {{ ansible_managed }}
-// One Alloy per host: it scrapes Temporal, collects every container's logs and
+// One Alloy per host: it scrapes Temporal, Postgres and PgBouncer, collects every container's logs and
 // receives OpenTelemetry data, then sends all signals to the stack.
 
 discovery.docker "local" {
@@ -8,7 +8,19 @@ discovery.docker "local" {
 
 prometheus.scrape "temporal" {
 	targets    = [{"__address__" = "temporal:8000", "instance" = "{{ host_alloy_temporal_instance }}"}]
-	job_name   = "temporal"
+	job_name   = "prometheus.scrape.temporal"
+	forward_to = [otelcol.receiver.prometheus.local.receiver]
+}
+
+prometheus.scrape "postgres" {
+	targets    = [{"__address__" = "pg-exporter:9187", "instance" = "{{ host_alloy_postgres_instance }}"}]
+	job_name   = "prometheus.scrape.postgres"
+	forward_to = [otelcol.receiver.prometheus.local.receiver]
+}
+
+prometheus.scrape "pgbouncer" {
+	targets    = [{"__address__" = "pgbouncer-exporter:9127", "instance" = "{{ host_alloy_postgres_instance }}"}]
+	job_name   = "prometheus.scrape.pgbouncer"
 	forward_to = [otelcol.receiver.prometheus.local.receiver]
 }
 
@@ -25,6 +37,17 @@ discovery.relabel "logs" {
 		source_labels = ["__meta_docker_container_name"]
 		regex         = "/(.*)"
 		target_label  = "container"
+	}
+
+	// The compose labels keep the log streams the dashboards and alerts select.
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "compose_service"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		target_label  = "compose_project"
 	}
 }
 

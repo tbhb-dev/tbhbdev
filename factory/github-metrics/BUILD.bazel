@@ -22,6 +22,7 @@ GO_TARGETS = [
     "//factory/github-metrics/cmd/github-metrics:github-metrics_test",
     "//factory/github-metrics/deploy:deploy_test",
     "//factory/github-metrics/internal/backfill:backfill_test",
+    "//factory/github-metrics/internal/cmd/service/serve:serve_test",
     "//factory/github-metrics/internal/adapters/ghclient:ghclient_test",
     "//factory/github-metrics/internal/adapters/receiver:receiver_test",
     "//factory/github-metrics/internal/domain/reconcile:reconcile_test",

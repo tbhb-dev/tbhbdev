@@ -25,4 +25,4 @@ The repository contains no deployment definition for the worker. These facts are
 
 The maintainer who adds the first deployment resolves these facts and updates this page.
 
-The defaults are `localhost:7233`, the namespace `workflows`, and the task queue `coordination`.
+The defaults are `localhost:7233`, the namespace `factory`, and the task queue `coordination`.

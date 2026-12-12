@@ -298,6 +298,66 @@ def test_paid_segments_are_readable(path: str, permission: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "code", "permission"),
+    [
+        ("GET", "/orgs/tbhb-dev/packages", "allowed", "packages"),
+        (
+            "GET",
+            "/orgs/tbhb-dev/packages?package_type=container",
+            "allowed",
+            "packages",
+        ),
+        (
+            "GET",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events",
+            "allowed",
+            "packages",
+        ),
+        (
+            "GET",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events/versions",
+            "allowed",
+            "packages",
+        ),
+        (
+            "DELETE",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events",
+            "endpoint_denied",
+            "",
+        ),
+        (
+            "POST",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events/restore",
+            "endpoint_denied",
+            "",
+        ),
+        ("GET", "/orgs/tbhb-dev/packages/npm/tbhbdev-events", "endpoint_denied", ""),
+        (
+            "GET",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events/other",
+            "endpoint_denied",
+            "",
+        ),
+        (
+            "GET",
+            "/orgs/other-org/packages/container/tbhbdev-events",
+            "foreign_owner",
+            "",
+        ),
+    ],
+)
+def test_org_container_packages_are_readable_only(
+    method: str, path: str, code: str, permission: str
+) -> None:
+    decision = rules.check(method, path)
+    assert (decision.allowed, decision.code, decision.permission) == (
+        code == "allowed",
+        code,
+        permission,
+    )
+
+
 @pytest.mark.parametrize("path", VANITY_ENVIRONMENTS)
 @pytest.mark.parametrize(
     ("method", "suffix", "body"),
@@ -349,3 +409,22 @@ def test_vanity_environments_refuse_anything_else(
     assert rules.check(method, f"{path}{suffix}", body) == rules.Decision(
         allowed=False, code=code, path=f"{path}{suffix}"
     )
+
+
+@pytest.mark.parametrize(
+    ("owner", "allowed", "code"),
+    [("tbhb-dev", True, "allowed"), ("other", False, "foreign_owner")],
+)
+def test_rerun_failed_jobs_is_limited_to_owned_runs(
+    owner: str, allowed: bool, code: str
+) -> None:
+    path = f"/repos/{owner}/widget/actions/runs/7/rerun-failed-jobs"
+    decision = rules.check("POST", path)
+    assert (decision.allowed, decision.code) == (allowed, code)
+    assert decision.permission == ("actions" if allowed else "")
+
+
+@pytest.mark.parametrize("tail", ["x/rerun-failed-jobs", "7/rerun", "7/cancel"])
+def test_other_run_endpoints_stay_denied(tail: str) -> None:
+    path = f"/repos/tbhb-dev/widget/actions/runs/{tail}"
+    assert rules.check("POST", path).code == "endpoint_denied"

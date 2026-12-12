@@ -5,7 +5,8 @@
 name: release-components
 
 # Each merge to main releases the components it changed. A component is a path
-# listed in the RELEASE_COMPONENTS repository variable, plus factory/web and factory/bff.
+# listed in the RELEASE_COMPONENTS repository variable, plus factory/web, factory/bff
+# and factory/deploy.
 # The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` at the
 # checked-out main tip and a GitHub release with the component's merged pull
 # requests since the last tag as notes. The component's Compose file,
@@ -24,6 +25,11 @@ name: release-components
 # to the release. The last step pulls the image without credentials and fails
 # if the package is private, except on the first release of the component. An
 # administrator sets a new image package public after its first push.
+#
+# The binary job builds the factory/deploy release's `tbhbdev-deploy` for
+# linux/amd64 at the release tag, without stamping, and uploads it as
+# `tbhbdev-deploy_linux_amd64` with `tbhbdev-deploy_linux_amd64.sha256`. It skips
+# a release that already has the binary.
 #
 # A pull request that changes this workflow, the release scripts or the image
 # targets runs only the `rehearse` job: shell checks of the tag script against a
@@ -101,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
-          for component in factory/web factory/bff; do
+          for component in factory/web factory/bff factory/deploy; do
             if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
           done
           tags='{}'
@@ -119,13 +125,86 @@ jobs:
           done
           echo "tags=$tags" >>"$GITHUB_OUTPUT"
 
+  binary:
+    name: Publish the deploy agent binary
+    needs: release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    environment: component-release
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the triggering commit with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select the release without the binary
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ needs.release.outputs.tags }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -r '.["factory/deploy"] // empty' <<<"$TAGS")
+          if [[ -z $tag ]]; then
+            echo "No factory/deploy release tag; skipping."
+            exit 0
+          fi
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          if [[ $'\n'$assets$'\n' == *$'\ntbhbdev-deploy_linux_amd64.sha256\n'* ]]; then
+            echo "$tag already has the binary; skipping."
+            exit 0
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          # Build the files at the release tag, not at a newer main.
+          git checkout --detach "refs/tags/$tag"
+
+      - name: Set up Bazel for CI
+        if: steps.release.outputs.tag != ''
+        uses: ./.github/actions/setup-bazel-ci
+
+      - name: Build the binary and its checksum
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          bazelisk build --config=ci --nostamp \
+            --remote_download_outputs=toplevel \
+            //factory/deploy:tbhbdev-deploy_linux_amd64 //factory/deploy:tbhbdev-deploy_linux_amd64_checksum
+
+      - name: Upload the binary and its checksum
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # The binary is a cross build, so Bazel writes it under a transitioned
+          # output folder while the checksum stays in the plain bin folder.
+          # Read each path from cquery; it is relative to the execution root.
+          root="$(bazelisk info --config=ci execution_root)"
+          binary="$(bazelisk cquery --config=ci --nostamp --output=files \
+            //factory/deploy:tbhbdev-deploy_linux_amd64 2>/dev/null)"
+          checksum="$(bazelisk cquery --config=ci --nostamp --output=files \
+            //factory/deploy:tbhbdev-deploy_linux_amd64_checksum 2>/dev/null)"
+          binary="$root/$binary"
+          checksum="$root/$checksum"
+          digest="$(cut -d' ' -f1 "$checksum")"
+          echo "$digest  $binary" | sha256sum --check
+          gh release upload "$TAG" "$binary" "$checksum" --clobber
+
   image:
     name: Publish the ${{ matrix.service }} image
     needs: release
     strategy:
       fail-fast: false
       matrix:
-        service: [db, api, workflows, events, web, bff-web]
+        service: [db, api, workflows, events, web, bff-web, github-metrics]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release

@@ -9,14 +9,25 @@ repo_files(visibility = ["//factory/bff:__pkg__"])
 
 go_library(
     name = "httpin",
-    srcs = ["httpin.go"],
+    srcs = [
+        "auth.go",
+        "httpin.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/bff/internal/adapters/httpin",
     visibility = ["//factory/bff:__subpackages__"],
-    deps = ["//factory/api-clients/go"],
+    deps = [
+        "//factory/api-clients/go",
+        "//factory/auth/githubapp",
+        "//factory/auth/session",
+    ],
 )
 
 go_test(
     name = "httpin_test",
-    srcs = ["httpin_test.go"],
+    srcs = [
+        "auth_test.go",
+        "httpin_test.go",
+    ],
     embed = [":httpin"],
+    deps = ["//factory/auth/session"],
 )

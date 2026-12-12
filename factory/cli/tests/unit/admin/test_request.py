@@ -374,6 +374,25 @@ def test_wire_path_keeps_case_and_drops_the_query(fake: Fake) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "path", ["/orgs/tbhb-dev/packages", "/orgs/tbhb-dev/packages?package_type=npm"]
+)
+def test_the_package_listing_asks_for_containers(fake: Fake, path: str) -> None:
+    request.call(fake.runtime, "GET", path, None, "test")
+    sent = fake.requests[-1].url
+    assert (sent.path, sent.query) == (
+        "/orgs/tbhb-dev/packages",
+        b"package_type=container",
+    )
+
+
+def test_a_single_package_read_carries_no_query(fake: Fake) -> None:
+    request.call(
+        fake.runtime, "GET", "/orgs/tbhb-dev/packages/container/events?x=1", None, "t"
+    )
+    assert fake.requests[-1].url.query == b""
+
+
 def test_response_cap_boundary(fake: Fake) -> None:
     fake.reply = httpx2.Response(200, content=b"x" * request.MAX_RESPONSE)
     assert (

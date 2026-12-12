@@ -11,6 +11,7 @@ import yaml
 ROOT = next(Path(os.environ["TEST_SRCDIR"]).glob("*/ops"))
 APP = ROOT / "apps/registry"
 ROLE = ROOT / "ansible/roles/registry"
+PROOF = ROOT / "ansible/playbooks/registry-proof.yml"
 HASHES = {"pusher": "$2y$05$pushhash", "puller": "$2y$05$pullhash"}
 SECRETS = [*HASHES.values(), "tskey-auth-secret", "dns-token-secret"]
 VARS: dict[str, Any] = {
@@ -128,6 +129,66 @@ def test_the_tasks_write_secret_files_privately_and_hide_them() -> None:
         assert module["mode"] == "0600"
     (cron,) = (t for t in tasks if "ansible.builtin.cron" in t)
     assert cron["ansible.builtin.cron"]["weekday"] == "{{ registry_renew_weekday }}"
+
+
+def _proof_tasks() -> list[dict[str, Any]]:
+    (play,) = yaml.safe_load(PROOF.read_text())
+    assert play["hosts"] == "registry"
+    tasks: list[dict[str, Any]] = []
+    for task in play["tasks"]:
+        tasks += task.get("block", [task])
+    return tasks
+
+
+def test_the_proof_play_keeps_the_push_password_out_of_its_output() -> None:
+    tasks = _proof_tasks()
+    users = [t for t in tasks if "registry_push_password" in yaml.safe_dump(t)]
+    # The assert names the variable but never prints its value; the login hides it.
+    assert [t["name"] for t in users] == [
+        "Require the proof inputs",
+        "Log in as the push user",
+        "Read the tags the registry already holds for each cache image",
+    ]
+    (listing,) = (t for t in users if "ansible.builtin.uri" in t)
+    assert listing["no_log"] is True
+    (login,) = (t for t in users if "ansible.builtin.command" in t)
+    assert login["no_log"] is True
+    assert login["ansible.builtin.command"]["stdin"] == "{{ registry_push_password }}"
+    assert "registry_push_password" not in str(login["ansible.builtin.command"]["argv"])
+    assert "registry_password_hashes" not in PROOF.read_text()
+    (report,) = (t for t in tasks if "ansible.builtin.debug" in t)
+    msg = report["ansible.builtin.debug"]["msg"]
+    assert msg == "registry proof ok {{ registry_proof_digest }}"
+
+
+def test_the_proof_play_skips_check_mode_and_rejects_a_stored_cache_image() -> None:
+    (play,) = yaml.safe_load(PROOF.read_text())
+    stop = play["tasks"][1]
+    assert stop["name"] == "Stop before pushing in check mode"
+    assert stop["ansible.builtin.meta"] == "end_play"
+    assert stop["when"] == "ansible_check_mode"
+    names = [t["name"] for t in _proof_tasks()]
+    assert names.index("Require each cache image to be new to the registry") < (
+        names.index("Pull one image through each cache")
+    )
+
+
+def test_the_proof_play_pulls_by_digest_and_through_each_cache() -> None:
+    tasks = {t["name"]: t for t in _proof_tasks()}
+    pull = tasks["Pull the proof image back by digest"]["ansible.builtin.command"][
+        "argv"
+    ]
+    assert pull[-1] == "{{ registry_proof_repository }}@{{ registry_proof_digest }}"
+    cache = tasks["Pull one image through each cache"]
+    assert cache["loop"] == "{{ registry_proof_upstreams }}"
+    assert (
+        "default([])"
+        in yaml.safe_load(PROOF.read_text())[0]["vars"]["registry_proof_upstreams"]
+    )
+    digest = tasks["Read the pushed digest"]["ansible.builtin.set_fact"][
+        "registry_proof_digest"
+    ]
+    assert "sha256:[0-9a-f]{64}" in digest
 
 
 def _renew(tmp_path: Path, *, issued: str) -> list[str]:

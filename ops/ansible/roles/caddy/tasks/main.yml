@@ -68,9 +68,19 @@
         mode: "0644"
       register: caddy_config
 
+    - name: Look for the installed project files
+      ansible.builtin.stat:
+        path: "{{ caddy_project_dir }}/{{ item }}"
+      loop:
+        - compose.yaml
+        - Caddyfile
+      register: caddy_project_files
+
     - name: Apply the Caddy Compose project
       community.docker.docker_compose_v2:
         project_src: "{{ caddy_project_dir }}"
         wait: true
+      # Check mode on a fresh host reports the installs without making the files Compose needs.
+      when: not ansible_check_mode or caddy_project_files.results | map(attribute='stat.exists') | min
       environment:
-        CADDY_CONFIG_CHECKSUM: "{{ caddy_config.checksum }}"
+        CADDY_CONFIG_CHECKSUM: "{{ caddy_config.checksum | default('') }}"

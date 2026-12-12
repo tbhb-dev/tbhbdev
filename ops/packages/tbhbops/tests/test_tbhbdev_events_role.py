@@ -67,14 +67,12 @@ def test_the_listener_serves_only_the_grafana_and_tbhb_routes() -> None:
     assert events["environment"] == {"TBHBDEV_EVENTS_TAILSCALE_ROUTES": "grafana,tbhb"}
 
 
-def test_the_credentials_and_the_tunnel_token_are_read_only_file_secrets() -> None:
+def test_the_tunnel_token_is_a_read_only_file_secret() -> None:
     compose = _compose(
-        tbhbdev_events_nats_creds_file="/etc/events/nats.creds",
         tbhbdev_events_tunnel_image="tunnel.example/cloudflared" + DIGEST,
         tbhbdev_events_tunnel_token_file="/etc/events/tunnel_token",
     )
     assert compose["secrets"] == {
-        "nats_creds": {"file": "/etc/events/nats.creds"},
         "tunnel_token": {"file": "/etc/events/tunnel_token"},
     }
     tunnel = compose["services"]["tunnel"]

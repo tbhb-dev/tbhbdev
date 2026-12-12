@@ -11,6 +11,7 @@ allow:
 
 components:
   cmd: {in: cmd/github-metrics}
+  serve: {in: internal/cmd/service/serve}
   backfill: {in: internal/backfill}
   deploy: {in: deploy}
   ghclient: {in: internal/adapters/ghclient}
@@ -31,11 +32,15 @@ vendors:
   repofilter: {in: go.tbhb.dev/tbhbdev/factory/support/repofilter}
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
   otel: {in: go.opentelemetry.io/otel/**}
+  otelslog: {in: go.opentelemetry.io/contrib/bridges/otelslog}
   otlp: {in: go.opentelemetry.io/proto/otlp/**}
   protobuf: {in: google.golang.org/protobuf/proto}
 
 deps:
   cmd:
+    mayDependOn: [receiver, serve]
+    canUse: [output]
+  serve:
     mayDependOn:
       - ghclient
       - receiver
@@ -44,7 +49,7 @@ deps:
       - store
       - telemetry
       - worker
-    canUse: [otel, githubapp, output, support-telemetry, repofilter]
+    canUse: [otel, githubapp, support-telemetry, repofilter]
   backfill:
     mayDependOn: [backfill, ghclient]
     canUse: [githubapp]
@@ -67,7 +72,7 @@ deps:
     canUse: [bbolt]
   telemetry:
     mayDependOn: [telemetry]
-    canUse: [otel, otlp, protobuf]
+    canUse: [otel, otelslog, otlp, protobuf]
   deploy:
     mayDependOn: [deploy]  # no imports from the module; go-arch-lint rejects an empty list
   version:

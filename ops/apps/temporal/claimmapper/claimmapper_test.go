@@ -76,9 +76,9 @@ func TestLeafIsLimitedToHostHealth(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct{ api, namespace string }{
-		{"TerminateWorkflowExecution", "workflows"},
+		{"TerminateWorkflowExecution", "factory"},
 		{"TerminateWorkflowExecution", healthNamespace},
-		{"PollWorkflowTaskQueue", "workflows"},
+		{"PollWorkflowTaskQueue", "factory"},
 		{"CreateSchedule", healthNamespace},
 		{"RegisterNamespace", ""},
 		{"AddOrUpdateRemoteCluster", ""},

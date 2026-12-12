@@ -31,6 +31,7 @@ MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
+PACKAGES = re.compile(rf"{ORG}/packages(?:/{_PART})*")
 ORG_REPOS = re.compile(rf"{ORG}/repos")
 RUNNER_GROUP = re.compile(rf"{ORG}/actions/runner-groups/[0-9]+")
 RUNNER_REPOS = re.compile(
@@ -97,6 +98,7 @@ FAMILIES = (
         "organization_actions_variables",
     ),
     (rf"{_REPO}/actions/variables(?:/{_PART})?", "actions_variables"),
+    (rf"{_REPO}/actions/runs/[0-9]+/rerun-failed-jobs", "actions"),
     (rf"{_REPO}/environments(?:/{_PART})?", "administration"),
     (VANITY_BRANCH_POLICIES.pattern, "administration"),
     # GitHub refuses ``secrets`` and ``actions_variables`` on environment paths.
@@ -130,6 +132,8 @@ FAMILIES = (
         rf"{ORG}/actions/(?:hosted|larger)-runners(?:/{_PART})*",
         "organization_self_hosted_runners",
     ),
+    # Only a GET reaches these: explicit_refusal refuses every other method.
+    (rf"{ORG}/packages(?:/container/{_PART}(?:/versions)?)?", "packages"),
     (rf"{_REPO}/contents(?:/{_PART})*", "contents"),
     (
         rf"{_REPO}/pulls(?:/[0-9]+)?(?:/(?:reviews|comments|requested_reviewers)(?:/[0-9]+)?)?",
@@ -390,9 +394,10 @@ def explicit_refusal(
     protected: frozenset[str] | None,
     release_app_id: int | None,
 ) -> str:
-    if method == "DELETE" and re.fullmatch(
-        rf"{ORG}/issue-(?:types|fields)(?:/[0-9]+)?", path
-    ):
+    if (
+        method == "DELETE"
+        and re.fullmatch(rf"{ORG}/issue-(?:types|fields)(?:/[0-9]+)?", path)
+    ) or (method != "GET" and PACKAGES.fullmatch(path)):
         return "endpoint_denied"
     if (method != "GET" and set(path.split("/")) & PAID) or (
         "security_and_analysis" in fields(body)

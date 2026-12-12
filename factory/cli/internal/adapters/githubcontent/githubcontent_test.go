@@ -30,7 +30,10 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
 )
 
-const issuePath = "/repos/o/n/issues/7"
+const (
+	issuePath   = "/repos/o/n/issues/7"
+	commentKind = "issue-comment"
+)
 
 // rig is a local HTTPS server that plays GitHub. Each read of the issue returns the next body.
 type rig struct {
@@ -311,7 +314,7 @@ func newSender(t *testing.T, srv *rig, audit io.Writer) write.Sender {
 
 	var registry kind.Registry
 
-	for _, name := range []string{string(ref.Issue), string(ref.Release)} {
+	for _, name := range []string{string(ref.Issue), string(ref.Release), commentKind} {
 		err := registry.Register(kind.Kind{
 			Name: name, Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
 			Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
@@ -423,5 +426,29 @@ func TestSendCreatesADraftRelease(t *testing.T) {
 	want := "{\"tag_name\":\"v1.2.3\",\"name\":\"v1.2.3\",\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
 	if sent := srv.sentSnapshot()["POST /repos/o/n/releases"]; sent != want {
 		t.Fatalf("sent = %q, want %q", sent, want)
+	}
+}
+
+func TestSendCommentPostsTheWholeBodyAsAComment(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+	reference := ref.Ref{
+		Kind: commentKind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
+	}
+	body := "# Heading\n\ntext\n"
+	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
+
+	_, err := newSender(t, srv, io.Discard).Send(t.Context(), reference, patch, write.ApplyOptions{
+		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := srv.sentSnapshot()
+	if got := sent["POST "+issuePath+"/comments"]; got != "{\"body\":\"# Heading\\n\\ntext\\n\"}\n" ||
+		sent["PATCH "+issuePath] != "" {
+		t.Fatalf("sent = %v, want one comment with the whole body", sent)
 	}
 }

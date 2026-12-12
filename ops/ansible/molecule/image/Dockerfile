@@ -67,6 +67,8 @@ RUN useradd --create-home --shell /bin/bash ops \
     && printf 'ops ALL=(ALL:ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/ops \
     && chmod 0440 /etc/sudoers.d/ops
 
+FROM docker_engine AS caddy
+
 FROM base AS kvm_host
 # A lab node has a package index, which the role's check run needs to
 # resolve the KVM packages. The base image drops it.
@@ -92,6 +94,11 @@ RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources \
 FROM base AS codex_cli
 
 FROM base AS cue_cli
+
+FROM base AS sandbox_runtime
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nodejs npm bubblewrap socat ripgrep \
+    && rm -rf /var/lib/apt/lists/*
 
 FROM base AS claude_code
 

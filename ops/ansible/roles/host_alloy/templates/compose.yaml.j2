@@ -7,14 +7,19 @@ services:
     # The default runtime of the data host is runsc, which cannot reach the Docker socket.
     runtime: runc
     restart: unless-stopped
+    user: "{{ host_alloy_container_id }}:{{ host_alloy_container_id }}"
+    # The numeric group of the Docker socket lets the non-root user read it.
+    group_add: ["{{ host_alloy_docker_socket.stat.gid }}"]
+    cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    mem_limit: {{ host_alloy_memory }}
     command:
       - run
       - --stability.level=public-preview
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
     # The project publishes no port; containers on the network reach Alloy by name.
-    networks: [temporal]
+    networks: [temporal, postgres_default]
     environment:
       ALLOY_CONFIG_SHA256: "{{ lookup('ansible.builtin.template', 'config.alloy.j2') | hash('sha256') }}"
       ALLOY_ENVIRONMENT: "{{ host_alloy_environment }}"
@@ -24,11 +29,13 @@ services:
     volumes:
       - ./config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - data:/var/lib/alloy/data
+      - alloy-data:/var/lib/alloy/data
 
 volumes:
-  data:
+  alloy-data:
 
 networks:
   temporal:
+    external: true
+  postgres_default:
     external: true

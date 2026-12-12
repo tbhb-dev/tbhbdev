@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package main
+package serve
 
 import (
 	"bytes"
@@ -192,12 +192,12 @@ func TestRunWithoutReconciler(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
 	done := make(chan error, 1)
 
-	go func() { done <- run(ctx, addr, "*/*", log) }()
+	go func() { done <- run(ctx, addr, "*/*", "test", log) }()
 
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 
-	for probe(addr) != nil {
+	for !healthy(addr) {
 		select {
 		case err := <-done:
 			t.Fatalf("service exited before it was healthy: %v", err)
@@ -324,7 +324,7 @@ func runQueuedJob(t *testing.T) int {
 
 	log := slog.New(slog.NewJSONHandler(stopAfterRecord{stop: cancel}, nil))
 
-	err = run(ctx, "127.0.0.1:0", "*/*", log)
+	err = run(ctx, "127.0.0.1:0", "*/*", "test", log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,59 +460,104 @@ func TestRunRefusesUnusableRepositoryList(t *testing.T) {
 	t.Parallel()
 
 	for _, list := range []string{"", "example", "example/a,", "example/?"} {
-		err := run(t.Context(), "127.0.0.1:0", list, slog.New(slog.DiscardHandler))
+		err := run(t.Context(), "127.0.0.1:0", list, "test", slog.New(slog.DiscardHandler))
 		if err == nil || !strings.Contains(err.Error(), "TBHBDEV_GITHUB_METRICS_REPOSITORIES") {
 			t.Errorf("run with list %q: error = %v, want a refusal naming the setting", list, err)
 		}
 	}
 }
 
-func TestHealthcheckDiagnostics(t *testing.T) {
-	t.Parallel()
-
-	unreachable := httptest.NewUnstartedServer(nil)
-	closedAddr := unreachable.Listener.Addr().String()
-	unreachable.Close()
-
-	unhealthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(unhealthy.Close)
-
-	healthy := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	t.Cleanup(healthy.Close)
-
-	tests := []struct {
-		name     string
-		addr     string
-		wantDiag string
-		wantCode int
-	}{
-		{name: "healthy", addr: healthy.Listener.Addr().String(), wantCode: 0, wantDiag: ""},
-		{name: "unreachable", addr: closedAddr, wantCode: 1, wantDiag: "health check"},
-		{name: "unhealthy", addr: unhealthy.Listener.Addr().String(), wantCode: 1, wantDiag: "503"},
-		{name: "bad address", addr: "not an address", wantCode: 1, wantDiag: "listen address"},
+// healthy reports whether the service on addr answers its health endpoint with 200.
+func healthy(addr string) bool {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+addr+"/healthz", nil)
+	if err != nil {
+		return false
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
 
-			var stderr bytes.Buffer
+	_ = resp.Body.Close()
 
-			code := runHealthcheck(test.addr, &stderr)
-			if code != test.wantCode {
-				t.Errorf("runHealthcheck(%q) = %d, want %d", test.addr, code, test.wantCode)
-			}
+	return resp.StatusCode == http.StatusOK
+}
 
-			got := stderr.String()
-			if test.wantDiag == "" && got != "" {
-				t.Errorf("diagnostic = %q, want none", got)
-			}
+func TestShutdownSharesOneDeadline(t *testing.T) {
+	t.Parallel()
 
-			if !strings.Contains(got, test.wantDiag) {
-				t.Errorf("diagnostic = %q, want it to contain %q", got, test.wantDiag)
-			}
-		})
+	const timeout = 200 * time.Millisecond
+
+	clock := newShutdownClock(timeout)
+	start := time.Now()
+
+	// The server and metric shutdown stalls until the shared deadline.
+	serveCtx, cancel := clock.context(context.Background())
+	<-serveCtx.Done()
+	cancel()
+
+	var out bytes.Buffer
+
+	stalled := func(ctx context.Context) error {
+		<-ctx.Done()
+
+		return ctx.Err()
+	}
+
+	flushLogs(context.Background(), clock, slog.New(slog.NewTextHandler(&out, nil)), stalled)
+
+	if elapsed := time.Since(start); elapsed >= timeout+timeout/2 {
+		t.Fatalf("shutdown took %v, want about one %v window", elapsed, timeout)
+	}
+
+	if !strings.Contains(out.String(), "log export did not finish") {
+		t.Fatalf("missing warning in %q", out.String())
+	}
+}
+
+func TestFlushLogsFailureOnlyWarns(t *testing.T) {
+	t.Parallel()
+
+	var out bytes.Buffer
+
+	failing := func(context.Context) error { return errFloorRead }
+
+	flushLogs(context.Background(), newShutdownClock(time.Second), slog.New(slog.NewTextHandler(&out, nil)), failing)
+
+	if !strings.Contains(out.String(), "log export did not finish") {
+		t.Fatalf("missing warning in %q", out.String())
+	}
+
+	if strings.Contains(out.String(), errFloorRead.Error()) {
+		t.Fatalf("warning leaks the export error: %q", out.String())
+	}
+}
+
+func TestFlushLogsAfterDeadlineDoesNotBlock(t *testing.T) {
+	t.Parallel()
+
+	clock := newShutdownClock(time.Nanosecond)
+	_, cancel := clock.context(context.Background())
+
+	cancel()
+	time.Sleep(time.Millisecond)
+
+	done := make(chan struct{})
+
+	go func() {
+		flushLogs(context.Background(), clock, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+			func(ctx context.Context) error {
+				<-ctx.Done()
+
+				return ctx.Err()
+			})
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("flushLogs blocked past the deadline")
 	}
 }

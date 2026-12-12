@@ -8,7 +8,7 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from importlib.resources import files
-from typing import NamedTuple, cast
+from typing import cast
 lazy from pathlib import Path
 
 import httpx2
@@ -16,6 +16,12 @@ import httpx2
 from tbhbdev import secrets
 from tbhbdev.admin import approvals
 from tbhbdev.admin.audit import Audit, RefusedError, record
+from tbhbdev.admin.environment import (
+    Environment,
+    json_list,
+    weakens_environment,
+    whole_number,
+)
 from tbhbdev.admin.policy import paths, rules, ruleset
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
@@ -26,18 +32,13 @@ lazy from tbhbdev.support.json import JSON
 MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404
-RELEASE_BRANCH_POLICIES = rules.Decision(
-    allowed=True,
-    code="allowed",
-    path=f"{rules.RELEASE_ENVIRONMENT}/deployment-branch-policies",
-    permission="administration",
-)
 APP_INSTALLATIONS = rules.Decision(
     allowed=True,
     code="allowed",
     path=f"/orgs/{rules.OWNER}/installations?per_page=100",
     permission="organization_administration",
 )
+ORG_PACKAGES = rf"/orgs/{paths.PART}/packages"
 MAIN_BRANCH = {"name": "main", "type": "branch"}
 AUTHORIZATION = "Authorization"
 TOKEN_PERMISSION_NAMES = {
@@ -92,6 +93,12 @@ def scope(decision: rules.Decision, method: str) -> tuple[str, dict[str, str]]:
         else TOKEN_PERMISSION_NAMES.get(decision.permission, decision.permission)
     )
     return target, {permission: "read" if method == "GET" else "write"}
+
+
+def package_query(method: str, target: str) -> str:
+    """GitHub needs a package type on the org listing; only containers are read."""
+    listing = method == "GET" and re.fullmatch(ORG_PACKAGES, target)
+    return "?package_type=container" if listing else ""
 
 
 def enabled(marker: Path) -> bool:
@@ -182,29 +189,6 @@ def send(
         raise RefusedError(msg) from None
 
 
-class Environment(NamedTuple):
-    """What a write to an existing environment could undo."""
-
-    reviewers: frozenset[tuple[str, int]]
-    branches: object
-    wait_timer: int
-
-
-def whole_number(value: object) -> int:
-    """A JSON integer; a bool, float or string would truncate or convert."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        # The caller maps any ValueError to a refusal and drops its text.
-        raise ValueError(value)  # noqa: TRY004  # pragma: no mutate
-    return value
-
-
-def json_list[T](value: T) -> T:
-    """VALUE itself once it is a JSON array; an object or string would be misread."""
-    if not isinstance(value, list):
-        raise ValueError(value)  # noqa: TRY004  # pragma: no mutate
-    return value
-
-
 def existing_environment(
     runtime: Runtime, path: str, reason: str
 ) -> Environment | None:
@@ -283,25 +267,18 @@ def verified_release_app_id(
     return app_id if matches else None
 
 
-def weakens_environment(
-    current: Environment,
-    wanted: frozenset[tuple[str, int]],
-    *,
-    check_branches: bool,
-    custom: bool,
-) -> bool:
-    """Whether the update would drop a reviewer, branch guard or wait timer."""
-    if current.reviewers and current.reviewers != wanted:
-        return True
-    if (check_branches or current.branches is not None) and not (
-        rules.safe_branch_policy(current.branches, custom=custom)
-    ):
-        return True
-    return current.wait_timer > 0
+def branch_policies(environment: str) -> rules.Decision:
+    """The fixed branch policy endpoint of a main-only ENVIRONMENT."""
+    return rules.Decision(
+        allowed=True,
+        code="allowed",
+        path=f"{environment}/deployment-branch-policies",
+        permission="administration",
+    )
 
 
 def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> bool:
-    """Preserve existing guards and report whether to add the release branch."""
+    """Preserve existing guards and report whether to add the main branch policy."""
     # The cast string has no runtime effect, so mutating it changes nothing.
     wanted = rules.requested_reviewers(
         cast("JSON", body)  # pragma: no mutate
@@ -311,16 +288,20 @@ def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> 
     main_only = bool(rules.MAIN_ONLY_ENVIRONMENT.fullmatch(normalized)) and not wanted
     current = existing_environment(runtime, path, reason)
     if current is None:
-        return release
+        return main_only
     if weakens_environment(current, wanted, check_branches=release, custom=main_only):
         msg = "protection_weakening"
         raise RefusedError(msg)
-    if not release:
+    if not main_only:
         return False
 
     status, text, redacted = internal_call(
-        runtime, "GET", RELEASE_BRANCH_POLICIES, reason
+        runtime, "GET", branch_policies(normalized), reason
     )
+    if status == HTTP_NOT_FOUND and current.branches is None:
+        # GitHub answers 404 for the policies of an environment with no branch
+        # policy at all, which is the same as an empty list.
+        return True
     try:
         if status != HTTP_OK or redacted:
             msg = "environment_unreadable"
@@ -406,6 +387,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     )
     # fold=None survives: None is as falsy as False.
     wire = rules.normalize(path, fold=False)  # pragma: no mutate
+    wire += package_query(method, decision.path)
     decisions: tuple[str, ...] = ()
     if not dry_run and method == "POST" and decision.code == "protection_weakening":
         app_id = verified_release_app_id(runtime, decision.path, body, reason)
@@ -451,7 +433,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     branch_status, branch_response, _ = internal_call(
         runtime,
         "POST",
-        RELEASE_BRANCH_POLICIES,
+        branch_policies(decision.path),
         reason,
         json.dumps(MAIN_BRANCH, sort_keys=True, separators=(",", ":")).encode(),
     )
