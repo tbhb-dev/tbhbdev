@@ -134,7 +134,9 @@ func versionCommand(writer *output.Writer) *cobra.Command {
 // serveCommand returns the serve leaf. It runs the HTTP server and the Temporal worker until ctx is canceled, and
 // exports the run as a span.
 func serveCommand(ctx context.Context, listen string) *cobra.Command {
-	options := servecmd.Options{Version: version}
+	var options servecmd.Options
+
+	options.Version = version
 
 	leaf := new(cobra.Command)
 	leaf.Use = "serve"
@@ -168,7 +170,11 @@ func serveCommand(ctx context.Context, listen string) *cobra.Command {
 			return 0
 		})
 
-		return runErr
+		if runErr != nil {
+			return fmt.Errorf("serve: %w", runErr)
+		}
+
+		return nil
 	}
 
 	return leaf

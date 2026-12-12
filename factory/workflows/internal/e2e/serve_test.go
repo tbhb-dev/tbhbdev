@@ -25,6 +25,8 @@ const drainWindow = 30 * time.Second
 // TestServeRunsTheWorkerThenDrainsOnSIGTERM starts serve against the Temporal dev server: /healthz turns 200, the
 // deployment's build can be promoted and version-check passes, and SIGTERM ends the run with exit 0 in time.
 func TestServeRunsTheWorkerThenDrainsOnSIGTERM(t *testing.T) {
+	t.Parallel()
+
 	var options testsuite.DevServerOptions
 
 	options.ExistingPath = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEMPORAL_CLI"))
@@ -77,19 +79,7 @@ func TestServeRunsTheWorkerThenDrainsOnSIGTERM(t *testing.T) {
 
 	defer rpc.Close()
 
-	handle := rpc.WorkerDeploymentClient().GetHandle(deployment)
-
-	require.Eventually(t, func() bool {
-		_, promoteErr := handle.SetCurrentVersion(t.Context(), sdk.WorkerDeploymentSetCurrentVersionOptions{
-			BuildID:                 buildID,
-			ConflictToken:           nil,
-			Identity:                "",
-			IgnoreMissingTaskQueues: false,
-			AllowNoPollers:          false,
-		})
-
-		return promoteErr == nil
-	}, 30*time.Second, 200*time.Millisecond, "the serve worker never registered its version")
+	promote(t, rpc.WorkerDeploymentClient().GetHandle(deployment))
 
 	code, out := run(t.Context(), checkLeaf, addressFlag, dial.HostPort, "--deployment-name", deployment,
 		"--build-id", buildID)

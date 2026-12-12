@@ -24,5 +24,4 @@ go_test(
     srcs = ["serve_internal_test.go"],
     embed = [":serve"],
     visibility = ["//factory/workflows:__pkg__"],
-    deps = ["@io_temporal_go_sdk//client"],
 )

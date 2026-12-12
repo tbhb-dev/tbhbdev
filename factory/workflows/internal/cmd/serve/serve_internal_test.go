@@ -10,46 +10,38 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	sdk "go.temporal.io/sdk/client"
 )
 
 var errRefused = errors.New("connection refused")
 
-// TestConnectRetriesAfterAFailedDial fails the first dial and expects a second attempt to succeed.
-func TestConnectRetriesAfterAFailedDial(t *testing.T) {
+// TestRetryAfterAFailedDial fails the first dial and expects a second attempt to succeed.
+func TestRetryAfterAFailedDial(t *testing.T) {
 	t.Parallel()
 
 	calls := 0
 
-	dial := func(context.Context, sdk.Options) (sdk.Client, error) {
+	dial := func(context.Context) error {
 		calls++
 		if calls == 1 {
-			return nil, errRefused
+			return errRefused
 		}
 
-		return nil, nil //nolint:nilnil // The test needs no client, only the attempt count.
+		return nil
 	}
 
-	var options sdk.Options
-
-	_, err := connect(t.Context(), dial, options, time.Millisecond)
+	err := retry(t.Context(), dial, time.Millisecond)
 	if err != nil || calls != 2 {
-		t.Fatalf("connect: error %v after %d dials, want nil after 2", err, calls)
+		t.Fatalf("retry: error %v after %d dials, want nil after 2", err, calls)
 	}
 }
 
-// TestConnectGivesUp returns the last dial error once the attempts run out.
-func TestConnectGivesUp(t *testing.T) {
+// TestRetryGivesUp returns the last dial error once the attempts run out.
+func TestRetryGivesUp(t *testing.T) {
 	t.Parallel()
 
-	dial := func(context.Context, sdk.Options) (sdk.Client, error) { return nil, errRefused }
-
-	var options sdk.Options
-
-	_, err := connect(t.Context(), dial, options, time.Millisecond)
+	err := retry(t.Context(), func(context.Context) error { return errRefused }, time.Millisecond)
 	if !errors.Is(err, errRefused) {
-		t.Fatalf("connect: error %v, want %v", err, errRefused)
+		t.Fatalf("retry: error %v, want %v", err, errRefused)
 	}
 }
 

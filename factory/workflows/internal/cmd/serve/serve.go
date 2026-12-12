@@ -63,19 +63,14 @@ type Options struct {
 // packages add their registrations here.
 func Register(worker.Registry) {}
 
-// dialFunc opens a Temporal client.
-type dialFunc func(context.Context, sdk.Options) (sdk.Client, error)
-
-// connect dials until a dial succeeds, the attempts run out, or ctx ends. It returns the last dial error.
-func connect(ctx context.Context, dial dialFunc, options sdk.Options, delay time.Duration) (sdk.Client, error) {
+// retry calls dial until it succeeds, the attempts run out, or ctx ends. It returns the last dial error.
+func retry(ctx context.Context, dial func(context.Context) error, delay time.Duration) error {
 	var err error
 
 	for attempt := range dialAttempts {
-		var rpc sdk.Client
-
-		rpc, err = dial(ctx, options)
+		err = dial(ctx)
 		if err == nil {
-			return rpc, nil
+			return nil
 		}
 
 		if attempt == dialAttempts-1 {
@@ -84,12 +79,12 @@ func connect(ctx context.Context, dial dialFunc, options sdk.Options, delay time
 
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("dial Temporal at %s: %w", options.HostPort, errors.Join(err, ctx.Err()))
+			return fmt.Errorf("dial Temporal: %w", errors.Join(err, ctx.Err()))
 		case <-time.After(delay):
 		}
 	}
 
-	return nil, fmt.Errorf("dial Temporal at %s: %w", options.HostPort, err)
+	return fmt.Errorf("dial Temporal: %w", err)
 }
 
 // setTLS gives the dial options TLS settings from the options. It leaves them plaintext when none is set.
@@ -208,9 +203,20 @@ func poll(ctx context.Context, options Options, running *atomic.Bool, served <-c
 		return err
 	}
 
-	rpc, err := connect(ctx, sdk.DialContext, dial, dialDelay)
+	var rpc sdk.Client
+
+	err = retry(ctx, func(ctx context.Context) error {
+		var dialErr error
+
+		rpc, dialErr = sdk.DialContext(ctx, dial)
+		if dialErr != nil {
+			return fmt.Errorf("connect: %w", dialErr)
+		}
+
+		return nil
+	}, dialDelay)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: %w", options.Address, err)
 	}
 	defer rpc.Close()
 
@@ -218,8 +224,11 @@ func poll(ctx context.Context, options Options, running *atomic.Bool, served <-c
 
 	workerOptions.WorkerStopTimeout = drainTimeout
 	workerOptions.DeploymentOptions = worker.DeploymentOptions{
-		UseVersioning:             true,
-		Version:                   worker.WorkerDeploymentVersion{DeploymentName: options.DeploymentName, BuildID: options.BuildID},
+		UseVersioning: true,
+		Version: worker.WorkerDeploymentVersion{
+			DeploymentName: options.DeploymentName,
+			BuildID:        options.BuildID,
+		},
 		DefaultVersioningBehavior: workflow.VersioningBehaviorAutoUpgrade,
 	}
 
