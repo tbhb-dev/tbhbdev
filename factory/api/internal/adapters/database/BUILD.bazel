@@ -9,7 +9,10 @@ repo_files(visibility = ["//factory/api:__subpackages__"])
 
 go_library(
     name = "database",
-    srcs = ["database.go"],
+    srcs = [
+        "database.go",
+        "sessions.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/adapters/database",
     visibility = ["//factory/api:__subpackages__"],
     deps = [

@@ -31,13 +31,17 @@ func OpenFile(path string) (*DB, error) {
 		return nil, fmt.Errorf("read DATABASE_URL file: %w", err)
 	}
 
-	// Queries without arguments use the simple protocol, so PgBouncer in
-	// transaction mode never sees a prepared statement that a later server
-	// connection would lack. The connector parses the URL now and connects on
-	// first use, so a database that is down does not stop the start.
-	connector, err := pq.NewConnector(strings.TrimSpace(string(data)))
+	config, err := pq.NewConfig(strings.TrimSpace(string(data)))
 	if err != nil {
 		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
+	}
+
+	// Send Parse and Bind together on an unnamed statement, so PgBouncer
+	// cannot release the server connection between them in transaction mode.
+	config.BinaryParameters = true
+	connector, err := pq.NewConnectorConfig(config)
+	if err != nil {
+		return nil, fmt.Errorf("configure database connector: %w", err)
 	}
 
 	pool := sql.OpenDB(connector)

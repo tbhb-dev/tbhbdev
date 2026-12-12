@@ -26,7 +26,10 @@ exports_files(
         "go.mod",
         "go.sum",
     ],
-    visibility = ["//factory/auth:__subpackages__"],
+    visibility = [
+        "//factory/api:__pkg__",
+        "//factory/auth:__subpackages__",
+    ],
 )
 
 GO_TARGETS = [
