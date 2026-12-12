@@ -13,6 +13,9 @@ Environment="WEB_ORIGIN={{ deploy_agent_web_origin }}"
 {% if deploy_agent_github_client_id is defined %}
 Environment="GITHUB_CLIENT_ID={{ deploy_agent_github_client_id }}"
 {% endif %}
+{% if deploy_agent_registry is defined and deploy_agent_registry | length > 0 %}
+Environment="DOCKER_CONFIG={{ deploy_agent_dir }}/.docker"
+{% endif %}
 
 [Install]
 WantedBy=multi-user.target

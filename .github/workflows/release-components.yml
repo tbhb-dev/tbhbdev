@@ -47,6 +47,11 @@ on:
       - lib/rules/repo/tests/release_rehearsal_test.sh
       - lib/rules/repo/tests/testdata/image_layout/**
   workflow_dispatch:
+    inputs:
+      delete_public_internal_packages:
+        description: Delete internal packages from GHCR (only after dqt and prd roll out to internal digests)
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -377,14 +382,17 @@ jobs:
           fi
           gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
 
+  # Only delete public GHCR packages on an explicit workflow_dispatch after both
+  # dqt and prd have rolled out to internal digests and no rollback lock names GHCR.
   cleanup:
     name: Delete internal packages from the public registry
     needs: [release, image]
     if: >-
+      github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
       !cancelled() &&
       needs.image.result == 'success' &&
-      vars.DELETE_PUBLIC_INTERNAL_PACKAGES == 'true'
+      inputs.delete_public_internal_packages
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     environment: component-release

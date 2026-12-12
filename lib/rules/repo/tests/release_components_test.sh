@@ -116,6 +116,10 @@ cleanup_job=$(awk '
   in_cleanup && /^  [a-z]+:$/ { exit }
   in_cleanup { print }
 ' "$workflow")
+if ! grep -Fq "github.event_name == 'workflow_dispatch'" <<<"$cleanup_job" || ! grep -Fq 'inputs.delete_public_internal_packages' <<<"$cleanup_job"; then
+  echo 'FAIL: cleanup job must only run on workflow_dispatch with delete_public_internal_packages' >&2
+  exit 1
+fi
 # shellcheck disable=SC2016 # Match the literal workflow source.
 if ! grep -Fq '/orgs/$OWNER/packages/container/' <<<"$cleanup_job" || ! grep -Fq 'DELETE' <<<"$cleanup_job"; then
   echo 'FAIL: cleanup job must delete internal packages from GHCR once gated' >&2
