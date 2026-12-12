@@ -61,7 +61,7 @@
     fail_msg: "npm is missing from {{ sandbox_runtime_path }}; install Node.js before sandbox-runtime"
     quiet: true
 
-- name: Create the version directory
+- name: Create the staging directory
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
@@ -71,7 +71,7 @@
     - /opt/tbhbdev
     - "{{ sandbox_runtime_root }}"
     - "{{ sandbox_runtime_dir }}"
-  register: sandbox_runtime_version_dir
+  register: sandbox_runtime_staging_dir
 
 - name: Place the manifest and lock
   ansible.builtin.copy:
@@ -89,7 +89,8 @@
     path: "{{ sandbox_runtime_dir }}/node_modules/.bin/srt"
   register: sandbox_runtime_installed
 
-# npm ci installs only what the lock names and fails with EINTEGRITY when a
+# The directory is new for each manifest and lock, so npm ci never touches the
+# set the active link points at. npm ci installs only what the lock names and fails with EINTEGRITY when a
 # tarball's digest differs from the lock's. Scripts stay off.
 - name: Install the locked package
   ansible.builtin.command:
@@ -115,9 +116,21 @@
     quiet: true
   when: not ansible_check_mode
 
-# The switch is its own step. Pointing the link back at an older version
+# The staged set runs as the agent account before anything points at it, so a
+# broken install fails the run with the active set untouched.
+- name: Run the staged srt as the agent account
+  ansible.builtin.command:
+    argv: ["{{ sandbox_runtime_dir }}/node_modules/.bin/srt", --help]
+  environment:
+    PATH: "{{ sandbox_runtime_path }}"
+  become: true
+  become_user: "{{ sandbox_runtime_account }}"
+  changed_when: false
+  when: not ansible_check_mode
+
+# The switch is its own step. Pointing the link back at an older directory
 # rolls it back.
-- name: Point the active link at this version
+- name: Point the active link at this install
   ansible.builtin.file:
     src: "{{ sandbox_runtime_dir }}"
     dest: "{{ sandbox_runtime_link }}"
@@ -138,7 +151,7 @@
     state: link
     force: "{{ ansible_check_mode }}"
 
-- name: Run srt as the agent account
+- name: Run srt through the command link as the agent account
   ansible.builtin.command:
     argv: ["{{ sandbox_runtime_bin }}", --help]
   environment:

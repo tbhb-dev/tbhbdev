@@ -6,9 +6,10 @@ argument_specs:
       - >-
           Installs the npm package named in files/package.json with npm ci against files/package-lock.json,
           so a tarball whose integrity digest differs from the lock fails the run. The version unpacks into
-          <root>/<version>/, owned by root and outside every write root, and the link <root>/current and the
-          command link point at it. A missing dependency on Linux (bwrap, socat or ripgrep, by absolute path)
-          or a missing npm fails the run before anything is installed.
+          <root>/<version>-<digest of the manifest and lock>/, owned by root and outside every write root. The
+          staged srt runs as the agent account, and only then do the link <root>/current and the command link
+          point at it, so a lock refresh never changes the active install. A missing dependency on Linux (bwrap,
+          socat or ripgrep, by absolute path) or a missing npm fails the run before anything is installed.
     options:
       sandbox_runtime_account:
         type: str
