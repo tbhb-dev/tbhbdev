@@ -1,0 +1,30 @@
+error: postcondition not satisfied
+  --> /Users/agent/Code/github.com/tbhb-dev/tbhbdev/.worktrees/agent-tbhbdev-spikecan-30c6/docs/spikes/verus-temporal-workflows/verus/seeded_liveness.rs:37:13
+   |
+31 |   proof fn check_bot_bug(
+   |  _______-
+32 | |     tier: u8, ci_pending: bool, ci_pass: bool, ci_fail: bool,
+33 | |     conflict: bool, findings: bool, ejected: bool,
+34 | |     rev_bot: bool, rev_r1: bool, rev_r2: bool, app_bot: bool,
+35 | | )
+   | |_- at the end of the function body
+36 |       requires tier <= 2, !(ci_pass && ci_fail),
+37 |       ensures no_stuck_idle(tier, ci_pending, ci_pass, ci_fail, conflict, findings, ejected, rev_bot, rev_r1, rev_r2, app_bot, true, false, false),
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+error: postcondition not satisfied
+  --> /Users/agent/Code/github.com/tbhb-dev/tbhbdev/.worktrees/agent-tbhbdev-spikecan-30c6/docs/spikes/verus-temporal-workflows/verus/seeded_liveness.rs:55:13
+   |
+49 |   proof fn check_no_reconcile(
+   |  _______-
+50 | |     tier: u8, ci_pending: bool, ci_pass: bool, ci_fail: bool,
+51 | |     conflict: bool, findings: bool, ejected: bool,
+52 | |     rev_bot: bool, rev_r1: bool, rev_r2: bool, app_bot: bool,
+53 | | )
+   | |_- at the end of the function body
+54 |       requires tier <= 2, !(ci_pass && ci_fail),
+55 |       ensures no_stuck_idle(tier, ci_pending, ci_pass, ci_fail, conflict, findings, ejected, rev_bot, rev_r1, rev_r2, app_bot, false, true, false),
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
+
+verification results:: 2 verified, 2 errors
+error: aborting due to 2 previous errors

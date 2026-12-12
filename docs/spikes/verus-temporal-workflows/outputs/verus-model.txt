@@ -1,0 +1,2 @@
+verification results:: 16 verified, 0 errors
+$VERUS "$SPIKE/verus/pr_loop_model.rs"  2.46s user 0.18s system 78% cpu 3.371 total
