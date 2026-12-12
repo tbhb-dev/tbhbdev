@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package pr builds the pr edit and pr title commands. Each one sends its text through
+// Package pr builds the pr create, pr edit and pr title commands. Each one sends its text through
 // write.Sender, so the rules, the lint and the secret scan read the exact text that GitHub receives.
 package pr
 
@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"go.tbhb.dev/tbhbdev/factory/content/attribute"
 	"go.tbhb.dev/tbhbdev/factory/content/edit"
 	"go.tbhb.dev/tbhbdev/factory/content/kind"
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
@@ -30,24 +31,30 @@ var ErrNumber = errors.New("the pull request number must be positive")
 // ErrTitle reports a missing --title value.
 var ErrTitle = errors.New("--title must not be empty")
 
+// ErrBranch reports a missing --head value.
+var ErrBranch = errors.New("--head must name the branch to open")
+
 // Deps are the ports the commands write through. Writer.Kinds is ignored: each command registers
-// the kinds it needs.
+// the kinds it needs. Open returns the courier that opens a pull request from head into base, and
+// OpenedBy is the value of the Opened-by line, which is empty when the opener has no root session.
 type Deps struct {
-	Writer  write.Writer
-	Courier write.Courier
-	Audit   write.Audit
-	Stdin   io.Reader
-	Stdout  io.Writer
+	Writer   write.Writer
+	Courier  write.Courier
+	Open     func(head, base string) write.Courier
+	Audit    write.Audit
+	Stdin    io.Reader
+	Stdout   io.Writer
+	OpenedBy string
 }
 
-// Run executes args as a pr subcommand: edit or title.
+// Run executes args as a pr subcommand: create, edit or title.
 func Run(ctx context.Context, deps Deps, args []string) error {
 	group := new(cobra.Command)
 	group.Use = "pr"
 	group.Short = "Write GitHub pull requests through the checked path"
 	group.SilenceUsage = true
 	group.SilenceErrors = true
-	group.AddCommand(editCommand(ctx, deps), titleCommand(ctx, deps))
+	group.AddCommand(createCommand(ctx, deps), editCommand(ctx, deps), titleCommand(ctx, deps))
 	group.SetArgs(args)
 
 	err := group.ExecuteContext(ctx)
@@ -117,6 +124,13 @@ func (d Deps) send(ctx context.Context, sender write.Sender, pull ref.Ref, patch
 		return fmt.Errorf("send pull request %d: %w", pull.Number, err)
 	}
 
+	return d.report(sender, sealed, pull)
+}
+
+// report prints the sealed text of a dry run, or the pull request that was written.
+func (d Deps) report(sender write.Sender, sealed write.Sealed, pull ref.Ref) error {
+	var err error
+
 	if sender.DryRun {
 		_, err = d.Stdout.Write(sealed.Body())
 	} else {
@@ -128,6 +142,106 @@ func (d Deps) send(ctx context.Context, sender write.Sender, pull ref.Ref, patch
 	}
 
 	return nil
+}
+
+// opener adds the Opened-by line to the live trailers of the pull request being created.
+type opener struct {
+	attribute.TrailerSource
+
+	value string
+}
+
+func (o opener) Live(ctx context.Context) ([]attribute.Trailer, error) {
+	live, err := o.TrailerSource.Live(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the live trailers: %w", err)
+	}
+
+	return append(live, attribute.Trailer{Key: attribute.OpenedKey, Value: o.value}), nil
+}
+
+// numbered remembers the number the courier reports, which Sender does not return.
+type numbered struct {
+	write.Courier
+
+	number *int
+}
+
+func (n numbered) Write(ctx context.Context, sealed write.Sealed, options write.ApplyOptions) (int, error) {
+	number, err := n.Courier.Write(ctx, sealed, options)
+	*n.number = number
+
+	if err != nil {
+		return number, fmt.Errorf("send the pull request: %w", err)
+	}
+
+	return number, nil
+}
+
+func createCommand(ctx context.Context, deps Deps) *cobra.Command {
+	var (
+		repo, head, base string
+		dryRun           bool
+	)
+
+	cmd := new(cobra.Command)
+	cmd.Use, cmd.Args = "create", cobra.NoArgs
+	cmd.Short = "Open a pull request from a draft on standard input"
+	cmd.Flags().StringVar(&repo, "repo", "", "repository as owner/name")
+	cmd.Flags().StringVar(&head, "head", "", "the branch to open the pull request from")
+	cmd.Flags().StringVar(&base, "base", "main", "the branch to open the pull request into")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "run every check and print the exact body without sending it")
+
+	cmd.RunE = func(*cobra.Command, []string) error {
+		if head == "" {
+			return ErrBranch
+		}
+
+		// The number is unknown until GitHub assigns it, so the target carries 1 only to pass the check.
+		pull, err := target(repo, 1, ref.Pull)
+		if err != nil {
+			return err
+		}
+
+		pull.Number = 0
+
+		draft, err := io.ReadAll(deps.Stdin)
+		if err != nil {
+			return fmt.Errorf("read the draft: %w", err)
+		}
+
+		text := string(draft)
+
+		sender, err := deps.sender(dryRun)
+		if err != nil {
+			return err
+		}
+
+		if deps.OpenedBy != "" {
+			sender.Writer.Attribute.Trailers = opener{
+				TrailerSource: sender.Writer.Attribute.Trailers,
+				value:         deps.OpenedBy,
+			}
+		}
+
+		var created int
+
+		sender.Transport = numbered{Courier: deps.Open(head, base), number: &created}
+		patch := edit.Patch{Title: nil, Body: &text, Record: nil, Meta: nil, Sections: nil}
+
+		options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false}
+
+		sealed, err := sender.Send(ctx, pull, patch, options)
+		if err != nil {
+			return fmt.Errorf("open the pull request: %w", err)
+		}
+
+		pull.Number = created
+
+		return deps.report(sender, sealed, pull)
+	}
+
+	return cmd
 }
 
 func editCommand(ctx context.Context, deps Deps) *cobra.Command {
