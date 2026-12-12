@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/tbhb-dev/tbhbdev/factory/auth/session"
 )
@@ -192,6 +193,29 @@ func TestSignInAndLogout(t *testing.T) {
 	rec = do(h, http.MethodPost, "/auth/logout", webOrigin, signedIn)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" || !revoked.Load() || cookieNamed(t, rec, session.CookieName).MaxAge >= 0 {
 		t.Errorf("logout = %d to %q, revoked %v, cookie %v", rec.Code, rec.Header().Get("Location"), revoked.Load(), rec.Header()["Set-Cookie"])
+	}
+}
+
+func TestExpiredSessionFails(t *testing.T) {
+	var revoked atomic.Bool
+	cfg := testConfig(t, stubAPI(t, &revoked).URL)
+	h := handler(t.Context(), cfg)
+
+	past := time.Now().Add(-time.Minute)
+	sealed, err := session.Seal(cfg.Keys, session.Session{
+		Expires: past, ID: "s1", UserID: "u1", Login: "octocat",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired := session.Cookie(sealed, past)
+
+	if rec := do(h, http.MethodGet, "/api/v1/me", "", expired); rec.Code != http.StatusUnauthorized || rec.Body.Len() != 0 {
+		t.Errorf("GET /api/v1/me with expired session = %d %q, want 401 with empty body", rec.Code, rec.Body.String())
+	}
+	rec := do(h, http.MethodPost, "/auth/logout", webOrigin, expired)
+	if rec.Code != http.StatusSeeOther || revoked.Load() || cookieNamed(t, rec, session.CookieName).MaxAge >= 0 {
+		t.Errorf("logout with expired session = %d, revoked %v, cookie %v", rec.Code, revoked.Load(), rec.Header()["Set-Cookie"])
 	}
 }
 

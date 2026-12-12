@@ -127,6 +127,29 @@ try {
     await session.page.getByRole("link", { name: "Log in" }).waitFor();
     assert.deepEqual(session.problems, []);
 
+    // An expired session clears the signed-in user and shows Log in again.
+    let expiredSessionLive = true;
+    const expired = await visit(
+      (route) => route.fulfill({ json: { version: "b", apiVersion: "a" } }),
+      (route) =>
+        expiredSessionLive
+          ? route.fulfill({ json: { id: "u1", login: "octocat" } })
+          : route.fulfill({ status: 401 }),
+    );
+    await expired.page.getByText("octocat", { exact: true }).waitFor();
+    expiredSessionLive = false;
+    await expired.page.getByRole("button", { name: "Refresh" }).click();
+    await expired.page.getByRole("link", { name: "Log in" }).waitFor();
+    assert.equal(
+      await expired.page.getByText("octocat", { exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await expired.page.getByRole("button", { name: "Log out" }).count(),
+      0,
+    );
+    assert.deepEqual(expired.problems, []);
+
     // The contract's 502 keeps the web version and marks the rest unavailable.
     const failed = await visit((route) => route.fulfill({ status: 502 }));
     await failed.page.getByText("dev", { exact: true }).waitFor();
