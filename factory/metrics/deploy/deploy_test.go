@@ -245,6 +245,18 @@ func TestComposeMountsKeyOnlyInReceiver(t *testing.T) {
 	}
 }
 
+func TestComposeProbesThePathThePreviousImageShips(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("compose.yaml")
+	must(t, err)
+
+	want := `test: ["CMD", "/github-metrics", "-healthcheck"]`
+	if !strings.Contains(string(raw), want) {
+		t.Errorf("compose.yaml lacks %q, so a rollback leaves the receiver unhealthy", want)
+	}
+}
+
 func TestComposePassesTelemetrySettings(t *testing.T) {
 	t.Parallel()
 

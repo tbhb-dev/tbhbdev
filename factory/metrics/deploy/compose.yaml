@@ -41,7 +41,9 @@ services:
       - edge
       - metrics
     healthcheck:
-      test: ["CMD", "/tbhbdev-metrics", "-healthcheck"]
+      # Rollback reuses this file with the previous image, which ships only
+      # /github-metrics. The current image links that path to /tbhbdev-metrics.
+      test: ["CMD", "/github-metrics", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
