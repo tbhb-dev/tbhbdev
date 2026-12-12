@@ -207,3 +207,21 @@ func TestCallbackFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestSignInOffAnswers404(t *testing.T) {
+	cfg := testConfig(t, "http://127.0.0.1:0")
+	cfg.Origin = ""
+	h := handler(t.Context(), cfg)
+	for _, tc := range []struct{ method, target string }{
+		{http.MethodGet, "/auth/login/github"},
+		{http.MethodGet, "/auth/callback/github"},
+		{http.MethodPost, "/auth/logout"},
+	} {
+		if rec := do(h, tc.method, tc.target, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want 404", tc.method, tc.target, rec.Code)
+		}
+	}
+	if rec := do(h, http.MethodGet, "/healthz", ""); rec.Code != http.StatusOK {
+		t.Errorf("/healthz = %d, want 200", rec.Code)
+	}
+}
