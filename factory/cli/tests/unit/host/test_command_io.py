@@ -159,30 +159,66 @@ def probe(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
     monkeypatch.setattr(hc.tool_pins, "tool_command", run)
 
 
-def test_load_and_admitted_inform_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hc.settings, "load", Mock(side_effect=userconfig.ConfigError))
-    probe(monkeypatch, PROBE.format(99))
-    load, admitted = hc.load_checks()
-    assert load.ok
-    assert "load 99 >= limit 4" in load.value
-    assert (admitted.ok, admitted.value) == (True, "2")
-    here = socket.gethostname().partition(".")[0]
-    host = Host(here, OS.LINUX, "sh", "a", ("a",))
-    other = replace(host, name="other")
-    loaded = SimpleNamespace(hosts=(other, host), run_memory_mib=1)  # one is ours
-    monkeypatch.setattr(hc.settings, "load", lambda: loaded)
-    probe(monkeypatch, PROBE.format(1))
-    assert hc.load_checks()[0].value == "within limits"
-
-
-def test_load_checks_read_the_probe_of_a_host_marked_unfit(
+def test_pressure_holds_the_host_and_admitted_runs_do_not(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(hc.settings, "load", Mock(side_effect=userconfig.ConfigError))
-    probe(monkeypatch, PROBE.format(99) + "unfit\n")
-    load, admitted = hc.load_checks()
-    assert "load 99 >= limit 4" in load.value
+    probe(monkeypatch, PROBE.format(99))
+    pressure, admitted = hc.load_checks()
+    assert (pressure.ok, pressure.repair) == (False, "wait-for-pressure")
+    assert pressure.detail
+    assert pressure.detail["held"] is True
+    assert pressure.detail["load_per_core"] == 24.75
     assert (admitted.ok, admitted.value) == (True, "2")
+    here = socket.gethostname().partition(".")[0]
+    host = Host(here, OS.LINUX, "sh", "a", ("a",))
+    other = replace(host, name="other", load_limit=1000)
+    loaded = SimpleNamespace(hosts=(other, host), run_memory_mib=1)  # one is ours
+    monkeypatch.setattr(hc.settings, "load", lambda: loaded)
+    probe(monkeypatch, PROBE.format(1) + "unfit\n")
+    assert hc.load_checks()[0].ok
+
+
+def test_an_unreadable_probe_does_not_hold_the_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hc.settings, "load", Mock(side_effect=userconfig.ConfigError))
+    probe(monkeypatch, "garbage\n")
+    assert hc.load_checks()[0].ok
+
+
+def test_account_and_tool_drift_are_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = Host("box", OS.LINUX, "zsh", "a", ("a", "b"))
+    monkeypatch.setattr(hc, "_host", lambda: (host, 0))
+    entries = {
+        "a": SimpleNamespace(pw_shell="/bin/zsh"),
+        "b": SimpleNamespace(pw_shell="/bin/sh"),
+    }
+    monkeypatch.setattr(hc.pwd, "getpwnam", entries.__getitem__)
+    accounts = hc.accounts_check()
+    assert (accounts.ok, accounts.value, accounts.repair) == (
+        False,
+        "b: sh, expected zsh",
+        "fix-accounts",
+    )
+    monkeypatch.setattr(host_tools, "account_path", Mock(return_value=(str(tmp_path),)))
+    for name in hc.setup.EXPECTED_TOOLS[1:]:
+        write_fake(tmp_path / name, "")
+    tools = hc.expected_tools_check(tmp_path)
+    assert (tools.ok, tools.value) == (False, f"missing {hc.setup.EXPECTED_TOOLS[0]}")
+    write_fake(tmp_path / hc.setup.EXPECTED_TOOLS[0], "")
+    assert hc.expected_tools_check(tmp_path).ok
+
+
+def test_version_repair_is_routed_to_its_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = Mock(return_value=0)
+    monkeypatch.setattr(hc.version_repair, "main", run)
+    assert hc.main(["version", "repair"], "tbhbdev host") == 0
+    run.assert_called_once_with([], "tbhbdev host version repair")
 
 
 def test_cli(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -310,7 +346,15 @@ def test_exit_two_when_a_check_fails(
 
 
 def test_run_all_runs_every_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    names = ["cli_check", "clone_check", "tools_check", "disk_check", "inode_check"]
+    names = [
+        "cli_check",
+        "clone_check",
+        "tools_check",
+        "disk_check",
+        "inode_check",
+        "accounts_check",
+        "expected_tools_check",
+    ]
     for name in names:
         monkeypatch.setattr(hc, name, Mock(return_value=name))
     monkeypatch.setattr(hc, "load_checks", Mock(return_value=["load"]))

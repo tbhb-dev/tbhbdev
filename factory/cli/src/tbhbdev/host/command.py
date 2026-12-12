@@ -2,20 +2,22 @@
 
 Writes `~/.local/state/tbhbdev/host-fitness.json` and prints a table, or one JSON
 line with `--json`. Exit status: 0 when fit, 1 when unfit, 2 when the check failed.
-Informational checks (load, memory, admitted runs) never make a host unfit.
+Load, swap and memory pressure hold a host, so it is unfit while any is past its
+limit. The admitted-run count is information only.
 """
 
 import argparse
 import getpass
 import json
 import os
+import pwd
 import socket
 import subprocess  # nosec B404
 import sys
 import tempfile
 import time
 from contextlib import suppress
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from importlib import import_module, metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -26,7 +28,7 @@ from tbhbdev.agent import host_tools as agent_host_tools
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, remote_host, repo
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
-from tbhbdev.host import repair
+from tbhbdev.host import pressure, repair, setup, version_repair
 from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import host_tools, ssh
@@ -56,6 +58,7 @@ class Check:
     value: str
     limit: str
     repair: str = "none"
+    detail: dict[str, float | bool] | None = None
 
 
 def _verdict(name: str, value: str, limit: str, repair: str, *, ok: bool) -> Check:
@@ -152,6 +155,15 @@ def inode_check() -> Check:
     return _verdict("tmp-inodes", f"{used:.0f}% used", limit, "clean-tmp", ok=ok)
 
 
+def _shells(accounts: tuple[str, ...]) -> dict[str, str]:
+    """The login shell's name of each of ACCOUNTS that the machine has."""
+    shells = {}
+    for account in accounts:
+        with suppress(KeyError):
+            shells[account] = Path(pwd.getpwnam(account).pw_shell).name
+    return shells
+
+
 def _host() -> tuple[Host, int]:
     """This host's entry in the local settings, else the defaults, with the memory."""
     here = socket.gethostname().partition(".")[0]
@@ -165,7 +177,7 @@ def _host() -> tuple[Host, int]:
             return host, memory
     user = getpass.getuser()
     system = OS.MACOS if sys.platform == "darwin" else OS.LINUX
-    host = Host(here, system, "sh", user, (user,))
+    host = Host(here, system, _shells((user,)).get(user, "sh"), user, (user,))
     return host, memory
 
 
@@ -175,15 +187,46 @@ def _probe(host: Host) -> str:
 
 
 def load_checks() -> list[Check]:
-    """Load, memory and admitted runs as the launcher reads them; information only."""
-    host, memory = _host()
+    """Load, swap and memory pressure, which hold the host, and its admitted runs."""
+    host, _ = _host()
     text, _ = limits.split_unfit(_probe(host))  # the check writes that verdict
-    found, admitted, recent = limits.parse_probe(text)
-    _, message = limits.decide(host, found, memory, recent=recent, ignore=False)
-    return [
-        Check("load", ok=True, value=message or "within limits", limit="launcher"),
-        Check("admitted", ok=True, value=str(admitted), limit="none"),
-    ]
+    found, admitted, _ = limits.parse_probe(text)
+    if isinstance(found, str):  # an unreadable host is not a held host
+        held = Check("pressure", ok=True, value=found, limit="host limits")
+    else:
+        now = pressure.read(host, found)
+        value = (
+            f"load {now.load_per_core:g}/core, swap {now.swap_used_percent:g}% used, "
+            f"{now.memory_available_kib} KiB available"
+        )
+        held = _verdict(
+            "pressure", value, "host limits", "wait-for-pressure", ok=not now.held
+        )
+        held = replace(held, detail=asdict(now))
+    return [held, Check("admitted", ok=True, value=str(admitted), limit="none")]
+
+
+def accounts_check() -> Check:
+    """Each account of this host has the login shell the settings expect."""
+    host, _ = _host()
+    drift = setup.account_drift(host, _shells(host.accounts))
+    value = "; ".join(drift) or "as expected"
+    return _verdict("accounts", value, "settings", "fix-accounts", ok=not drift)
+
+
+def expected_tools_check(home: Path) -> Check:
+    """Every expected tool resolves on the account's path."""
+    search = ":".join(host_tools.account_path(str(home)))
+    found = {name: _resolve(name, search) for name in setup.EXPECTED_TOOLS}
+    missing = setup.missing_tools(found)
+    value = f"missing {', '.join(missing)}" if missing else "all present"
+    return _verdict(
+        "expected-tools",
+        value,
+        "tools of the settings",
+        "install-tools",
+        ok=not missing,
+    )
 
 
 def run_all(
@@ -195,6 +238,8 @@ def run_all(
         tools_check(clone, home),
         disk_check(home),
         inode_check(),
+        accounts_check(),
+        expected_tools_check(home),
         *load_checks(),
     ]
 
@@ -309,6 +354,12 @@ def _repair(
     return int(bool(admitted) or not fit or failed)
 
 
+def _resolve(name: str, search: str) -> str | None:
+    with suppress(Invalid, OSError):
+        return host_tools.resolve(name, search, follow_symlinks=False)
+    return None
+
+
 def _harness_checks(clone: Path, home: Path) -> list[Check]:
     pinned: dict[str, str] = {}
     with suppress(Invalid):
@@ -320,11 +371,7 @@ def _harness_checks(clone: Path, home: Path) -> list[Check]:
     )
     checks: list[Check] = []
     for harness in Harness:
-        executable = None
-        with suppress(Invalid, OSError):
-            executable = host_tools.resolve(
-                harness.value, search, follow_symlinks=False
-            )
+        executable = _resolve(harness.value, search)
         checks.append(
             _verdict(
                 f"harness-{harness.value}",
@@ -371,6 +418,8 @@ def _probe_remote(host_name: str, remote: str) -> int:
 
 
 def main(argv: list[str], prog: str) -> int:
+    if argv[:2] == ["version", "repair"]:
+        return version_repair.main(argv[2:], f"{prog} version repair")
     parser = argparse.ArgumentParser(prog=prog)
     subparsers = parser.add_subparsers(dest="verb", required=True)
     for verb, option in (("check", "--no-fetch"), ("repair", "--dry-run")):
