@@ -1,5 +1,5 @@
 // {{ ansible_managed }}
-// One Alloy per host: it scrapes Temporal, Postgres and PgBouncer, collects every container's logs and
+// One Alloy per host: it scrapes Temporal, Postgres and PgBouncer, collects logs from other containers and
 // receives OpenTelemetry data, then sends all signals to the stack.
 
 discovery.docker "local" {
@@ -32,6 +32,13 @@ otelcol.receiver.prometheus "local" {
 
 discovery.relabel "logs" {
 	targets = discovery.docker.local.targets
+
+	// Exclude this Compose service so export errors cannot feed back into Alloy.
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project", "__meta_docker_container_label_com_docker_compose_service"]
+		regex         = "alloy;alloy"
+		action        = "drop"
+	}
 
 	rule {
 		source_labels = ["__meta_docker_container_name"]
