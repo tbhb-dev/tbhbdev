@@ -10,7 +10,11 @@ lazy from collections.abc import Callable
 from tbhbdev import adr_decision_trail
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.journal import IssueJournal
-from tbhbdev.content.issue.read import _GitHubReader
+from tbhbdev.content.issue.read import (
+    _GitHubReader,
+    inline_connection,
+    inline_fields,
+)
 from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
@@ -84,7 +88,15 @@ def _run(args: argparse.Namespace) -> Json:
     journal = IssueJournal()
     start = journal.watermark()
     reader = _GitHubReader()
-    issues = [_export(reader, row) for row in reader.summaries(args.repo, None)]
+    fields = inline_fields(
+        ("notes", "relations"),
+        extra=(
+            inline_connection("timelineItems", _TRANSITIONS, options=_TRANSITION_TYPES),
+        ),
+    )
+    issues = [
+        _export(reader, row) for row in reader.summaries(args.repo, None, fields=fields)
+    ]
     with journal.lock_ids(["watermark"]):
         end = journal.watermark()
         receipts = journal.receipts()
@@ -239,7 +251,7 @@ def _removed_issues(
 def _export(reader: _GitHubReader, row: Json) -> Json:
     reader.details(row, ("notes", "relations"), {})
     row["edges"] = row.pop("relations")
-    row["transitions"] = reader.related(
+    row["transitions"] = reader.connection(
         row, "timelineItems", _TRANSITIONS, options=_TRANSITION_TYPES
     )
     return row
