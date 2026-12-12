@@ -45,6 +45,8 @@ Path normalization folds names to lower case to check the policy and decodes per
 
 Before an environment write to an existing environment, the tool reads that environment. Its reviewers must match the reviewers in the write. Its branch policy must be unset or `{"protected_branches": true, "custom_branch_policies": false}`. A positive wait timer refuses the write, because a write would reset the timer to 0. These refusals use the `protection_weakening` code. GitHub offers only unconditional writes between the read and the write. The tool doesn't see a concurrent change in that window and accepts that risk.
 
+Repository creation and settings updates accept `visibility: public`, `visibility: private`, and a boolean `private` field. A create request can omit both fields and use GitHub's default visibility.
+
 An archive-only `PATCH` to a repository (`{"archived": true}`) passes unless the repository is protected. The monorepo (`tbhb-dev/tbhbdev`) is always protected, and `[admin] protected_repositories` in [user config](config.md) adds more repositories. An unreadable or malformed config refuses archive calls as `repository_removal` and leaves other calls unaffected.
 
 A refusal exits 3 with its code on standard error. Usage errors exit 2. HTTP error responses exit 1 with the response body.
@@ -57,7 +59,7 @@ A refusal exits 3 with its code on standard error. Usage errors exit 2. HTTP err
 | `membership_change` | Membership, invitations, collaborators, or role changes |
 | `repository_removal` | Repository deletion, transfer, unarchiving, archiving together with any other field, or archiving a protected repository |
 | `paid_feature` | Security analysis, larger runners, Codespaces, Copilot, billing, or spending |
-| `public_visibility` | Public visibility, `private: false`, or a new organization repository that omits `private: true` or `visibility: private` |
+| `public_visibility` | An invalid visibility value or a non-boolean `private` field when creating or updating a repository. On other writes, public visibility or `private: false` |
 | `approval_or_merge` | A write to a pull request's `reviews`, or any request to its `merge` endpoint |
 | `foreign_owner` | A repository or organization path whose owner isn't `tbhb-dev` |
 | `ambiguous_path` | Routing ambiguity or an invalid identifier |
