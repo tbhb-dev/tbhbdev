@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
+[build-binary] exec go -C $CLI_MODULE build -o $CLI_BINARY ./cmd/tbhbdev-next
+[build-binary] exec go -C $CLI_MODULE build -o $CONTENT_BINARY ./cmd/tbhbdev-next-content
+
+# The binary runs the content helper that sits beside it.
+mkdir bin
+cp $CLI_BINARY bin/tbhbdev-next
+cp $CONTENT_BINARY bin/tbhbdev-next-content
+mkdir main/.git/objects main/.git/refs
+cd main
+
+# The shipped binary dispatches the release command to its checked writer.
+exec ../bin/tbhbdev-next release --help
+stdout 'draft'
+cmp stderr $WORK/empty.txt
+
+# The draft leaf runs and refuses a repository that is not owner/name before it reaches GitHub.
+! exec ../bin/tbhbdev-next release draft 1.2.3 --repo nowhere
+cmp stdout $WORK/empty.txt
+stderr '--repo must be owner/name'
+
+-- main/.git/HEAD --
+ref: refs/heads/main
+-- empty.txt --

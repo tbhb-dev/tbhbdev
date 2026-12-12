@@ -15,6 +15,7 @@ GO_TARGETS = [
     "//factory/cli/cmd/releaseverify",
     "//factory/cli/cmd/releaseverify:releaseverify_test",
     "//factory/cli/cmd/tbhbdev-next",
+    "//factory/cli/cmd/tbhbdev-next-content",
     "//factory/cli/internal/adapters/credential",
     "//factory/cli/internal/adapters/cuevet",
     "//factory/cli/internal/adapters/githubcontent",
@@ -22,6 +23,7 @@ GO_TARGETS = [
     "//factory/cli/internal/cmd/issue",
     "//factory/cli/internal/cmd/release",
     "//factory/cli/internal/cmd/review",
+    "//factory/cli/internal/contentcli",
     "//factory/cli/internal/contentports",
     "//factory/cli/internal/contentschemas",
     "//factory/cli/internal/domain/agent",
@@ -79,7 +81,10 @@ golangci_lint_test(
 
 go_deadcode_test(
     name = "go_deadcode_test",
-    srcs = ["//factory/cli/cmd/tbhbdev-next"],
+    srcs = [
+        "//factory/cli/cmd/tbhbdev-next",
+        "//factory/cli/cmd/tbhbdev-next-content",
+    ],
     # The module's own packages: the sibling's unused functions are its own to report.
     filter = "^go\\.tbhb\\.dev/tbhbdev/factory/cli(/|$)",
 )
