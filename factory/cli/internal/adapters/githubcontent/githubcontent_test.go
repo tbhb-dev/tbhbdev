@@ -346,9 +346,14 @@ func sendIssue(t *testing.T, sender write.Sender, number int) {
 func sendBody(t *testing.T, sender write.Sender, number int, body string) {
 	t.Helper()
 
-	reference := ref.Ref{
+	sendRef(t, sender, ref.Ref{
 		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: number,
-	}
+	}, body)
+}
+
+func sendRef(t *testing.T, sender write.Sender, reference ref.Ref, body string) {
+	t.Helper()
+
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
 	_, err := sender.Send(t.Context(), reference, patch, write.ApplyOptions{
@@ -413,15 +418,8 @@ func TestSendCreatesADraftRelease(t *testing.T) {
 	reference := ref.Ref{
 		Kind: ref.Release, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "v1.2.3", Commit: "", Path: "", Number: 0,
 	}
-	body := "# v1.2.3\n\nSkeleton release 1.2.3.\n"
-	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
-	_, err := newSender(t, srv, io.Discard).Send(t.Context(), reference, patch, write.ApplyOptions{
-		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sendRef(t, newSender(t, srv, io.Discard), reference, "# v1.2.3\n\nSkeleton release 1.2.3.\n")
 
 	want := "{\"tag_name\":\"v1.2.3\",\"name\":\"v1.2.3\",\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
 	if sent := srv.sentSnapshot()["POST /repos/o/n/releases"]; sent != want {
@@ -436,15 +434,8 @@ func TestSendCommentPostsTheWholeBodyAsAComment(t *testing.T) {
 	reference := ref.Ref{
 		Kind: commentKind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
 	}
-	body := "# Heading\n\ntext\n"
-	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
-	_, err := newSender(t, srv, io.Discard).Send(t.Context(), reference, patch, write.ApplyOptions{
-		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sendRef(t, newSender(t, srv, io.Discard), reference, "# Heading\n\ntext\n")
 
 	sent := srv.sentSnapshot()
 	if got := sent["POST "+issuePath+"/comments"]; got != "{\"body\":\"# Heading\\n\\ntext\\n\"}\n" ||

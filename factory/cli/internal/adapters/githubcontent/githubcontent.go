@@ -176,6 +176,7 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 			Body:  string(sealed.Body()),
 			Head:  "",
 			Base:  "",
+			Tag:   "",
 			Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
 			Seen:  sealed.Seen(),
 			Op:    contentports.OpComment,
