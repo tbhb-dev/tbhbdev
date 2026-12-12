@@ -127,6 +127,22 @@
     - provision.sql
     - serve.json
 
+- name: render | Create the backup configuration directory
+  ansible.builtin.file:
+    path: "{{ postgres_root }}/backup"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: render | Deliver the pgBackRest configuration
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../apps/postgres/backup/pgbackrest.conf"
+    dest: "{{ postgres_root }}/backup/pgbackrest.conf"
+    owner: root
+    group: root
+    mode: '0644'
+
 # Declares the named volumes that the .env file points compose.yaml at.
 - name: render | Deliver the Docker volume declaration
   ansible.builtin.copy:

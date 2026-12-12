@@ -53,3 +53,7 @@ for database in ${databases}; do
     >"${work}/${database}.dump"
   upload "${database}.dump"
 done
+
+printf '' >"${work}/COMPLETE"
+aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
+  "${work}/COMPLETE" "s3://${bucket}/dumps/${stamp}/COMPLETE"

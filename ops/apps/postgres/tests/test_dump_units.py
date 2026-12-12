@@ -219,7 +219,7 @@ def test_script_encrypts_each_dump_before_upload(tmp_path: Path) -> None:
     done, uploaded = _run_dump(tmp_path, AGE_STUB)
     assert done.returncode == 0, done.stderr
     names = sorted(path.name for path in uploaded.iterdir())
-    assert names == ["appdb.dump.age", "roles.sql.age"]
+    assert names == ["COMPLETE", "appdb.dump.age", "roles.sql.age"]
     for path in uploaded.iterdir():
         assert "SECRET" not in path.read_text(encoding="utf-8")
 

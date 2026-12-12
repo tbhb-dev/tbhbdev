@@ -236,11 +236,34 @@ def test_the_project_files_arrive_before_compose_runs() -> None:
     assert names.index("render.yml") < names.index("up.yml")
 
 
+def test_render_delivers_pgbackrest_config() -> None:
+    tasks = _tasks("render.yml")
+    dir_task = next(
+        t
+        for t in tasks
+        if t.get("ansible.builtin.file", {}).get("path") == "{{ postgres_root }}/backup"
+    )
+    assert dir_task["ansible.builtin.file"]["mode"] == "0755"
+    conf_task = next(
+        t
+        for t in tasks
+        if t.get("ansible.builtin.copy", {}).get("dest")
+        == "{{ postgres_root }}/backup/pgbackrest.conf"
+    )
+    copy = conf_task["ansible.builtin.copy"]
+    assert (
+        copy["src"] == "{{ role_path }}/../../../apps/postgres/backup/pgbackrest.conf"
+    )
+    assert copy["mode"] == "0644"
+    assert (ROLE / "../../../apps/postgres/backup/pgbackrest.conf").is_file()
+
+
 def test_the_secrets_directory_is_closed_to_others() -> None:
     (directory,) = (
         t["ansible.builtin.file"]
         for t in _tasks("render.yml")
-        if "ansible.builtin.file" in t
+        if t.get("ansible.builtin.file", {}).get("path")
+        == "{{ postgres_root }}/.secrets"
     )
     assert directory["state"] == "directory"
     assert directory["mode"] == "0700"

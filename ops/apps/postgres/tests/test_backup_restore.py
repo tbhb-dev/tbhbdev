@@ -41,6 +41,14 @@ def test_compose_enables_pgbackrest_archive_and_mounts_config() -> None:
         "./backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro"
         in postgres["volumes"]
     )
+    env = postgres["environment"]
+    for key in (
+        "PGBACKREST_REPO1_S3_BUCKET",
+        "PGBACKREST_REPO1_S3_ENDPOINT",
+        "PGBACKREST_REPO1_S3_KEY",
+        "PGBACKREST_REPO1_S3_KEY_SECRET",
+    ):
+        assert env[key] == f"${{{key}:-}}"
 
 
 def test_backup_timer_and_service_schedule_full_pgbackrest_backup() -> None:
@@ -146,6 +154,10 @@ def test_restore_drill_restores_newest_dump_and_exits_zero_on_row_count(
         bin_dir,
         {
             "aws": (
+                'if [[ "$2" == "ls" && "$5" == */COMPLETE ]]; then\n'
+                '  printf "2026-12-11 02:30:00          0 COMPLETE\\n"\n'
+                "  exit 0\n"
+                "fi\n"
                 'if [[ "$2" == "ls" ]]; then\n'
                 '  printf "                           PRE 20261210T023000Z/\\n"\n'
                 '  printf "                           PRE 20261211T023000Z/\\n"\n'
@@ -191,3 +203,73 @@ def test_restore_drill_restores_newest_dump_and_exits_zero_on_row_count(
     assert "createdb -U postgres appdb" in logged
     assert "pg_restore -U postgres --dbname=appdb" in logged
     assert "rm -fv postgres-restore-drill-" in logged
+
+
+def test_restore_drill_skips_unfinished_prefix_and_duplicate_postgres_role(
+    tmp_path: Path,
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    psql_stdin = tmp_path / "psql.sql"
+    s3_log = tmp_path / "s3.log"
+    _write_stubs(
+        bin_dir,
+        {
+            "aws": (
+                'if [[ "$2" == "ls" && "$5" == */20261211T023000Z/COMPLETE ]]; then\n'
+                "  exit 1\n"
+                "fi\n"
+                'if [[ "$2" == "ls" && "$5" == */20261210T023000Z/COMPLETE ]]; then\n'
+                '  printf "2026-12-10 02:30:00          0 COMPLETE\\n"\n'
+                "  exit 0\n"
+                "fi\n"
+                'if [[ "$2" == "ls" ]]; then\n'
+                '  printf "                           PRE 20261210T023000Z/\\n"\n'
+                '  printf "                           PRE 20261211T023000Z/\\n"\n'
+                "  exit 0\n"
+                "fi\n"
+                f'printf "%s\\n" "$*" >> {str(s3_log)!r}\n'
+                'dest="${@: -1}"\n'
+                'mkdir -p "$dest"\n'
+                'printf "roles" >"${dest}/roles.sql.age"\n'
+                'printf "dump" >"${dest}/appdb.dump.age"\n'
+            ),
+            "age": (
+                'out=; while [ $# -gt 0 ]; do [ "$1" = --output ] && out=$2; shift; done\n'
+                'case "$out" in\n'
+                '  *roles.sql) printf "CREATE ROLE postgres;\\nCREATE ROLE appuser;\\n" >"$out";;\n'
+                '  *) printf "plaintext" >"$out";;\n'
+                "esac\n"
+            ),
+            "docker": (
+                'if [[ "$*" == *"psql -U postgres -v ON_ERROR_STOP=1"* ]]; then\n'
+                f"  cat > {str(psql_stdin)!r}\n"
+                "  exit 0\n"
+                "fi\n"
+                'if [[ "$*" == *"psql -U postgres -d appdb -Atc"* ]]; then\n'
+                '  echo "7"\n'
+                "fi\n"
+            ),
+        },
+    )
+    env = {
+        "PATH": f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        "POSTGRES_DUMP_AGE_KEY": "AGE-SECRET-KEY-TEST",
+        "POSTGRES_DUMP_BUCKET": "bucket",
+        "POSTGRES_DUMP_S3_ENDPOINT": "https://s3.invalid",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "secret",
+    }
+    done = subprocess.run(
+        ["bash", str(BACKUP / "restore-drill.sh")],
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "20261210T023000Z" in s3_log.read_text(encoding="utf-8")
+    assert "20261211T023000Z" not in s3_log.read_text(encoding="utf-8")
+    replayed_roles = psql_stdin.read_text(encoding="utf-8")
+    assert "CREATE ROLE postgres;" not in replayed_roles
+    assert "CREATE ROLE appuser;" in replayed_roles

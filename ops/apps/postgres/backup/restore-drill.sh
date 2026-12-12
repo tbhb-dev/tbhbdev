@@ -31,10 +31,18 @@ trap cleanup EXIT
 umask 077
 printf '%s\n' "${key}" >"${work}/age.key"
 
-newest=$(aws s3 ls --endpoint-url "${endpoint}" "s3://${bucket}/dumps/" |
-  awk '/PRE / {print $2}' | sort | tail -n 1 | tr -d '/')
+prefixes=$(aws s3 ls --endpoint-url "${endpoint}" "s3://${bucket}/dumps/" |
+  awk '/PRE / {print $2}' | tr -d '/' | sort -r)
+newest=""
+for prefix in ${prefixes}; do
+  complete=$(aws s3 ls --endpoint-url "${endpoint}" "s3://${bucket}/dumps/${prefix}/COMPLETE" 2>/dev/null || true)
+  if [[ -n "${complete}" ]]; then
+    newest="${prefix}"
+    break
+  fi
+done
 if [[ -z "${newest}" ]]; then
-  printf 'No dumps found under s3://%s/dumps/\n' "${bucket}" >&2
+  printf 'No complete dumps found under s3://%s/dumps/\n' "${bucket}" >&2
   exit 1
 fi
 
@@ -71,7 +79,8 @@ if [[ "${ready}" -ne 1 ]]; then
 fi
 
 if [[ -f "${work}/dumps/roles.sql" ]]; then
-  docker exec -i "${container}" psql -U postgres -v ON_ERROR_STOP=1 <"${work}/dumps/roles.sql"
+  sed -E '/^CREATE ROLE ("postgres"|postgres);$/d' "${work}/dumps/roles.sql" |
+    docker exec -i "${container}" psql -U postgres -v ON_ERROR_STOP=1
 fi
 
 target_db=${POSTGRES_RESTORE_DB:-}
