@@ -57,7 +57,6 @@ A refusal exits 3 with its code on standard error. Usage errors exit 2. HTTP err
 | `membership_change` | Membership, invitations, collaborators, or role changes |
 | `repository_removal` | Repository deletion, transfer, unarchiving, archiving together with any other field, or archiving a protected repository |
 | `paid_feature` | Security analysis, larger runners, Codespaces, Copilot, billing, or spending |
-| `public_visibility` | Public visibility, `private: false`, or a new organization repository that omits `private: true` or `visibility: private` |
 | `approval_or_merge` | A write to a pull request's `reviews`, or any request to its `merge` endpoint |
 | `foreign_owner` | A repository or organization path whose owner isn't `tbhb-dev` |
 | `ambiguous_path` | Routing ambiguity or an invalid identifier |

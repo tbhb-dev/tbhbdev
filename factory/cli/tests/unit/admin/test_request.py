@@ -126,12 +126,6 @@ def fake(tmp_path: Path, config_file: Path) -> Fake:
     ("method", "path", "body", "code"),
     [
         ("DELETE", "/repos/tbhb-dev/widget", None, "repository_removal"),
-        (
-            "PATCH",
-            "/repos/tbhb-dev/widget",
-            {"visibility": "public"},
-            "public_visibility",
-        ),
         ("GET", "/graphql", None, "endpoint_denied"),
         ("PUT", "/orgs/tbhb-dev/rulesets/28092610", {}, "protection_weakening"),
         *[

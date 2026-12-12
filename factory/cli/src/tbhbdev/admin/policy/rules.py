@@ -32,7 +32,6 @@ SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
 PACKAGES = re.compile(rf"{ORG}/packages(?:/{_PART})*")
-ORG_REPOS = re.compile(rf"{ORG}/repos")
 RUNNER_GROUP = re.compile(rf"{ORG}/actions/runner-groups/[0-9]+")
 RUNNER_REPOS = re.compile(
     rf"{ORG}/actions/runner-groups/[0-9]+/repositories(?:/[0-9]+)?"
@@ -189,21 +188,6 @@ def fields(body: object) -> set[str]:
     return set()
 
 
-def visibility_refusal(method: str, path: str, body: JSON) -> bool:
-    """Public repositories are refused, and a new one must say it is private."""
-    visibility = str(body.get("visibility")).lower()
-    private = body.get("private")
-    if visibility == "public" or private is False:
-        return True
-    if REPO_SETTINGS.fullmatch(path) and (
-        ("private" in body and private is not True)
-        or ("visibility" in body and visibility != "private")
-    ):
-        return True
-    explicit = private is True or visibility == "private"
-    return method == "POST" and bool(ORG_REPOS.fullmatch(path)) and not explicit
-
-
 def unsafe_setting(path: str, body: JSON) -> bool:
     """A new default branch or auto-merge would route around the merge flow."""
     return bool(REPO_SETTINGS.fullmatch(path)) and (
@@ -257,8 +241,6 @@ def write_refusal(
         return "membership_change"
     if repository_removal(method, path, body, protected):
         return "repository_removal"
-    if visibility_refusal(method, path, body):
-        return "public_visibility"
     if unsafe_setting(path, body) or (
         ("/rulesets" in path or "/protection" in path)
         and not ruleset.protection(method, path, body, release_app_id)

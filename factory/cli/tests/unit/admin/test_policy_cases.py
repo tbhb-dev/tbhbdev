@@ -292,17 +292,6 @@ REFUSALS: list[tuple[str, str, str, object]] = [
         "/orgs/tbhb-dev/actions/runner-groups",
         {"name": "g", "visibility": "selected"},
     ),
-    ("public_visibility", "POST", "/orgs/tbhb-dev/repos", {"name": "x"}),
-    ("public_visibility", "POST", "/orgs/tbhb-dev/repos", {"name": "x", "private": 1}),
-    ("public_visibility", "PATCH", "/repos/tbhb-dev/widget", {"visibility": "Public"}),
-    ("public_visibility", "PATCH", "/repos/tbhb-dev/widget", {"private": "false"}),
-    ("public_visibility", "PATCH", "/repos/tbhb-dev/widget", {"private": None}),
-    (
-        "public_visibility",
-        "PATCH",
-        "/repos/tbhb-dev/widget",
-        {"visibility": "internal"},
-    ),
     (
         "broad_visibility",
         "PUT",
@@ -471,15 +460,6 @@ REFUSALS: list[tuple[str, str, str, object]] = [
     ("paid_feature", "POST", "/orgs/tbhb-dev/copilot/billing/selected_users", {}),
     ("paid_feature", "PATCH", "/ORGS/TBHB-DEV/%62illing/spending-limit/", {}),
     ("paid_feature", "PATCH", "/orgs/tbhb-dev", {"actions_spending_limit": 100}),
-    ("public_visibility", "PATCH", "/repos/tbhb-dev/widget", {"visibility": "public"}),
-    ("public_visibility", "POST", "/orgs/tbhb-dev/repos", {"visibility": "public"}),
-    ("public_visibility", "PATCH", "/repos/tbhb-dev/other", {"private": False}),
-    (
-        "public_visibility",
-        "PATCH",
-        "/REPOS/TBHB-DEV/%77idget/",
-        {"visibility": "public"},
-    ),
 ]
 
 
@@ -687,6 +667,21 @@ def test_unknown_settings(path: str) -> None:
             {"allow_auto_merge": False, "description": "d"},
             "administration",
         ),
+        ("POST", "/orgs/tbhb-dev/repos", {"name": "x"}, "administration"),
+        (
+            "POST",
+            "/orgs/tbhb-dev/repos",
+            {"name": "x", "visibility": "public"},
+            "administration",
+        ),
+        (
+            "POST",
+            "/orgs/tbhb-dev/repos",
+            {"name": "x", "private": False},
+            "administration",
+        ),
+        ("PATCH", "/repos/tbhb-dev/widget", {"visibility": "public"}, "administration"),
+        ("PATCH", "/repos/tbhb-dev/widget", {"private": False}, "administration"),
         (
             "POST",
             "/orgs/tbhb-dev/actions/runner-groups",
@@ -834,13 +829,3 @@ def test_requested_reviewers_lists_each_user_and_team() -> None:
         "reviewers": [{"type": "User", "id": 1}, {"type": "Team", "id": 2}]
     }
     assert rules.requested_reviewers(body) == {("User", 1), ("Team", 2)}
-
-
-@pytest.mark.parametrize("value", ["public", "PUBLIC", "Public"])
-def test_public_visibility_is_refused_on_any_path(value: str) -> None:
-    assert rules.visibility_refusal(
-        "PATCH", "/orgs/tbhb-dev/other", {"visibility": value}
-    )
-    assert not rules.visibility_refusal(
-        "PATCH", "/orgs/tbhb-dev/other", {"visibility": "private"}
-    )
