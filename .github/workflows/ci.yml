@@ -875,11 +875,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null ||
-            git tag -a "$TAG" -m "host-health worker" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG"
+          # Publishing creates the tag at the draft's target commit on the server.
+          # A contents-only token cannot push a tag when main has since edited a
+          # workflow file, and a rejected push would strand the draft.
           gh release edit "$TAG" --draft=false
 
   pr-size:

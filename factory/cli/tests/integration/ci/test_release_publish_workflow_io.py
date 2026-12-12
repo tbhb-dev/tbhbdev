@@ -79,4 +79,7 @@ def test_host_health_release_rehearses_before_it_publishes() -> None:
     assert '--target "$GITHUB_SHA"' in upload
     publish = steps["Tag and publish"]
     assert "env.PUBLISH == 'true'" in str(publish["if"])
-    assert "git push origin" in str(publish["run"])
+    # The server tags the draft's target on publish: a pushed tag could be
+    # refused after main edits a workflow, stranding the draft.
+    assert "gh release edit" in str(publish["run"])
+    assert "git push" not in str(publish["run"])
