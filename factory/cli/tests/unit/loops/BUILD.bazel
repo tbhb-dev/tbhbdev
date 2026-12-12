@@ -16,12 +16,12 @@ cli_py_test(
     name = "test_command",
     srcs = ["test_command.py"],
     imports = ["../.."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/loops:command",
         "//factory/cli/src/tbhbdev/support:process",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
