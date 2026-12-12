@@ -37,6 +37,7 @@ class FakeGitHub:
         self.values: dict[str, str] = {}
         self.work_status: str | None = None
         self.fail_set = False
+        self.stale_title: str | None = None
         self.stale_id: str | None = None
         self.stale_status: str | None = None
         self.work_title = "Work"
@@ -63,6 +64,8 @@ class FakeGitHub:
                 ],
             }
             return {"number": 7}
+        if self.stale_title is not None:
+            return {**self.issue, "title": self.stale_title}
         return self.issue
 
     def graphql(self, query: str, variables: Json) -> Json:
@@ -216,6 +219,42 @@ def test_create_reserves_a_version_7_id_by_default(
     assert UUID(cast("str", receipt["id"])).version == 7
     assert github.values["ID"] == receipt["id"]
     assert github.values["Readiness"] == "Draft"
+
+
+def test_create_prints_the_issue_and_records_the_caller_reason(
+    create_args: list[str],
+    github: FakeGitHub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    reason = "Track report delivery"
+    assert issue_creation.main([*create_args[:-1], "--reason", reason], _PROG) == 0
+    captured = capsys.readouterr()
+    assert captured.out == f"https://github.com/{_REPO}/issues/7\n7\n"
+    assert captured.err == ""
+    assert github.values["ID"] == _REQUEST
+    entries = (tmp_path / "audit.jsonl").read_text(encoding="utf-8").splitlines()
+    callers = [
+        entry["caller"]
+        for entry in map(json.loads, entries)
+        if entry["verb"] == "create_issue"
+    ]
+    assert callers == [f"tbhbdev issue create: {reason}"]
+
+
+def test_create_refuses_an_issue_with_a_mismatched_title(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.stale_title = "Unexpected title"
+    assert issue_creation.main(create_args, _PROG) == 1
+    captured = capsys.readouterr()
+    receipt = json.loads(captured.out)
+    assert captured.err == "GitHub issue verification failed for title\n"
+    assert receipt["status"] == "pending"
+    assert receipt["issue_id"] == f"{_REPO}#7"
+    assert receipt["completed_steps"] == ["create_issue", "add_to_work"]
+    assert receipt["pending_steps"] == ["verify_issue", "set_fields", "read_back"]
+    assert not github.values
 
 
 @pytest.mark.parametrize(
