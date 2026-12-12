@@ -1,6 +1,6 @@
 # 3. Context and scope
 
-The `SystemContext` view shows the inherited Contributor and the GitHub ingress boundary. Operators can probe the running server. The GitHub path accepts signed deliveries when NATS is configured.
+The `SystemContext` view shows the inherited Contributor and the GitHub ingress boundary. Operators can probe the running server. The GitHub path accepts signed deliveries when the operator supplies a NATS URL.
 
 | Actor or caller | Interface | Status |
 | --- | --- | --- |
