@@ -29,6 +29,8 @@ const (
 	testRepo   = "o/r"
 	cmdEdit    = "edit"
 	cmdTitle   = "title"
+	cmdCreate  = "create"
+	newNumber  = 42
 )
 
 // world is the live pull request, the courier and the checks. It records what the courier received.
@@ -36,19 +38,26 @@ type world struct {
 	contenttest.Pass
 
 	current string
+	opened  string
+	head    string
+	base    string
 	sent    []string
 	audit   bytes.Buffer
 	leak    bool
+	fresh   bool
 }
 
 func newWorld(current string, leak bool) *world {
-	return &world{Pass: contenttest.Pass{}, current: current, sent: nil, audit: bytes.Buffer{}, leak: leak}
+	return &world{
+		Pass: contenttest.Pass{}, current: current, sent: nil, audit: bytes.Buffer{}, opened: "", head: "", base: "",
+		leak: leak, fresh: false,
+	}
 }
 
 func (w *world) Target(context.Context, ref.Ref) (write.Target, error) {
 	return write.Target{
 		Current: doc.Parse([]byte(w.current), doc.Markdown), Version: 0, Snapshot: [32]byte{1},
-		Visibility: ref.Public, Exists: true,
+		Visibility: ref.Public, Exists: !w.fresh,
 	}, nil
 }
 
@@ -62,6 +71,10 @@ func (w *world) Scan(_ context.Context, text []byte, _ ref.Visibility) ([]write.
 
 func (w *world) Write(_ context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
 	w.sent = append(w.sent, string(sealed.Body()))
+
+	if w.fresh {
+		return newNumber, nil
+	}
 
 	return 0, nil
 }
@@ -88,9 +101,15 @@ func run(t *testing.T, live *world, stdin string, args ...string) (string, error
 			Attribute: attribute.Ports{Identity: live, Trailers: live},
 		},
 		Courier: live,
-		Audit:   write.LineSink{Out: &live.audit, Now: time.Now},
-		Stdin:   strings.NewReader(stdin),
-		Stdout:  &out,
+		Open: func(head, base string) write.Courier {
+			live.head, live.base = head, base
+
+			return live
+		},
+		OpenedBy: live.opened,
+		Audit:    write.LineSink{Out: &live.audit, Now: time.Now},
+		Stdin:    strings.NewReader(stdin),
+		Stdout:   &out,
 	}
 
 	err := pr.Run(t.Context(), deps, args)
@@ -133,13 +152,47 @@ func TestGolden(t *testing.T) {
 				t.Errorf("audit = %q, want one update line", live.audit.String())
 			}
 
-			dry := newWorld(live.current, false)
-
-			stdout, err = run(t, dry, stdin, append(row.args, "--dry-run")...)
-			if err != nil || stdout != want || len(dry.sent) != 0 {
-				t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), want)
-			}
+			dryRun(t, newWorld(live.current, false), stdin, want, row.args)
 		})
+	}
+}
+
+// TestCreate checks that a new pull request opens with the body of the golden fixture: the draft and
+// then the Opened-by line, and that the courier gets the branches and the dry run sends nothing.
+func TestCreate(t *testing.T) {
+	t.Parallel()
+
+	args := []string{cmdCreate, flagRepo, testRepo, "--head", "topic", "--base", "stack"}
+	want := fixture(t, "create.golden.md")
+
+	live := newWorld("", false)
+	live.fresh, live.opened = true, "LLM model=anthropic:claude-sonnet-5-5;session=sha-256-64:abc"
+
+	stdout, err := run(t, live, fixture(t, "create.draft.md"), args...)
+	if err != nil || len(live.sent) != 1 || live.sent[0] != want || stdout != "o/r#42\n" {
+		t.Errorf("run() = %q, %v, sent %q, want body %q", stdout, err, live.sent, want)
+	}
+
+	if live.head != "topic" || live.base != "stack" || !strings.Contains(live.audit.String(), `"verb":"create"`) {
+		t.Errorf(
+			"head %q, base %q, audit %q, want topic, stack and one create line",
+			live.head, live.base, live.audit.String(),
+		)
+	}
+
+	dry := newWorld("", false)
+	dry.fresh, dry.opened = true, live.opened
+
+	dryRun(t, dry, fixture(t, "create.draft.md"), want, args)
+}
+
+// dryRun checks that a dry run prints want and sends nothing.
+func dryRun(t *testing.T, live *world, stdin, want string, args []string) {
+	t.Helper()
+
+	stdout, err := run(t, live, stdin, append(args, "--dry-run")...)
+	if err != nil || stdout != want || len(live.sent) != 0 {
+		t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(live.sent), want)
 	}
 }
 
@@ -190,6 +243,7 @@ func TestBadFlags(t *testing.T) {
 		{pr.ErrRepo, []string{cmdEdit, flagRepo, "nope", flagNumber, "7"}},
 		{pr.ErrNumber, []string{cmdEdit, flagRepo, testRepo}},
 		{pr.ErrTitle, []string{cmdTitle, flagRepo, testRepo, flagNumber, "7"}},
+		{pr.ErrBranch, []string{cmdCreate, flagRepo, testRepo}},
 	} {
 		_, err := run(t, newWorld("# T\n", false), "# T\n", row.args...)
 		if !errors.Is(err, row.want) {

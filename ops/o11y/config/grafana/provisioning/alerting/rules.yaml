@@ -1557,3 +1557,48 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: lt, params: [1]}
+
+  - orgId: 1
+    name: ci
+    folder: o11y
+    interval: 1m
+    rules:
+      # The selection-metric job in ci.yml sends one OTLP count per run with
+      # mode selected or fallback. Alloy sums the deltas, and Mimir stores
+      # them as ci_target_selection_total{mode}.
+      # The rule fires when fallback runs, those that test every target, are
+      # more than 10 percent of all runs in 24 hours. No runs divide by
+      # nothing and return no data, which stays quiet. The rule leaves
+      # notification_settings out, so the default policy routes it to the
+      # o11y contact point.
+      - uid: ci-target-selection-fallback
+        title: CI target selection falls back too often
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: ci, severity: warning, env: prd}
+        annotations:
+          summary: More than 10 percent of CI runs in a day fell back to every test.
+          description: >-
+            Fallback runs are over 10 percent of CI runs in the last 24
+            hours. Read the affected-targets job log for the reason the
+            selection fell back.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 86400, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum(increase(ci_target_selection_total{mode="fallback"}[24h]))
+                / sum(increase(ci_target_selection_total[24h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.1]}

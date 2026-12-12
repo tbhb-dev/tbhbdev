@@ -13,7 +13,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 EXPECTED = (
-    """# {TASK} (tbhb-dev/tbhbdev, demo)
+    """<!-- template: peer-run v1 -->
+
+# {TASK} (tbhb-dev/tbhbdev, demo)
 
 {step}
 
@@ -64,6 +66,8 @@ FILLED = re.sub(r"\{[^{}]+\}", "Completed", EXPECTED).replace(
     "Expected size (code lines):", "Expected size (code lines): 280"
 )
 PROG = "example brief"
+TEMPLATE_NOTE = "(template peer-run v1)"
+MARKER_HINT = "<!-- template: NAME VERSION --> on line 1"
 SCAN_COMMAND = "scan-outgoing origin/main"
 SCAN_LINE = f"Outgoing scan command: `{SCAN_COMMAND}`"
 PUSH_SECTION = f"## Push\n\n{brief.PUSH_BLOCK}\n{SCAN_LINE}"
@@ -91,7 +95,7 @@ def test_check_warns_about_foreign_branch_without_failing(
     assert capsys.readouterr() == (
         (
             f"warning: {file}: use the launcher branch agent/ instead of fix/other\n"
-            f"OK: {file}\n"
+            f"OK: {file} {TEMPLATE_NOTE}\n"
         ),
         "",
     )
@@ -144,7 +148,7 @@ def test_new_command(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None
     file = tmp_path / "filled.md"
     file.write_text(re.sub(r"\{[^{}]+\}", "Completed", output.out), encoding="utf-8")
     assert brief.main(["check", str(file)], PROG) == 0
-    assert capsys.readouterr() == (f"OK: {file}\n", "")
+    assert capsys.readouterr() == (f"OK: {file} {TEMPLATE_NOTE}\n", "")
 
 
 @pytest.mark.parametrize(
@@ -203,7 +207,8 @@ def test_check_requires_template_fields(
     text = re.sub(r"\{[^{}]+\}", "Completed", skeleton)
     file.write_text(text.replace(f"{field}:", f"{field}:  \t"), encoding="utf-8")
     assert brief.main(["check", str(file)], PROG) == 1
-    assert capsys.readouterr().out == f"{file}: missing value for {field}\n"
+    line = 1 + text.splitlines().index(f"{field}:")
+    assert capsys.readouterr().out == f"{file}:{line}: missing value for {field}\n"
     assert brief.check(text.replace(f"{field}:\n", "")) == [
         f"missing value for {field}"
     ]
@@ -276,6 +281,7 @@ def test_missing_heading(heading: str) -> None:
 
 def test_all_problems_are_reported_in_order() -> None:
     assert brief.check("") == [
+        f"missing template marker: {MARKER_HINT}",
         *(f"missing heading: {heading}" for heading in brief.REQUIRED_HEADINGS),
         "Step 1 lacks a git worktree add .worktrees/ line",
         "missing push rule",
@@ -382,9 +388,11 @@ def test_check_multiple_files_continues_after_failure(
     assert brief.main(["check", str(bad), str(good)], PROG) == 1
     assert capsys.readouterr() == (
         (
-            f"{bad}: unfilled placeholder: {{REMAINING}}\n"
-            f"{bad}: forbidden instruction: prek install\n"
-            f"OK: {good}\n"
+            f"{bad}:62: "
+            "unfilled placeholder: {REMAINING}\n"
+            f"{bad}:63: "
+            "forbidden instruction: prek install\n"
+            f"OK: {good} {TEMPLATE_NOTE}\n"
         ),
         "",
     )
@@ -431,7 +439,7 @@ def test_help(capsys: pytest.CaptureFixture[str]) -> None:
             "positional arguments:\n"
             "  {new,check}\n"
             "    new        write a peer-run brief skeleton\n"
-            "    check      check completed peer-run briefs\n\n"
+            "    check      check peer-run briefs\n\n"
             "options:\n"
             "  -h, --help   show this help message and exit\n"
         ),
@@ -486,11 +494,17 @@ def test_sections_preserve_preamble_empty_and_repeated_headings() -> None:
         (
             "check",
             (
-                "usage: example brief check [-h] FILE [FILE ...]\n\n"
+                "usage: example brief check [-h] "
+                "[--profile {build,review,read,scratch}]\n"
+                "                           [--start-branch BRANCH] [--fetch-ref REF]\n"
+                "                           FILE [FILE ...]\n\n"
                 "positional arguments:\n"
                 "  FILE\n\n"
                 "options:\n"
-                "  -h, --help  show this help message and exit\n"
+                "  -h, --help            show this help message and exit\n"
+                "  --profile {build,review,read,scratch}\n"
+                "  --start-branch BRANCH\n"
+                "  --fetch-ref REF\n"
             ),
         ),
     ],
@@ -661,7 +675,7 @@ def test_missing_outgoing_scan_command(
     file = tmp_path / "push.md"
     file.write_text(text, encoding="utf-8")
     assert brief.main(["check", str(file)], PROG) == 1
-    assert capsys.readouterr() == (f"{file}: missing outgoing scan command\n", "")
+    assert capsys.readouterr() == (f"{file}:1: missing outgoing scan command\n", "")
 
 
 def test_push_section_requires_fixed_block_and_its_own_command() -> None:
@@ -711,7 +725,7 @@ def test_rewrapped_fixed_text_and_extra_hard_rule(
     file = tmp_path / "wrapped.md"
     file.write_text(text, encoding="utf-8")
     assert brief.main(["check", str(file)], PROG) == 0
-    assert capsys.readouterr() == (f"OK: {file}\n", "")
+    assert capsys.readouterr() == (f"OK: {file} {TEMPLATE_NOTE}\n", "")
 
 
 @pytest.mark.parametrize("fence", ["```", "~~~", "````", "~~~~"])
@@ -868,10 +882,53 @@ def quoting(quote: str) -> str:
     return re.sub(r"\{TASK_DETAILS\}", quote, re.sub(r"\{(?!TASK_)[^{}]+\}", "x", text))
 
 
-def test_check_refuses_a_bare_quote_of_a_branch_update() -> None:
+def test_check_refuses_a_bare_quote_and_accepts_a_fenced_one() -> None:
     problems = brief.check(quoting(f"Quoted: {QUOTED_PUSH}"))
     assert any("the brief asks to update a PR branch" in p for p in problems)
-
-
-def test_check_accepts_a_fenced_quote_of_a_branch_update() -> None:
     assert brief.check(quoting(f"```issue\n{QUOTED_PUSH}\n```")) == []
+
+
+WORKTREE = "Step 1 lacks a git worktree add .worktrees/ line"
+HARD_RULE = "missing hard rule: - Touch only your worktree and `$TMPDIR`."
+FIELD = f"missing value for {brief.EXPECTED_SIZE}"
+BROKEN = [
+    ((FILLED.split("\n")[0] + "\n", ""), "", f"missing template marker: {MARKER_HINT}"),
+    (("## Final report", "## Report"), "", "missing heading: ## Final report"),
+    (("lines): 280", "lines):"), "Expected", FIELD),
+    (("worktree add .worktrees/", "worktree add "), "", WORKTREE),
+    (("- Touch only your worktree", "- Touch"), "", HARD_RULE),
+    (("Completed", "{LEFT}"), "{LEFT}", "unfilled placeholder: {LEFT}"),
+    (("Completed", "prek install"), "prek", "forbidden instruction: prek install"),
+    (
+        ("Completed", "git push -f x"),
+        "-f x",
+        "forbidden instruction: git push force option",
+    ),
+]
+
+
+@pytest.mark.parametrize(("change", "needle", "message"), BROKEN)
+def test_check_prints_each_broken_rule_with_its_line(
+    change: tuple[str, str],
+    needle: str,
+    message: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    text = FILLED.replace(*change, 1)
+    line = next((n for n, x in enumerate(text.splitlines(), 1) if needle in x), 1)
+    (file := tmp_path / "brief.md").write_text(text, encoding="utf-8")
+    assert brief.main(["check", str(file)], PROG) == 1
+    assert capsys.readouterr().out == f"{file}:{line}: {message}\n"
+
+
+def test_check_takes_the_pre_launch_flags(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ref = "refs/heads/agent/pr-12"
+    (file := tmp_path / "brief.md").write_text(FILLED + f"\nSee {ref}.\n")
+    flags = ["--profile", "build", "--start-branch", "agent/pr-12", "--fetch-ref", ref]
+    assert brief.main(["check", *flags, str(file)], PROG) == 0
+    assert capsys.readouterr().out == f"OK: {file} {TEMPLATE_NOTE}\n"
+    text = FILLED.replace("Completed", "Update agent/other-pr then.", 1)
+    assert len(brief.check(text)) == len(brief.check(text, start_branch="x")) + 1

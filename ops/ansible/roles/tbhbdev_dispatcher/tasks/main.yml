@@ -31,3 +31,8 @@
   delay: "{{ tbhbdev_dispatcher_health_delay }}"
   changed_when: false
   when: not ansible_check_mode
+
+- name: Print the proof line
+  ansible.builtin.debug:
+    msg: "proof: {{ tbhbdev_dispatcher_container_name }} healthy"
+  when: not ansible_check_mode

@@ -12,6 +12,8 @@ type: Reference
 
 Run `tbhbdev install cli REVISION` to upgrade the command-line tool. The installer checks the new executable's version, has it refresh the user-level harness configurations, and sends an empty event to its `guard-gh-poll` hook before replacing the live symlink. A failed probe leaves the current executable in place, and the refreshed hook files stay. If the refresh fails, correct the reported configuration error and repeat the install. Sessions that cache hook commands at startup need to restart to load the refreshed commands.
 
+Run `tbhbdev install supervise [--interval SECONDS] COMMAND...` to run a loop on a host. It runs `tbhbdev COMMAND...` through the live entry point, waits for the pass to exit, sleeps for the interval (60 seconds by default) and starts the next pass. A running pass finishes on the install it started with, so `install cli` can switch the entry point at any time. The next pass loads the new install, and the supervisor prints `supervise: reload OLD -> NEW` when the install changed. The supervisor stops with the status of the first pass that exits nonzero, or with 1 when the entry point is missing. It does not yet restart only the loops whose code changed.
+
 Run `tbhbdev install` once on each host, from a clone of a tbhb-dev repository.
 It installs Git hooks, updates harness settings and installs the tools those hooks use.
 

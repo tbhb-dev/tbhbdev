@@ -337,7 +337,7 @@ func newKindSender(t *testing.T, srv *rig, audit io.Writer, name ref.KindName) w
 			Kinds: &registry, Transport: live{client: srv.client}, Schema: pass, Linter: pass, Scanner: pass,
 			Attribute: attribute.Ports{Identity: pass, Trailers: pass},
 		},
-		Transport: githubcontent.Courier{Client: srv.client},
+		Transport: githubcontent.Courier{Client: srv.client, Head: "", Base: ""},
 		Audit:     write.LineSink{Out: audit, Now: time.Now},
 		DryRun:    false,
 	}
@@ -453,24 +453,45 @@ func TestSendPullRequestWritesChooseTheirOperation(t *testing.T) {
 		srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
 		sender := newKindSender(t, srv, io.Discard, row.kind)
 
-		body := "# New title\n\nnew text\n"
-		reference := ref.Ref{
-			Kind: row.kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
-		}
-
-		_, err := sender.Send(
-			t.Context(),
-			reference,
-			edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
-			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
+		sendRefBody(t, sender, row.kind, 7)
 
 		if sent := srv.sentSnapshot()[pullKey]; sent != row.want {
 			t.Errorf("%s sent %q, want %q", row.kind, sent, row.want)
 		}
+	}
+}
+
+func sendRefBody(t *testing.T, sender write.Sender, kind ref.KindName, number int) {
+	t.Helper()
+
+	body := "# New title\n\nnew text\n"
+	reference := ref.Ref{
+		Kind: kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: number,
+	}
+
+	_, err := sender.Send(
+		t.Context(),
+		reference,
+		edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
+		write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSendNewPullRequestOpensItFromTheCourierBranches(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+	sender := newKindSender(t, srv, io.Discard, ref.Pull)
+	sender.Transport = githubcontent.Courier{Client: srv.client, Head: "topic", Base: "main"}
+
+	sendRefBody(t, sender, ref.Pull, 0)
+
+	want := "{\"title\":\"New title\",\"head\":\"topic\",\"base\":\"main\",\"body\":\"new text\\n\"}\n"
+	if sent := srv.sentSnapshot()["POST /repos/o/n/pulls"]; sent != want {
+		t.Errorf("sent %q, want %q", sent, want)
 	}
 }
 

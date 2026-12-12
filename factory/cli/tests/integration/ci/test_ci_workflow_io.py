@@ -443,12 +443,8 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "release-assets",
         "release-run",
     } | {"web-audit", "web-checks", "web-scope"}
-    assert set(jobs) == required | {
-        "conclusion",
-        "otlp-metric",
-        "publish-go-modules",
-        "release-publish",
-    }
+    reporting = {"conclusion", "otlp-metric", "selection-metric"}
+    assert set(jobs) == required | reporting | {"publish-go-modules", "release-publish"}
     assert set(_list(_mapping(jobs["conclusion"])["needs"])) == required
 
 
