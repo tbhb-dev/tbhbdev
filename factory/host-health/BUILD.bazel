@@ -133,7 +133,7 @@ RELEASE_PLATFORMS = [
         name = "host-health_" + platform + "_sha256",
         srcs = [":host-health_" + platform],
         outs = ["host-health_" + platform + ".sha256"],
-        cmd = "echo \"$$(sha256sum $< | cut -d' ' -f1)  host-health_" + platform + "\" > $@",
+        cmd = "echo \"$$( (sha256sum $< 2>/dev/null || shasum -a 256 $<) | cut -d' ' -f1)  host-health_" + platform + "\" > $@",
         tags = ["manual"],
     )
     for platform in RELEASE_PLATFORMS
