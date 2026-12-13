@@ -37,6 +37,7 @@ from tbhbdev.pull_request.description import (
 from tbhbdev.pull_request.description import (
     description as format_description,
 )
+from tbhbdev.pull_request.metadata import valid_issue_reference
 from tbhbdev.pull_request.tools import GH, GIT
 
 
@@ -145,12 +146,16 @@ def recorded_runs(values: Sequence[str]) -> dict[tuple[str, ...], str]:
     return runs
 
 
-def live_pr(number: int) -> tuple[str | None, str | None, object]:
-    """PR N's ``Opened-by`` and ``Issue note`` lines on GitHub, and its ``url``.
+def live_pr(
+    number: int,
+) -> tuple[str | None, str | None, object, str | None]:
+    """PR N's ``Opened-by``, ``Issue note`` and issue on GitHub, and its ``url``.
 
-    Each line is None when the body has none. ``Opened-by`` is the one in the
-    body's final paragraph. The URL is whatever gh
-    reports, None when it reports none; ``target_of_pr`` takes it as it is.
+    The issue is the reference of the body's ``Issue`` line, None when there is
+    none or it isn't a valid reference. Each line is None when the body has
+    none. ``Opened-by`` is the one in the body's final paragraph. The URL is
+    whatever gh reports, None when it reports none; ``target_of_pr`` takes it
+    as it is.
 
     Raises:
         SystemExit: gh can't read the body, so the line can't be kept.
@@ -163,7 +168,19 @@ def live_pr(number: int) -> tuple[str | None, str | None, object]:
         message = f"cannot read the body of PR {number} to keep its Opened-by: {why}"
         raise SystemExit(message)
     live = str(data.get("body") or "")  # pragma: no mutate -- no line
-    return opened_line(live), note_line(live), data.get("url")
+    return opened_line(live), note_line(live), data.get("url"), issue_of(live)
+
+
+def issue_of(body: str) -> str | None:
+    """The reference of the last valid ``Issue`` line of a PR body, or None."""
+    prefix = f"{ISSUE_KEY}: "
+    refs = [
+        line[len(prefix) :].strip()
+        for line in body.splitlines()
+        if line.startswith(prefix)
+    ]
+    valid = [ref for ref in refs if valid_issue_reference(ref)]
+    return valid[-1] if valid else None
 
 
 def opened_by(env: Mapping[str, str]) -> tuple[str | None, str | None]:

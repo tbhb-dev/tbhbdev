@@ -114,10 +114,11 @@ def _edit(args: argparse.Namespace, checked: Checked, env: Mapping[str, str]) ->
     if args.issue is not None and not valid_issue_reference(args.issue):
         _refuse_create("--issue must be OWNER/REPO#N", "edit")
         return 1
-    line, note, url = live_pr(args.pr)
+    line, note, url, live_issue = live_pr(args.pr)
     target = target_of_pr(url)
-    if args.issue is not None:
-        checked = pr_attribution.with_issue_paragraph(checked, args.issue)
+    issue = args.issue if args.issue is not None else live_issue
+    if issue is not None:
+        checked = pr_attribution.with_issue_paragraph(checked, issue)
     body = description(checked, env, pr_trailers(args.pr, target), line, note)
     pr_publish.post_text(checked.title, body, repo_visibility(target))
     argv = [

@@ -497,6 +497,19 @@ def test_edit_keeps_one_issue_line_with_the_new_value(world: World) -> None:
     assert str(call["stdin"]).count("Issue:") == 1
 
 
+def test_edit_keeps_the_live_issue_line_without_the_flag(world: World) -> None:
+    live = "## Why\n\nw\n\nIssue: o/r#9\n\nAssisted-by: x\n"
+    answer = pr_test_support.view_case(
+        pr_test_support.pr_page(pr_test_support.TARGET), live
+    )
+    world.fake("gh", cases={"pr view": answer})
+    write_draft(world)
+    assert run_main("edit", str(DRAFT), "--pr", "7") == 0
+    call = world.calls("gh")[-1]
+    assert str(call["stdin"]).endswith("v\n\nIssue: o/r#9\n")
+    assert str(call["stdin"]).count("Issue:") == 1
+
+
 @pytest.mark.parametrize("issue", ["#42", "owner/repo#0", "owner/repo#4\nX: y"])
 def test_edit_rejects_invalid_issue_before_any_write(
     world: World, capsys: pytest.CaptureFixture[str], issue: str
