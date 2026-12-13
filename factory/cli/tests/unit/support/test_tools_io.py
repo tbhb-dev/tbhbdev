@@ -368,7 +368,11 @@ def test_installed_root_publishes_only_after_the_styles_sync(
     monkeypatch.setattr(vale, "PACKAGED", packaged)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     parent = tmp_path / "data" / "tbhbdev" / "vale"
-    monkeypatch.setattr(tools, "find_tool", lambda name, **_kw: name)
+
+    def find_tool(name: str, **_kw: object) -> str:
+        return name
+
+    monkeypatch.setattr(tools, "find_tool", find_tool)
     code = 1
 
     def run(argv: list[str], *, cwd: Path, **_kwargs: object) -> object:
