@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess  # nosec B404
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html import unescape
@@ -15,7 +16,7 @@ from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content.model import Refused
 from tbhbdev.support import gh_command
 from tbhbdev.support.model import Invalid
-from tbhbdev.support.vale import ValeError
+from tbhbdev.support.vale import ValeError, ValeUnavailableError
 from tbhbdev.support.vale import errors as vale_errors
 lazy from tbhbdev.support.json import Json
 
@@ -217,6 +218,10 @@ def check_private_and_prose(text: str, what: str, visibility: str) -> None:
         text = _ITEM_ID_COLON.sub(r"\1 ", text)
     try:
         findings = vale_errors(text)
+    except ValeUnavailableError:
+        # An installed wheel outside a checkout has no Vale configuration.
+        print(f"skipping prose check for {what}: no Vale config", file=sys.stderr)
+        return
     except ValeError, OSError:
         message = f"cannot check {what} for prose"
         raise Refused(message) from None

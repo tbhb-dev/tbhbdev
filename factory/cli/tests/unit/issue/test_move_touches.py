@@ -6,6 +6,7 @@ import pytest
 from tbhbdev import cli
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue.edit import IssueEdit, edit_issue
+from tbhbdev.support.vale import ValeUnavailableError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -412,6 +413,20 @@ def test_unavailable_vale_refuses_prose_without_echoing_text(
     vale_stub.side_effect = missing  # type: ignore[attr-defined]
     with pytest.raises(issues.Refused, match=r"^cannot check issue body for prose$"):
         issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")
+
+
+def test_missing_vale_config_skips_the_prose_check_with_a_notice(
+    vale_stub: object, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def unavailable(_text: str) -> list[tuple[int, str]]:
+        message = "missing lint config .vale.ini in /site-packages"
+        raise ValeUnavailableError(message)
+
+    vale_stub.side_effect = unavailable  # type: ignore[attr-defined]
+    issue_client.check_private_and_prose("Fine text", "issue body", "PUBLIC")
+    assert capsys.readouterr().err == (
+        "skipping prose check for issue body: no Vale config\n"
+    )
 
 
 def test_issue_edit_dry_run_skips_trailers_and_item_id_colons(

@@ -286,8 +286,17 @@ def test_errors_finds_the_config_from_outside_a_checkout(
 
 def test_errors_refuses_without_the_config(repo: Path) -> None:
     (repo / ".vale.ini").unlink()
-    with pytest.raises(vale.ValeError, match=r"missing lint config \.vale\.ini"):
+    with pytest.raises(
+        vale.ValeUnavailableError, match=r"missing lint config \.vale\.ini"
+    ):
         vale.errors("Text.")
+
+
+def test_errors_keeps_a_half_present_config_a_plain_failure(repo: Path) -> None:
+    (repo / ".vale").rmdir()
+    with pytest.raises(vale.ValeError, match=r"missing lint config \.vale ") as caught:
+        vale.errors("Text.")
+    assert not isinstance(caught.value, vale.ValeUnavailableError)
 
 
 def styled_run(

@@ -31,6 +31,14 @@ class ValeError(RuntimeError):
     """Vale or its configuration is missing or failed, so the text is unchecked."""
 
 
+class ValeUnavailableError(ValeError):
+    """No Vale configuration exists in the checkout or beside the package.
+
+    An installed wheel ships none, so outside a checkout the text cannot be
+    checked. Callers that run there may warn and go on.
+    """
+
+
 def parse_styles(text: str) -> list[str]:
     """The styles .vale.ini's ``BasedOnStyles`` lines name, in any section."""
     named: list[str] = []
@@ -78,6 +86,8 @@ def errors(text: str) -> list[tuple[int, str]]:
     """Return ``(line, "Style.Rule: message")`` for each error-level alert in ``text``.
 
     Raises:
+        ValeUnavailableError: No ``.vale.ini`` exists in the working
+            checkout or the package's own, as in an installed wheel.
         ValeError: A config is missing, or Vale could not run or printed
             something other than alerts.
     """
@@ -85,6 +95,9 @@ def errors(text: str) -> list[tuple[int, str]]:
     if not (top / VALE_INI).exists():
         # Run from outside a checkout: use the checkout this package is in.
         top = tools.root(Path(__file__).parent)
+    if not (top / VALE_INI).exists():
+        message = f"missing lint config {VALE_INI} in {top}"
+        raise ValeUnavailableError(message)
     for name in CONFIGS:
         if not (top / name).exists():
             message = f"missing lint config {name} in {top}"
