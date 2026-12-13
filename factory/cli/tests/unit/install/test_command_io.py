@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import shlex
 import shutil
 import sys
 import tomllib
@@ -15,10 +16,7 @@ from tbhbdev.install import command, hooks
 from tbhbdev.testing.builders.install_expectations import (
     FOREIGN_CONFIG,
     THEIRS,
-    marked,
-    our_trust,
     shim_path,
-    trust_hash,
     trusted_in,
 )
 from tbhbdev.testing.builders.install_world import make_repo
@@ -60,20 +58,48 @@ def test_main_fails_when_only_the_statusline_step_fails(
     assert command.main([], "p") == 1
 
 
+@pytest.mark.parametrize("launcher", ["entry", "live", "module"])
 def test_main_installs_the_git_hooks_and_every_harness(
-    world: World, capsys: pytest.CaptureFixture[str]
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    launcher: str,
 ) -> None:
+    cli = world.bin / "tbhbdev"
+    cli.write_text("#!/bin/sh\nexit 0\n")
+    cli.chmod(0o755)
+    monkeypatch.setattr(sys, "argv", [str(cli), "install"])
+    invocation = [str(cli)]
+    if launcher == "live":
+        live = world.home / ".local/bin/tbhbdev"
+        live.parent.mkdir(parents=True)
+        live.symlink_to(cli)
+        invocation = [str(live)]
+    elif launcher == "module":
+        monkeypatch.setattr(sys, "argv", ["__main__.py", "install"])
+        invocation = [sys.executable, "-I", "-m", "tbhbdev"]
     assert command.main([], "tbhbdev install") == 0
     out = capsys.readouterr().out
+    guard = str(gh_shim.bin_dir() / "tbhbdev-next")
     for harness, path in harness_paths(world).items():
         assert f"wrote {path}\n" in out
-        assert (
-            hooks.command(
-                f"guard memory {harness}",
-                program=str(gh_shim.bin_dir() / "tbhbdev-next"),
-            )
-            in path.read_text()
+        config = json.loads(path.read_text())
+        registrations = (
+            config.values() if harness == "antigravity" else [config["hooks"]]
         )
+        commands = [
+            shlex.split(handler["command"], comments=True)
+            for events in registrations
+            for groups in events.values()
+            for group in groups
+            for handler in group.get("hooks", [group])
+        ]
+        assert [argv for argv in commands if argv[1:3] == ["guard", "memory"]] == [
+            [guard, "guard", "memory", harness]
+        ]
+        cli_commands = [argv for argv in commands if argv[0] != guard]
+        assert cli_commands
+        assert all(argv[: len(invocation)] == invocation for argv in cli_commands)
     assert (world.hooks / "commit-msg").is_file()
 
 
@@ -86,9 +112,12 @@ def harness_paths(world: World) -> dict[str, Path]:
 
 
 def test_memory_guard_follows_the_executable_on_path(
-    world: World, capsys: pytest.CaptureFixture[str]
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    executable = world.bin / "tbhbdev-next"
+    directory = world.repo / "hook tools"
+    directory.mkdir()
+    monkeypatch.setenv("PATH", directory.name)
+    executable = directory / "tbhbdev-next"
     executable.touch()
     executable.chmod(0o755)
     paths = harness_paths(world)
@@ -97,9 +126,10 @@ def test_memory_guard_follows_the_executable_on_path(
     assert command.main(["--hooks-only"], "p") == 0
     assert missing not in capsys.readouterr().out
     for harness, path in paths.items():
-        assert (
-            f"tbhbdev-next guard memory {harness} # tbhbdev install" in path.read_text()
+        expected = (
+            f"{shlex.quote(str(executable))} guard memory {harness} # tbhbdev install"
         )
+        assert expected in path.read_text()
 
     executable.unlink()
     assert command.main(["--hooks-only"], "p") == 0
@@ -376,7 +406,12 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
     }
     for path, harness in ((settings, "claude"), (codex_hooks, "codex")):
         stop = json.loads(path.read_text())["hooks"]["Stop"]
-        assert stop == [*user_stop, *hooks.stop_hooks(harness)["Stop"]]
+        assert stop == [
+            *user_stop,
+            *hooks.stop_hooks(harness, program=(sys.executable, "-I", "-m", "tbhbdev"))[
+                "Stop"
+            ],
+        ]
     assert f"{codex_hooks}:stop:1:0" in trusted_in(config)
     assert json.loads(settings.read_text())["env"] == {"FOO": "1", "SSH_AUTH_SOCK": ""}
     assert 'SSH_AUTH_SOCK = ""' in config.read_text()
@@ -422,8 +457,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
     capsys.readouterr()
     first = config.read_bytes()
     parsed = tomllib.loads(first.decode())
-    # Every Codex handler of ours has the hash of what is on disk, including the
-    # gh poll guard, whose hash is spelled out here rather than computed.
+    # Each Codex trust entry hashes the command and matcher actually written.
     written = json.loads(hooks_path.read_text())["hooks"]
     ours = [
         (event, at, one)
@@ -432,7 +466,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
         for one in group["hooks"]
     ]
     assert len(ours) == 13
-    state = parsed["hooks"]["state"]
+    expected = {"/elsewhere/hooks.json:pre_tool_use:0:0": "sha256:foreign"}
     for event, at, one in ours:
         assert one["timeout"] == hooks.CODEX_TIMEOUT
         label = {
@@ -456,17 +490,10 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
         if "matcher" in group:
             body["matcher"] = group["matcher"]
         compact = json.dumps(body, separators=(",", ":"), sort_keys=True)
-        digest = "sha256:" + hashlib.sha256(compact.encode()).hexdigest()
-        assert state[f"{hooks_path}:{label}:{at}:0"] == {"trusted_hash": digest}
-    poll = f"{hooks_path}:pre_tool_use:1:0"
-    assert written["PreToolUse"][1]["hooks"][0]["command"] == marked("guard-gh-poll")
-    assert state[poll]["trusted_hash"] == trust_hash(
-        "pre_tool_use", "^Bash$", "guard-gh-poll"
-    )
-    assert trusted_in(config) == {
-        "/elsewhere/hooks.json:pre_tool_use:0:0": "sha256:foreign",
-        **our_trust(hooks_path, memory_program=str(gh_shim.bin_dir() / "tbhbdev-next")),
-    }
+        expected[f"{hooks_path}:{label}:{at}:0"] = (
+            "sha256:" + hashlib.sha256(compact.encode()).hexdigest()
+        )
+    assert trusted_in(config) == expected
     # The environment is set, and none of the user's keys is lost.
     assert parsed["shell_environment_policy"] == {
         "inherit": "core",
