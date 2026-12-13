@@ -318,13 +318,8 @@ func TestRepeatedStatusFailuresReachRestartLimit(t *testing.T) {
 			continue
 		}
 
-		want := 1
-		if before == restartMaximum-1 {
-			want = 0
-		}
-
-		if got != want {
-			t.Fatalf("exit = %d, want %d", got, want)
+		if got != 1 {
+			t.Fatalf("exit = %d, want 1", got)
 		}
 	}
 
@@ -1149,7 +1144,7 @@ func TestRestartLimitEndsRunner(t *testing.T) {
 				code, done = state.considerRestart()
 			}
 
-			fixtureValue.wantStopped(t, code, done, 0, reasonRestartLimit)
+			fixtureValue.wantStopped(t, code, done, 1, reasonRestartLimit)
 
 			if got := len(fixtureValue.status(t).Restarts); got != 5 {
 				t.Fatal("published restarts", got)
@@ -1379,7 +1374,7 @@ func TestFinishAtRestartLimit(t *testing.T) {
 		state.status.Restarts = append(state.status.Restarts, state.clock.Now())
 	}
 
-	fixtureValue.wantStopped(t, state.finish(1, reasonStatusFailed), true, 0, reasonRestartLimit)
+	fixtureValue.wantStopped(t, state.finish(1, reasonStatusFailed), true, 1, reasonRestartLimit)
 }
 
 // writeSettings renders the safe settings, lets change edit the permissions and stores the result.
@@ -2444,7 +2439,7 @@ func TestStepAtRestartLimitKeepsHistory(t *testing.T) {
 	}
 
 	code, done := state.step(context.Background())
-	fixtureValue.wantStopped(t, code, done, 0, reasonRestartLimit)
+	fixtureValue.wantStopped(t, code, done, 1, reasonRestartLimit)
 
 	if got := len(fixtureValue.status(t).Restarts); got != 5 {
 		t.Fatal("published restarts", got)
@@ -2509,7 +2504,7 @@ func TestStatusCheckTimesOutAfterThirtySeconds(t *testing.T) {
 
 func TestReadingRestartStartsAtFifteenMinutes(t *testing.T) {
 	t.Parallel()
-	checkRestartBoundary(t, 15*time.Minute, "reading_restart", false)
+	checkRestartBoundary(t, 15*time.Minute, reasonReadingRestart, false)
 }
 
 func TestScheduledRestartStartsAtSixDays(t *testing.T) {
@@ -2549,8 +2544,14 @@ func checkRestartBoundary(t *testing.T, interval time.Duration, reason string, s
 		t.Fatal("no restart at the boundary", code, done, state.status.Reason)
 	}
 
+	if !state.nextCheck.Equal(state.clock.Now().Add(statusInterval)) {
+		t.Fatal("status check did not back off", state.nextCheck)
+	}
+
+	fixtureValue.clock.advance(statusInterval)
+
 	if code, done := state.statusCheck(); code != 0 || done || state.check == nil {
-		t.Fatal("status check did not start after the restart", code, done)
+		t.Fatal("status check did not start after the backoff", code, done)
 	}
 }
 
@@ -2870,7 +2871,7 @@ func TestCancelWhileWaitingEndsInterrupted(t *testing.T) {
 	}
 }
 
-func TestRestartLimitStopsChildBeforeFinishing(t *testing.T) {
+func TestRestartLimitLeavesRunningChildAlone(t *testing.T) {
 	t.Parallel()
 
 	fixtureValue := setup(t, vendorClaude)
@@ -2882,8 +2883,9 @@ func TestRestartLimitStopsChildBeforeFinishing(t *testing.T) {
 	}
 
 	code, done := state.step(context.Background())
-	fixtureValue.wantStopped(t, code, done, 0, reasonRestartLimit)
-	wantEnded(t, state.child, pid)
+	if code != 0 || done || state.child == nil || processGone(pid) {
+		t.Fatal("restart limit stopped a running child", code, done)
+	}
 }
 
 func TestStopChildrenReleasesStatusCheck(t *testing.T) {
@@ -3077,7 +3079,7 @@ func TestNonOneStatusExitFinishesAfterExitOne(t *testing.T) {
 	fixtureValue.wantStopped(t, code, done, 1, reasonStatusFailed)
 }
 
-func TestReadingUnavailableStopsChildBeforeFinishing(t *testing.T) {
+func TestReadingUnavailableStopsChildBeforeRetrying(t *testing.T) {
 	t.Parallel()
 
 	fixtureValue := setup(t, vendorClaude)
@@ -3088,7 +3090,10 @@ func TestReadingUnavailableStopsChildBeforeFinishing(t *testing.T) {
 	fixtureValue.clock.advance(15 * time.Minute)
 
 	code, done := state.considerRestart()
-	fixtureValue.wantStopped(t, code, done, 0, "reading_unavailable")
+	if code != 0 || done || state.status.Reason != reasonReadingUnavailable || state.status.Phase != phaseChecking {
+		t.Fatal("missed reading did not schedule a retry", code, done, state.status)
+	}
+
 	wantEnded(t, state.child, pid)
 }
 
@@ -3152,7 +3157,7 @@ func TestChildEndAtRestartLimitStaysAtLimitWhenOldestRestartExpiresLater(t *test
 	state.child = finished(nil)
 
 	code, done := state.childEnded(nil)
-	fixtureValue.wantStopped(t, code, done, 0, reasonRestartLimit)
+	fixtureValue.wantStopped(t, code, done, 1, reasonRestartLimit)
 }
 
 func TestCheckApprovalApprovedContinues(t *testing.T) {
@@ -3634,7 +3639,7 @@ func TestReadingRestartResetsTheReadingClock(t *testing.T) {
 
 	restartedAt := state.clock.Now()
 
-	if code, done := state.considerRestart(); code != 0 || done || state.status.Reason != "reading_restart" {
+	if code, done := state.considerRestart(); code != 0 || done || state.status.Reason != reasonReadingRestart {
 		t.Fatal("no reading restart", code, done, state.status.Reason)
 	}
 
@@ -3650,8 +3655,8 @@ func TestReadingRestartResetsTheReadingClock(t *testing.T) {
 
 	fixtureValue.clock.advance(time.Second)
 
-	if code, done := state.considerRestart(); code != 0 || !done || state.status.Reason != "reading_unavailable" {
-		t.Fatal("no stop after the second deadline", code, done, state.status.Reason)
+	if _, done := state.considerRestart(); done || state.status.Reason != reasonReadingUnavailable {
+		t.Fatal("no retry after the second deadline", done, state.status.Reason)
 	}
 }
 
@@ -4403,7 +4408,7 @@ func TestSignedOutCheckCountsAsRestart(t *testing.T) {
 	}
 
 	code, done := state.statusFailure(codeError(1))
-	fixtureValue.wantStopped(t, code, done, 0, reasonRestartLimit)
+	fixtureValue.wantStopped(t, code, done, 1, reasonRestartLimit)
 
 	// The restart that reached the limit is recorded once.
 	if len(state.status.Restarts) != restartMaximum {
@@ -4757,7 +4762,7 @@ func TestRelaunchAfterAStopGivesTheChildItsOwnReadingWindow(t *testing.T) {
 			must(t, state.launch())
 
 			code, done := state.considerRestart()
-			if code != 0 || done || state.status.Reason == "reading_restart" || len(state.status.Restarts) != 0 {
+			if code != 0 || done || state.status.Reason == reasonReadingRestart || len(state.status.Restarts) != 0 {
 				t.Fatal("the new child was stopped at once", code, done, state.status.Reason)
 			}
 		})

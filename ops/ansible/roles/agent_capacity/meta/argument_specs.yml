@@ -70,6 +70,29 @@ argument_specs:
         type: bool
         default: true
         description: Enable and start the service. False only where systemd or launchd is not running.
+      agent_capacity_sessions:
+        type: list
+        elements: dict
+        default: []
+        description: macOS capacity jobs to run alongside the serve daemon.
+        options:
+          label:
+            type: str
+            required: true
+            description: LaunchDaemon label. Reuse the existing label when taking over an installed session job.
+          arguments:
+            type: list
+            elements: str
+            required: true
+            description: >-
+              Arguments after the agent-capacity binary. Set session run with the approved instance,
+              alias paths and exporter for Claude. Set probe --vendor=agy --account=ALIAS --interval=5m
+              for Antigravity. The role appends the collector spool path.
+          home:
+            type: path
+            description: >-
+              HOME for the job, defaulting to the collector user's home.
+              Set it to the Antigravity account home when needed.
       agent_capacity_retired_launch_files:
         type: list
         elements: str

@@ -31,7 +31,6 @@ import (
 const (
 	fixtureAlias       = "sample"
 	badAccount         = "Bad Name"
-	reasonRestartLimit = "restart_limit"
 	reasonSignedOut    = "signed_out"
 	reasonStatusFailed = "status_failed"
 	noStatus           = "no status"
@@ -42,6 +41,9 @@ const (
 )
 
 type fakeControl struct {
+	//exhaustruct:optional
+	Snapshot *spool.Snapshot `json:"snapshot,omitempty"`
+
 	Status     int  `json:"status"`
 	ExecExit   int  `json:"execExit"`
 	Warning    bool `json:"warning"`
@@ -115,6 +117,10 @@ func fakeVendor() int {
 	if control.Warning {
 		fmt.Fprint(os.Stdout, "Your login expires in ")
 		fmt.Fprintln(os.Stdout, "3 days")
+	}
+
+	if control.Snapshot != nil && spool.Write(filepath.Join("..", "..", "spool"), *control.Snapshot) != nil {
+		return 9
 	}
 
 	fakeHold((len(os.Args) > 1 && os.Args[1] == "--model" && !control.EndClaude) || control.Hold)
@@ -781,22 +787,82 @@ func TestWarningFlagAndNoOutputStored(t *testing.T) {
 	}
 }
 
-func TestReadingRestartThenStayDown(t *testing.T) {
+func TestReadingRetriesAfterReset(t *testing.T) {
 	t.Parallel()
 	fixtureValue := setup(t, vendorClaude)
-	_, result := fixtureValue.run(t)
-	fixtureValue.until(t, func() bool { return fixtureValue.running(t) })
-	fixtureValue.clock.advance(readingInterval)
-	fixtureValue.until(t, func() bool { return len(fixtureValue.status(t).Restarts) == 1 })
-	fixtureValue.until(
-		t,
-		func() bool { return fixtureValue.status(t).Phase == phaseRunning && len(fixtureValue.calls(t)) >= 4 },
-	)
-	fixtureValue.clock.advance(readingInterval)
-	fixtureValue.until(t, func() bool { return fixtureValue.status(t).Reason == "reading_unavailable" })
+	now := fixtureValue.clock.Now()
+	reset := now.Add(2*readingInterval + 3*statusInterval + time.Second)
+	snapshot := spool.Snapshot{
+		Vendor: vendorClaude, Account: fixtureAlias, ObservedAt: now,
+		Data: json.RawMessage(fmt.Sprintf(`{"seven_day":{"used_percentage":100,"resets_at":%d}}`, reset.Unix())),
+	}
+	must(t, spool.Write(fixtureValue.options.SpoolDir, snapshot))
+	path := filepath.Join(fixtureValue.options.SpoolDir, "claude-sample.json")
+	must(t, os.Chtimes(path, now, now))
 
-	if <-result != 0 {
-		t.Fatal("exit")
+	restarts := make([]time.Time, restartMaximum-1)
+	for i := range restarts {
+		restarts[i] = now.Add(-restartWindow + 2*statusInterval)
+	}
+
+	writeRestartHistory(t, fixtureValue, restarts)
+
+	var control fakeControl
+
+	control.EndClaude = true
+	fixtureValue.control(t, control)
+	_, exhausted := fixtureValue.run(t)
+	fixtureValue.until(t, func() bool { return len(exhausted) != 0 })
+
+	if <-exhausted != 1 || fixtureValue.status(t).Reason != reasonRestartLimit {
+		t.Fatal("exhausting the budget did not request a retry")
+	}
+
+	fixtureValue.clock.advance(statusInterval)
+	checkRunnerExit(t, fixtureValue, 1)
+
+	if len(fixtureValue.calls(t)) != 2 {
+		t.Fatal("vendor relaunched while the budget was exhausted")
+	}
+
+	control.EndClaude = false
+	fixtureValue.control(t, control)
+	fixtureValue.clock.advance(statusInterval + time.Second)
+	cancel, result := fixtureValue.run(t)
+	fixtureValue.until(t, func() bool { return fixtureValue.status(t).Phase == phaseRunning })
+	fixtureValue.clock.advance(readingInterval)
+	fixtureValue.until(t, func() bool { return fixtureValue.status(t).Reason == reasonReadingRestart })
+	fixtureValue.clock.advance(statusInterval)
+	fixtureValue.until(t, func() bool { return fixtureValue.status(t).Phase == phaseRunning })
+	fixtureValue.clock.advance(readingInterval)
+	fixtureValue.until(t, func() bool { return fixtureValue.status(t).Reason == reasonReadingUnavailable })
+
+	// Step past the reset, while the next launch is still backed off.
+	steps, calls := fixtureValue.clock.steps.Load(), len(fixtureValue.calls(t))
+	fixtureValue.clock.advance(statusInterval - time.Second)
+	fixtureValue.until(t, func() bool { return fixtureValue.clock.steps.Load() >= steps+3 || len(result) != 0 })
+
+	if len(result) != 0 || len(fixtureValue.calls(t)) != calls {
+		t.Fatal("runner exited or retried before the backoff elapsed")
+	}
+
+	snapshot.ObservedAt = fixtureValue.clock.Now().Add(time.Second)
+	snapshot.Data = json.RawMessage(fmt.Sprintf(
+		`{"seven_day":{"used_percentage":0,"resets_at":%d}}`, reset.Add(7*24*time.Hour).Unix(),
+	))
+	control.Snapshot = &snapshot
+	fixtureValue.control(t, control)
+	fixtureValue.clock.advance(time.Second)
+	fixtureValue.until(t, func() bool {
+		got, failures, err := spool.Read(fixtureValue.options.SpoolDir, vendorClaude)
+
+		return err == nil && len(failures) == 0 && len(got) == 1 && got[0].ObservedAt.Equal(snapshot.ObservedAt) &&
+			bytes.Equal(got[0].Data, snapshot.Data)
+	})
+	cancel()
+
+	if <-result != 1 {
+		t.Fatal("interrupted runner reported success")
 	}
 }
 
@@ -865,7 +931,7 @@ func TestRestartLimitPersists(t *testing.T) {
 	)
 	must(t, root.Close())
 
-	checkRunnerExit(t, fixtureValue, 0)
+	checkRunnerExit(t, fixtureValue, 1)
 
 	if fixtureValue.status(t).Reason != reasonRestartLimit || len(fixtureValue.calls(t)) != 0 {
 		t.Fatal("limit ignored")

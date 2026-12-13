@@ -1,5 +1,6 @@
 """Check the agent-capacity playbook and role OTLP endpoint configuration."""
 
+import plistlib
 from pathlib import Path
 
 import yaml
@@ -139,6 +140,52 @@ def test_agent_capacity_templates_render_explicit_source_overrides() -> None:
         "<key>AGENT_CAPACITY_CLAUDE_TRANSCRIPTS</key>\n"
         "        <string>/var/lib/claude/a,/var/lib/claude/b</string>"
     ) in plist
+
+
+def test_agent_capacity_macos_session_jobs_restart_after_every_exit() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks" / "macos.yml").read_text(encoding="utf-8"))
+    task = next(
+        task
+        for task in tasks
+        if "ansible.builtin.include_tasks" in task
+        and task.get("loop") == "{{ agent_capacity_sessions }}"
+    )
+    assert task["ansible.builtin.include_tasks"].endswith("/tasks/launch-daemon.yml")
+    assert task["vars"]["launch_daemon_label"] == "{{ agent_capacity_session.label }}"
+    assert task["vars"]["launch_daemon_source"].endswith(
+        "/templates/dev.tbhb.agent-capacity.plist.j2"
+    )
+    assert task["loop_control"]["loop_var"] == "agent_capacity_session"
+    for label, arguments in (
+        (
+            "dev.tbhb.agent-capacity.claude-work",
+            [
+                "session",
+                "run",
+                "--instance=claude-work",
+                "--alias-root=/var/lib/a&b",
+                "--alias-file=/var/lib/a&b/approved",
+                "--exporter=/usr/local/bin/agent-capacity",
+            ],
+        ),
+        (
+            "dev.tbhb.agent-capacity.agy-work",
+            ["probe", "--vendor=agy", "--account=work", "--interval=5m"],
+        ),
+    ):
+        _, rendered = _render_templates(
+            agent_capacity_session={"label": label, "arguments": arguments}
+        )
+        job = plistlib.loads(rendered.encode())
+        assert job["Label"] == label
+        assert job["ProgramArguments"] == [
+            "/usr/local/bin/agent-capacity",
+            *arguments,
+            "--spool-dir=/home/agent/.local/state/agent-capacity/spool",
+        ]
+        assert job["RunAtLoad"] is True
+        assert job["KeepAlive"] is True
+        assert job["ThrottleInterval"] == 30
 
 
 def test_agent_capacity_macos_proves_the_daemon_loaded_its_settings() -> None:
