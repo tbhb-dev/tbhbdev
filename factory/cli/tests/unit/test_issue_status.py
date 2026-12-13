@@ -91,17 +91,31 @@ def test_issue_inventory_finishes_with_one_request_per_repository(
                 }
             )
             if "parent {" in query:
-                row["parent"] = None
+                row["parent"] = (
+                    {"number": 7, "repository": {"nameWithOwner": "octo/other"}}
+                    if row["number"] == 8
+                    else None
+                )
         return replies[reply]
 
     monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    args = ["issue", "list", "--repo", "octo/demo", "--repo", "octo/other"]
+    args = [
+        "issue",
+        "list",
+        "--repo",
+        "octo/demo",
+        "--repo",
+        "octo/other",
+        "--include",
+        "relations",
+    ]
     status = cli.main([*args, "--fresh", "--json"])
     assert next(repositories, None) is None
     result = json.loads(capsys.readouterr().out)
     first, second = result["issues"]
     assert first["id"] == "00000000-0000-4000-8000-000000000001"
+    assert first["relations"]["parent"] == "octo/other#7"
     assert second["address"] == "octo/other#7"
     assert second["id"] is None
     assert (status, result["complete"]) == (2, False)
