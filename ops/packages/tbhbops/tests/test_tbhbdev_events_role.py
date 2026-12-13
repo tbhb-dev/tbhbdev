@@ -21,6 +21,12 @@ ROLE_DEFAULTS = LOADER.load_from_file(
 MAIN = LOADER.load_from_file(str(ROLE / "tasks/main.yml"), trusted_as_template=True)
 DIGEST = "@sha256:" + "a" * 64
 IMAGE = "registry.example/events" + DIGEST
+INTAKE = {
+    "tbhbdev_events_nats_url": "tls://nats.example:4222",
+    "tbhbdev_events_repositories": ["example/*", "!example/*-spike"],
+    "tbhbdev_events_secrets_env_file": "/etc/events/intake.env",
+    "tbhbdev_events_database_url_file": "/etc/events/database_url",
+}
 
 
 def _compose(**overrides: object) -> dict:
@@ -56,9 +62,69 @@ def test_the_skeleton_deploys_with_health_only() -> None:
     compose = _compose()
     events = compose["services"]["events"]
     assert list(compose["services"]) == ["events"]
-    assert not {"ports", "secrets", "environment"} & events.keys()
+    assert (
+        not {"ports", "secrets", "environment", "env_file", "volumes"} & events.keys()
+    )
     assert "secrets" not in compose
     assert events["healthcheck"]["test"] == ["CMD", "/tbhbdev-events", "healthcheck"]
+    assert _compose(**(INTAKE | {"tbhbdev_events_nats_url": ""})) == compose
+
+
+def test_intake_uses_host_files_for_credentials() -> None:
+    events = _compose(**INTAKE)["services"]["events"]
+    assert events["environment"] == {
+        "TBHBDEV_EVENTS_NATS_URL": "tls://nats.example:4222",
+        "TBHBDEV_EVENTS_REPOSITORIES": "example/*,!example/*-spike",
+        "TBHBDEV_EVENTS_DATABASE_URL_FILE": "/run/secrets/events_database_url",
+    }
+    assert events["env_file"] == [
+        {"path": "/etc/events/intake.env", "format": "raw"},
+    ]
+    assert events["volumes"] == [
+        {
+            "type": "bind",
+            "source": "/etc/events/database_url",
+            "target": events["environment"]["TBHBDEV_EVENTS_DATABASE_URL_FILE"],
+            "read_only": True,
+            "bind": {"create_host_path": False},
+        },
+    ]
+    listener = _compose(**INTAKE, tbhbdev_events_tailscale_bind="100.64.0.1")
+    assert listener["services"]["events"]["environment"] == events["environment"] | {
+        "TBHBDEV_EVENTS_TAILSCALE_ROUTES": "grafana,tbhb",
+    }
+
+
+def test_argument_spec_lists_the_intake_inputs() -> None:
+    spec = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())
+    options = spec["argument_specs"]["main"]["options"]
+    assert {name: options[name]["type"] for name in INTAKE} == {
+        "tbhbdev_events_nats_url": "str",
+        "tbhbdev_events_repositories": "list",
+        "tbhbdev_events_secrets_env_file": "path",
+        "tbhbdev_events_database_url_file": "path",
+    }
+
+
+@pytest.mark.parametrize(
+    "missing", ["tbhbdev_events_secrets_env_file", "tbhbdev_events_database_url_file"]
+)
+def test_intake_requires_both_files_before_pulling(missing: str) -> None:
+    task = next(task for task in MAIN if task["name"] == "Require the intake files")
+    pull = next(task for task in MAIN if "ansible.builtin.command" in task)
+    assert MAIN.index(task) < MAIN.index(pull)
+    check = task["ansible.builtin.assert"]
+    variables = INTAKE | {missing: ""}
+    rejected = []
+    for item in task["loop"]:
+        templar = Templar(
+            loader=LOADER, variables=variables | {"item": item, "vars": variables}
+        )
+        assert templar.evaluate_expression(task["when"])
+        if not all(templar.evaluate_expression(expr) for expr in check["that"]):
+            rejected.append(item)
+            assert missing in templar.template(check["fail_msg"])
+    assert rejected == [missing]
 
 
 def test_the_listener_serves_only_the_grafana_and_tbhb_routes() -> None:

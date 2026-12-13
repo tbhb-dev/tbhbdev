@@ -1,5 +1,10 @@
 ---
 tbhbdev_events_container_name: tbhbdev-events
+# Intake stays off until an inventory sets the NATS URL.
+tbhbdev_events_nats_url: ""
+tbhbdev_events_repositories: []
+tbhbdev_events_secrets_env_file: ""
+tbhbdev_events_database_url_file: ""
 # The tunnel route and the Tailscale listener stay off until an inventory sets them.
 tbhbdev_events_tunnel_image: ""
 tbhbdev_events_tunnel_token_file: ""

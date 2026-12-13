@@ -8,11 +8,24 @@
     fail_msg: Each image must end in @sha256:DIGEST, and the tunnel needs its token file.
     quiet: true
 
+- name: Require the intake files
+  ansible.builtin.assert:
+    that:
+      - vars[item] is truthy
+    fail_msg: "{{ item }} must be set when tbhbdev_events_nats_url is set."
+    quiet: true
+  loop:
+    - tbhbdev_events_secrets_env_file
+    - tbhbdev_events_database_url_file
+  when: tbhbdev_events_nats_url is truthy
+
 # The definition goes in on stdin, so no Compose file is read from disk.
 - name: Pull the images by digest and create the containers
   ansible.builtin.command:
     argv: [docker, compose, --file, "-", up, --detach, --pull, missing]
     stdin: "{{ lookup('ansible.builtin.template', 'compose.yaml.j2') }}"
+  # Compose diagnostics can include text from the environment file.
+  no_log: "{{ tbhbdev_events_nats_url is truthy }}"
   register: tbhbdev_events_up
   changed_when: tbhbdev_events_up.stderr is search('Created|Recreated|Started')
   when: not ansible_check_mode

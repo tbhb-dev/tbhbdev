@@ -15,9 +15,28 @@ services:
     pids_limit: {{ tbhbdev_events_pids }}
     restart: unless-stopped
     command: [serve, --listen, ":8080"]
-{% if tbhbdev_events_tailscale_bind %}
+{% if tbhbdev_events_nats_url or tbhbdev_events_tailscale_bind %}
     environment:
+{% if tbhbdev_events_nats_url %}
+      TBHBDEV_EVENTS_NATS_URL: {{ tbhbdev_events_nats_url | to_json }}
+      TBHBDEV_EVENTS_REPOSITORIES: {{ tbhbdev_events_repositories | join(',') | to_json }}
+      TBHBDEV_EVENTS_DATABASE_URL_FILE: /run/secrets/events_database_url
+{% endif %}
+{% if tbhbdev_events_tailscale_bind %}
       TBHBDEV_EVENTS_TAILSCALE_ROUTES: "{{ tbhbdev_events_tailscale_routes | join(',') }}"
+{% endif %}
+{% endif %}
+{% if tbhbdev_events_nats_url %}
+    env_file:
+      - path: {{ tbhbdev_events_secrets_env_file | to_json }}
+        format: raw
+    volumes:
+      - type: bind
+        source: {{ tbhbdev_events_database_url_file | to_json }}
+        target: /run/secrets/events_database_url
+        read_only: true
+        bind:
+          create_host_path: false
 {% endif %}
 {% if tbhbdev_events_tailscale_bind %}
     ports:
