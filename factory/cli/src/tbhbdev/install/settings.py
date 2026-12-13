@@ -6,9 +6,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.install.hooks import (
-    AGY_MEMORY_GROUP,
-    DEFAULT_PROGRAMS,
-    HookPrograms,
     agy_hooks,
     claude_hooks,
     codex_hooks,
@@ -20,7 +17,11 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import PurePath
 
+    from tbhbdev.install.hooks import HookProgram
     from tbhbdev.support.json import JSON
+
+
+AGY_MEMORY_GROUP = "tbhbdev-memory"
 
 
 def config_path(harness: str, env: Mapping[str, str], home: Path) -> Path:
@@ -97,7 +98,7 @@ def merged_config(
     config: JSON,
     *,
     install_missing: bool = True,
-    programs: HookPrograms = DEFAULT_PROGRAMS,
+    program: HookProgram = "tbhbdev",
 ) -> JSON:
     """A harness config with this command's hooks merged in."""
     if harness == CLAUDE:
@@ -108,7 +109,7 @@ def merged_config(
         fields = cast("JSON", env)  # pragma: no mutate
         merged = merge_events(
             config,
-            claude_hooks(programs=programs),
+            claude_hooks(program=program),
             install_missing=install_missing,
         )
         if merged is config:
@@ -117,12 +118,11 @@ def merged_config(
     if harness == CODEX:
         return merge_events(
             config,
-            codex_hooks(programs=programs),
+            codex_hooks(program=program),
             install_missing=install_missing,
         )
-    merged = {**config, **agy_hooks(programs=programs)}
-    if programs.memory is None:
-        strip_agy_memory_guard(merged)
+    merged = {**config, **agy_hooks(program=program)}
+    strip_agy_memory_guard(merged)
     return merged
 
 

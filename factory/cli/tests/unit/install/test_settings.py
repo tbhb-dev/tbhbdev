@@ -152,18 +152,16 @@ def test_merge_antigravity_removes_only_the_managed_memory_hook() -> None:
     config: JSON = {
         key: {**user_event, "PreToolUse": [hooks.group(matcher, stale, THEIRS)]},
     }
-    programs = hooks.HookPrograms(memory=None)
-    merged = settings.merged_config("antigravity", config, programs=programs)
+    merged = settings.merged_config("antigravity", config)
     assert merged[key] == {**user_event, "PreToolUse": [hooks.group(matcher, THEIRS)]}
-    assert settings.merged_config("antigravity", merged, programs=programs) == merged
+    assert settings.merged_config("antigravity", merged) == merged
 
     config[key] = {**user_event, "PreToolUse": [hooks.group(matcher, stale)]}
-    assert settings.merged_config("antigravity", config, programs=programs)[key] == (
-        user_event
-    )
+    assert settings.merged_config("antigravity", config)[key] == user_event
     config[key] = user_event
-    assert settings.merged_config("antigravity", config, programs=programs)[key] == (
-        user_event
+    assert settings.merged_config("antigravity", config)[key] == user_event
+    assert key not in settings.merged_config(
+        "antigravity", {key: {"PreToolUse": [hooks.group(matcher, stale)]}}
     )
 
 

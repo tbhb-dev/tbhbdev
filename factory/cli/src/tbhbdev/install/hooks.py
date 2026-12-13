@@ -1,7 +1,6 @@
 """Hook registrations for Claude Code, Codex and Antigravity."""
 
 import shlex
-from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
@@ -10,7 +9,6 @@ if TYPE_CHECKING:
 
 
 MARK = "# tbhbdev install"
-AGY_MEMORY_GROUP = "tbhbdev-memory"
 AGY_EDITS = (
     "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content"
 )
@@ -21,17 +19,6 @@ HARNESS_TIMEOUT = 10
 CODEX_TIMEOUT = 600
 
 type HookProgram = str | tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class HookPrograms:
-    """The CLI invocations for ordinary hooks and the optional memory guard."""
-
-    cli: HookProgram = "tbhbdev"
-    memory: str | None = "tbhbdev-next"
-
-
-DEFAULT_PROGRAMS = HookPrograms()
 
 
 def ours(entry: object) -> bool:
@@ -81,11 +68,6 @@ def stop_hooks(
     return {"Stop": [stop if harness == "antigravity" else group(None, stop)]}
 
 
-def memory_guard(harness: str, timeout: int, *, program: str) -> JSON:
-    """The handler that redirects native memory writes to the memory commands."""
-    return handler(f"guard memory {harness}", timeout, program=program)
-
-
 def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]]:
     """A run's private session, Stop and git hook guard registrations.
 
@@ -107,13 +89,13 @@ def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]
     }
 
 
-def claude_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> dict[str, list[JSON]]:
+def claude_hooks(*, program: HookProgram = "tbhbdev") -> dict[str, list[JSON]]:
     """Claude Code's hooks, the ones the tbhb-dev repositories used to carry."""
-    hook = partial(handler, program=programs.cli)
+    hook = partial(handler, program=program)
     record = hook("identity record claude")
     guard = hook("state-guard", HARNESS_TIMEOUT)
-    events = {
-        **stop_hooks("claude", program=programs.cli),
+    return {
+        **stop_hooks("claude", program=program),
         "SessionStart": [
             group(
                 None,
@@ -143,22 +125,14 @@ def claude_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> dict[str, list
         "PostToolUseFailure": [group("Bash", record)],
         "PostModelSwitch": [group(None, record)],
     }
-    if programs.memory is not None:
-        events["PreToolUse"].append(
-            group(
-                "Write|Edit|MultiEdit|NotebookEdit|Bash",
-                memory_guard("claude", HARNESS_TIMEOUT, program=programs.memory),
-            )
-        )
-    return events
 
 
-def codex_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> dict[str, list[JSON]]:
+def codex_hooks(*, program: HookProgram = "tbhbdev") -> dict[str, list[JSON]]:
     """Codex's hooks, the ones the tbhb-dev repositories used to carry."""
-    hook = partial(handler, program=programs.cli)
+    hook = partial(handler, program=program)
     record = hook("identity record codex", CODEX_TIMEOUT)
-    events = {
-        **stop_hooks("codex", program=programs.cli),
+    return {
+        **stop_hooks("codex", program=program),
         "SessionStart": [group(None, record)],
         "SubagentStart": [group(None, record)],
         "PostToolUse": [
@@ -175,22 +149,14 @@ def codex_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> dict[str, list[
             group("^Bash$", hook("guard-gh-config-dir", CODEX_TIMEOUT)),
         ],
     }
-    if programs.memory is not None:
-        events["PreToolUse"].append(
-            group(
-                "^(apply_patch|Bash|shell)$",
-                memory_guard("codex", CODEX_TIMEOUT, program=programs.memory),
-            )
-        )
-    return events
 
 
-def agy_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> JSON:
+def agy_hooks(*, program: HookProgram = "tbhbdev") -> JSON:
     """Antigravity's named hook groups, the ones the repositories used to carry."""
-    hook = partial(handler, program=programs.cli)
+    hook = partial(handler, program=program)
     record = hook("identity record antigravity", AGY_TIMEOUT)
-    named: JSON = {
-        "tbhbdev-run-stop": stop_hooks("antigravity", program=programs.cli),
+    return {
+        "tbhbdev-run-stop": stop_hooks("antigravity", program=program),
         "tbhbdev-identity": {
             "SessionStart": [hook("identity record antigravity")],
             "PreToolUse": [group("run_command", record)],
@@ -222,13 +188,3 @@ def agy_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> JSON:
             ],
         },
     }
-    if programs.memory is not None:
-        named[AGY_MEMORY_GROUP] = {
-            "PreToolUse": [
-                group(
-                    f"run_command|add_ad_hoc_note|{AGY_EDITS}",
-                    memory_guard("antigravity", AGY_TIMEOUT, program=programs.memory),
-                )
-            ],
-        }
-    return named
