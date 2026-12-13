@@ -252,6 +252,7 @@ filegroup(
         ":package_files",
         "//factory/cli/tests/integration/support:package_files",
         "//factory/cli/tests/unit:test_issue_check.py",
+        "//factory/cli/tests/unit:test_issue_check_lint.py",
         "//factory/cli/tests/unit:test_issue_export.py",
         "//factory/cli/tests/unit:test_issue_plan.py",
         "//factory/cli/tests/unit:test_issue_status.py",
