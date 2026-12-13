@@ -45,6 +45,40 @@ oci_push(
 )
 
 pkg_tar(
+    name = "ios_image_binary",
+    srcs = ["//factory/bff/cmd/tbhbdev-bff-ios"],
+    mode = "0555",
+    package_dir = "/",
+)
+
+oci_image(
+    name = "ios_image",
+    base = "@distroless_static",
+    entrypoint = ["/tbhbdev-bff-ios"],
+    exposed_ports = ["8080/tcp"],
+    labels = {
+        "org.opencontainers.image.source": "https://github.com/tbhb-dev/tbhbdev",
+    },
+    tars = [":ios_image_binary"],
+    user = "65532:65532",
+)
+
+oci_image_index(
+    name = "ios_image_multiarch",
+    images = [":ios_image"],
+    platforms = [
+        "@rules_go//go/toolchain:linux_amd64",
+        "@rules_go//go/toolchain:linux_arm64",
+    ],
+)
+
+oci_push(
+    name = "ios_image_push",
+    image = ":ios_image_multiarch",
+    repository = "ghcr.io/tbhb-dev/tbhbdev-bff-ios",
+)
+
+pkg_tar(
     name = "macos_image_binary",
     srcs = ["//factory/bff/cmd/tbhbdev-bff-macos"],
     mode = "0555",
@@ -121,6 +155,16 @@ native_test(
         "$(rootpath :image)",
     ],
     data = [":image"],
+)
+
+native_test(
+    name = "ios_image_config_test",
+    src = ":image_config_check",
+    args = [
+        "/tbhbdev-bff-ios",
+        "$(rootpath :ios_image)",
+    ],
+    data = [":ios_image"],
 )
 
 native_test(

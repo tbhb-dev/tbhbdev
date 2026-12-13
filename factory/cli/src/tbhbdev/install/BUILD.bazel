@@ -87,6 +87,7 @@ cli_py_library(
         ":cli_build",
         ":config",
         ":designs",
+        ":hooks",
         ":model",
         ":session",
         ":shims",

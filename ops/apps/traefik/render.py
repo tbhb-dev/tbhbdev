@@ -20,6 +20,12 @@ ROUTERS = {
         "http://bff-web:8080",
         10,
     ),
+    "bff-ios": (
+        "factory",
+        "(PathPrefix(`/bff/ios/`) || Path(`/bff/ios`))",
+        "http://bff-ios:8080",
+        10,
+    ),
     "bff-macos": (
         "factory",
         "(PathPrefix(`/bff/macos/`) || Path(`/bff/macos`))",

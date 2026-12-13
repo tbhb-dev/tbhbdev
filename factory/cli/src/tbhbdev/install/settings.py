@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, cast
 
 from tbhbdev.install.hooks import (
     AGY_MEMORY_GROUP,
-    MEMORY_PROGRAM,
+    DEFAULT_PROGRAMS,
+    HookPrograms,
     agy_hooks,
     claude_hooks,
     codex_hooks,
@@ -96,7 +97,7 @@ def merged_config(
     config: JSON,
     *,
     install_missing: bool = True,
-    memory_program: str | None = MEMORY_PROGRAM,
+    programs: HookPrograms = DEFAULT_PROGRAMS,
 ) -> JSON:
     """A harness config with this command's hooks merged in."""
     if harness == CLAUDE:
@@ -107,7 +108,7 @@ def merged_config(
         fields = cast("JSON", env)  # pragma: no mutate
         merged = merge_events(
             config,
-            claude_hooks(memory_program=memory_program),
+            claude_hooks(programs=programs),
             install_missing=install_missing,
         )
         if merged is config:
@@ -116,11 +117,11 @@ def merged_config(
     if harness == CODEX:
         return merge_events(
             config,
-            codex_hooks(memory_program=memory_program),
+            codex_hooks(programs=programs),
             install_missing=install_missing,
         )
-    merged = {**config, **agy_hooks(memory_program=memory_program)}
-    if memory_program is None:
+    merged = {**config, **agy_hooks(programs=programs)}
+    if programs.memory is None:
         strip_agy_memory_guard(merged)
     return merged
 

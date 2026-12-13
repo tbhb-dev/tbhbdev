@@ -66,6 +66,7 @@ def test_compose_renders_pinned_and_hardened_service(app: str) -> None:
     ("app", "name", "published", "target"),
     [
         ("api", "api", "18080", 8080),
+        ("bff-ios", "bff-ios", "18084", 8080),
         ("bff-web", "frontend", "18081", 8080),
         ("web", "web", "18082", 3000),
         ("bff-macos", "bff-macos", "18083", 8080),
