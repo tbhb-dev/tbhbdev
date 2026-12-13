@@ -88,34 +88,25 @@ def test_issue_edit_failures(
     assert capsys.readouterr().err.startswith("tbhbdev issue edit: ")
 
 
-_WORK_TYPE: Json = {
-    "id": "F_WORK",
-    "name": "Work type",
-    "dataType": "SINGLE_SELECT",
-    "visibility": "RESTRICTED",
-    "options": [{"id": "O_PLANNED", "name": "Planned"}],
-}
-_WORK_STATUS: Json = {
-    "id": "F_WS",
-    "name": "Work status",
-    "dataType": "SINGLE_SELECT",
-    "visibility": "RESTRICTED",
-    "options": [
-        {"id": "O_BACKLOG", "name": "Backlog"},
-        {"id": "O_TODO", "name": "Todo"},
-        {"id": "O_PROG", "name": "In progress"},
-    ],
-}
-_READINESS: Json = {
-    "id": "F_READY",
-    "name": "Readiness",
-    "dataType": "SINGLE_SELECT",
-    "visibility": "RESTRICTED",
-    "options": [
-        {"id": "O_DRAFT", "name": "Draft"},
-        {"id": "O_READY", "name": "Ready"},
-    ],
-}
+def _sel_field(fid: str, name: str, opts: list[tuple[str, str]]) -> Json:
+    return {
+        "id": fid,
+        "name": name,
+        "dataType": "SINGLE_SELECT",
+        "visibility": "RESTRICTED",
+        "options": [{"id": oid, "name": oname} for oid, oname in opts],
+    }
+
+
+_ORG_FIELD_NODES: list[Json] = [
+    _sel_field("F_WORK", "Work type", [("O_PLANNED", "Planned")]),
+    _sel_field(
+        "F_WS",
+        "Work status",
+        [("O_BACKLOG", "Backlog"), ("O_TODO", "Todo"), ("O_PROG", "In progress")],
+    ),
+    _sel_field("F_READY", "Readiness", [("O_DRAFT", "Draft"), ("O_READY", "Ready")]),
+]
 
 
 class _EditClient:
@@ -140,13 +131,8 @@ class _EditClient:
 
     def graphql(self, query: str, variables: Json) -> Json:
         if query == of.ORG_FIELDS:
-            return {
-                "data": {
-                    "organization": {
-                        "issueFields": {"nodes": [_WORK_TYPE, _WORK_STATUS, _READINESS]}
-                    }
-                }
-            }
+            org = {"issueFields": {"nodes": _ORG_FIELD_NODES}}
+            return {"data": {"organization": org}}
         if query == of.ISSUE_FIELD_VALUES:
             nodes = [
                 {"selected": val, "field": {"name": name}}
@@ -331,43 +317,35 @@ def test_edit_issue_field_sets_org_field_not_body(
 
 
 @pytest.mark.parametrize("dry_mode", [True, False])
+@pytest.mark.parametrize(
+    "case",
+    [
+        ({"Readiness": "Draft"}, {"Work status": "Todo"}, "Readiness must be Ready"),
+        (
+            {"Readiness": "Ready", "Verification": "Unverified"},
+            {"Work status": "In progress"},
+            "Verification must be Verified",
+        ),
+        (
+            {"Readiness": "Ready"},
+            {"Work status": "Todo", "Readiness": "Draft"},
+            "Readiness must be Ready",
+        ),
+    ],
+)
 def test_edit_issue_work_status_enforces_entry_gates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dry_mode: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    dry_mode: bool,
+    case: tuple[dict[str, str], dict[str, str | float], str],
 ) -> None:
     monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
     ref = IssueRef("example", "demo", 7)
-    draft_client = _EditClient({ref.path: _defect()}, {"Readiness": "Draft"})
-    with pytest.raises(Refused, match="Readiness must be Ready"):
-        edit_issue(
-            ref,
-            IssueEdit(fields={"Work status": "Todo"}),
-            client=draft_client,
-            dry_run=dry_mode,
-        )
-    assert draft_client.mutations == []
-
-    unverified = _EditClient(
-        {ref.path: _defect()},
-        {"Readiness": "Ready", "Verification": "Unverified"},
-    )
-    with pytest.raises(Refused, match="Verification must be Verified"):
-        edit_issue(
-            ref,
-            IssueEdit(fields={"Work status": "In progress"}),
-            client=unverified,
-            dry_run=dry_mode,
-        )
-    assert unverified.mutations == []
-
-    ready_client = _EditClient({ref.path: _defect()}, {"Readiness": "Ready"})
-    with pytest.raises(Refused, match="Readiness must be Ready"):
-        edit_issue(
-            ref,
-            IssueEdit(fields={"Work status": "Todo", "Readiness": "Draft"}),
-            client=ready_client,
-            dry_run=dry_mode,
-        )
-    assert ready_client.mutations == []
+    current_fields, patch_fields, match = case
+    client = _EditClient({ref.path: _defect()}, current_fields)
+    with pytest.raises(Refused, match=match):
+        edit_issue(ref, IssueEdit(fields=patch_fields), client=client, dry_run=dry_mode)
+    assert client.mutations == []
 
 
 def test_edit_issue_work_status_allows_ready_and_backlog(
@@ -377,11 +355,9 @@ def test_edit_issue_work_status_allows_ready_and_backlog(
     ref = IssueRef("example", "demo", 7)
     draft_client = _EditClient({ref.path: _defect()}, {"Readiness": "Draft"})
     edit_issue(ref, IssueEdit(fields={"Work status": "Backlog"}), client=draft_client)
-    assert len(draft_client.mutations) == 1
-
     verified_client = _EditClient(
-        {ref.path: _defect()},
-        {"Readiness": "Ready", "Verification": "Verified"},
+        {ref.path: _defect()}, {"Readiness": "Ready", "Verification": "Verified"}
     )
     edit_issue(ref, IssueEdit(fields={"Work status": "Todo"}), client=verified_client)
+    assert len(draft_client.mutations) == 1
     assert len(verified_client.mutations) == 1

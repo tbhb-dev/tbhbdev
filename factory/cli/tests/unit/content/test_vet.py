@@ -627,26 +627,12 @@ class _EditIssueClient:
                 }
             }
         if "issueFieldValues(" in query:
-            return {
-                "data": {
-                    "repository": {
-                        "issue": {
-                            "issueFieldValues": {
-                                "nodes": [
-                                    {
-                                        "selected": "Ready",
-                                        "field": {"name": "Readiness"},
-                                    },
-                                    {
-                                        "selected": "Verified",
-                                        "field": {"name": "Verification"},
-                                    },
-                                ]
-                            }
-                        }
-                    }
-                }
-            }
+            nodes = [
+                {"selected": v, "field": {"name": k}}
+                for k, v in (("Readiness", "Ready"), ("Verification", "Verified"))
+            ]
+            issue_fields = {"issueFieldValues": {"nodes": nodes}}
+            return {"data": {"repository": {"issue": issue_fields}}}
         if "setIssueFieldValue(" in query:
             self.mutations.append(variables)
             return {
