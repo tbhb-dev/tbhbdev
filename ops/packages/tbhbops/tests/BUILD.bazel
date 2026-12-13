@@ -27,7 +27,6 @@ py_library(
     visibility = ["//ops/packages/tbhbops/tests:__subpackages__"],
     deps = [
         "//ops/packages/tbhbops/src",
-        "//ops/packages/tbhbops/src/tbhbops/testing",
         "@cli_pip//hypothesis",
     ],
 )
