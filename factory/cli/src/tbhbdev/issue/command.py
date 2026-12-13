@@ -349,7 +349,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     relations_audit.add_argument("file", type=Path)
     move_touches = commands.add_parser(
         "move-touches",
-        help="Move Touches: lines before ## Context to the end of ## Context.",
+        help="Move Starting points: lines before ## Context to the end of ## Context.",
     )
     move_touches.add_argument(
         "targets", nargs="+", help="owner/repo or owner/repo#N targets."

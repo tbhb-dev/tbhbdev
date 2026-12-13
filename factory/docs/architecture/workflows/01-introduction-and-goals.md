@@ -15,14 +15,15 @@ generated:
 
 ## Summary
 
-The workflow worker in `factory/workflow-worker` runs the Temporal workflows of the factory. Today it registers one workflow, `ping`, and one activity, `echo`. They show that the worker connects to Temporal and completes a task end to end. Other factory workflows are future work.
+The `serve` command of `tbhbdev-workflows` in `factory/workflows` runs the Temporal worker of the factory. It polls the `factory` task queue and answers `GET /healthz` and `GET /version` over HTTP. `Register` in `internal/cmd/serve` doesn't register a workflow or an activity yet: later packages add theirs there.
 
 ## Goals
 
-- Run workflows and activities on one Temporal task queue, `coordination` by default.
+- Run workflows and activities on one Temporal task queue, `factory`.
+- Report readiness: `/healthz` answers 200 only while the worker polls.
 - Connect to Temporal in plaintext or over Transport Layer Security (TLS), chosen by flags.
-- Stop cleanly when the process gets an interrupt or termination signal.
-- Build the worker as a Go binary that Bazel builds and checks.
+- Run under a Temporal worker deployment version, set by `--deployment-name` and `--build-id`.
+- Drain the worker and the HTTP server when the process gets a signal.
 
 ## Users
 

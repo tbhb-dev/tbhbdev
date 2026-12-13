@@ -15,10 +15,10 @@ generated:
 
 | Constraint | Source | Effect |
 | --- | --- | --- |
-| The worker is its own Go module. | `factory/workflow-worker/go.mod` | It depends on the Temporal Go SDK and on no other `factory` module. |
-| Only the `cmd` component exists. | `.go-arch-lint.yml` | The architecture check lets `cmd` packages import each other and use the Temporal and `testify` packages. It refuses any other vendor. |
-| Flags are the only configuration. | `cmd/tbhbdev-workflow-worker/main.go` | The worker doesn't read the environment or a file, except the certificate files that the Transport Layer Security (TLS) flags name. |
-| TLS 1.2 is the oldest version. | `setTLS` in `main.go` | A TLS flag turns on TLS 1.2 or later. Without a TLS flag the connection is plaintext. |
-| Factory code can't depend on products. | [Factory architecture](../factory/01-introduction-and-goals.md) | The worker doesn't import `lib/`. |
+| The service is its own Go module. | `factory/workflows/go.mod` | It depends on the Temporal Go SDK, `cobra`, and `factory/support`, and on no other `factory` module. |
+| Leaves import nothing in the module. | `.go-arch-lint.yml` | Wiring packages (`cmd`, `internal/cli`) import the command leaves. A leaf such as `internal/cmd/serve` uses only `support` and the Temporal SDK. |
+| The listen address comes from a flag or the environment. | `internal/cli/cli.go` | `--listen` or `TBHBDEV_WORKFLOWS_LISTEN` sets it, with `:8080` as the default. The Temporal settings are flags. |
+| Transport Layer Security (TLS) 1.2 is the oldest version. | `setTLS` in `internal/cmd/serve/serve.go` | A TLS flag turns on TLS 1.2 or later. Without a TLS flag the connection is plaintext. |
+| Factory code can't depend on products. | [Factory architecture](../factory/01-introduction-and-goals.md) | The service doesn't import `lib/`. |
 
-The module BUILD file in [factory/workflow-worker](../../../workflow-worker/BUILD.bazel) sets up the lint, architecture, dead code, vulnerability, and module tidiness checks.
+The module BUILD file in [factory/workflows](../../../workflows/BUILD.bazel) sets up the lint, architecture, dead code, vulnerability, and module tidiness checks.
