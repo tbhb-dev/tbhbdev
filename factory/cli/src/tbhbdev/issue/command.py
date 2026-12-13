@@ -2,15 +2,10 @@
 
 import argparse
 import json
-import os
-import re
 import subprocess  # nosec B404
 import sys
 from argparse import ArgumentTypeError
-from contextlib import nullcontext
-from hashlib import sha256
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import NoReturn, cast, override
 from uuid import uuid4
 
@@ -19,7 +14,7 @@ from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet
 from tbhbdev.content.issue import plans, read, relations, restore
-from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
+from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.issue import edit as issue_edit
 from tbhbdev.issue import help as issue_help
 from tbhbdev.issue import ids as issue_ids
@@ -27,15 +22,10 @@ from tbhbdev.issue import move_touches as issue_move_touches
 from tbhbdev.issue import record_audit as issue_record_audit
 from tbhbdev.issue import rehearse as issue_rehearse
 from tbhbdev.issue import title as issue_title
-from tbhbdev.support import locks
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 lazy from tbhbdev.support.json import JSON
-
-_NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
-
-EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show", "render"})
 NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export"}
@@ -43,10 +33,6 @@ NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export
 
 class _UsageError(Exception):
     """Invalid command-line usage."""
-
-
-class _StaleNote(content.Refused):
-    """The supplied hash doesn't match the vault note."""
 
 
 class _Parser(argparse.ArgumentParser):
@@ -86,18 +72,6 @@ def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.set_defaults(handler=_run_read)
 
 
-def _add_write_flags(parser: argparse.ArgumentParser) -> None:
-    parser.epilog = (
-        "Set TBHBDEV_ISSUE_WRITER to vault or github. With vault selected, "
-        "TBHBDEV_ISSUE_STORE names the Markdown note directory."
-    )
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--request-id", type=_non_blank, default=None)
-    parser.add_argument("--if-version", type=_positive_int, default=None)
-    parser.add_argument("--if-sha", help="SHA-256 of the vault note's raw bytes.")
-    parser.add_argument("--lock-held", action="store_true", help="Caller holds .lock.")
-
-
 def _build_new_parser(prog: str) -> _Parser:
     parser = _Parser(prog=prog, description="Read and update issues.")
     sub = parser.add_subparsers(dest="verb", required=True)
@@ -122,9 +96,11 @@ def _build_new_parser(prog: str) -> _Parser:
     comment.add_argument("--original-author", type=_non_blank)
     comment.add_argument("--original-time", type=_non_blank)
     reopen = sub.add_parser("reopen", help="Reopen a closed issue.")
-    for writer in (update, comment, reopen):
-        writer.add_argument("id", type=_non_blank)
-        _add_write_flags(writer)
+    for command in (update, comment, reopen):
+        command.add_argument("id", type=_non_blank)
+        command.add_argument("--dry-run", action="store_true")
+        command.add_argument("--request-id", type=_non_blank, default=None)
+        command.add_argument("--if-version", type=_positive_int, default=None)
 
     ruling.add_arguments(sub.add_parser, _non_blank)
     return parser
@@ -173,7 +149,10 @@ def _run_read(args: argparse.Namespace) -> str:
     )
 
 
-def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
+def _run_write(args: argparse.Namespace) -> str:
+    if (ref := read.qualified_ref(args.id)) is None:
+        msg = "GitHub writes require owner/repo#N"
+        raise _UsageError(msg)
     if args.verb == "comment":
         args.request_id = args.request_id or uuid4().hex
         original = (args.original_author, args.original_time)
@@ -195,27 +174,8 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
     return json.dumps({"dry_run": False, "issue": updated})
 
 
-def _run_write(args: argparse.Namespace) -> str:
-    writer = userconfig.load_issue().writer
-    ref = read.qualified_ref(args.id)
-    if writer == "github" or (writer is None and args.verb == "comment" and ref):
-        if ref is None or args.if_sha is not None or args.lock_held:
-            msg = "GitHub writes require owner/repo#N and accept no vault flags"
-            raise _UsageError(msg)
-        return _run_github(args, ref)
-    if args.verb == "comment" and any(
-        (args.kind, args.corrects, args.original_author, args.original_time)
-    ):
-        msg = "work notes require a live issue reference (owner/repo#N)"
-        raise _UsageError(msg)
-    if writer != "vault":
-        msg = "set TBHBDEV_ISSUE_WRITER to vault or github to write an issue"
-        raise _UsageError(msg)
-    return _run_vault(args, _store_path(".tbhbdev/issues").resolve())
-
-
-def _store_path(default: str | None = None) -> Path:
-    store = userconfig.load_issue().store or default
+def _store_path() -> Path:
+    store = userconfig.load_issue().store
     if store is None:
         msg = "set TBHBDEV_ISSUE_STORE to the issue snapshot file"
         raise _UsageError(msg)
@@ -239,58 +199,6 @@ def _fields(args: argparse.Namespace, state: object) -> dict[str, str]:
     }
 
 
-def _run_vault(args: argparse.Namespace, vault: Path) -> str:
-    note = (vault / f"{args.id.removesuffix('.md')}.md").resolve()
-    if not note.is_relative_to(vault):
-        msg = "the issue note must be inside the vault"
-        raise _UsageError(msg)
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
-    with nullcontext() if args.lock_held else locks.locked_path(vault / ".lock", flags):
-        if args.if_sha != sha256(raw := note.read_bytes()).hexdigest():
-            msg = "vault note changed or --if-sha was omitted"
-            raise _StaleNote(msg)
-        edited = _edit_note(args, raw.decode())
-        issue_title.refuse_vale(getattr(args, "title", None))
-        for field in ("title", "body"):
-            if text := getattr(args, field, None):
-                content.scan_secrets(text, f"issue {field}", "PUBLIC")
-        if not args.dry_run:
-            with TemporaryDirectory(dir=note.parent) as directory:
-                temporary = Path(directory) / note.name
-                temporary.write_bytes(edited.encode())
-                temporary.chmod(note.stat().st_mode & 0o777)
-                temporary.replace(note)
-    return json.dumps({"dry_run": args.dry_run, "issue": args.id, "note": edited})
-
-
-def _edit_note(args: argparse.Namespace, text: str) -> str:
-    match = _NOTE.match(text)
-    if match is None:
-        msg = "the issue note needs YAML frontmatter"
-        raise content.Refused(msg)
-    newline, header = match.groups()
-    values = dict(re.findall(r"""(?m)^["']?([a-z_]+)["']?:[ \t]*([^#\r\n]*)""", header))
-    version = int(values.get("version", "0").strip(" \t\"'"))
-    _check_version(args, version)
-    fields = _fields(args, values.get("state", "open").strip(" \t\"'"))
-    fields["version"] = str(version + 1)
-    if "title" in fields:
-        fields["title"] = json.dumps(fields["title"], ensure_ascii=False)
-    if args.request_id is not None:
-        fields["last_request_id"] = json.dumps(args.request_id, ensure_ascii=False)
-    for key, value in fields.items():
-        line = f"{key}: {value}"
-        key_pattern = rf"""(?:{key}|"{key}"|'{key}')"""
-        pattern = rf"(?m)^{key_pattern}:[^\r\n]*(?:(?:\r?\n)+[ \t]+[^\r\n]*)*"
-        header, replaced = re.subn(pattern, lambda _, line=line: line, header)
-        if not replaced:
-            header += line + newline
-    edited = text[: match.start(2)] + header + text[match.end(2) :]
-    if args.verb == "comment":
-        edited += f"{newline}{newline}## Comment{newline}{newline}{args.body}{newline}"
-    return edited
-
-
 def _run_new(argv: list[str], prog: str) -> int:
     args = argparse.Namespace()
     try:
@@ -303,8 +211,6 @@ def _run_new(argv: list[str], prog: str) -> int:
         output = getattr(args, "handler", _run_write)(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
-        if isinstance(exc, _StaleNote):
-            return EXIT_STALE
         return 1 if isinstance(exc, content.Refused) else 64
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
         request = getattr(args, "request_id", None)

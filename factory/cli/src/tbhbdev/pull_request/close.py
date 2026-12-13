@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 from tbhbdev import issue_import, issue_link, userconfig
 from tbhbdev.config import loader
 from tbhbdev.content import issues as content
-from tbhbdev.content import task_parent
+from tbhbdev.content import task_parent, vet
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -322,26 +322,28 @@ def issue_repository(text: str) -> str:
 
 
 def validate_issue(args: argparse.Namespace, body: str) -> None:
+    if args.type in {"Task", "Epic"} and args.parent is None:
+        msg = f"Refused issue: {args.type} requires a parent (count 0)"
+        raise content.Refused(msg)
+    title: str = " ".join(args.title.splitlines())
+    kind = args.type.casefold()
+    if kind in vet.WORK_VARIANTS and body.lstrip().startswith("#"):
+        draft = body if body.lstrip().startswith("# ") else f"# {title}\n\n{body}"
+        if findings := vet.lint(draft, kind).refusals:
+            raise content.Refused("\n".join(map(vet.format_refusal, findings)))
+        return
     if args.type not in issue_import.TYPES:
         print(f"no schema check for type {args.type}", file=sys.stderr)
         return
-    title: str = " ".join(args.title.splitlines())
-    # The parent lives on GitHub. The importer can only resolve local blocks.
-    parent_field = ""
-    unresolved = set()
-    if args.parent is not None:
-        repo, number = args.parent
-        parent_field = f"parent: {repo or args.repo}#{number}\n"
-        unresolved.add("unknown parent target")
-        if required := issue_import.PARENT_TYPES.get(args.type):
-            unresolved.add(f"{args.type} requires a parent of type {required}")
-    # Indentation keeps headings in evidence from starting another block.
-    source = (
-        f"### issue\ntype: {args.type}\ntitle: {title}\n"
-        f"{parent_field}{indent(body, ' ')}"
-    )
-    blocks, findings = issue_import.read(source)
-    findings.extend(f for f in issue_import.check(blocks) if f.rule not in unresolved)
+    source = f"### issue\ntype: {args.type}\ntitle: {title}\n"
+    skipped = ()
+    if parent := args.parent:
+        source += f"parent: {parent[0] or args.repo}#{parent[1]}\n"
+        # Import checks can only resolve local blocks.
+        skipped = ("unknown parent target", f"{args.type} requires a parent of type ")
+    blocks, findings = issue_import.read(source + indent(body, " "))
+    checked = issue_import.check(blocks)
+    findings.extend(f for f in checked if not f.rule.startswith(skipped))
     if findings:
         message = "\n".join(f"Refused {finding}" for finding in findings)
         raise content.Refused(message)
@@ -352,7 +354,7 @@ def write_issue(args: argparse.Namespace) -> int:
     if args.reason is not None:
         caller += f": {args.reason}"
     try:
-        body = args.body_file.read_text(encoding="utf-8")
+        body = args.body_file.read_text(encoding="utf-8", newline="")
         validate_issue(args, body)
         parent = issue_ref(args.parent, args.repo) if args.parent else None
         if args.type == "Task" and parent is not None:

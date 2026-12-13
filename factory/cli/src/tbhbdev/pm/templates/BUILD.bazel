@@ -230,7 +230,7 @@ CASES = {
             "note": "Verified in PR `owner/repo#42` and CI passed.",
         },
         "bad": {
-            "note": "Done.",
+            "note": "",
         },
     },
 }

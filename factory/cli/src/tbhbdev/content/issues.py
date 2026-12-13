@@ -66,7 +66,6 @@ __all__ = [
     "reopen_issue",
     "repair_roll_up",
     "roll_up_ancestors",
-    "scan_secrets",
     "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -78,7 +77,6 @@ SET_FIELD = issue_journal.SET_FIELD
 Edge = issue_link_edges.Edge
 EdgeKind = issue_link_edges.Kind
 
-_VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _REQUESTS_APP_TYPES = frozenset({"Decision", "Request"})
 _REPO_REFERENCE = re.compile(
     r"(?<![\w./-])(?:https?://github\.com/)?(?P<repo>[a-z0-9-]+/[a-z0-9_.-]+)"
@@ -128,10 +126,16 @@ def _outgoing_body(text: str) -> str:
 
 
 def _check_text(
-    api: Client, text: str, what: str, visibility: str, *, repo: str = ""
+    api: Client,
+    text: str | tuple[str, str],
+    what: str,
+    visibility: str,
+    *,
+    repo: str = "",
 ) -> None:
-    _scan(text, what, visibility)
-    decoded = unquote(unescape(text))
+    outgoing = text[1] if isinstance(text, tuple) else text
+    _scan(outgoing, what, visibility)
+    decoded = unquote(unescape(outgoing))
     check_private_and_prose(text, what, visibility)
     references = {match["repo"] for match in _REPO_REFERENCE.finditer(decoded)}
     for reference in sorted(references - {repo}):
@@ -167,12 +171,6 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> IssueRef | Json:
-    if repo == _VAULT_ONLY_REPO:
-        message = (
-            f"{_VAULT_ONLY_REPO} uses the local vault as its issue tracker; "
-            "create a local issue file instead of a GitHub issue"
-        )
-        raise Refused(message)
     app = "requests" if issue_type in _REQUESTS_APP_TYPES else "issues"
     api = _client(client, repo, projects=project is not None, app=app)
     visibility = _visibility(api, repo)
@@ -468,4 +466,3 @@ def repair_roll_up(
 
 check_text = _check_text
 resolve_client = _client
-scan_secrets = _scan

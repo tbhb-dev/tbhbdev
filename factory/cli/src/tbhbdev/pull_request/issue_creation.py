@@ -17,8 +17,7 @@ from tbhbdev.pull_request import close
 lazy from tbhbdev.support.json import Json
 
 _PUBLIC_REPO = "tbhb-dev/tbhbdev"
-# Every status `--status` takes sits in the Work project's Backlog column.
-_STATUSES = ("Draft", "Needs info", "Parked")
+_BACKLOG_READINESS = ("Draft", "Needs info", "Parked")
 _BACKLOG = "Backlog"
 _WORK_QUERY = (
     "query($owner: String!) { organization(login: $owner) { projectsV2(first: 20, "
@@ -50,16 +49,18 @@ def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
         and all(isinstance(name, str) for name in names)
         and set(names) == set(cast("list[str]", payload["labels"])),
         "UUID": isinstance(body, str) and marker in body.splitlines(),
+        "body": body == payload["body"]
+        or (isinstance(body, str) and body.startswith(f"{payload['body']}\n\n")),
     }
     if mismatch := ", ".join(field for field, matches in checks.items() if not matches):
         msg = f"GitHub issue verification failed for {mismatch}"
         raise content.Refused(msg)
 
 
-def _work_target(api: GitHubClient) -> tuple[str, dict[str, Json]]:
+def _work_target(api: GitHubClient, repo: str) -> tuple[str, dict[str, Json]]:
     """Find the Work project and the field write that files a new item in Backlog."""
-    api.configure(_PUBLIC_REPO, projects=True)
-    owner = _PUBLIC_REPO.partition("/")[0]
+    api.configure(repo, projects=True)
+    owner = repo.partition("/")[0]
     data = cast("Json", api.graphql(_WORK_QUERY, {"owner": owner})["data"])
     found = cast("Json", cast("Json", data["organization"])["projectsV2"])
     project = next(
@@ -78,29 +79,26 @@ def _work_target(api: GitHubClient) -> tuple[str, dict[str, Json]]:
     raise content.Refused(msg)
 
 
-def _verify_work(
-    api: GitHubClient, ref: IssueRef, current: Json, expected: tuple[str, str, str]
+def _verify_fields(
+    api: GitHubClient, ref: IssueRef, expected: dict[str, str], work: tuple[str, object]
 ) -> None:
-    """Refuse unless the stored ID and Status equal what create wrote."""
-    project, request_id, status = expected
-    stored = org_fields.read_org_fields(ref, client=api).get("ID")
-    response = api.graphql(_WORK_STATUS_QUERY, {"issue": current["node_id"]})
+    stored = org_fields.read_org_fields(ref, client=api)
+    project, issue = work
+    response = api.graphql(_WORK_STATUS_QUERY, {"issue": issue})
     node = cast("Json", cast("Json", response["data"])["node"])
     items = cast("list[Json]", cast("Json", node["projectItems"])["nodes"])
-    work_status = next(
-        (
-            cast("Json", item.get("fieldValueByName") or {}).get("name")
-            for item in items
-            if cast("Json", item["project"])["id"] == project
-        ),
-        None,
-    )
-    checks = {
-        "ID": stored is not None and stored.value == request_id,
-        "Status": isinstance(work_status, str)
-        and org_fields.read_vault_status(ref, work_status, client=api) == status,
-    }
-    if mismatch := ", ".join(name for name, matches in checks.items() if not matches):
+    if not any(
+        cast("Json", item["project"])["id"] == project
+        and cast("Json", item.get("fieldValueByName") or {}).get("name") == _BACKLOG
+        for item in items
+    ):
+        msg = "GitHub issue read-back failed for Work project Status"
+        raise content.Refused(msg)
+    if mismatch := ", ".join(
+        key
+        for key, value in expected.items()
+        if stored.get(key) != org_fields.OrgFieldValue(value)
+    ):
         msg = f"GitHub issue read-back failed for {mismatch}"
         raise content.Refused(msg)
 
@@ -118,14 +116,18 @@ def _finish(receipt: Json, step: str) -> None:
 
 
 def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
-    caller = "tbhbdev issue create"
-    if args.reason is not None:
-        caller += f": {args.reason}"
-    body = args.body_file.read_text(encoding="utf-8")
+    if args.type in {"Incident", "Problem", "Request", "Decision"}:
+        msg = f"{args.type} issues use a separate app"
+        raise content.Refused(msg)
+    caller = (
+        f"tbhbdev issue create: {args.reason}"
+        if args.reason is not None
+        else "tbhbdev issue create"
+    )
+    body = args.body_file.read_text(encoding="utf-8", newline="")
     close.validate_issue(args, body)
     marker = f"<!-- tbhbdev-issue-id:{receipt['request_id']} -->"
-    body = _outgoing_body(body).rstrip("\r\n")
-    body = f"{body}\n\n{marker}"
+    body = f"{_outgoing_body(body)}\n\n{marker}"
     payload: Json = {
         "title": args.title,
         "body": body,
@@ -133,28 +135,35 @@ def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
         "labels": args.label,
     }
     api = GitHubClient()
-    visibility_name = visibility(api, _PUBLIC_REPO)
+    repo = args.repo
+    visibility_name = visibility(api, repo)
     for text, what in (
         (args.title, "issue title"),
         (body, "issue body"),
         (args.type, "issue type"),
         *((label, "issue label") for label in args.label),
     ):
-        content.check_text(api, text, what, visibility_name, repo=_PUBLIC_REPO)
-    parent = close.issue_ref(args.parent, _PUBLIC_REPO) if args.parent else None
+        content.check_text(api, text, what, visibility_name, repo=repo)
+    parent = close.issue_ref(args.parent, repo) if args.parent else None
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
     request_id = cast("str", receipt["request_id"])
-    status = args.status or "Draft"
-    values = {**dict(args.field), "ID": request_id}
+    status = args.status or _BACKLOG
+    readiness = status if status in _BACKLOG_READINESS else "Draft"
+    values: dict[str, str] = {
+        "Status": _BACKLOG if status in _BACKLOG_READINESS else status,
+        "Readiness": readiness,
+        **dict(args.field),
+        "ID": request_id,
+    }
     for text in values.values():
-        content.check_text(api, text, "issue field", visibility_name, repo=_PUBLIC_REPO)
-    project, work_fields = _work_target(api)
+        content.check_text(api, text, "issue field", visibility_name, repo=repo)
+    project, work_fields = _work_target(api, repo)
     if args.dry_run:
         plan: Json = {
             **payload,
             "org_fields": values,
-            "status": status,
+            "status": values["Status"],
             "work": issue_journal.project_preview(
                 project, "<created-issue-node-id>", work_fields
             ),
@@ -165,7 +174,7 @@ def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
     journal = issue_journal.IssueJournal()
     with journal.request(request_id):
         ref = issue_create.create_issue(
-            (api, _PUBLIC_REPO, payload, caller), (project, work_fields)
+            (api, repo, payload, caller), (project, work_fields)
         )
     receipt["issue_id"] = ref.issue_id
     _finish(receipt, "create_issue")
@@ -177,16 +186,15 @@ def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
         print(f"https://github.com/{ref.owner}/{ref.repo}/issues/{ref.number}")
         print(ref.number, flush=True)
     org_fields.set_org_fields(ref, values, client=api, caller=caller)
-    org_fields.write_vault_status(ref, status, org_fields, client=api)
     _finish(receipt, "set_fields")
-    _verify_work(api, ref, current, (project, request_id, status))
+    _verify_fields(api, ref, values, (project, current["node_id"]))
     _finish(receipt, "read_back")
     if parent is not None:
         with journal.request(f"{request_id}:parent"):
             content.link_sub_issue(parent, ref, client=api, caller=caller)
         _finish(receipt, "link_parent")
     if args.blocked_by is not None:
-        blocker = close.issue_ref(args.blocked_by, _PUBLIC_REPO)
+        blocker = close.issue_ref(args.blocked_by, repo)
         with journal.request(f"{request_id}:blocker"):
             content.link_dependency(ref, blocker, client=api, caller=caller)
         _finish(receipt, "link_blocker")
@@ -208,7 +216,9 @@ def main(argv: list[str], prog: str) -> int:
     )
     parser.add_argument("--json", action="store_true", help="Print the issue receipt.")
     parser.add_argument(
-        "--status", choices=_STATUSES, help="Work status to file under (Draft)."
+        "--status",
+        type=close.non_blank,
+        help="Organization Status (Backlog by default).",
     )
     parser.add_argument(
         "--field",
@@ -219,16 +229,18 @@ def main(argv: list[str], prog: str) -> int:
         help="Organization field to set; repeat for more.",
     )
     args = parser.parse_args(argv)
-    if args.repo.casefold() != _PUBLIC_REPO:
-        if args.request_id is not None or args.json or args.status or args.field:
-            parser.error(
-                f"--request-id, --json, --status and --field require --repo "
-                f"{_PUBLIC_REPO}"
-            )
+    repo: str = args.repo
+    public = repo.casefold() == _PUBLIC_REPO
+    extended = any((args.request_id, args.json, args.status, args.field))
+    if extended and repo.partition("/")[0].casefold() != "tbhb-dev":
+        parser.error(
+            "--request-id, --json, --status and --field require --repo in tbhb-dev"
+        )
+    if not public:
         close.trailer(os.environ)
+    if not (public or extended):
         return close.write_issue(args)
-
-    args.repo = _PUBLIC_REPO
+    args.repo = _PUBLIC_REPO if public else repo
     request_id = args.request_id or uuid7()
     if request_id.version not in (4, 7):
         parser.error("--request-id must be a UUID v4 or v7")
@@ -245,15 +257,6 @@ def main(argv: list[str], prog: str) -> int:
         "pending_steps": pending,
     }
     try:
-        if os.environ.get("TBHBDEV_ISSUE_WRITER") != "github":
-            msg = (
-                f"{_PUBLIC_REPO} uses the local vault as its issue tracker; "
-                "create a local issue file instead of a GitHub issue"
-            )
-            raise content.Refused(msg)
-        if args.type in {"Incident", "Problem", "Request", "Decision"}:
-            msg = f"{args.type} issues use a separate app"
-            raise content.Refused(msg)
         _create_on_github(args, receipt)
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)

@@ -270,10 +270,17 @@ def test_errors_refuses_when_vale_cannot_judge(
         vale.errors("Text.")
 
 
-def test_errors_refuses_without_the_config(repo: Path) -> None:
+def test_errors_uses_builtin_style_without_repo_config(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     (repo / ".vale.ini").unlink()
-    with pytest.raises(vale.ValeError, match=r"missing lint config \.vale\.ini"):
-        vale.errors("Text.")
+
+    def run(argv: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
+        assert (cwd / ".vale.ini").read_text() == "[*.md]\nBasedOnStyles = Vale\n"
+        return subprocess.CompletedProcess(argv, 0, "{}", "")
+
+    monkeypatch.setattr(tools, "run", run)
+    assert vale.errors("Text.") == []
 
 
 def styled_run(

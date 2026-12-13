@@ -82,16 +82,16 @@ def errors(text: str) -> list[tuple[int, str]]:
             something other than alerts.
     """
     top = tools.root()
-    for name in CONFIGS:
-        if not (top / name).exists():
-            message = f"missing lint config {name} in {top}"
-            raise ValeError(message)
-    if problem := style_problem(top):
+    local = (top / VALE_INI).is_file()
+    if local and (problem := style_problem(top)):
         raise ValeError(problem)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for name in CONFIGS:
-            (work / name).symlink_to(top / name)
+        if local:
+            for name in CONFIGS:
+                (work / name).symlink_to(top / name)
+        else:
+            (work / VALE_INI).write_text("[*.md]\nBasedOnStyles = Vale\n")
         (work / PATH).write_text(text)
         argv = [tools.find_tool("vale"), "--output=JSON", "--minAlertLevel=error"]
         done = tools.run([*argv, str(PATH)], cwd=work)

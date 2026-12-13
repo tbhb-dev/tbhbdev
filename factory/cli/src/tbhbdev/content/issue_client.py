@@ -6,6 +6,7 @@ import re
 import subprocess  # nosec B404
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from html import unescape
 from pathlib import Path
 from typing import Protocol, cast
@@ -192,11 +193,15 @@ _PRIVATE_PATH = re.compile(
 )
 
 
-def check_private_and_prose(text: str, what: str, visibility: str) -> None:
+def check_private_and_prose(
+    prose: str | tuple[str, str], what: str, visibility: str
+) -> None:
     """Raise Refused for a private path outside a private repository or a Vale error.
 
+    Pass the old and new text as a pair to report only new Vale findings.
     The message names the line and rule of each finding, never the text.
     """
+    previous, text = prose if isinstance(prose, tuple) else ("", prose)
     if visibility != "PRIVATE" and _PRIVATE_PATH.search(unquote(unescape(text))):
         message = (
             f"refusing {what}: private path. Keep the draft for a private destination."
@@ -206,7 +211,22 @@ def check_private_and_prose(text: str, what: str, visibility: str) -> None:
         return
     try:
         findings = vale_errors(text)
-    except ValeError, OSError:
+        if findings and previous:
+            old = set(vale_errors(previous))
+            diff = SequenceMatcher(
+                None, previous.splitlines(), text.splitlines(), autojunk=False
+            )
+            matching: dict[int, int] = {}
+            for before, after, size in diff.get_matching_blocks():
+                old_range = range(before + 1, before + 1 + size)
+                new_range = range(after + 1, after + 1 + size)
+                matching.update(zip(new_range, old_range, strict=True))
+            findings = [
+                (line, rule)
+                for line, rule in findings
+                if (matching.get(line), rule) not in old
+            ]
+    except ValeError, OSError, SystemExit:
         message = f"cannot check {what} for prose"
         raise Refused(message) from None
     if findings:

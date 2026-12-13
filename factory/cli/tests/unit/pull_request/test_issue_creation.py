@@ -16,14 +16,17 @@ lazy from tbhbdev.content.issue_client import IssueRef
 lazy from tbhbdev.support.json import Json
 
 _REPO = "tbhb-dev/tbhbdev"
-_BASE = f"/repos/{_REPO}"
 _REQUEST = "12345678-1234-4234-8234-123456789abc"
 _CLIENT = "tbhbdev.pull_request.issue_creation.GitHubClient"
 _PROG = "tbhbdev issue"
 _FIELDS: dict[str, tuple[str, str, list[str]]] = {
     "ID": ("F_ID", "TEXT", []),
-    "Readiness": ("F_READY", "SINGLE_SELECT", ["Draft", "Needs info", "Parked"]),
-    "Work status": ("F_WORK", "SINGLE_SELECT", ["Backlog", "Todo"]),
+    "Readiness": (
+        "F_READY",
+        "SINGLE_SELECT",
+        ["Draft", "Needs info", "Parked", "Ready"],
+    ),
+    "Status": ("F_WORK", "SINGLE_SELECT", ["Backlog", "Todo"]),
     "Priority": ("F_PRIO", "SINGLE_SELECT", ["High", "Low"]),
 }
 
@@ -32,6 +35,7 @@ class FakeGitHub:
     """Answer the REST and GraphQL calls of an issue create in memory."""
 
     def __init__(self) -> None:
+        self.repo = _REPO
         self.calls: list[str] = []
         self.issue: Json = {}
         self.issue_overrides: Json = {}
@@ -47,9 +51,9 @@ class FakeGitHub:
         """Accept the repository and Projects access like the real client."""
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
-        self.calls.append(f"{method} {path.removeprefix(_BASE)}")
-        if path == _BASE:
-            return {"full_name": _REPO, "visibility": "public"}
+        self.calls.append(f"{method} {path.removeprefix(f'/repos/{self.repo}')}")
+        if path == f"/repos/{self.repo}":
+            return {"full_name": self.repo, "visibility": "public"}
         if path.endswith("/issues/3"):
             return {"type": {"name": "Feature"}}
         if method == "POST":
@@ -150,8 +154,15 @@ def create_args(
     body.write_text("criteria:\n- Reports reach readers\n", encoding="utf-8")
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    monkeypatch.delenv("TBHBDEV_ISSUE_WRITER", raising=False)
     mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
+    mocker.patch.object(issue_creation.close, "trailer", autospec=True)
+    mocker.patch.object(
+        issue_creation.close.vet,
+        "lint",
+        autospec=True,
+        return_value=issue_creation.close.vet.CheckResult(),
+    )
     return [
         f"--repo={_REPO}",
         "--type=Chore",
@@ -168,6 +179,45 @@ def create_args(
 
 def _receipt(capsys: pytest.CaptureFixture[str]) -> Json:
     return cast("Json", json.loads(capsys.readouterr().out))
+
+
+@pytest.mark.parametrize("repository", [_REPO, "tbhb-dev/second"])
+def test_create_preserves_template_and_reads_back_org_fields(
+    create_args: list[str],
+    github: FakeGitHub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    repository: str,
+) -> None:
+    github.repo = repository
+    body = (
+        "## Outcome\n\nReaders get reports on time.\n\n"
+        "## Context\n\nReports now arrive late.\n\n"
+        "## Verification\n\n- Check the delivery timestamp.\n"
+    )
+    (tmp_path / "body.md").write_text(body, encoding="utf-8")
+    args = [
+        *create_args,
+        "--repo",
+        repository,
+        "--status",
+        "Todo",
+        "--field",
+        "Priority=High",
+        "--field",
+        "Readiness=Ready",
+    ]
+    assert issue_creation.main(args, _PROG) == 0
+    assert _receipt(capsys)["issue_id"] == f"{repository}#7"
+    stored = github.rest("GET", f"/repos/{repository}/issues/7")
+    assert cast("str", stored["body"]).partition("\n\n<!--")[0] == body
+    ref = IssueRef("tbhb-dev", repository.split("/")[1], 7)
+    assert {
+        key: field.value
+        for key, field in issue_creation.org_fields.read_org_fields(
+            ref, client=github
+        ).items()
+    } == {"ID": _REQUEST, "Status": "Todo", "Priority": "High", "Readiness": "Ready"}
 
 
 def test_create_sets_the_id_and_files_the_issue_under_work(
@@ -197,7 +247,7 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
         "ID": _REQUEST,
         "Priority": "High",
         "Readiness": "Parked",
-        "Work status": "Backlog",
+        "Status": "Backlog",
     }
     issue = IssueRef("tbhb-dev", "tbhbdev", 7)
     caller = "tbhbdev issue create"
@@ -294,7 +344,7 @@ def test_create_passes_the_explicit_reason_to_the_caller(
     )
     set_fields.assert_any_call(
         IssueRef("tbhb-dev", "tbhbdev", 7),
-        {"ID": _REQUEST},
+        {"ID": _REQUEST, "Status": "Backlog", "Readiness": "Draft"},
         client=github,
         caller="tbhbdev issue create: Restore delivery",
     )
@@ -313,7 +363,7 @@ def test_create_prints_the_issue_url_and_number_without_json(
 
 @pytest.mark.parametrize(
     "case",
-    [("id", "other", "ID"), ("status", "Done", "Status")],
+    [("id", "other", "ID"), ("status", "Done", "Work project Status")],
 )
 def test_create_stays_pending_when_the_read_back_differs(
     create_args: list[str],
@@ -359,7 +409,10 @@ def test_create_dry_run_prints_the_planned_writes(
     assert issue_creation.main([*create_args[:-1], *flags], _PROG) == 0
     output = json.loads(capsys.readouterr().out)
     preview = output["preview"] if "--json" in flags else output
-    assert (preview["org_fields"], preview["status"]) == ({"ID": _REQUEST}, "Draft")
+    assert (preview["org_fields"], preview["status"]) == (
+        {"ID": _REQUEST, "Status": "Backlog", "Readiness": "Draft"},
+        "Backlog",
+    )
     work = preview["work"]
     assert work["add_item"]["variables"]["project"] == "PVT_work"
     [status] = work["set_fields"]
