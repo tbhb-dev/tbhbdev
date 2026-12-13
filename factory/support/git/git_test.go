@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +20,8 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/git"
 	"go.tbhb.dev/tbhbdev/factory/support/process"
 )
+
+var _ error = (*exec.ExitError)(nil)
 
 // tester is what both *testing.T and *rapid.T provide.
 type tester interface {
@@ -98,6 +102,123 @@ func sameTree(test tester, dir, oracle string, files map[string]string) {
 	}
 }
 
+type runnerFunc func(context.Context, process.Command) error
+
+func (run runnerFunc) Run(ctx context.Context, command process.Command) error {
+	return run(ctx, command)
+}
+
+func recordingGit(t *testing.T, calls *[][]string) runnerFunc {
+	t.Helper()
+
+	return func(ctx context.Context, command process.Command) error {
+		if command.Path != "git" {
+			t.Fatalf("fallback executable = %q, want git", command.Path)
+		}
+
+		*calls = append(*calls, command.Args)
+
+		return process.Runner{}.Run(ctx, command)
+	}
+}
+
+func headWithoutGit(t *testing.T, dir string) string {
+	t.Helper()
+
+	ctx := t.Context()
+
+	repo, err := git.Open(ctx, dir, identity(), runnerFunc(func(_ context.Context, command process.Command) error {
+		t.Errorf("unexpected subprocess: %s %v", command.Path, command.Args)
+
+		return errors.ErrUnsupported
+	}))
+	if err != nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	head, err := repo.Head(ctx)
+	check(t, err)
+
+	if want := system(t, dir, "rev-parse", "--verify", "HEAD"); head != want {
+		t.Fatalf("HEAD = %q, Git reports %q", head, want)
+	}
+
+	return head
+}
+
+func TestHeadWithoutGit(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	system(t, dir, "init", "-q")
+	write(t, dir, map[string]string{"sub/file": "head"})
+	system(t, dir, "add", "-A")
+	system(t, dir, "commit", "-q", "-m", "base")
+	system(t, dir, "pack-refs", "--all")
+	headWithoutGit(t, filepath.Join(dir, "sub"))
+
+	system(t, dir, "commit", "--allow-empty", "-q", "-m", "loose update")
+	headWithoutGit(t, dir)
+
+	system(t, dir, "switch", "--detach", "-q")
+	headWithoutGit(t, dir)
+
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	system(t, dir, "clone", "-q", "--bare", dir, bare)
+	headWithoutGit(t, bare)
+}
+
+func TestRefFallbackForUnsupportedExtensions(t *testing.T) {
+	t.Parallel()
+
+	t.Run("SHA256", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		system(t, dir, "init", "-q", "--object-format=sha256")
+		checkRefFallback(t, dir)
+	})
+	t.Run("worktree config", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		system(t, dir, "init", "-q")
+		system(t, dir, "config", "extensions.worktreeConfig", "true")
+		checkRefFallback(t, dir)
+	})
+}
+
+func checkRefFallback(t *testing.T, dir string) {
+	t.Helper()
+
+	system(t, dir, "commit", "--allow-empty", "-q", "-m", "base")
+
+	var calls [][]string
+
+	repo, err := git.Open(t.Context(), dir, identity(), recordingGit(t, &calls))
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	head, err := repo.Head(t.Context())
+	check(t, err)
+
+	if want := system(t, dir, "rev-parse", "--verify", "HEAD"); head != want {
+		t.Errorf("HEAD = %q, Git reports %q", head, want)
+	}
+
+	if want := [][]string{
+		{"-C", dir, "rev-parse", "--git-dir"},
+		{"-C", dir, "rev-parse", "--verify", "HEAD"},
+	}; !slices.EqualFunc(calls, want, slices.Equal) {
+		t.Errorf("fallback arguments = %q, want %q", calls, want)
+	}
+}
+
 func TestCommitBranchMatchSystemGit(t *testing.T) {
 	t.Parallel()
 
@@ -149,7 +270,7 @@ func TestWorktreeAddMergeMatchSystemGit(t *testing.T) {
 
 		write(rapidT, dir, files)
 
-		_, err = repo.CommitAll(t.Context(), "base")
+		base, err := repo.CommitAll(t.Context(), "base")
 		check(rapidT, err)
 		check(rapidT, repo.WorktreeAdd(t.Context(), linked, "topic"))
 
@@ -160,11 +281,65 @@ func TestWorktreeAddMergeMatchSystemGit(t *testing.T) {
 		write(rapidT, linked, map[string]string{"topic.txt": files["topic.txt"]})
 		system(rapidT, linked, "add", "-A")
 		system(rapidT, linked, "commit", "-q", "-m", "topic")
+		topic := headWithoutGit(t, linked)
 
 		check(rapidT, repo.Merge(t.Context(), "topic"))
 
+		headWithoutGit(t, dir)
+
+		if got := system(rapidT, dir, "show", "-s", "--format=%P", "HEAD"); got != base+" "+topic {
+			rapidT.Fatalf("merge parents = %q, want %s %s", got, base, topic)
+		}
+
 		sameTree(rapidT, dir, t.TempDir(), files)
 	})
+}
+
+func TestWorktreeAndMergeFallbacks(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	linked := filepath.Join(t.TempDir(), "linked")
+	system(t, dir, "init", "-q", "-b", "main")
+	system(t, dir, "commit", "--allow-empty", "-q", "-m", "base")
+
+	var calls [][]string
+
+	repo, err := git.Open(t.Context(), dir, identity(), recordingGit(t, &calls))
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	check(t, repo.WorktreeAdd(t.Context(), linked, "topic"))
+	system(t, linked, "commit", "--allow-empty", "-q", "-m", "topic")
+	check(t, repo.Merge(t.Context(), "topic"))
+
+	for _, result := range []struct {
+		err    error
+		status int
+	}{
+		{repo.WorktreeAdd(t.Context(), linked, "topic"), 255},
+		{repo.Merge(t.Context(), "missing"), 1},
+	} {
+		failure, typed := errors.AsType[*errs.Error](result.err)
+		exit, exited := errors.AsType[*exec.ExitError](result.err)
+
+		if !typed || failure.Code != git.CodeFailed || !exited || exit.ExitCode() != result.status {
+			t.Errorf("fallback error = %v, want %s and exit status %d", result.err, git.CodeFailed, result.status)
+		}
+	}
+
+	worktreeArgs := []string{"-C", dir, "worktree", "add", "-b", "topic", linked}
+	if want := [][]string{
+		worktreeArgs,
+		{"-C", dir, "merge", "--no-ff", "--no-edit", "topic"},
+		worktreeArgs,
+		{"-C", dir, "merge", "--no-ff", "--no-edit", "missing"},
+	}; !slices.EqualFunc(calls, want, slices.Equal) {
+		t.Errorf("fallback arguments = %q, want %q", calls, want)
+	}
 }
 
 func TestFailureKinds(t *testing.T) {
@@ -183,6 +358,8 @@ func TestFailureKinds(t *testing.T) {
 
 	_, headErr := repo.Head(t.Context())
 	_, openErr := git.Open(t.Context(), filepath.Join(dir, "missing"), identity(), process.Runner{})
+	_, canceledHead := repo.Head(canceled)
+	_, canceledOpen := git.Open(canceled, dir, identity(), process.Runner{})
 
 	for name, testCase := range map[string]struct {
 		err  error
@@ -193,6 +370,8 @@ func TestFailureKinds(t *testing.T) {
 		"branch without head": {repo.Branch(t.Context(), "early"), git.CodeNotFound},
 		"nonzero exit":        {repo.Merge(t.Context(), "nothing"), git.CodeFailed},
 		"stopped by context":  {repo.WorktreeAdd(canceled, filepath.Join(dir, "w"), "w"), git.CodeCanceled},
+		"canceled head":       {canceledHead, git.CodeCanceled},
+		"canceled open":       {canceledOpen, git.CodeCanceled},
 	} {
 		var failure *errs.Error
 		if !errors.As(testCase.err, &failure) || failure.Code != testCase.code {

@@ -40,6 +40,23 @@ func run(ctx context.Context, args ...string) (int, string) {
 	return code, stdout.String() + stderr.String()
 }
 
+// promote makes the build the current version of the deployment once its worker has registered.
+func promote(t *testing.T, handle sdk.WorkerDeploymentHandle) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		_, promoteErr := handle.SetCurrentVersion(t.Context(), sdk.WorkerDeploymentSetCurrentVersionOptions{
+			BuildID:                 buildID,
+			ConflictToken:           nil,
+			Identity:                "",
+			IgnoreMissingTaskQueues: false,
+			AllowNoPollers:          false,
+		})
+
+		return promoteErr == nil
+	}, 30*time.Second, 200*time.Millisecond, "worker version never registered")
+}
+
 // TestVersionCheckFollowsCurrentVersion runs the leaf against the Temporal dev server: it exits 0 only for the
 // deployment's current build ID.
 func TestVersionCheckFollowsCurrentVersion(t *testing.T) {
@@ -87,17 +104,7 @@ func TestVersionCheckFollowsCurrentVersion(t *testing.T) {
 
 	handle := rpc.WorkerDeploymentClient().GetHandle(deployment)
 
-	require.Eventually(t, func() bool {
-		_, promoteErr := handle.SetCurrentVersion(t.Context(), sdk.WorkerDeploymentSetCurrentVersionOptions{
-			BuildID:                 buildID,
-			ConflictToken:           nil,
-			Identity:                "",
-			IgnoreMissingTaskQueues: false,
-			AllowNoPollers:          false,
-		})
-
-		return promoteErr == nil
-	}, 20*time.Second, 200*time.Millisecond, "worker version never registered")
+	promote(t, handle)
 
 	require.Equal(t, 0, check(buildID), "current build")
 	require.Equal(t, 1, check("other"), "another build")
