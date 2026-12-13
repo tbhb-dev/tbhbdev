@@ -143,6 +143,7 @@ python_tool(
     data = [
         "check_lint_baselines.py",
         "//lint/private:git_read.py",
+        "//lint/private:instruction_budgets.py",
     ],
     main = "//:check_lint_baselines.py",
     python_env = "@tbhb_rules_python_runtime//:env",

@@ -543,3 +543,25 @@ def test_doubles_baseline_may_shrink_and_start_empty(repo: Path) -> None:
     base = commit(repo)
     write(repo, DOUBLES, "")
     assert check(repo, base, commit(repo)) == []
+
+
+def test_instruction_budgets_integrated_with_lint_baselines(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    budget_cfg = ".github/agent-instruction-budgets.toml"
+    write(repo, budget_cfg, 'default_bytes = 20\n\n[files]\n"AGENTS.md" = 10\n')
+    write(repo, "AGENTS.md", "a" * 15)
+    base = commit(repo)
+
+    # Shrinking an over-budget instruction file passes.
+    write(repo, "AGENTS.md", "a" * 14)
+    assert check(repo, base, commit(repo)) == []
+
+    # Growing past budget fails even under merge_group (not treated as split issue).
+    write(repo, "AGENTS.md", "a" * 16)
+    head = commit(repo)
+    assert check(repo, base, head) == ["AGENTS.md: 16 bytes (budget 10 bytes)"]
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "merge_group")
+    monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
+    monkeypatch.setattr(sys, "argv", ["lint_baselines", base, head])
+    assert main() == 1
