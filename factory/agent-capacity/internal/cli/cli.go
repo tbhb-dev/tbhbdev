@@ -79,7 +79,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 		defer flush()
 	}
 
-	runtime := newRuntime(ctx, logger, base.metrics)
+	runtime := newRuntime(logger, base.metrics)
 
 	return runtime.Run(ctx, args, os.Stdout, logger)
 }
@@ -187,7 +187,7 @@ func exportClass(err error) string {
 	return class
 }
 
-func newRuntime(ctx context.Context, logger *slog.Logger, metrics export.Options) Runtime {
+func newRuntime(logger *slog.Logger, metrics export.Options) Runtime {
 	return Runtime{
 		NewRegistry: func(home, account string) (capacity.Registry, error) {
 			return codex.Register(home, account, logger)

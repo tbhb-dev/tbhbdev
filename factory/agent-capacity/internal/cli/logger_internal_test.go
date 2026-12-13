@@ -143,7 +143,7 @@ func TestSharedTelemetryEndpoint(t *testing.T) {
 
 			flush()
 
-			runtime := newRuntime(ctx, discard, base.metrics)
+			runtime := newRuntime(discard, base.metrics)
 			provider, err := runtime.NewProvider(ctx)
 			require.NoError(t, err)
 			counter, err := provider.Meter("test").Int64Counter("test.requests")

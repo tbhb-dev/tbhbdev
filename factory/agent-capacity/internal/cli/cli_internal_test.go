@@ -184,7 +184,7 @@ func TestParseInterval(t *testing.T) {
 func quietRuntime(t *testing.T) Runtime {
 	t.Helper()
 
-	return newRuntime(t.Context(), slog.New(slog.DiscardHandler), export.Options{Protocol: "", Endpoint: ""})
+	return newRuntime(slog.New(slog.DiscardHandler), export.Options{Protocol: "", Endpoint: ""})
 }
 
 func TestRunReportsProviderSetupFailure(t *testing.T) {
@@ -193,7 +193,7 @@ func TestRunReportsProviderSetupFailure(t *testing.T) {
 	var logs bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
+	runtime := newRuntime(logger, export.Options{Protocol: "", Endpoint: ""})
 	args := []string{serveCommand, "--spool-dir=" + t.TempDir()}
 
 	assert.Equal(t, 1, runtime.Run(t.Context(), args, io.Discard, logger))
@@ -210,7 +210,6 @@ func TestRuntimeSetup(t *testing.T) {
 	var logs bytes.Buffer
 
 	runtime := newRuntime(
-		t.Context(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 		export.Options{Protocol: "unknown", Endpoint: ""},
 	)
@@ -259,6 +258,9 @@ func TestExportErrorHandlerLogsOncePerError(t *testing.T) {
 }
 
 func TestRunReportsExportFailuresOnLocalStderr(t *testing.T) {
+	// run replaces the process-wide OpenTelemetry error handler, so this test cannot run in parallel.
+	t.Setenv("CODEX_HOME", "")
+
 	previous := otel.GetErrorHandler()
 
 	t.Cleanup(func() { otel.SetErrorHandler(previous) })
@@ -338,7 +340,7 @@ func TestCodexRuntime(t *testing.T) {
 		var out, logs bytes.Buffer
 
 		logger := slog.New(slog.NewJSONHandler(&logs, nil))
-		runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
+		runtime := newRuntime(logger, export.Options{Protocol: "", Endpoint: ""})
 		sdk := sdkmetric.NewMeterProvider()
 
 		t.Cleanup(func() { require.NoError(t, sdk.Shutdown(context.Background())) })
