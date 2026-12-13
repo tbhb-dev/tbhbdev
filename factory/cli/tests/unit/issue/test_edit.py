@@ -27,15 +27,23 @@ def test_issue_edit_calls_edit_issue(
 
     mocker.patch("tbhbdev.issue.edit.edit_issue", autospec=True, side_effect=fake)
     argv = ["issue", "edit", "o/r#7", "--title", "New", "--section", "Outcome=Done."]
-    argv += ["--clear-field", "Severity", "--if-version", "3"]
+    argv += [
+        "--field",
+        "Work type=Planned",
+        "--clear-field",
+        "Severity",
+        "--if-version",
+        "3",
+    ]
     code = cli.main([*argv, "--dry-run"] if dry_run else argv)
 
     ref, patch, seen_dry = calls[0]
     assert (code, len(calls), seen_dry) == (0, 1, dry_run)
     assert (ref.owner, ref.repo, ref.number) == ("o", "r", 7)
-    assert (patch.title, patch.sections, patch.expected_version) == (
+    assert (patch.title, patch.sections, patch.fields, patch.expected_version) == (
         "New",
         {"Outcome": "Done."},
+        {"Work type": "Planned"},
         3,
     )
     assert patch.clear_fields == ["Severity"]
