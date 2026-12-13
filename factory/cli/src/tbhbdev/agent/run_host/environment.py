@@ -138,19 +138,20 @@ def _claude(
     env: dict[str, str], program: str, *, plans_directory: str | None = None
 ) -> ClaudePolicy:
     # Claude user settings override the process environment.
-    claude_settings: dict[str, object] = {
-        "env": {
-            "CLAUDE_CODE_TMPDIR": env["CLAUDE_CODE_TMPDIR"],
-            "GH_CONFIG_DIR": env["GH_CONFIG_DIR"],
-            "DOCKER_CONFIG": env["DOCKER_CONFIG"],
-            **_CLAUDE_SUBAGENT_ENV,
-        },
-        "hooks": _hooks(program),
-        "sandbox": {"enabled": False},
-    }
-    if plans_directory is not None:
-        claude_settings["plansDirectory"] = plans_directory
-    return ClaudePolicy(claude_settings)
+    extra = {"plansDirectory": plans_directory} if plans_directory is not None else {}
+    return ClaudePolicy(
+        {
+            "env": {
+                "CLAUDE_CODE_TMPDIR": env["CLAUDE_CODE_TMPDIR"],
+                "GH_CONFIG_DIR": env["GH_CONFIG_DIR"],
+                "DOCKER_CONFIG": env["DOCKER_CONFIG"],
+                **_CLAUDE_SUBAGENT_ENV,
+            },
+            "hooks": _hooks(program),
+            "sandbox": {"enabled": False},
+            **extra,
+        }
+    )
 
 
 def build(

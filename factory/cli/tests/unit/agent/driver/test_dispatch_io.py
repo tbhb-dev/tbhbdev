@@ -138,13 +138,18 @@ def _setup_record() -> runfiles.RunFiles:
     return files
 
 
+@pytest.mark.parametrize("case", [("shims", False), ("handoff", True)])
 @pytest.mark.usefixtures("remote")
 def test_kill_waits_past_the_setup_record_for_the_harness_group(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
+    case: tuple[str, bool],
 ) -> None:
     files = _setup_record()
+    files.write("phase", case[0])
+    if case[1]:
+        files.write("launched", "\n")
     # The setup worker's group is gone; any use of its record would fail.
 
     identity = mocker.patch.object(
@@ -160,6 +165,7 @@ def test_kill_waits_past_the_setup_record_for_the_harness_group(
 
     def harness_starts(_: float) -> None:
         files.write("pgid", '{"pgid": 4321, "boot": "current", "start": "7"}')
+        files.write("phase", "running")
         files.write("launched", "\n")
 
     with runfiles.locked(files.path("run.lock")):

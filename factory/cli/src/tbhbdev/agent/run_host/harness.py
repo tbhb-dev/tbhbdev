@@ -48,6 +48,14 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
+def _timeout_expired(run: Run) -> bool:
+    if run.timeout_deadline is None or time.monotonic() < run.timeout_deadline:
+        return False
+    with suppress(OSError):
+        run.files.write("log", f"harness exited {TIMEOUT_EXIT}\n")
+    return True
+
+
 def _cleanup_signals(stack: ExitStack, plan: object) -> AbstractContextManager[None]:
     if plan is not None:
         return process_group.defer_signals()
@@ -139,10 +147,11 @@ def run_harness(
 
     def started(value: subprocess.Popen[str]) -> None:
         nonlocal child, launched
-        child = value
-        launched = time.monotonic()
-        run.setup_seconds = launched - run.begun
-        run.setup_steps["harness_start"] = launched - starting
+        child, launched = value, time.monotonic()
+        run.setup_seconds, run.setup_steps["harness_start"] = (
+            launched - run.begun,
+            launched - starting,
+        )
         process_group.record(run.files, child.pid)
         run.files.write("launched", "\n")
 
@@ -151,6 +160,8 @@ def run_harness(
         account = next(c for c in creds if c.account == run.request.account)
         gh = run.tmpdir / environment.GH_CONFIG_SUBDIR
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
+    if _timeout_expired(run):
+        return TIMEOUT_EXIT
     start = time.time_ns()
     try:
         with process_group.defer_signals():
@@ -168,7 +179,7 @@ def run_harness(
                 run.waited = time.monotonic()
                 run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
                 end = time.time_ns()
-                _stop_harness(run, prepared, child)
+                _stop_harness(run, prepared, child, handoff=plan is not None)
                 if events is not None and child.poll() is not None:
                     agy.finish(
                         run,
@@ -313,9 +324,11 @@ def _limit_log_line(run: Run) -> str | None:
     return None
 
 
-def _stop_harness(run: Run, prepared: Prepared, child: subprocess.Popen[str]) -> bool:
+def _stop_harness(
+    run: Run, prepared: Prepared, child: subprocess.Popen[str], *, handoff: bool = False
+) -> bool:
     with suppress(OSError):
-        run.files.write("phase", "exited")
+        run.files.write("phase", "handoff" if handoff else "exited")
     # Capture ancestry before stopping the harness. Stop Bazel afterwards so
     # the harness cannot restart its server during cleanup.
     servers = None
@@ -331,7 +344,7 @@ def _stop_harness(run: Run, prepared: Prepared, child: subprocess.Popen[str]) ->
     if stopped:
         with suppress(OSError, subprocess.SubprocessError):
             child.wait()
-            run.files.write("phase", "stopped")
+            run.files.write("phase", "handoff" if handoff else "stopped")
         if run.request.harness is Harness.CODEX:
             with suppress(FileNotFoundError):
                 runfiles.copy_final(

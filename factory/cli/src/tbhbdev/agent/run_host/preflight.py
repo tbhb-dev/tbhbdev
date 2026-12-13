@@ -63,11 +63,7 @@ def resolve_harness(
         tool_search = f"{launchers}:{tool_search}"
         search_path = f"{launchers}:{search_path}"
     value = environment.build(
-        run.settings,
-        run.host,
-        active_request,
-        paths,
-        tool_search,
+        run.settings, run.host, active_request, paths, tool_search
     )
     executable = host_tools.resolve(
         active_request.harness.value, search_path, follow_symlinks=False

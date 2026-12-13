@@ -145,13 +145,11 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
         exits: list[int] = []
 
         def launch(run: Run, prepared: Prepared, stack: ExitStack) -> int:
-            if (plan_model := run.request.plan_model) is not None:
-                split_rc, from_harness = _run_split_build(
-                    run, prepared, stack, plan_model
-                )
-                if from_harness:
-                    exits.append(split_rc)
-                return split_rc
+            if (pm := run.request.plan_model) is not None:
+                rc, from_h = _run_split_build(run, prepared, stack, pm)
+                if from_h:
+                    exits.append(rc)
+                return rc
             exits.append(harness.run_harness(run, prepared, stack))
             return exits[0]
 
@@ -168,17 +166,14 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
             run.publication_seconds = time.monotonic() - run.waited
 
 
-def _sub_run(
-    phase: str, model: str, rc: int, started: float, out_path: Path
-) -> dict[str, object]:
+def _sub_run(p: str, m: str, rc: int, t0: float, out: Path) -> dict[str, object]:
+    u = run_usage.parse(Harness.CLAUDE, "", out.read_text(errors="replace"))
     return {
-        "phase": phase,
-        "model": model,
+        "phase": p,
+        "model": m,
         "exit_code": rc,
-        "duration_seconds": time.monotonic() - started,
-        "usage": run_usage.parse(
-            Harness.CLAUDE, "", out_path.read_text(errors="replace")
-        ),
+        "duration_seconds": time.monotonic() - t0,
+        "usage": u,
     }
 
 
@@ -188,8 +183,7 @@ def _run_split_build(
     plans_dir = runfiles.private_dir(run.files.path("plans"))
     plan_out, plan_started = run.files.path("plan.out"), time.monotonic()
     limit = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
-    if limit is not None:
-        run.timeout_deadline = plan_started + limit
+    run.timeout_deadline = None if limit is None else plan_started + limit
     with ExitStack() as plan_stack:
         plan_rc = harness.run_harness(
             run, prepared, plan_stack, plan=(plan_model, plans_dir)
@@ -202,9 +196,11 @@ def _run_split_build(
         p for p in plans_dir.iterdir() if not p.is_symlink() and p.is_file()
     )
     if len(plan_files) != 1:
-        reason = "no plan file" if not plan_files else "multiple plan files"
         run.files.write("log", f"split build: {len(plan_files)} plan files\n")
-        run.end_reason = (1, reason)
+        run.end_reason = (
+            1,
+            "no plan file" if not plan_files else "multiple plan files",
+        )
         return 1, False
     plan_entry["plan_file"] = str(plan_files[0])
     run.files.write(
@@ -213,14 +209,14 @@ def _run_split_build(
         "Read that plan file first and follow it to complete the build.\n\n"
         + run.files.path("prompt").read_text(),
     )
-    run.bazel_shutdown = None
     # The startup deadline only bounds initial launch, not the build phase.
-    run.deadline = math.inf
+    run.bazel_shutdown, run.deadline = None, math.inf
     build_started = time.monotonic()
     build_rc = harness.run_harness(run, prepared, stack)
-    out = run.files.path("out")
     run.sub_runs.append(
-        _sub_run("build", run.request.model, build_rc, build_started, out)
+        _sub_run(
+            "build", run.request.model, build_rc, build_started, run.files.path("out")
+        )
     )
     return build_rc, True
 
