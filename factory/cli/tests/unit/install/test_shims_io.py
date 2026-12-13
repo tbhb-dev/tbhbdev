@@ -249,6 +249,10 @@ def test_next_program_is_an_absolute_path(
     assert program.endswith("/tbhbdev-next")
 
     # Off the PATH, it comes from the agent-bin directory.
+    installed = shims.bin_dir() / "tbhbdev-next"
+    installed.parent.mkdir(parents=True, exist_ok=True)
+    installed.touch()
+    installed.chmod(0o755)
     monkeypatch.setenv("PATH", "")
     program = shims.next_program()
     assert program is not None
