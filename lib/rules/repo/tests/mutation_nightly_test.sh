@@ -56,7 +56,8 @@ test)
     echo 'FAIL: //example:go_test (run 2): planted flake' >&2
     exit 3
   fi
-  if [[ $* == 'test --config=ci //factory/agent-capacity:gomutants_test' ]]; then
+  if [[ $* == "test --config=ci //factory/agent-capacity:${MUTATION_GATE:-}" ]]; then
+    [[ $MUTATION_GATE == gomutants_test || $MUTATION_GATE == session_gomutants_test ]]
     # Signal the workflow shell while it is still running the gate.
     [[ $CASE != interrupted ]] || kill -TERM "$PPID"
     [[ $CASE != gate_failure ]] || exit 3
@@ -92,6 +93,52 @@ for scenario in success query_failure empty test_failure; do
     exit 1
   }
 done
+# Both gates must start independently, including when the other fails.
+awk '
+  /^  agent-capacity-mutation:$/ { job = 1; next }
+  job && /^  [a-z]/ { exit }
+  job && /^    (needs|if):/ { blocked = 1 }
+  job && /^    runs-on: ubuntu-26.04$/ { runner = 1 }
+  job && /^      fail-fast: false$/ { independent = 1 }
+  job && /^          - gomutants_test$/ { rest++ }
+  job && /^          - session_gomutants_test$/ { session++ }
+  END { exit !(runner && independent && rest == 1 && session == 1 && !blocked) }
+' "$workflow" || {
+  echo 'FAIL: session and remaining mutation gates must run independently on the existing runner' >&2
+  exit 1
+}
+
+# Each matrix entry must prepare and execute its own gate. No changed-file
+# selection may shrink the full package runs.
+grep -Fq "MUTATION_GATE: \${{ matrix.gate }}" "$workflow"
+grep -Fq "targets: //factory/agent-capacity:\${{ matrix.gate }}" "$workflow"
+grep -Fq "disk-cache: \${{ github.workflow }}-\${{ github.job }}-\${{ matrix.gate }}" "$workflow"
+
+# Partition all Go tests, rather than enumerating the remaining packages. Both
+# gates share the original fixtures, workers and flags through one rule call.
+capacity_build=${2:-${TEST_SRCDIR:-.}/${CAPACITY_BUILD_RLOCATIONPATH:-factory/agent-capacity/BUILD.bazel}}
+grep -Fq 'GO_TESTS = [target for target in GO_TARGETS if target.endswith("_test")]' "$capacity_build"
+partition=$(tr -d '[:space:]' <"$capacity_build")
+[[ $partition == *'("gomutants_test",[testfortestinGO_TESTSiftest!="//factory/agent-capacity/internal/session:session_test"],),'* ]]
+[[ $partition == *'("session_gomutants_test",["//factory/agent-capacity/internal/session:session_test"],),'* ]]
+awk '
+  /^    gomutants_test\($/ { rule = 1; calls++; next }
+  rule && /^    \)$/ { rule = 0 }
+  rule && /name = name,/ { name = 1 }
+  rule && /tests = tests,/ { tests = 1 }
+  rule && /cpus = 2,/ { workers = 1 }
+  rule && /internal\/cli:testdata\/agy-usage.json/ { cli = 1 }
+  rule && /internal\/session:session_testdata/ { session = 1 }
+  rule && /internal\/source\/agy:testdata\/usage-data.json/ { agy = 1 }
+  rule && /"--timeout-min=20s"/ { timeout = 1 }
+  rule && /"--test-flags=-failfast"/ { failfast = 1 }
+  rule && /changes =|advisory =|require_scope =|--(include|exclude|mutators)/ { weakened = 1 }
+  END { exit !(calls == 1 && name && tests && workers && cli && session && agy && timeout && failfast && !weakened) }
+' "$capacity_build" || {
+  echo 'FAIL: the partitioned gates must retain full mutation coverage and policy' >&2
+  exit 1
+}
+
 # The agent-capacity gate step must end with a result before its job is cut
 # off, and leave its elapsed time behind: a job cancelled at its own limit
 # records no conclusion for the step it was running.
@@ -121,31 +168,33 @@ awk '
   body && /^          / { sub(/^          /, ""); print }
 ' "$workflow" >"$dir/gate.sh"
 
-for scenario in interrupted gate_failure success; do
-  summary="$dir/$scenario.summary"
-  : >"$summary"
-  status=0
-  PATH="$dir:$PATH" GITHUB_STEP_SUMMARY="$summary" CASE="$scenario" bash -e "$dir/gate.sh" || status=$?
-  case $scenario in
-  interrupted)
-    expected_status=143
-    expected_summary=unfinished
-    ;;
-  gate_failure)
-    expected_status=3
-    expected_summary=3
-    ;;
-  success)
-    expected_status=0
-    expected_summary=0
-    ;;
-  esac
-  if [[ $status != "$expected_status" ]] ||
-    ! grep -Eq "^agent-capacity gomutants_test: [0-9]+s, exit ${expected_summary}$" "$summary"; then
-    recorded=$(<"$summary")
-    echo "FAIL: gate $scenario returned $status and recorded '$recorded'" >&2
-    exit 1
-  fi
+for gate in gomutants_test session_gomutants_test; do
+  for scenario in interrupted gate_failure success; do
+    summary="$dir/$scenario.summary"
+    : >"$summary"
+    status=0
+    PATH="$dir:$PATH" GITHUB_STEP_SUMMARY="$summary" MUTATION_GATE="$gate" CASE="$scenario" bash -e "$dir/gate.sh" || status=$?
+    case $scenario in
+    interrupted)
+      expected_status=143
+      expected_summary=unfinished
+      ;;
+    gate_failure)
+      expected_status=3
+      expected_summary=3
+      ;;
+    success)
+      expected_status=0
+      expected_summary=0
+      ;;
+    esac
+    if [[ $status != "$expected_status" ]] ||
+      ! grep -Eq "^agent-capacity ${gate}: [0-9]+s, exit ${expected_summary}$" "$summary"; then
+      recorded=$(<"$summary")
+      echo "FAIL: gate $scenario returned $status and recorded '$recorded'" >&2
+      exit 1
+    fi
+  done
 done
 
 awk '
@@ -365,4 +414,4 @@ grep -Fq 'github.event.inputs.replay-report' "$workflow" || grep -Fq 'inputs.rep
   exit 1
 }
 
-echo 'PASS: mutation runs, query errors, empty selections, test failures, gate step limit, timing statuses, pull request skips, advisory rescans, timed fuzzing, and Go race stress with its planted flaky run and logs, startup timing, and its over-budget alert'
+echo 'PASS: mutation runs, query errors, empty selections, test failures, independent gates and package coverage, gate step limit, timing statuses, pull request skips, advisory rescans, timed fuzzing, and Go race stress with its planted flaky run and logs, startup timing, and its over-budget alert'
