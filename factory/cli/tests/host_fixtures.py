@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from run_host_fixtures import harness_without_push
-from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
 
 from tbhbdev import secrets
 from tbhbdev.agent import (

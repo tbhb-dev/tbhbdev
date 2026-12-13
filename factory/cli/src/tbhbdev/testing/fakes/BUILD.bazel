@@ -33,3 +33,17 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli/tests:__subpackages__"],
 )
+
+cli_py_library(
+    name = "gh_app",
+    srcs = ["gh_app.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
