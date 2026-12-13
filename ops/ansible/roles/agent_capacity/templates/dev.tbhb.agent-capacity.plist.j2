@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
+{%- set session_job = agent_capacity_session is defined %}
+{%- set label = agent_capacity_session.label if session_job else 'dev.tbhb.agent-capacity' %}
+{%- set log_name = label if session_job else 'agent-capacity' %}
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>dev.tbhb.agent-capacity</string>
+    <string>{{ label | e }}</string>
     <key>UserName</key>
     <string>{{ agent_capacity_user | e }}</string>
     <key>WorkingDirectory</key>
@@ -11,35 +14,54 @@
     <key>ProgramArguments</key>
     <array>
         <string>{{ agent_capacity_binary | e }}</string>
+{% if session_job %}
+{% for argument in agent_capacity_session.arguments %}
+        <string>{{ argument | e }}</string>
+{% endfor %}
+        <string>--spool-dir={{ agent_capacity_effective_spool_dir | e }}</string>
+{% else %}
         <string>serve</string>
         <string>--interval={{ agent_capacity_interval | e }}</string>
         <string>--codex-account={{ agent_capacity_codex_account | e }}</string>
         <string>--claude-account={{ agent_capacity_claude_account | e }}</string>
+{% endif %}
     </array>
     <key>EnvironmentVariables</key>
     <dict>
         <key>AGENT_CAPACITY_SPOOL_DIR</key>
         <string>{{ agent_capacity_effective_spool_dir | e }}</string>
         <key>HOME</key>
+{% if session_job %}
+        <string>{{ agent_capacity_session.home | default(agent_capacity_identity.home) | e }}</string>
+        <key>PATH</key>
+        <string>{{ agent_capacity_identity.home | e }}/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+{% else %}
         <string>{{ agent_capacity_identity.home | e }}</string>
+{% endif %}
         <key>OTEL_EXPORTER_OTLP_PROTOCOL</key>
         <string>{{ agent_capacity_otlp_protocol | e }}</string>
 {% if agent_capacity_otlp_endpoint | length > 0 %}
         <key>OTEL_EXPORTER_OTLP_ENDPOINT</key>
         <string>{{ agent_capacity_otlp_endpoint | e }}</string>
 {% endif %}
+{% if not session_job %}
         <key>CODEX_HOME</key>
         <string>{{ agent_capacity_effective_codex_home | e }}</string>
         <key>AGENT_CAPACITY_CLAUDE_TRANSCRIPTS</key>
         <string>{{ agent_capacity_effective_claude_transcripts | e }}</string>
+{% endif %}
     </dict>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
     <true/>
+{% if session_job %}
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+{% endif %}
     <key>StandardOutPath</key>
-    <string>{{ agent_capacity_identity.home | e }}/.local/state/agent-capacity/agent-capacity.log</string>
+    <string>{{ agent_capacity_identity.home | e }}/.local/state/agent-capacity/{{ log_name | e }}.log</string>
     <key>StandardErrorPath</key>
-    <string>{{ agent_capacity_identity.home | e }}/.local/state/agent-capacity/agent-capacity.log</string>
+    <string>{{ agent_capacity_identity.home | e }}/.local/state/agent-capacity/{{ log_name | e }}.log</string>
 </dict>
 </plist>

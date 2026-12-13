@@ -99,7 +99,7 @@ func (s *running) statusFailure(err error) (int, bool) {
 	if restarted && exitCode(err) == 1 {
 		s.status.Restarts = append(s.status.Restarts, s.clock.Now())
 		if s.limitReached() {
-			return s.finish(0, "restart_limit"), true
+			return s.finish(1, reasonRestartLimit), true
 		}
 	}
 
