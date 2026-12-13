@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa as rsa_keys
 lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import command as gh_app_command
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.gh_app import signing as gh_app_signing
 from tbhbdev.testing.fakes.gh_app import (
@@ -37,10 +38,17 @@ from tbhbdev.testing.fakes.gh_app import (
     env_for,
     ok_routes,
     out_path,
-    run,
 )
 
 network = pytest.fixture(autouse=True)(block_network)
+
+
+def run(
+    capsys: pytest.CaptureFixture[str], env: gh_app_runtime.Env, *argv: str
+) -> tuple[int, str, str]:
+    code = gh_app_command.main(list(argv), "gh-app", env=env)
+    out, err = capsys.readouterr()
+    return code, out, err
 
 
 def test_request_paths_and_bodies() -> None:

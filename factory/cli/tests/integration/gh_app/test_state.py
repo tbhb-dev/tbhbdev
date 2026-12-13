@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from tbhbdev.gh_app import command as gh_app_command
+from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.gh_app import state as gh_app_state
 from tbhbdev.testing.fakes.gh_app import (
     APP_VAULT,
@@ -26,11 +28,18 @@ from tbhbdev.testing.fakes.gh_app import (
     env_for,
     mode,
     out_path,
-    run,
     seed,
 )
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
+
+
+def run(
+    capsys: pytest.CaptureFixture[str], env: gh_app_runtime.Env, *argv: str
+) -> tuple[int, str, str]:
+    code = gh_app_command.main(list(argv), "gh-app", env=env)
+    out, err = capsys.readouterr()
+    return code, out, err
 
 
 def test_cooldown_path() -> None:

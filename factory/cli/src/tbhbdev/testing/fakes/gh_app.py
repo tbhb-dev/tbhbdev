@@ -15,7 +15,6 @@ lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev import secrets
 from tbhbdev.gh_app import runtime as gh_app_runtime
-lazy from tbhbdev.gh_app import command as gh_app_command
 
 NOW = 1_800_000_000
 # The token a fake GitHub mints lives an hour past the fake clock.
@@ -112,14 +111,6 @@ def env_for(
     return gh_app_runtime.Env(
         tmp_path / "state", lambda: now, store.factory, openssl, github.transport
     )
-
-
-def run(
-    capsys: pytest.CaptureFixture[str], env: gh_app_runtime.Env, *argv: str
-) -> tuple[int, str, str]:
-    code = gh_app_command.main(list(argv), "gh-app", env=env)
-    out, err = capsys.readouterr()
-    return code, out, err
 
 
 def out_path(tmp_path: Path, *parts: str, vault: str = "tbhb-dev") -> Path:

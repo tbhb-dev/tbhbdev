@@ -33,11 +33,19 @@ from tbhbdev.testing.fakes.gh_app import (
     mode,
     ok_routes,
     out_path,
-    run,
     seed,
 )
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
+
+
+def run(
+    capsys: pytest.CaptureFixture[str], env: gh_app_runtime.Env, *argv: str
+) -> tuple[int, str, str]:
+    code = gh_app_command.main(list(argv), "gh-app", env=env)
+    out, err = capsys.readouterr()
+    return code, out, err
+
 
 # The names of the 1Password service account's variable, command and token
 # file, split for gitleaks.
