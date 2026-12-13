@@ -84,6 +84,16 @@
   changed_when: postgres_ts_remove.stderr is search('Removed')
   when: not (postgres_tailscale_enabled | default(true) | bool)
 
+- name: up | Start Postgres and wait for health
+  ansible.builtin.command:
+    argv: [docker, compose, up, -d, --wait, postgres]
+    chdir: "{{ postgres_root }}"
+  register: postgres_database_up
+  changed_when: postgres_database_up.stderr is search('Created|Recreated|Started')
+
+- name: up | Provision the databases and login roles before starting their clients
+  ansible.builtin.include_tasks: provision.yml
+
 - name: up | Start the Compose project and wait for health
   ansible.builtin.command:
     argv: [docker, compose, up, -d, --wait, --remove-orphans]

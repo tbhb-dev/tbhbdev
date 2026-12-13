@@ -116,6 +116,7 @@ def _run_up(tmp_path: Path, ps: str = HEALTHY, **inputs: object) -> Run:
 
 
 NETWORK = "network inspect temporal"
+CLEANUP = "--profile jobs rm --stop --force schema namespaces"
 SCHEMA = "run --rm --no-deps schema"
 PS = "ps --all --format json"
 HEALTH = (
@@ -132,7 +133,7 @@ DESCRIBE = (
     " --tls-ca-path /certs/ca.pem --tls-cert-path /certs/client.pem"
     " --tls-key-path /certs/client-key.pem --tls-server-name temporal"
 )
-AFTER_SCHEMA = ["up -d --wait --remove-orphans", "run --rm namespaces"]
+AFTER_SCHEMA = ["up -d --wait --remove-orphans", "run --rm --no-deps namespaces"]
 
 
 def _gate(tmp_path: Path) -> list[str]:
@@ -141,7 +142,7 @@ def _gate(tmp_path: Path) -> list[str]:
 
 def test_the_schema_job_runs_once_then_up_then_namespaces(tmp_path: Path) -> None:
     assert _run_up(tmp_path) == Run(
-        [NETWORK, SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
+        [NETWORK, CLEANUP, SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
     )
 
 
@@ -188,7 +189,7 @@ def test_a_leftover_alloy_fails_before_the_health_command(tmp_path: Path) -> Non
 
 def test_the_gate_runs_after_the_namespace_job(tmp_path: Path) -> None:
     commands = _run_up(tmp_path).commands
-    assert commands.index("run --rm namespaces") < commands.index(PS)
+    assert commands.index("run --rm --no-deps namespaces") < commands.index(PS)
 
 
 def test_the_factory_namespace_is_described_after_the_cluster_health_check(
@@ -416,7 +417,7 @@ def _env_lines(**inputs: object) -> list[str]:
     return rendered.splitlines()
 
 
-def _services(lines: list[str]) -> dict[str, dict]:
+def _services(lines: list[str], *extra_profiles: str) -> dict[str, dict]:
     """Interpolate compose.yaml the way Compose does from the rendered .env."""
     values = dict(line.split("=", 1) for line in lines)
 
@@ -425,7 +426,7 @@ def _services(lines: list[str]) -> dict[str, dict]:
 
     compose = ANSIBLE.parent / "apps" / "temporal" / "compose.yaml"
     text = re.sub(r"\$\{(\w+)(?::[-?]([^}]*))?\}", value, compose.read_text())
-    profiles = values.get("COMPOSE_PROFILES", "").split(",")
+    profiles = set(values.get("COMPOSE_PROFILES", "").split(",")) | set(extra_profiles)
     return {
         name: service
         for name, service in yaml.safe_load(text)["services"].items()
@@ -450,7 +451,7 @@ def test_limits_from_the_input_cap_every_service() -> None:
         name: {"mem_limit": f"{n}00m", "cpus": f"0.{n}"}
         for n, name in enumerate(DEFAULT_LIMITS, 1)
     }
-    services = _services(_env_lines(**INPUTS, temporal_limits=limits))
+    services = _services(_env_lines(**INPUTS, temporal_limits=limits), "jobs")
     assert set(services) == set(limits)
     for name, limit in limits.items():
         assert services[name]["mem_limit"] == limit["mem_limit"]
@@ -461,7 +462,7 @@ def test_oom_score_adj_from_the_input_reaches_the_compose_config() -> None:
     limits = {
         name: {"oom_score_adj": n * 100 - 500} for n, name in enumerate(DEFAULT_LIMITS)
     }
-    services = _services(_env_lines(**INPUTS, temporal_limits=limits))
+    services = _services(_env_lines(**INPUTS, temporal_limits=limits), "jobs")
     assert {n: s["oom_score_adj"] for n, s in services.items()} == {
         name: limit["oom_score_adj"] for name, limit in limits.items()
     }
@@ -472,7 +473,7 @@ def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
     assert not [
         line for line in lines if "LIMIT" in line or "CPUS" in line or "OOM" in line
     ]
-    services = _services(lines)
+    services = _services(lines, "jobs")
     assert {n: s["mem_limit"] for n, s in services.items()} == DEFAULT_LIMITS
     assert {s["cpus"] for s in services.values()} == {0}
     assert {s["oom_score_adj"] for s in services.values()} == {0}
@@ -507,10 +508,8 @@ def test_tailscale_profile_controls_the_running_services(
         del inputs["temporal_overlay_host"]
     assert _passes(inputs)
     services = _services(_env_lines(**inputs))
-    assert set(services) - {"schema", "namespaces"} == set(SERVICES) - (
-        set() if enabled else {"ts"}
-    )
-    ps = _lines([_healthy(s) for s in services if s in SERVICES])
+    assert set(services) == set(SERVICES) - (set() if enabled else {"ts"})
+    ps = _lines([_healthy(s) for s in services])
     role_vars = {} if enabled else {"temporal_tailscale_enabled": False}
     run = _run_up(tmp_path, ps, **role_vars)
     assert not run.failed
@@ -554,5 +553,5 @@ def test_a_missing_temporal_network_is_created_before_the_project_starts() -> No
         commands.index(create["ansible.builtin.command"]["argv"])
     )
     assert commands.index(create["ansible.builtin.command"]["argv"]) < next(
-        i for i, argv in enumerate(commands) if "schema" in argv
+        i for i, argv in enumerate(commands) if argv[-1] == "schema"
     )

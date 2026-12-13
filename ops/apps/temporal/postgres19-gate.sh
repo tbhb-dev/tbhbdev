@@ -83,7 +83,7 @@ run_gate() (
   ' EXIT
 
   # Read the deployment's image pins without resolving its inventory or secrets.
-  config=$(docker compose -f "$app_dir/compose.yaml" config \
+  config=$(docker compose -f "$app_dir/compose.yaml" --profile jobs config \
     --no-interpolate --no-env-resolution --format json)
   admin_image=$(jq -er '.services.schema.image' <<<"$config")
   server_image=$(jq -er '.services.temporal.image' <<<"$config")

@@ -50,6 +50,22 @@ def test_services_share_the_external_temporal_network(
         assert service["networks"] == ["temporal"], name
 
 
+def test_default_project_starts_only_long_running_services(
+    compose: dict[str, Any],
+) -> None:
+    services = compose["services"]
+    assert {
+        name for name, service in services.items() if not service.get("profiles")
+    } == {
+        "temporal",
+        "ui",
+        "ui-tls",
+    }
+    for name in ("schema", "namespaces"):
+        assert services[name]["profiles"] == ["jobs"]
+        assert name not in services["temporal"].get("depends_on", {})
+
+
 def test_the_project_runs_no_postgres_and_mounts_no_data_volume(
     compose: dict[str, Any],
 ) -> None:
