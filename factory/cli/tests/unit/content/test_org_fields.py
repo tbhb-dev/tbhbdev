@@ -558,10 +558,9 @@ def _edit_client(
     return _EditClient(records, on_get)
 
 
-def _defect(footer: str = "") -> Json:
+def _defect() -> Json:
     body = (
         "## Outcome\n\nOld.\n\n## Context\n\n```\n## Outcome\n```\n\n"
-        f"{footer}"
         '```json tbhbdev-record\n{"version": 1, '
         '"values": {"Severity": "SEV2", "Priority": "P1", "Estimate": null}}\n```\n'
     )
@@ -576,12 +575,11 @@ def _defect(footer: str = "") -> Json:
     }
 
 
-@pytest.mark.parametrize("footer", ["", "Generated-by: LLM generator\n\n"])
 def test_edit_issue_sections_fields_and_journal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, footer: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ref, path = REF, REF.path
-    client = _edit_client(monkeypatch, tmp_path, {path: _defect(footer)})
+    client = _edit_client(monkeypatch, tmp_path, {path: _defect()})
     assert (
         edit_issue(ref, IssueEdit(), client=client, dry_run=True)["changed_keys"] == []
     )
@@ -615,11 +613,10 @@ def test_edit_issue_sections_fields_and_journal(
         s in str(after["body"])
         for s in (
             "## Outcome\n\nNew.\n\n## Context\n\n```\n## Outcome\n```",
-            f"## Notes\n\nAdded.\n\n{footer}```json tbhbdev-record",
+            "## Notes\n\nAdded.",
             '"Priority": "P1"',
         )
     )
-    assert str(after["body"]).count("Generated-by:") == footer.count("Generated-by:")
     assert "Severity" not in str(after["body"])
     assert "Estimate" not in str(after["body"])
     req_id, pre_req = str(uuid.uuid4()), copy.deepcopy(after)

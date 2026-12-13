@@ -73,8 +73,15 @@ def vale_clean() -> None:
     """Exercise Vale's config selection and alert handling in the edit test."""
 
 
+@pytest.mark.parametrize(
+    "record",
+    ["", '\n```json tbhbdev-record\n{\n  "version": 1,\n  "values": {}\n}\n```\n'],
+)
 def test_edit_outside_checkout_keeps_attribution_and_sets_org_fields(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: pytest_mock.MockerFixture
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: pytest_mock.MockerFixture,
+    record: str,
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit"))
@@ -82,7 +89,7 @@ def test_edit_outside_checkout_keeps_attribution_and_sets_org_fields(
     path = "/repos/example/demo/issues/7"
     issue = {
         "title": "Example",
-        "body": f"## Context\n\nExisting prose.\n\n{footer}",
+        "body": f"## Context\n\nExisting prose.\n\n{footer}{record}",
         "node_id": "I7",
     }
     fields = {"Status": "Todo", "Priority": "High", "Readiness": "Ready"}
@@ -148,7 +155,7 @@ def test_edit_outside_checkout_keeps_attribution_and_sets_org_fields(
     ]
     assert cli.main(argv) == 0
 
-    assert issue["body"].endswith(f"\n\n{footer}")
-    assert "New paragraph." in issue["body"]
+    assert issue["body"].endswith(f"New paragraph.\n\n{footer}{record}")
+    assert issue["body"].count(footer) == 1
     assert saved == fields
     assert len(checked) == 2
