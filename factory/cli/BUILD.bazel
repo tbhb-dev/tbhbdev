@@ -249,7 +249,7 @@ filegroup(
     srcs = glob(["schemas/testdata/review-bodies/**"]),
     visibility = [
         "//factory/cli/tests:__subpackages__",
-        "//factory/github-metrics/internal/domain/review:__pkg__",
+        "//factory/metrics/internal/domain/review:__pkg__",
     ],
 )
 

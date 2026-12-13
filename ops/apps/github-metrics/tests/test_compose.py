@@ -8,8 +8,8 @@ import yaml
 
 COMPOSE = Path(__file__).parents[1] / "compose.yaml"
 DIGEST = "sha256:" + "a" * 64
-IMAGE = f"ghcr.io/tbhb-dev/tbhbdev-github-metrics@{DIGEST}"
-PINNED = re.compile(r"ghcr\.io/tbhb-dev/tbhbdev-github-metrics@sha256:[0-9a-f]{64}")
+IMAGE = f"ghcr.io/tbhb-dev/tbhbdev-metrics@{DIGEST}"
+PINNED = re.compile(r"ghcr\.io/tbhb-dev/tbhbdev-metrics@sha256:[0-9a-f]{64}")
 
 
 def render() -> dict[str, Any]:
@@ -38,8 +38,8 @@ def test_a_render_with_a_digest_passes(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize(
     "image",
     [
-        "ghcr.io/tbhb-dev/tbhbdev-github-metrics:1.2.3",
-        f"ghcr.io/tbhb-dev/tbhbdev-github-metrics:1.2.3@{DIGEST}",
+        "ghcr.io/tbhb-dev/tbhbdev-metrics:1.2.3",
+        f"ghcr.io/tbhb-dev/tbhbdev-metrics:1.2.3@{DIGEST}",
         "",
     ],
 )
