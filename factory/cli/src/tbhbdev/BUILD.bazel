@@ -300,10 +300,6 @@ cli_py_library(
     srcs = ["issue_import.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_status",
-        "//factory/cli/src/tbhbdev/support:json",
-    ],
 )
 
 cli_py_library(
@@ -312,12 +308,4 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/pull_request:metadata"],
-)
-
-cli_py_library(
-    name = "issue_status",
-    srcs = ["issue_status.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )

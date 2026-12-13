@@ -104,7 +104,14 @@ def test_identity_hook_chains_prek_for_its_stage(
     assert not (world.hooks / "commit-msg.legacy").exists()
     assert world.prek_calls() == [
         ["list", "--hook-stage", "commit-msg"],
-        ["install", "-f", "--hook-type", "commit-msg"],
+        [
+            "install",
+            "--git-dir",
+            str(world.hooks.parent),
+            "-f",
+            "--hook-type",
+            "commit-msg",
+        ],
     ]
     assert "moved" in capsys.readouterr().err
 
@@ -165,7 +172,7 @@ def test_identity_hook_reports_a_hook_prek_did_not_write(
     def writes_nothing(*_: object) -> None:
         pass
 
-    monkeypatch.setattr(git_shims, "prek_install", writes_nothing)
+    monkeypatch.setattr(git_shims, "run_prek_checked", writes_nothing)
     with pytest.raises(model.InstallError) as raised:
         identity_hook(world)
     hook = world.hooks / "commit-msg"

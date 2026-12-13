@@ -1,9 +1,12 @@
 ---
-# Proves the host-health worker after `host-health.yml`: every host stamp that
-# Mimir holds is under 105 seconds old, which is the sweep interval plus its
-# 50 second run limit and a margin. It prints one proof line, `PROOF
+# Proves the host-health worker after `host-health.yml`: each host in the
+# host_health group has a reachable stamp in Mimir that it reported about
+# itself (the `instance` label of the worker equals the `host` label of the
+# target, so peers that probe it do not count), and each is under 105
+# seconds old, which is the sweep interval plus its 50 second run limit and a
+# margin. It prints one proof line, `PROOF
 # host-health PASS ...` or `PROOF host-health FAIL ...`, and changes nothing.
-# A stopped worker stops stamping, so its stamps age past the limit or vanish
+# A stopped worker stops stamping, so its stamp ages past the limit or vanishes
 # and the line fails. The read is safe in check mode.
 #   mise run playbook -- playbooks/host-health-proof.yml --check
 - name: Prove the host-health stamps
@@ -12,7 +15,7 @@
   become: true
   vars:
     host_health_proof_max_age: 105
-    host_health_proof_query: time() - tbhb_host_health_last_ok_seconds
+    host_health_proof_query: time() - tbhb_host_health_last_ok_seconds{check="reachable"}
   tasks:
     - name: Read the age of each host stamp from Mimir
       ansible.builtin.command:
@@ -38,16 +41,28 @@
 
     - name: Print the proof line
       vars:
-        host_health_proof_ages: >-
+        host_health_proof_hosts: >-
+          {{ groups['host_health'] | map('extract', hostvars, 'host_health_host') | list }}
+        host_health_proof_series: >-
           {{ (host_health_proof_read.stdout | from_json).data.result
-          | map(attribute='value') | map('last') | map('float') | list
           if host_health_proof_read.rc == 0 else [] }}
+        host_health_proof_ages: >-
+          {%- set ns = namespace(ages=[]) -%}
+          {%- for host in host_health_proof_hosts -%}
+          {%- for series in host_health_proof_series
+          if series.metric.host | default('') == host and series.metric.instance | default('') == host -%}
+          {%- set ns.ages = ns.ages + [series.value | last | float] -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ ns.ages }}
         host_health_proof_stale: >-
           {{ host_health_proof_ages | reject('lt', host_health_proof_max_age) | list }}
       ansible.builtin.debug:
         msg: >-
           PROOF host-health
-          {{ 'PASS' if host_health_proof_ages | length > 0 and host_health_proof_stale | length == 0 else 'FAIL' }}
-          {{ inventory_hostname }}: {{ host_health_proof_ages | length }} stamps,
+          {{ 'PASS' if host_health_proof_ages | length == groups['host_health'] | length
+          and host_health_proof_stale | length == 0 else 'FAIL' }}
+          {{ inventory_hostname }}: {{ host_health_proof_ages | length }} stamps of
+          {{ groups['host_health'] | length }} hosts,
           {{ host_health_proof_stale | length }} at or over
           {{ host_health_proof_max_age }} seconds

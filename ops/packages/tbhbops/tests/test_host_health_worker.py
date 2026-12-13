@@ -453,14 +453,17 @@ def test_missing_docker_compose_stops_the_role_with_a_named_error() -> None:
     )
 
 
-def _stamp_proof_line(stdout: str, rc: int = 0) -> str:
+def _stamp_proof_line(stdout: str, rc: int = 0, hosts: int = 2) -> str:
     """Render the proof play's debug message against a fake Mimir answer."""
     (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
     env = NativeEnvironment()
     env.filters["from_json"] = json.loads
+    env.filters["extract"] = lambda key, mapping, attr: mapping[key][attr]
     context = dict(play["vars"]) | {
         "host_health_proof_read": {"rc": rc, "stdout": stdout},
         "inventory_hostname": "o11y-a",
+        "groups": {"host_health": [f"inv{n}" for n in range(hosts)]},
+        "hostvars": {f"inv{n}": {"host_health_host": f"h{n}"} for n in range(hosts)},
     }
     task = play["tasks"][1]
     for name, template in task["vars"].items():
@@ -471,7 +474,20 @@ def _stamp_proof_line(stdout: str, rc: int = 0) -> str:
 
 
 def _ages(*ages: str) -> str:
-    result = [{"metric": {}, "value": [0, age]} for age in ages]
+    """Self-reported stamps of h0, h1, ...: each worker probes its own host."""
+    result = [
+        {"metric": {"host": f"h{n}", "instance": f"h{n}"}, "value": [0, age]}
+        for n, age in enumerate(ages)
+    ]
+    return json.dumps({"status": "success", "data": {"result": result}})
+
+
+def _series(*pairs: tuple[str, str, str]) -> str:
+    """Stamps as (instance, host, age): the worker `instance` probed `host`."""
+    result = [
+        {"metric": {"host": host, "instance": instance}, "value": [0, age]}
+        for instance, host, age in pairs
+    ]
     return json.dumps({"status": "success", "data": {"result": result}})
 
 
@@ -480,6 +496,33 @@ def test_stamp_proof_passes_only_when_every_stamp_is_under_105_seconds() -> None
         "PROOF host-health PASS o11y-a: 2 stamps"
     )
     assert _stamp_proof_line(_ages("3.5", "105")).startswith("PROOF host-health FAIL")
+
+
+def test_stamp_proof_fails_unless_every_host_has_a_reachable_stamp() -> None:
+    assert _stamp_proof_line(_ages("3.5"), hosts=2).startswith("PROOF host-health FAIL")
+    assert _stamp_proof_line(_ages("3.5", "4"), hosts=7).startswith(
+        "PROOF host-health FAIL"
+    )
+    assert "of 7 hosts" in _stamp_proof_line(_ages("3.5"), hosts=7)
+
+
+def test_stamp_proof_passes_a_healthy_fleet_whose_workers_probe_every_host() -> None:
+    hosts = ("h0", "h1", "h2")
+    every_pair = tuple((i, h, "3") for i in hosts for h in hosts)
+    line = _stamp_proof_line(_series(*every_pair), hosts=3)
+    assert line.startswith("PROOF host-health PASS o11y-a: 3 stamps of 3 hosts")
+
+
+def test_stamp_proof_ignores_peer_stamps_that_mask_a_stopped_worker() -> None:
+    peers = (("h0", "h0", "3"), ("h0", "h1", "3"), ("h1", "h0", "3"))
+    assert _stamp_proof_line(_series(*peers)).startswith("PROOF host-health FAIL")
+    stale = (("h0", "h0", "3"), ("h1", "h1", "300"), ("h0", "h1", "3"))
+    assert _stamp_proof_line(_series(*stale)).startswith("PROOF host-health FAIL")
+
+
+def test_stamp_proof_reads_only_the_reachable_stamps() -> None:
+    (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
+    assert 'check="reachable"' in play["vars"]["host_health_proof_query"]
 
 
 def test_stamp_proof_fails_without_stamps_or_when_mimir_is_unreachable() -> None:

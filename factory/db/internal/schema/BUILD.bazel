@@ -47,12 +47,18 @@ go_test(
     size = "large",
     timeout = "long",
     srcs = ["schema_test.go"],
-    data = ["//ops:apps/postgres/Dockerfile"],
+    data = [
+        "testdata/schema_version.txtar",
+        "//factory/db/cmd/tbhbdev-db",
+        "//ops:apps/postgres/Dockerfile",
+    ],
+    env = {"DB_TEST_BINARY": "$(rlocationpath //factory/db/cmd/tbhbdev-db)"},
     tags = ["requires-network"],
     visibility = ["//factory/db:__pkg__"],
     deps = [
         ":schema",
         "@com_github_fergusstrange_embedded_postgres_v2//:embedded-postgres",
         "@com_github_lib_pq//:pq",
+        "@com_github_rogpeppe_go_internal//testscript",
     ],
 )

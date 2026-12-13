@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+	"github.com/rogpeppe/go-internal/testscript"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres/v2"
 
@@ -532,6 +533,27 @@ func TestUpThenCheck(t *testing.T) {
 	if err != nil || rows != 1 {
 		t.Fatalf("schema_info rows %d, error %v, want 1 row", rows, err)
 	}
+}
+
+func TestCommandReportsSchemaVersion(t *testing.T) {
+	t.Parallel()
+
+	url, _ := newDatabase(t)
+	binary := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("DB_TEST_BINARY"))
+
+	var params testscript.Params
+
+	params.Dir = "testdata"
+	params.Setup = func(env *testscript.Env) error {
+		env.Setenv("DATABASE_URL", url)
+		env.Setenv("DB_BINARY", binary)
+		env.Setenv("HOME", env.WorkDir)
+		env.Setenv("PATH", "")
+
+		return nil
+	}
+
+	testscript.Run(t, params)
 }
 
 // TestSessionTables expects the user to be unique per provider identity, a session to need a user, and

@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.gh_app.shim import agent_operation
 from tbhbdev.install.git.lock import LOCK_WAIT, hooks_lock
-from tbhbdev.install.git.prek import find_prek, prek_install
+from tbhbdev.install.git.prek import (
+    find_prek,
+    remove_prek_registrations,
+    run_prek_checked,
+)
 from tbhbdev.install.git.shims import (
     has_pre_push_chain,
     install_identity_hook,
@@ -69,12 +73,19 @@ def refresh_git_hooks(top: Path, hooks: Path, *, dry_run: bool) -> None:
     hooks.mkdir(exist_ok=True)
     with hooks_lock(hooks, LOCK_WAIT):
         require_pre_push_hook(hooks)
+        remove_prek_registrations(prek, top, "pre-commit", "pre-push")
+        # The guard must run first and replay stdin to prek's pre-push hook.
+        install = (
+            "install",
+            "--git-dir",
+            str(hooks.parent),
+            "--hook-type",
+            "pre-commit",
+        )
         if has_pre_push_chain(hooks):
-            prek_install(prek, top, "--hook-type", "pre-commit")
+            run_prek_checked(prek, top, *install)
         else:
-            prek_install(
-                prek, top, "--hook-type", "pre-commit", "--hook-type", "pre-push"
-            )
+            run_prek_checked(prek, top, *install, "--hook-type", "pre-push")
             install_pre_push_hook(hooks)
         for pair in IDENTITY_HOOKS:
             install_identity_hook(prek, top, hooks, pair)

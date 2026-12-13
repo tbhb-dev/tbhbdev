@@ -4,13 +4,9 @@ import argparse
 
 STAGED = frozenset(
     {
-        "import",
-        "ids",
         "lint",
         "check",
         "relations-audit",
-        "record-audit",
-        "move-touches",
     }
 )
 
@@ -24,25 +20,16 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("decision", "Read and list decision issues."),
     ("edit", "Edit named fields and sections of an issue."),
     ("expire", "End a Decision ruling because it expired."),
-    ("export", "Export issues with their private journal origin."),
-    ("ids", "Audit the shared ID namespace."),
-    ("import", "Check staged issue blocks."),
     ("link", "Link an issue to a parent, blocker, or duplicate."),
     ("link-sub", "Link a child issue to a parent."),
     ("list", "List issues."),
     ("lint", "Lint a draft or an issue."),
     ("move", "Check a proposed GitHub issue transfer."),
-    (
-        "move-touches",
-        "Move Starting points: lines before ## Context to the end of ## Context.",
-    ),
-    ("record-audit", "Compare open imported issues against their record blocks."),
     ("refresh", "Apply event gateway changes to the issue snapshot."),
     ("rehearse", "Rehearse the writer switch from a scenario."),
     ("relations-audit", "Audit issue relations on a snapshot."),
     ("render", "Render the issue snapshot as read-only Markdown notes."),
     ("reopen", "Reopen a closed issue."),
-    ("restore", "Check or apply a restore of exported issues."),
     ("show", "Show one issue."),
     ("supersede", "Replace a Decision ruling with a later one."),
     ("unblock", "Remove a blocker between issues."),

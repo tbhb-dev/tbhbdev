@@ -20,9 +20,18 @@ var version = "dev"
 
 // Serve listens on the BFF port until ctx is canceled, then drains the server.
 func Serve(ctx context.Context, cfg Config) error {
+	return serve(ctx, handler(ctx, cfg), "web BFF")
+}
+
+// ServeMacOS listens on the BFF port for the macOS backend until ctx is canceled.
+func ServeMacOS(ctx context.Context, cfg Config) error {
+	return serve(ctx, macosHandler(ctx, cfg), "macOS BFF")
+}
+
+func serve(ctx context.Context, h http.Handler, name string) error {
 	server := &http.Server{
 		Addr:              ":8080",
-		Handler:           http.MaxBytesHandler(handler(ctx, cfg), 0),
+		Handler:           http.MaxBytesHandler(h, 0),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -37,15 +46,15 @@ func Serve(ctx context.Context, cfg Config) error {
 	defer stopDrain()
 
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("serve web BFF: %w", err)
+		return fmt.Errorf("serve %s: %w", name, err)
 	}
 	if err := <-drained; err != nil {
-		return fmt.Errorf("shut down web BFF: %w", err)
+		return fmt.Errorf("shut down %s: %w", name, err)
 	}
 	return nil
 }
 
-func handler(ctx context.Context, cfg Config) http.Handler {
+func baseMux(ctx context.Context, cfg Config) (*http.ServeMux, *apiclient.ClientWithResponses) {
 	client := &apiclient.ClientWithResponses{
 		Client: &apiclient.Client{
 			Server: strings.TrimSuffix(cfg.Upstream, "/") + "/",
@@ -68,7 +77,11 @@ func handler(ctx context.Context, cfg Config) http.Handler {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	mux.HandleFunc("GET /api/v1/version", func(w http.ResponseWriter, r *http.Request) {
+	return mux, client
+}
+
+func serveVersion(client *apiclient.ClientWithResponses) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		response, err := client.GetVersionWithResponse(r.Context())
 		if err != nil || response.JSON200 == nil || response.JSON200.Version == "" {
 			w.WriteHeader(http.StatusBadGateway)
@@ -80,7 +93,12 @@ func handler(ctx context.Context, cfg Config) http.Handler {
 			Version    string `json:"version"`
 			APIVersion string `json:"apiVersion"`
 		}{version, response.JSON200.Version})
-	})
+	}
+}
+
+func handler(ctx context.Context, cfg Config) http.Handler {
+	mux, client := baseMux(ctx, cfg)
+	mux.HandleFunc("GET /api/v1/version", serveVersion(client))
 	me := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
 	if cfg.Origin != "" {
 		signIn := newAuth(cfg)
@@ -90,6 +108,12 @@ func handler(ctx context.Context, cfg Config) http.Handler {
 		mux.HandleFunc("POST /auth/logout", signIn.logout)
 	}
 	mux.HandleFunc("GET /api/v1/me", me)
+	return mux
+}
+
+func macosHandler(ctx context.Context, cfg Config) http.Handler {
+	mux, client := baseMux(ctx, cfg)
+	mux.HandleFunc("GET /bff/macos/v1/version", serveVersion(client))
 	return mux
 }
 

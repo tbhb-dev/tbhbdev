@@ -107,15 +107,17 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
-          for component in factory/web factory/bff factory/deploy; do
+          for component in factory/web factory/bff factory/bff-macos factory/deploy; do
             if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
           done
           tags='{}'
           for component in $COMPONENTS; do
             name=${component##*/}
+            source=$component
             if [[ $name == bff ]]; then name=bff-web; fi
+            if [[ $name == bff-macos ]]; then source=factory/bff; fi
             if [[ $name == metrics ]]; then name=github-metrics; fi
-            bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
+            bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml" "$source"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
               --format='%(refname:short)' "refs/tags/$component/v*")
             if [[ -n $tag ]] && ! gh release view "$tag" >/dev/null 2>&1; then
@@ -206,7 +208,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [db, api, workflows, events, web, bff-web, metrics]
+        service: [db, api, workflows, events, web, bff-web, bff-macos, metrics]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release
@@ -217,9 +219,14 @@ jobs:
       packages: write
     env:
       COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
+      BUILD_DIR: >-
+        factory/${{ (matrix.service == 'bff-web' || matrix.service == 'bff-macos') && 'bff' || matrix.service }}
+      IMAGE_TARGET: ${{ matrix.service == 'bff-macos' && 'macos_image' || 'image' }}
       REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}
       COMPOSE: ops/apps/${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}/compose.yaml
-      STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}
+      STAMP: >-
+        ${{ (matrix.service == 'web' || matrix.service == 'bff-web' || matrix.service == 'bff-macos')
+        && '--stamp' || '--nostamp' }}
     steps:
       - name: Checkout the triggering commit with release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -272,7 +279,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           bazelisk build --config=ci --remote_download_toplevel \
-            "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_multiarch"
+            "$STAMP" --embed_label="$VERSION" "//${BUILD_DIR:-$COMPONENT}/container:${IMAGE_TARGET:-image}_multiarch"
 
       - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''
@@ -292,8 +299,13 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
-          bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_push"
+          pkg="//${BUILD_DIR:-$COMPONENT}/container"
+          target="${IMAGE_TARGET:-image}"
+          bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "${pkg}:${target}_push"
           layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"
+          if [[ ${BUILD_DIR:-$COMPONENT} != "$COMPONENT" || $target != image ]]; then
+            layout="$(bazelisk info --config=ci bazel-bin)/${BUILD_DIR:-$COMPONENT}/container/${target}_multiarch"
+          fi
           if [[ ! -f "$layout/index.json" ]]; then
             echo "::error::Image layout is missing $layout/index.json"
             exit 1
@@ -362,7 +374,7 @@ jobs:
           attested=$(jq -r '.[0].verificationResult.statement.subject[0].digest.sha256 | "sha256:" + .' <<<"$verified")
           git show "$GITHUB_SHA:.github/release-image.sh" |
             bash -s -- "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" "$RUNNER_TEMP/release-image.json" "$COMPOSE"
-          if [[ $COMPONENT == factory/bff ]]; then
+          if [[ $COMPONENT == factory/bff || $COMPONENT == factory/bff-macos ]]; then
             gh release upload "$TAG" "$COMPOSE" --clobber
           fi
           gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
