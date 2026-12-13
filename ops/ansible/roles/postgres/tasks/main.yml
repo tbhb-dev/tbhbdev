@@ -49,8 +49,3 @@
 - name: Start the shared Postgres Compose project
   ansible.builtin.include_tasks: up.yml
   when: not ansible_check_mode
-
-# The first run creates the roles and databases on an empty volume.
-- name: Provision the roles and databases
-  ansible.builtin.include_tasks: provision.yml
-  when: not ansible_check_mode

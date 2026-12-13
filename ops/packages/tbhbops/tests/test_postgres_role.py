@@ -509,15 +509,26 @@ def test_proof_playbook_bounds_the_exporter_read_with_a_timeout() -> None:
     assert read["retries"] == 6
 
 
-def test_check_mode_skips_up_tasks() -> None:
-    main = _tasks("main.yml")
-    for name in ["up.yml", "provision.yml"]:
-        (include,) = (t for t in main if t.get("ansible.builtin.include_tasks") == name)
-        assert include["when"] == "not ansible_check_mode"
-    assert [t.get("ansible.builtin.include_tasks") for t in main[-2:]] == [
-        "up.yml",
-        "provision.yml",
+def test_check_mode_skips_starting_and_provisioning_postgres() -> None:
+    include = _tasks("main.yml")[-1]
+    assert include["ansible.builtin.include_tasks"] == "up.yml"
+    assert include["when"] == "not ansible_check_mode"
+
+
+def test_provisioning_runs_between_postgres_and_the_dependent_services() -> None:
+    up = _tasks("up.yml")
+    database_up = ["docker", "compose", "up", "-d", "--wait", "postgres"]
+    project_up = ["docker", "compose", "up", "-d", "--wait", "--remove-orphans"]
+    steps = [
+        t.get("ansible.builtin.include_tasks")
+        or t.get("ansible.builtin.command", {}).get("argv")
+        for t in up
     ]
+    assert (
+        steps.index(database_up)
+        < steps.index("provision.yml")
+        < steps.index(project_up)
+    )
 
 
 def test_provisioning_sends_every_role_password_and_the_sql_to_psql() -> None:
@@ -653,6 +664,7 @@ def test_up_starts_compose_and_waits_for_all_services(tmp_path: Path) -> None:
         "network inspect temporal",
         "network create backup",
         "network create temporal",
+        "up -d --wait postgres",
         "up -d --wait --remove-orphans",
         "ps --all --format json",
         "exec -T postgres pg_isready -U postgres -d postgres",
@@ -677,10 +689,11 @@ def test_tailscale_profile_controls_the_running_services(
 def test_up_creates_a_missing_network_before_compose_starts(tmp_path: Path) -> None:
     run = _run_up(tmp_path, networks=("backup",))
     assert not run.failed
-    assert run.commands[1:5] == [
+    assert run.commands[1:6] == [
         "network inspect backup",
         "network inspect temporal",
         "network create temporal",
+        "up -d --wait postgres",
         "up -d --wait --remove-orphans",
     ]
 
@@ -689,9 +702,10 @@ def test_a_second_apply_creates_no_network(tmp_path: Path) -> None:
     run = _run_up(tmp_path, networks=tuple(NETWORKS))
     assert not run.failed
     assert not [c for c in run.commands if c.startswith("network create")]
-    assert run.commands[1:4] == [
+    assert run.commands[1:5] == [
         "network inspect backup",
         "network inspect temporal",
+        "up -d --wait postgres",
         "up -d --wait --remove-orphans",
     ]
 

@@ -100,6 +100,11 @@ def test_pgbouncer_depends_on_healthy_postgres(compose: dict[str, Any]) -> None:
     assert pgbouncer["depends_on"] == {"postgres": {"condition": "service_healthy"}}
 
 
+def test_postgres_health_waits_for_the_tcp_listener(compose: dict[str, Any]) -> None:
+    check = compose["services"]["postgres"]["healthcheck"]["test"]
+    assert check[:4] == ["CMD", "pg_isready", "-h", "127.0.0.1"]
+
+
 def test_pgbouncer_uses_auth_query(compose: dict[str, Any]) -> None:
     pgbouncer = compose["services"]["pgbouncer"]
     env = pgbouncer["environment"]
