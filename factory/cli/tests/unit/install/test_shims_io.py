@@ -233,3 +233,24 @@ def test_install_ssh_shim_leaves_a_foreign_ssh(
     assert shims.install_ssh_shim(dry_run=False) == 1
     assert "is not ours; left alone" in capsys.readouterr().err
     assert path.read_text() == "#!/bin/sh\necho mine\n"
+
+
+def test_next_program_is_an_absolute_path(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executable = world.bin / "tbhbdev-next"
+    executable.touch()
+    executable.chmod(0o755)
+
+    # On the PATH, the hook command still carries the absolute path.
+    program = shims.next_program()
+    assert program is not None
+    assert Path(program).is_absolute()
+    assert program.endswith("/tbhbdev-next")
+
+    # Off the PATH, it comes from the agent-bin directory.
+    monkeypatch.setenv("PATH", "")
+    program = shims.next_program()
+    assert program is not None
+    assert Path(program).is_absolute()
+    assert program.endswith("/tbhbdev-next")

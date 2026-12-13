@@ -98,7 +98,7 @@ def test_memory_guard_follows_the_executable_on_path(
     assert missing not in capsys.readouterr().out
     for harness, path in paths.items():
         assert (
-            f"tbhbdev-next guard memory {harness} # tbhbdev install" in path.read_text()
+            f"{executable} guard memory {harness} # tbhbdev install" in path.read_text()
         )
 
     executable.unlink()

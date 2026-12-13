@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.gh_app.shim import bin_dir, wrapper_text
@@ -69,7 +70,10 @@ def install_next_shim(*, dry_run: bool) -> int:
 
 
 def next_program() -> str | None:
-    """The command a harness can use for the installed `tbhbdev-next`."""
-    if shutil.which(NAME):
-        return NAME
-    return shutil.which(str(bin_dir() / NAME))
+    """The absolute path of the installed `tbhbdev-next`, for a hook command.
+
+    A harness may not have the agent-bin directory on its PATH, so a bare name
+    would fail every hook call with exit 127.
+    """
+    found = shutil.which(NAME) or shutil.which(str(bin_dir() / NAME))
+    return str(Path(found).absolute()) if found else None
