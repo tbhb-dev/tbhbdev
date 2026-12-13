@@ -5,6 +5,7 @@ package session_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"os"
@@ -85,6 +86,21 @@ func TestSealAndOpenAcrossKeyRotation(t *testing.T) {
 		t.Errorf("sealed under %q, want the first key k2", resealed)
 	}
 
+	body, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(resealed, "k2."))
+	if err != nil || bytes.Contains(body, []byte(want.Login)) {
+		t.Errorf("sealed body is not opaque ciphertext: %v", err)
+	}
+
+	got, err = session.Open(loadKeys(t, newKey), resealed, now)
+	if err != nil || got.Login != want.Login {
+		t.Errorf("open under the first key alone = %+v, %v", got, err)
+	}
+
+	_, err = session.Open(loadKeys(t, oldKey), resealed, now)
+	if err == nil {
+		t.Error("open under a key that did not seal succeeded")
+	}
+
 	_, err = session.Open(loadKeys(t, newKey), sealed, now)
 	if err == nil {
 		t.Error("open with the old key removed succeeded")
@@ -122,7 +138,13 @@ func TestCookieAttributes(t *testing.T) {
 		t.Errorf("cookie = %+v", cookie)
 	}
 
-	got, err := session.ParseSetCookie(cookie.String())
+	header := cookie.String()
+	if strings.Contains(header, "Domain") || !strings.Contains(header, "; Secure") ||
+		!strings.Contains(header, "; HttpOnly") {
+		t.Errorf("Set-Cookie header = %q", header)
+	}
+
+	got, err := session.ParseSetCookie(header)
 	if err != nil || got != "value" {
 		t.Errorf("ParseSetCookie = %q, %v", got, err)
 	}
