@@ -12,6 +12,11 @@ from agent_cli_example import command, launch
 from tbhbdev.agent import metadata
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.launch import command as launch_command
+from tbhbdev.agent.launch.decisions.metadata import (
+    Outcome,
+    TerminalReceipt,
+    receipt_fields,
+)
 from tbhbdev.agent.model import Invalid
 from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 
@@ -162,3 +167,36 @@ def test_not_owner_archives_with_utc_stamp(remote: Remote) -> None:
     archived = next((metadata.directory() / "trash").glob("*/sample.json"))
     stamp = dt.datetime.fromisoformat(archived.parent.name)
     assert stamp.utcoffset() == dt.timedelta(0)
+
+
+def test_append_receipt_persists_deduplicates_and_upgrades(remote: Remote) -> None:
+    assert launch(remote) == 0
+    rec = metadata.metadata_path("sample")
+    before = rec.read_text()
+    run = metadata.load(CONFIG, "sample")
+    rid = run.run_id
+    assert rid is not None
+    assert (run.terminal_outcome, run.elapsed) == (Outcome.UNKNOWN, None)
+
+    lost = TerminalReceipt(rid, None, Outcome.UNKNOWN, "lost", 137)
+    assert metadata.append_receipt(lost) == lost
+    assert metadata.append_receipt(lost) == lost
+    path = metadata.directory() / "receipts.jsonl"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert len(path.read_text().splitlines()) == 1
+    reloaded = metadata.load(CONFIG, "sample")
+    assert (reloaded.terminal_outcome, reloaded.elapsed) == (Outcome.UNKNOWN, None)
+
+    ended = dt.datetime.fromisoformat(run.started) + dt.timedelta(seconds=42)
+    first = TerminalReceipt(rid, ended, Outcome.SUCCESS, "ok", 0)
+    dup = TerminalReceipt(rid, ended, Outcome.FAILURE, "late", 1)
+    assert (metadata.append_receipt(first), metadata.append_receipt(dup)) == (
+        first,
+        first,
+    )
+    lines = path.read_text().splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[-1]) == receipt_fields(first)
+    assert rec.read_text() == before
+    done = metadata.load(CONFIG, "sample")
+    assert (done.receipt, done.elapsed) == (first, dt.timedelta(seconds=42))

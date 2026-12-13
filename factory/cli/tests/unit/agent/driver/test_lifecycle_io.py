@@ -11,6 +11,7 @@ from agent_cli_example import command, launch
 from tbhbdev.agent import lifecycle, metadata, model, transport
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.driver.decisions import output
+from tbhbdev.agent.launch.decisions.metadata import Outcome
 from tbhbdev.support import polling, ssh
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, kept, set_clock, ticking
 
@@ -647,3 +648,75 @@ def test_until_returns_false_at_the_deadline() -> None:
 
     assert polling.until(lambda: False, deadline=2, interval=3, **clock) is False
     assert sleeps == [3, 3]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "rc", "cause"), [("success", 0, "ok"), ("failure", 7, "exit 7")]
+)
+def test_collect_persists_and_deduplicates(
+    remote: Remote,
+    capsys: pytest.CaptureFixture[str],
+    outcome: str,
+    rc: int,
+    cause: str,
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    run = metadata.load(CONFIG, "sample")
+    end = (datetime.fromisoformat(run.started) + timedelta(seconds=30)).isoformat()
+    remote.configure(session=False)
+    remote.file(".exit_code", f"{rc}\n")
+    row = {"ended_at": end, "outcome": outcome, "cause": cause, "exit_code": rc}
+    remote.file(".terminal.json", json.dumps(row))
+    assert command("collect") == 0
+    got = json.loads(capsys.readouterr().out)
+    want = {"run_id": run.run_id, "run": "sample", "started_at": run.started}
+    assert got == {**want, **row, "elapsed_seconds": 30.0}
+    remote.file(".terminal.json", json.dumps({**row, "cause": "late", "exit_code": 9}))
+    assert command("collect") == 0
+    assert json.loads(capsys.readouterr().out) == got
+    assert len((metadata.directory() / "receipts.jsonl").read_text().splitlines()) == 1
+    saved = metadata.load(CONFIG, "sample")
+    assert (saved.terminal_outcome, saved.elapsed) == (
+        Outcome(outcome),
+        timedelta(seconds=30),
+    )
+
+
+def test_collect_lost_running_unreachable_and_legacy(
+    remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    remote.configure(session=True)
+    assert command("collect") == 1
+    assert json.loads(capsys.readouterr().out)["outcome"] == "running"
+    receipts = metadata.directory() / "receipts.jsonl"
+    assert not receipts.exists()
+
+    remote.configure(session=False)
+    remote.file(".exit_code", "137\n")
+    assert command("collect") == 0
+    lost = json.loads(capsys.readouterr().out)
+    assert (lost["outcome"], lost["ended_at"], lost["cause"]) == (
+        "unknown",
+        None,
+        "lost",
+    )
+    assert (lost["exit_code"], lost["elapsed_seconds"]) == (137, None)
+    assert command("collect") == 0
+    capsys.readouterr()
+    assert len(receipts.read_text().splitlines()) == 1
+
+    mocker.patch.object(
+        transport, "read", autospec=True, side_effect=ssh.TransportError("down")
+    )
+    assert command("collect") == 1
+    assert json.loads(capsys.readouterr().out)["outcome"] == "unknown"
+
+    path = metadata.metadata_path("sample")
+    rec = json.loads(path.read_text())
+    del rec["run_id"]
+    path.write_text(json.dumps(rec))
+    assert command("collect") == 1
+    assert "run_id" in capsys.readouterr().err

@@ -1,7 +1,9 @@
 """The recorded run and its serialized representation."""
 
 import json
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import request
@@ -14,6 +16,21 @@ if TYPE_CHECKING:
     from tbhbdev.agent.model import Host, RunRequest, Settings
 
 
+class Outcome(StrEnum):
+    SUCCESS = "success"
+    FAILURE = "failure"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class TerminalReceipt:
+    run_id: str
+    ended_at: datetime | None
+    outcome: Outcome
+    cause: str | None = None
+    exit_code: int | None = None
+
+
 class Run:
     """The recorded target and request, with no settings or credential references."""
 
@@ -22,16 +39,17 @@ class Run:
         name: str,
         host: Host,
         run: RunRequest,
-        started: str,
+        started: str | tuple[str, str | None],
         owner: str,
     ) -> None:
         self.name = name
         self.host = host
         self.request = run
-        self.started = started
+        self._started, self._run_id = (
+            started if isinstance(started, tuple) else (started, None)
+        )
         self.owner = owner
         # Records from before run IDs have neither.
-        self.run_id: str | None = None
         self.run_slug: str | None = None
         self.launched_by: tuple[str | None, str | None] = (None, None)
         self.ignore_limits = False
@@ -39,6 +57,32 @@ class Run:
         self.cli_sha256: str | None = None
         self.admission: AdmissionReading | None = None
         self.ended: tuple[datetime, int] | None = None
+        self.receipt: TerminalReceipt | None = None
+
+    @property
+    def started(self) -> str:
+        return self._started
+
+    @property
+    def run_id(self) -> str | None:
+        return self._run_id
+
+    @property
+    def terminal_outcome(self) -> Outcome:
+        if self.receipt is not None:
+            return self.receipt.outcome
+        if self.ended is not None:
+            return Outcome.SUCCESS if self.ended[1] == 0 else Outcome.FAILURE
+        return Outcome.UNKNOWN
+
+    @property
+    def elapsed(self) -> timedelta | None:
+        r, e = self.receipt, self.ended
+        end = r.ended_at if r is not None else (e[0] if e is not None else None)
+        if end is None:
+            return None
+        start = datetime.fromisoformat(self._started).astimezone(UTC)
+        return end.astimezone(UTC) - start
 
 
 def check_name(name: str) -> None:
@@ -126,8 +170,7 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     ended_at = record.pop("ended_at", None)
     exit_code = record.pop("exit_code", None)
     run = request.parse(record)
-    result = Run(name, host, run, started, owner)
-    result.run_id = run_id
+    result = Run(name, host, run, (started, run_id), owner)
     result.run_slug = run_slug
     result.launched_by = launched_by
     result.ignore_limits = bool(ignore_limits)
@@ -137,3 +180,67 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     if ended_at is not None:
         result.ended = (datetime.fromisoformat(str(ended_at)), _whole(exit_code))
     return result
+
+
+def receipt_fields(r: TerminalReceipt) -> JSON:
+    end = (
+        None
+        if r.outcome is Outcome.UNKNOWN or r.ended_at is None
+        else r.ended_at.astimezone(UTC).isoformat()
+    )
+    return {
+        "run_id": r.run_id,
+        "ended_at": end,
+        "outcome": r.outcome.value,
+        "cause": r.cause,
+        "exit_code": r.exit_code,
+    }
+
+
+def receipt_from_dict(data: JSON) -> TerminalReceipt:
+    raw_id = data.get("run_id")
+    if not isinstance(raw_id, str) or not raw_id:
+        msg = "terminal receipt requires run_id"
+        raise ValueError(msg)
+    outcome = Outcome(str(data["outcome"]))
+    raw_end, raw_code = data.get("ended_at"), data.get("exit_code")
+    end = (
+        None
+        if outcome is Outcome.UNKNOWN or raw_end is None
+        else datetime.fromisoformat(str(raw_end)).astimezone(UTC)
+    )
+    cause = _maybe_text(data.get("cause"))
+    code = None if raw_code is None else _whole(raw_code)
+    if outcome is not Outcome.UNKNOWN and (end is None or not cause):
+        msg = "terminal receipt requires ended_at and cause"
+        raise ValueError(msg)
+    return TerminalReceipt(raw_id, end, outcome, cause, code)
+
+
+def reduce_receipts(text: str) -> dict[str, TerminalReceipt]:
+    found: dict[str, TerminalReceipt] = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        r = receipt_from_dict(json.loads(line))
+        cur = found.get(r.run_id)
+        if cur is None or (
+            cur.outcome is Outcome.UNKNOWN and r.outcome is not Outcome.UNKNOWN
+        ):
+            found[r.run_id] = r
+    return found
+
+
+def receipt_from_host(
+    run_id: str, raw_text: str, *, exit_code: int | None, session: bool
+) -> TerminalReceipt | None:
+    if text := raw_text.strip():
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict):
+                return receipt_from_dict(data | {"run_id": run_id})
+        except ValueError, KeyError, TypeError:
+            pass
+    elif exit_code is None and session:
+        return None
+    return TerminalReceipt(run_id, None, Outcome.UNKNOWN, "lost", exit_code)

@@ -8,10 +8,16 @@ import pytest
 
 from tbhbdev.agent.decisions.limits import AdmissionReading
 from tbhbdev.agent.launch.decisions.metadata import (
+    Outcome,
     Run,
+    TerminalReceipt,
     check_name,
     parse_record,
+    receipt_fields,
+    receipt_from_dict,
+    receipt_from_host,
     record_fields,
+    reduce_receipts,
 )
 from tbhbdev.agent.model import Invalid
 from tbhbdev.testing.builders.agent import LINUX, MACOS, settings
@@ -36,10 +42,9 @@ def test_record(older_record: bool, pressure: float | None) -> None:
         "sample",
         LINUX,
         BUILD,
-        "today",
+        ("today", "01890a5d-ac96-774b-bcce-b302099a8057"),
         "owner",
     )
-    expected.run_id = "01890a5d-ac96-774b-bcce-b302099a8057"
     expected.run_slug = "sample-099a8057"
     expected.launched_by = ("tools", "session-1")
     expected.ignore_limits = True
@@ -128,3 +133,80 @@ def test_run_record_of_a_disabled_host_still_loads() -> None:
     fields = record_fields(Run("sample", disabled, BUILD, "today", "owner"))
     kept = replace(settings(), hosts=(disabled,))
     assert parse_record(kept, "sample", json.dumps(fields)).host == disabled
+
+
+T0_S, END_S = "2026-11-28T09:00:00+00:00", ENDED.isoformat()
+M30, R = timedelta(minutes=30), TerminalReceipt
+
+
+def test_run_id_and_started_are_immutable() -> None:
+    run = Run("sample", LINUX, BUILD, (T0_S, "r1"), "owner")
+    with pytest.raises(AttributeError):
+        run.run_id = "other"  # type: ignore[misc]
+    with pytest.raises(AttributeError):
+        run.started = "other"  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code", "cause"),
+    [(Outcome.SUCCESS, 0, "ok"), (Outcome.FAILURE, 7, "exit 7")],
+)
+def test_receipt_round_trip(outcome: Outcome, code: int, cause: str) -> None:
+    tz2 = timezone(timedelta(hours=2))
+    fields = receipt_fields(R("r1", ENDED.astimezone(tz2), outcome, cause, code))
+    assert fields["ended_at"] == "2026-11-28T09:30:00+00:00"
+    assert receipt_from_dict(fields) == R("r1", ENDED, outcome, cause, code)
+
+
+def test_unknown_and_invalid_receipts() -> None:
+    assert (
+        receipt_fields(R("r1", ENDED, Outcome.UNKNOWN, "lost", 137))["ended_at"] is None
+    )
+    raw: dict[str, object] = {
+        "run_id": "r1",
+        "ended_at": END_S,
+        "outcome": "unknown",
+        "cause": "lost",
+    }
+    assert receipt_from_dict(raw) == R("r1", None, Outcome.UNKNOWN, "lost")
+    bad_rows: list[dict[str, object]] = [
+        {"run_id": "", "outcome": "success", "ended_at": END_S},
+        {"run_id": "r1", "outcome": "success", "ended_at": None, "cause": "ok"},
+        {"run_id": "r1", "outcome": "failure", "ended_at": END_S, "cause": None},
+    ]
+    for bad in bad_rows:
+        with pytest.raises(ValueError, match="terminal receipt requires"):
+            receipt_from_dict(bad)
+
+
+def test_reduce_receipts_and_elapsed() -> None:
+    ok = R("r1", ENDED, Outcome.SUCCESS, "ok", 0)
+    late = R("r1", ENDED + M30, Outcome.FAILURE, "x", 1)
+    unk = R("r2", None, Outcome.UNKNOWN, "lost", 137)
+    upg = R("r2", ENDED, Outcome.FAILURE, "exit 7", 7)
+    rows = (ok, late, unk, unk, upg, R("r1", None, Outcome.UNKNOWN, "x"))
+    lines = "\n".join(["", *(json.dumps(receipt_fields(r)) for r in rows)])
+    assert reduce_receipts(lines) == {"r1": ok, "r2": upg}
+
+    run = Run("sample", LINUX, BUILD, T0_S, "owner")
+    assert (run.terminal_outcome, run.elapsed) == (Outcome.UNKNOWN, None)
+    run.receipt = unk
+    assert (run.terminal_outcome, run.elapsed) == (Outcome.UNKNOWN, None)
+    done = Run("sample", LINUX, BUILD, T0_S, "owner")
+    done.receipt = ok
+    assert (done.terminal_outcome, done.elapsed) == (Outcome.SUCCESS, M30)
+    legacy = Run("sample", LINUX, BUILD, T0_S, "owner")
+    legacy.ended = (ENDED, 2)
+    assert (legacy.terminal_outcome, legacy.elapsed) == (Outcome.FAILURE, M30)
+
+
+def test_receipt_from_host_cases() -> None:
+    ok = R("r1", ENDED, Outcome.SUCCESS, "ok", 0)
+    raw = json.dumps(receipt_fields(ok))
+    assert receipt_from_host("r1", raw, exit_code=0, session=False) == ok
+    unk = R("r1", None, Outcome.UNKNOWN, "lost", 1)
+    assert receipt_from_host("r1", "{bad", exit_code=1, session=False) == unk
+    assert receipt_from_host("r1", "[]", exit_code=1, session=False) == unk
+    assert receipt_from_host("r1", "", exit_code=None, session=True) is None
+    lost = R("r1", None, Outcome.UNKNOWN, "lost", 137)
+    assert receipt_from_host("r1", "", exit_code=137, session=False) == lost
