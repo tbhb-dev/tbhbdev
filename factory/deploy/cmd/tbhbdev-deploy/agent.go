@@ -5,7 +5,6 @@ package main
 
 import (
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/files"
 )
 
 var pinnedImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*@sha256:[a-f0-9]{64}$`)
@@ -40,6 +41,7 @@ type signedLock struct {
 type agent struct {
 	config
 	docker      func(image string, args ...string) ([]byte, error)
+	now         func() time.Time
 	last        string
 	rejectedDir string
 }
@@ -53,10 +55,15 @@ type rollout struct {
 	Results  map[string]result
 	Rejected map[string]bool
 	Pending  *deployment
+	Last     string `json:"last,omitempty"`
 }
 
 type deployment struct {
 	Name, Image, Previous, Rejection, Failure string
+	Environment, StartedAt                    string
+	Rehearsal                                 bool
+	Attempt                                   int
+	Meta                                      rolloutMeta
 }
 
 func (a *agent) load() (rollout, error) {
@@ -75,17 +82,22 @@ func (a *agent) save(state rollout) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(a.rejectedDir, "status.json")
 	// Only the reconciliation loop writes. Status readers see the whole snapshot.
-	if err := os.WriteFile(path+".tmp", data, 0600); err != nil {
-		return err
+	return files.WriteAtomic(filepath.Join(a.rejectedDir, "status.json"), data, 0o600)
+}
+
+func (a *agent) clock() string {
+	now := time.Now
+	if a.now != nil {
+		now = a.now
 	}
-	return os.Rename(path+".tmp", path)
+	return now().UTC().Format(time.RFC3339)
 }
 
 func (a *agent) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/applied", a.serveApplied)
+	mux.HandleFunc("GET /v1/receipts", a.serveReceipts)
 	return mux
 }
 
@@ -97,6 +109,43 @@ func (a *agent) serveApplied(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(state.Results)
+}
+
+func (a *agent) serveReceipts(w http.ResponseWriter, _ *http.Request) {
+	receipts, err := readReceipts(filepath.Join(a.rejectedDir, "receipts.jsonl"))
+	if err != nil {
+		http.Error(w, "read rollout receipts", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(receipts)
+}
+
+func (a *agent) validateLock(lock lockPayload) (int, map[string]rolloutMeta, error) {
+	if lock.Environment != a.Environment {
+		return 0, nil, fmt.Errorf("lock environment %q does not match %q", lock.Environment, a.Environment)
+	}
+	attempt, err := normalizeAttempt(lock.Attempt)
+	if err != nil {
+		return 0, nil, err
+	}
+	metas := make(map[string]rolloutMeta, len(lock.Images))
+	for _, component := range rolloutOrder(lock.Images) {
+		switch {
+		case !pinnedImage.MatchString(lock.Images[component]):
+			return 0, nil, fmt.Errorf("component %q has an image not pinned by digest", component)
+		case a.Compose[component] == "":
+			return 0, nil, fmt.Errorf("component %q has no compose file in the agent configuration", component)
+		case component != "db" && a.Checks[component] == "":
+			return 0, nil, fmt.Errorf("component %q has no check URL in the agent configuration", component)
+		}
+		meta, err := validateRolloutMeta(lock.Rollouts[component])
+		if err != nil {
+			return 0, nil, fmt.Errorf("component %q: %w", component, err)
+		}
+		metas[component] = meta
+	}
+	return attempt, metas, nil
 }
 
 func (a *agent) reconcile() error {
@@ -114,35 +163,23 @@ func (a *agent) reconcile() error {
 	if !ed25519.Verify(a.Key, signed.Payload, signed.Signature) {
 		return fmt.Errorf("invalid lock signature")
 	}
-	if a.last == string(signed.Payload) {
+	lockDigest := files.Digest(signed.Payload)
+	if a.last == lockDigest || state.Last == lockDigest {
 		return nil
 	}
-	var lock struct {
-		Environment string            `json:"environment"`
-		Images      map[string]string `json:"images"`
-	}
+	var lock lockPayload
 	if err := json.Unmarshal(signed.Payload, &lock); err != nil {
 		return err
 	}
-	if lock.Environment != a.Environment {
-		return fmt.Errorf("lock environment %q does not match %q", lock.Environment, a.Environment)
+	attempt, metas, err := a.validateLock(lock)
+	if err != nil {
+		return err
 	}
-	for _, component := range rolloutOrder(lock.Images) {
-		switch {
-		case !pinnedImage.MatchString(lock.Images[component]):
-			return fmt.Errorf("component %q has an image not pinned by digest", component)
-		case a.Compose[component] == "":
-			return fmt.Errorf("component %q has no compose file in the agent configuration", component)
-		case component != "db" && a.Checks[component] == "":
-			return fmt.Errorf("component %q has no check URL in the agent configuration", component)
-		}
-	}
-	rejection := fmt.Sprintf("%x", sha256.Sum256(signed.Payload))
-	if state.Rejected[rejection] {
+	if state.Rejected[lockDigest] {
 		return nil
 	}
 	// Empty directories from older agents still reject their locks.
-	if _, err := os.Stat(filepath.Join(a.rejectedDir, rejection)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(a.rejectedDir, lockDigest)); !os.IsNotExist(err) {
 		return err
 	}
 	var plan []deployment
@@ -152,9 +189,13 @@ func (a *agent) reconcile() error {
 		if err != nil {
 			return fmt.Errorf("discover %s: %w", name, err)
 		}
-		plan = append(plan, deployment{Name: name, Image: image, Previous: ref, Rejection: rejection, Failure: "rollout interrupted"})
+		plan = append(plan, deployment{
+			Name: name, Image: image, Previous: ref, Rejection: lockDigest, Failure: "rollout interrupted",
+			Environment: lock.Environment, Rehearsal: lock.Rehearsal, Attempt: attempt, Meta: metas[name],
+		})
 	}
 	for _, step := range plan {
+		step.StartedAt = a.clock()
 		// Save the rollback target before Compose can replace the running image.
 		state.Pending = &step
 		if err := a.save(state); err != nil {
@@ -166,10 +207,14 @@ func (a *agent) reconcile() error {
 			saveErr := a.save(state)
 			return fmt.Errorf("apply %s: %w", step.Name, errors.Join(err, saveErr, a.rollback(state)))
 		}
+		if err := recordReceipt(a.rejectedDir, step, "succeeded", a.clock()); err != nil {
+			return fmt.Errorf("record receipt %s: %w", step.Name, err)
+		}
 		state.Results[step.Name] = result{Image: step.Image, Check: "passed"}
 		state.Pending = nil
 	}
-	a.last = string(signed.Payload)
+	a.last = lockDigest
+	state.Last = lockDigest
 	return a.save(state)
 }
 
@@ -240,9 +285,14 @@ func (a *agent) rollback(state rollout) error {
 		err = a.up(step.Name, previous)
 	}
 	if err == nil {
-		state.Results[step.Name] = result{Image: previous, Check: step.Failure}
-		state.Rejected[step.Rejection] = true
-		state.Pending = nil
+		if recErr := recordReceipt(a.rejectedDir, *step, "failed", a.clock()); recErr != nil {
+			err = fmt.Errorf("record receipt %s: %w", step.Name, recErr)
+			state.Results[step.Name] = result{Check: step.Failure + "; " + err.Error()}
+		} else {
+			state.Results[step.Name] = result{Image: previous, Check: step.Failure}
+			state.Rejected[step.Rejection] = true
+			state.Pending = nil
+		}
 	} else {
 		err = fmt.Errorf("restore %s: %w", step.Name, err)
 		state.Results[step.Name] = result{Check: step.Failure + "; " + err.Error()}
