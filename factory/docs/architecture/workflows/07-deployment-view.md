@@ -13,6 +13,10 @@ generated:
 
 # 7. Deployment view
 
-Bazel builds the worker as part of one binary with `bazelisk build //factory/workflows/cmd/tbhbdev-workflows`. The image target is `//factory/workflows/container:image_multiarch`. Compose publishes its listener on `127.0.0.1:8080`, where the deploy agent checks `/version`.
-
-The worker must reach the Temporal frontend. It reads the certificate files when TLS is on. The flag `--address` defaults to `localhost:7233`, `--namespace` to `default`. The task queue is always `factory`.
+| Item | Value |
+| --- | --- |
+| Build | `bazelisk build //factory/workflows/cmd/tbhbdev-workflows` builds the one binary. |
+| Image | `//factory/workflows/container:image_multiarch`. Compose publishes its listener on `127.0.0.1:8080`, where the deploy agent checks `/version`. |
+| Network | Access to the Temporal frontend at `--address`, which defaults to `localhost:7233`, in the namespace `--namespace`, which defaults to `default`. |
+| Certificates | Read access to the files that the Transport Layer Security (TLS) flags name, when TLS is on. |
+| Task queue | `factory`, always. |
