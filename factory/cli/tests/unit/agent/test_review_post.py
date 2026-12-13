@@ -471,10 +471,7 @@ def test_host_accepts_ordinary_prose_in_summary(summary: str, tmp_path: Path) ->
 
 @pytest.mark.parametrize("schema_two", [False, True])
 def test_validate_finds_the_pinned_cue_outside_a_checkout(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    schema_two: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, schema_two: bool
 ) -> None:
     checkout = tmp_path / "ws"
     checkout.mkdir()
