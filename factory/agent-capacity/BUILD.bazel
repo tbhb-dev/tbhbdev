@@ -11,6 +11,9 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 package(default_visibility = ["//factory:__subpackages__"])
 
+# @tbhb_rules//repo/tests:mutation_nightly_test
+exports_files(["BUILD.bazel"])
+
 repo_files(visibility = ["//factory:__pkg__"])
 
 # The Go checks cover every binary, library and test of agent-capacity.
@@ -130,32 +133,46 @@ govulncheck_test(
 
 # Mutation testing runs in full, on pushes to main and nightly only. The target
 # blocks on survivors. Pull requests never run it.
-gomutants_test(
-    name = "gomutants_test",
-    cpus = 2,
-    data = [
-        "//factory/agent-capacity/internal/cli:testdata/agy-usage.json",
-        "//factory/agent-capacity/internal/session:session_testdata",
-        "//factory/agent-capacity/internal/source/agy:testdata/usage-data.json",
-    ],
-    flags = [
-        # Keep mutation runs stable when CI runners are busy.
-        "--timeout-min=20s",
-        "--test-flags=-failfast",
-    ],
-    go_mod = ":go.mod",
-    go_sum = ":go.sum",
-    proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = _SIBLING_MODULES,
-    tags = ["manual"],
-    # Windows does not enforce Unix mode bits. Mutation testing runs only
-    # on Linux and macOS, so tests can detect file permission changes.
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-    tests = GO_TESTS,
-)
+# Keep the union of inputs and gate policy identical while the workflow gives
+# the session package its own runner and full step budget.
+[
+    gomutants_test(
+        name = name,
+        cpus = 2,
+        data = [
+            "//factory/agent-capacity/internal/cli:testdata/agy-usage.json",
+            "//factory/agent-capacity/internal/session:session_testdata",
+            "//factory/agent-capacity/internal/source/agy:testdata/usage-data.json",
+        ],
+        flags = [
+            # Keep mutation runs stable when CI runners are busy.
+            "--timeout-min=20s",
+            "--test-flags=-failfast",
+        ],
+        go_mod = ":go.mod",
+        go_sum = ":go.sum",
+        proxy = "@agent_capacity_go_mod_proxy//:proxy",
+        siblings = _SIBLING_MODULES,
+        tags = ["manual"],
+        # Windows does not enforce Unix mode bits. Mutation testing runs only
+        # on Linux and macOS, so tests can detect file permission changes.
+        target_compatible_with = select({
+            "@platforms//os:windows": ["@platforms//:incompatible"],
+            "//conditions:default": [],
+        }),
+        tests = tests,
+    )
+    for name, tests in [
+        (
+            "gomutants_test",
+            [test for test in GO_TESTS if test != "//factory/agent-capacity/internal/session:session_test"],
+        ),
+        (
+            "session_gomutants_test",
+            ["//factory/agent-capacity/internal/session:session_test"],
+        ),
+    ]
+]
 
 # Every outcome of every condition in the command package.
 gobco_test(
