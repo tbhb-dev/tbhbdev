@@ -8,8 +8,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -222,7 +224,37 @@ func TestRuntimeSetup(t *testing.T) {
 	assert.Nil(t, provider)
 
 	otel.Handle(errors.ErrUnsupported)
-	assertLogs(t, &logs, "export failed")
+	assertExportFailed(t, &logs, "rejected")
+}
+
+func TestExportErrorHandlerLogsOncePerError(t *testing.T) {
+	var logs bytes.Buffer
+
+	handler := exportErrorHandler(t.Context(), slog.New(slog.NewJSONHandler(&logs, nil)))
+	unreachable := fmt.Errorf("send: %w", &net.OpError{Op: "dial", Err: errors.ErrUnsupported})
+
+	for range 10 {
+		handler(unreachable)
+	}
+
+	assertExportFailed(t, &logs, "unreachable")
+
+	handler(errors.New("rejected: 400 Bad Request"))
+	assertExportFailed(t, &logs, "rejected")
+	handler(unreachable)
+	assertLogs(t, &logs, "")
+}
+
+func assertExportFailed(t *testing.T, logs *bytes.Buffer, class string) {
+	t.Helper()
+
+	var entry map[string]any
+
+	require.NoError(t, json.NewDecoder(logs).Decode(&entry))
+	assert.Equal(t, "export failed", entry["msg"])
+	assert.Equal(t, class, entry["class"])
+	assert.NotEqual(t, readClass, entry["class"])
+	logs.Reset()
 }
 
 func TestCodexFlags(t *testing.T) {
