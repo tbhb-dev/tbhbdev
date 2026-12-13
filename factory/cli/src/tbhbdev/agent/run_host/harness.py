@@ -5,7 +5,7 @@ import json
 import re
 import subprocess  # nosec B404
 import time
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack, nullcontext, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -161,21 +161,22 @@ def run_harness(
         rc = wait_harness(run, child)
         return rc
     finally:
-        stack.enter_context(process_group.ignore_signals())
-        if child is not None:
-            run.waited = time.monotonic()
-            run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
-            end = time.time_ns()
-            _stop_harness(run, prepared, child)
-            if events is not None and child.poll() is not None:
-                agy.finish(
-                    run,
-                    events,
-                    out,
-                    interval=(start, end),
-                    rc=rc,
-                    version=env.get(LAUNCH_VERSION_ENV, "other"),
-                )
+        if plan is None:
+            stack.enter_context(process_group.ignore_signals())
+        with process_group.defer_signals() if plan is not None else nullcontext():
+            if child is not None:
+                run.waited = time.monotonic()
+                run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
+                _stop_harness(run, prepared, child)
+                if events is not None and child.poll() is not None:
+                    agy.finish(
+                        run,
+                        events,
+                        out,
+                        interval=(start, time.time_ns()),
+                        rc=rc,
+                        version=env.get(LAUNCH_VERSION_ENV, "other"),
+                    )
 
 
 def launch_version(harness: Harness, executable: str) -> dict[str, str]:
@@ -283,7 +284,11 @@ def log_argv(run: Run, command: tuple[str, ...]) -> None:
 
 
 def wait_harness(run: Run, child: subprocess.Popen[str]) -> int:
-    limit = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
+    limit = (
+        run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
+        if run.timeout_deadline is None
+        else max(0.0, run.timeout_deadline - time.monotonic())
+    )
     try:
         rc = run_state.exit_status(child.wait(timeout=limit))
     except subprocess.TimeoutExpired:

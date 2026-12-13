@@ -20,6 +20,7 @@ from tbhbdev.agent import (
     runfiles,
     shims,
 )
+from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.runfiles_names import DESIGNS
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import (
@@ -185,6 +186,9 @@ def _run_split_build(
 ) -> tuple[int, bool]:
     plans_dir = runfiles.private_dir(run.files.path("plans"))
     plan_out, plan_started = run.files.path("plan.out"), time.monotonic()
+    limit = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
+    if limit is not None:
+        run.timeout_deadline = plan_started + limit
     with ExitStack() as plan_stack:
         plan_rc = harness.run_harness(
             run, prepared, plan_stack, plan=(plan_model, plans_dir)

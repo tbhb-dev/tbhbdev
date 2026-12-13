@@ -30,6 +30,7 @@ class Run:
     tmpdir: Path
     started: float
     deadline: float
+    timeout_deadline: float | None = None
     bazel_shutdown: BazelShutdown | None = None
     steer: bool = False
     # The launch span and the run's own `invoke_agent` span, as `traceparent` values.

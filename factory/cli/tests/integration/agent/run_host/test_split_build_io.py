@@ -1,6 +1,7 @@
 """Integration tests for split plan-and-build execution."""
 
 import math
+import os
 import shlex
 import signal
 import sys
@@ -29,10 +30,12 @@ def _run_split(
     tmp_path: Path,
     mocker: MockerFixture,
     *,
-    plan_files: int = 1,
-    plan_exit: int = 0,
-    build_extra: str = "",
+    plan: tuple[int, int] = (0, 1),
+    extra: tuple[str, str] = ("", ""),
+    timeout: int | None = None,
 ) -> tuple[int, state.Run, Path]:
+    plan_exit, plan_files = plan
+    plan_extra, build_extra = extra
     run = make_run(
         tmp_path,
         harness="claude",
@@ -40,6 +43,7 @@ def _run_split(
         reason="split",
         plan_model="claude-opus-4-6",
         model="claude-sonnet-4-6",
+        timeout=timeout,
     )
     h, t = run.home, run.tmpdir
     paths = RunPaths(
@@ -67,6 +71,7 @@ def _run_split(
         '    (p / "ignored").mkdir(exist_ok=True)\n'
         f'    [(p / f"plan-{{i}}.md").write_text("# Plan\\n") '
         f"for i in range({plan_files})]\n"
+        f"{plan_extra}"
         f"    sys.exit({plan_exit})\n" + build_extra
     )
     fake_claude.write_text(
@@ -131,9 +136,7 @@ def test_split_build_stops_after_plan_failure(
     plan_files: int,
     expected: tuple[int, str],
 ) -> None:
-    rc, run, record_file = _run_split(
-        tmp_path, mocker, plan_files=plan_files, plan_exit=plan_exit
-    )
+    rc, run, record_file = _run_split(tmp_path, mocker, plan=(plan_exit, plan_files))
     assert rc == expected[0]
     assert [c["mode"] for c in read_jsonl(record_file)] == ["plan"]
     assert expected[1] in run.files.path("log").read_text().lower()
@@ -149,7 +152,7 @@ def test_split_build_handles_sighup_during_build_phase(
     ints = process_group.INTERRUPTS
     previous = {s: signal.signal(s, host_dispatcher.interrupt) for s in ints}
     try:
-        rc, run, record_file = _run_split(tmp_path, mocker, build_extra=build_extra)
+        rc, run, record_file = _run_split(tmp_path, mocker, extra=("", build_extra))
     finally:
         for number, handler in previous.items():
             signal.signal(number, handler)
@@ -157,3 +160,43 @@ def test_split_build_handles_sighup_during_build_phase(
     assert run.files.path("exit_code").read_text() == "143\n"
     assert [c["mode"] for c in read_jsonl(record_file)] == ["plan", "bypassPermissions"]
     assert not process_group.cleaning()
+
+
+def test_split_build_stops_on_sighup_during_planner_cleanup(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    orig_stop = process_group.stop_owned
+
+    def stop_with_sighup(*args: object, **kwargs: object) -> bool:
+        os.kill(os.getpid(), signal.SIGHUP)
+        return orig_stop(*args, **kwargs)  # type: ignore[arg-type]
+
+    mocker.patch.object(
+        process_group, "stop_owned", autospec=True, side_effect=stop_with_sighup
+    )
+    ints = process_group.INTERRUPTS
+    previous = {s: signal.signal(s, host_dispatcher.interrupt) for s in ints}
+    try:
+        rc, run, record_file = _run_split(tmp_path, mocker)
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    assert rc == 143
+    assert run.files.path("exit_code").read_text() == "143\n"
+    assert [c["mode"] for c in read_jsonl(record_file)] == ["plan"]
+    assert not process_group.cleaning()
+
+
+def test_split_build_shares_timeout_across_phases(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    rc, _, _ = _run_split(
+        tmp_path,
+        mocker,
+        extra=(
+            "    time.sleep(0.6)\n",
+            'if m == "bypassPermissions":\n    time.sleep(0.7)\n',
+        ),
+        timeout=1,
+    )
+    assert rc == state.TIMEOUT_EXIT
