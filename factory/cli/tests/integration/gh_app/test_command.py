@@ -33,7 +33,6 @@ from tbhbdev.testing.fakes.gh_app import (
     mode,
     ok_routes,
     out_path,
-    seed,
 )
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
@@ -233,7 +232,10 @@ def test_dry_run_signs_without_a_request_or_state(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, rsa: Key
 ) -> None:
     store, github = app_store(rsa.pem), Github()
-    out_dir = seed(tmp_path, f"{NOW + 9999}".encode())
+    out_dir = out_path(tmp_path, "widget")
+    out_dir.mkdir(parents=True)
+    (out_dir / "hosts.yml").write_text("old\n")
+    (out_dir / "expires-at").write_bytes(f"{NOW + 9999}".encode())
     code, out, err = run(
         capsys, env_for(tmp_path, store, github), "bot", REPO, "--dry-run"
     )

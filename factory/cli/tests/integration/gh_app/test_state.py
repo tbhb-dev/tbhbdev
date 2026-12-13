@@ -28,7 +28,6 @@ from tbhbdev.testing.fakes.gh_app import (
     env_for,
     mode,
     out_path,
-    seed,
 )
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
@@ -40,6 +39,16 @@ def run(
     code = gh_app_command.main(list(argv), "gh-app", env=env)
     out, err = capsys.readouterr()
     return code, out, err
+
+
+def seed(tmp_path: Path, expires: bytes | None, *, hosts: bool = True) -> Path:
+    out_dir = out_path(tmp_path, "widget")
+    out_dir.mkdir(parents=True)
+    if hosts:
+        (out_dir / "hosts.yml").write_text("old\n")
+    if expires is not None:
+        (out_dir / "expires-at").write_bytes(expires)
+    return out_dir
 
 
 def test_cooldown_path() -> None:

@@ -121,16 +121,6 @@ def mode(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
 
 
-def seed(tmp_path: Path, expires: bytes | None, *, hosts: bool = True) -> Path:
-    out_dir = out_path(tmp_path, "widget")
-    out_dir.mkdir(parents=True)
-    if hosts:
-        (out_dir / "hosts.yml").write_text("old\n")
-    if expires is not None:
-        (out_dir / "expires-at").write_bytes(expires)
-    return out_dir
-
-
 def block_network(
     monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> tuple[MockType, MockType]:
