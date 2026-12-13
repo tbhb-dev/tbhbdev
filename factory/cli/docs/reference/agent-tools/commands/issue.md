@@ -2,12 +2,12 @@
 description: Creating, linking, and picking up issues.
 generated:
   - role: generated
-    harness: codex:0.171.0
+    harness: codex:0.177.1
     model: openai:gpt-6.2-sol
     effort: high
     surface: exec
-    session: sha-256-64:b6da2d7e9e518aa3
-    at: "2026-12-07T20:18:36Z"
+    session: sha-256-64:4eb57a96f0aaf60d
+    at: "2026-12-13T10:38:38Z"
 status: stable
 tags: [agent-tools]
 title: Issue commands
@@ -17,7 +17,6 @@ type: Reference
 # Issue commands
 
 `tbhbdev issue create --repo OWNER/REPO --type TYPE --title TEXT --body-file FILE` creates a GitHub issue from a recognized agent session.
-Creating issues in `tbhb-dev/tbhbdev` is refused because the local vault is its issue tracker.
 Repeat `--label L` to add labels.
 Use `--parent` to set a parent and `--blocked-by` to set a blocker.
 Both accept `N` or `'#N'` in the repository named by `--repo`, or `owner/repo#N` in another repository.
@@ -25,9 +24,12 @@ Both accept `N` or `'#N'` in the repository named by `--repo`, or `owner/repo#N`
 The command prints the issue URL and number before attempting the links.
 A link refusal leaves the created issue open and exits with an error.
 
-For types that `tbhbdev issue import --check` accepts, write the body using staged issue fields such as `criteria:` or `verification:` with list items and `evidence:` for supporting text.
 Supply the type, title, and parent as command options.
-Research and Decision skip the importer check.
+Write the body with the [issue template](../../issue-templates.md) for its type.
+The command preserves the Markdown when it posts the issue.
+New work issues in tbhb-dev repositories start with Work status Backlog and Readiness Draft.
+Use `--status Todo` to set the issue's Work status and the Work project's Status.
+Repeat `--field NAME=VALUE` to set organization fields such as Priority and Readiness.
 The shared content scans apply to every type.
 With `--dry-run`, the command prints the creation payload as JSON and skips the write, links, and audit entry.
 

@@ -1,11 +1,9 @@
 """Tests for the `tbhbdev` command's dispatch to its tools."""
 
-import fcntl
 import json
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from hashlib import sha256
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -336,34 +334,12 @@ def test_relations_audit_unreadable_snapshot_returns_2(
     assert "cannot read issue snapshot" in captured.err
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        ("unknown", "2", [], "TBHBDEV_ISSUE_WRITER must be vault or github"),
-        ("github", "2", [], "GitHub writes require owner/repo#N"),
-        ("github", "example/demo#2", ["--lock-held"], "accept no vault flags"),
-        (None, "2", [], "set TBHBDEV_ISSUE_WRITER to vault or github"),
-        (None, "2", ["--if-sha", "hash"], "set TBHBDEV_ISSUE_WRITER"),
-        ("vault", "../outside", [], "the issue note must be inside the vault"),
-    ],
-)
-def test_writer_rejects_invalid_routing(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
-    case: tuple[str | None, str, list[str], str],
+def test_github_writes_require_a_qualified_ref(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    writer, issue_id, flags, error = case
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path / "vault"))
-    if writer is None:
-        monkeypatch.delenv("TBHBDEV_ISSUE_WRITER", raising=False)
-    else:
-        monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
     client = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True)
-
-    assert cli.main(["issue", "reopen", issue_id, *flags]) == 64
-    assert error in capsys.readouterr().err
+    assert cli.main(["issue", "reopen", "2"]) == 64
+    assert "GitHub writes require owner/repo#N" in capsys.readouterr().err
     client.assert_not_called()
 
 
@@ -379,109 +355,10 @@ def test_issue_reports_invalid_store_once(
     )
 
 
-def test_vault_writer_requires_frontmatter(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
-    note = tmp_path / "2.md"
-    before = b"Issue text without frontmatter.\n"
-    note.write_bytes(before)
-
-    digest = sha256(before).hexdigest()
-    assert cli.main(["issue", "reopen", "2", "--if-sha", digest]) == 1
-    assert "the issue note needs YAML frontmatter" in capsys.readouterr().err
-    assert note.read_bytes() == before
-
-
-@pytest.mark.parametrize(
-    ("argv", "error"),
-    [
-        (["--if-version", "5"], "version mismatch: expected 5, got 1"),
-        ([], "issue 2 is already open"),
-    ],
-)
-def test_vault_refuses_stale_version_and_open_reopen(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    argv: list[str],
-    error: str,
-) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
-    note = tmp_path / "2.md"
-    before = b"---\nstate: open\nversion: 1\n---\nIssue text.\n"
-    note.write_bytes(before)
-
-    digest = sha256(before).hexdigest()
-    assert cli.main(["issue", "reopen", "2", "--if-sha", digest, *argv]) == 1
-    assert error in capsys.readouterr().err
-    assert note.read_bytes() == before
-
-
-def test_vault_write_without_request_id_preserves_previous_id(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
-    note = tmp_path / "2.md"
-    before = b'---\nstate: closed\nlast_request_id: "prior"\n---\nIssue text.\n'
-    note.write_bytes(before)
-
-    digest = sha256(before).hexdigest()
-    assert cli.main(["issue", "reopen", "2", "--if-sha", digest]) == 0
-    assert note.read_bytes() == (
-        b'---\nstate: open\nlast_request_id: "prior"\nversion: 1\n---\nIssue text.\n'
-    )
-
-
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param(("update", "title", True), id="title-vale"),
-        pytest.param(("update", "title", False), id="title-secret"),
-        pytest.param(("comment", "body", False), id="body-secret"),
-    ],
-)
-def test_vault_refuses_text_before_writing(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
-    case: tuple[str, str, bool],
-) -> None:
-    verb, field, vale_refusal = case
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
-    vale = mocker.patch("tbhbdev.issue.title.refuse_vale", autospec=True)
-    scan = mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
-    guard = vale if vale_refusal else scan
-    guard.side_effect = issues.Refused("Issue text refused.")
-    note = tmp_path / "2.md"
-    before = b"---\nstate: open\n---\nIssue text.\n"
-    note.write_bytes(before)
-
-    text = "Proposed text."
-    digest = sha256(before).hexdigest()
-    assert cli.main(["issue", verb, "2", f"--{field}", text, "--if-sha", digest]) == 1
-    assert "Issue text refused." in capsys.readouterr().err
-    assert note.read_bytes() == before
-    vale.assert_called_once_with(text if field == "title" else None)
-    if vale_refusal:
-        scan.assert_not_called()
-    else:
-        scan.assert_called_once_with(text, f"issue {field}", "PUBLIC")
-
-
 def test_github_close_dry_run_validates_without_patching(
-    monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
     client = mocker.patch(
         "tbhbdev.issue.command.GitHubClient", autospec=True
     ).return_value
@@ -505,86 +382,24 @@ def test_github_close_dry_run_validates_without_patching(
     assert close_issue.call_args.kwargs == {"client": client, "dry_run": True}
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        ("update", ["--title", "Renamed"], b'title: "Renamed"\r\nstate: closed'),
-        ("comment", ["--body", "One comment"], b"One comment"),
-        ("reopen", [], b"state: open\r\n"),
-    ],
-)
-def test_writer_selects_one_store(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+def test_reopen_writes_to_github(
     mocker: MockerFixture,
-    case: tuple[str, list[str], bytes],
 ) -> None:
-    verb, flags, expected = case
-    issue_id = "example/demo#2"
-    note = tmp_path / f"{issue_id}.md"
-    note.parent.mkdir()
-    before = (
-        b"---\r\ntitle: >-\r\n  Original\r\nstate: closed\r\n---\r\nIssue text.\r\n"
-    )
-    note.write_bytes(before)
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
     client = mocker.patch(
         "tbhbdev.issue.command.GitHubClient", autospec=True
     ).return_value
-    mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
-    mocker.patch("tbhbdev.issue.title.visibility", autospec=True, return_value="PUBLIC")
-    mocker.patch("tbhbdev.issue.title.content.check_text", autospec=True)
-    mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
-    comment = mocker.patch(
-        "tbhbdev.issue.command.content.add_comment",
-        autospec=True,
-        return_value={"id": 7},
-    )
     client.rest.return_value = {"state": "closed"}
-    command = ["issue", verb, issue_id, *flags]
-
-    flock = mocker.patch.object(fcntl, "flock", autospec=True, side_effect=fcntl.flock)
-    assert cli.main(command) == 75
-    stale = sha256(before.replace(b"\r\n", b"\n")).hexdigest()
-    assert cli.main([*command, "--if-sha", stale]) == 75
-    assert note.read_bytes() == before
-    assert flock.call_count == 2
-    client.rest.assert_not_called()
-    comment.assert_not_called()
-
-    digest = sha256(before).hexdigest()
-    checked = [*command, "--if-sha", digest, "--request-id", "req-1"]
-    assert cli.main([*checked, "--dry-run"]) == 0
-    assert note.read_bytes() == before
-    with (tmp_path / ".lock").open("a") as lock:
-        flock(lock, fcntl.LOCK_EX)
-        flock.reset_mock()
-        flock.side_effect = AssertionError("caller already holds the lock")
-        assert cli.main([*checked, "--lock-held"]) == 0
-        flock.assert_not_called()
-    after = note.read_bytes()
-    assert after.count(expected) == 1
-    assert b"version: 1\r\n" in after
-    assert b'last_request_id: "req-1"\r\n' in after
-
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    assert cli.main(command) == 0
-    assert note.read_bytes() == after
-    if verb == "comment":
-        comment.assert_called_once()
-    else:
-        payload = {"title": "Renamed"} if verb == "update" else {"state": "open"}
-        client.rest.assert_any_call("PATCH", "/repos/example/demo/issues/2", payload)
+    mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
+    assert cli.main(["issue", "reopen", "example/demo#2"]) == 0
+    client.rest.assert_called_with(
+        "PATCH", "/repos/example/demo/issues/2", {"state": "open"}
+    )
 
 
 def test_github_title_update_refuses_a_vale_error_before_any_request(
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
     client = mocker.patch(
         "tbhbdev.issue.command.GitHubClient", autospec=True
     ).return_value
@@ -602,11 +417,9 @@ def test_github_title_update_refuses_a_vale_error_before_any_request(
 
 
 def test_github_title_update_refuses_when_vale_cannot_run(
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
     client = mocker.patch(
         "tbhbdev.issue.command.GitHubClient", autospec=True
     ).return_value

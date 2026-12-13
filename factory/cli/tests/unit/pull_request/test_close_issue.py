@@ -20,12 +20,12 @@ from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client as github_client
 from tbhbdev.content import issues as cw
 from tbhbdev.content.issue.journal import IssueJournal, JournalConflict
-from tbhbdev.pull_request import close
+from tbhbdev.pull_request import close, issue_creation
 from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
 
@@ -170,10 +170,17 @@ def test_issue_link_needs_one_relation(capsys: pytest.CaptureFixture[str]) -> No
     )
 
 
-ISSUE_REPO = "tbhb-dev/work-private"
+ISSUE_REPO = "example/work-private"
 ISSUE_TITLE = "Improve weekly report delivery"
 ISSUE_BODY = "criteria:\n- Reports reach every team\nevidence:\n### Delivery notes\n"
 CREATED_ISSUE = f"https://github.com/{ISSUE_REPO}/issues/9\n9\n"
+
+
+def _create(
+    argv: list[str], *, prog: str = "tbhbdev issue", env: Mapping[str, str] = ENV
+) -> int:
+    assert argv[:2] == ["issue", "create"]
+    return issue_creation.main(argv[2:], prog, env=env)
 
 
 @pytest.fixture
@@ -197,12 +204,12 @@ def issue_args(tmp_path: Path) -> list[str]:
 @pytest.fixture
 def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     repo = f"/repos/{ISSUE_REPO}"
-    other = "/repos/tbhb-dev/tbhbdev"
-    public = "/repos/tbhb-dev/public-repo"
+    other = "/repos/example/public-parent"
+    public = "/repos/example/public-repo"
     responses: dict[tuple[str, str], Json] = {
         ("GET", repo): {"full_name": ISSUE_REPO, "visibility": "private"},
-        ("GET", other): {"full_name": "tbhb-dev/tbhbdev", "visibility": "public"},
-        ("GET", public): {"full_name": "tbhb-dev/public-repo", "visibility": "public"},
+        ("GET", other): {"full_name": "example/public-parent", "visibility": "public"},
+        ("GET", public): {"full_name": "example/public-repo", "visibility": "public"},
         ("POST", f"{repo}/issues"): {"number": 9},
         ("POST", f"{public}/issues"): {"number": 9},
         ("GET", f"{repo}/issues/9"): {"id": 123, "type": {"name": "Epic"}},
@@ -216,8 +223,9 @@ def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     def respond(method: str, path: str, _payload: Json | None = None) -> Json:
         return responses[method, path]
 
-    client = Mock(spec=close.content.Client, rest=Mock(side_effect=respond))
+    client = Mock(spec=issue_creation.GitHubClient, rest=Mock(side_effect=respond))
     monkeypatch.setattr(close.content, "GitHubClient", lambda: client)
+    monkeypatch.setattr(issue_creation, "GitHubClient", lambda: client)
     monkeypatch.setattr(close.content, "_scan", Mock())
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     return client
@@ -244,7 +252,7 @@ def test_issue_create_refuses_invalid_blocks(
 ) -> None:
     body, finding = case
     (tmp_path / "body.md").write_text(body, encoding="utf-8")
-    assert close.main([*issue_args, "--parent", "8"], env=ENV) == 1
+    assert _create([*issue_args, "--parent", "8"], env=ENV) == 1
     assert capsys.readouterr() == ("", f"Refused issue: {finding}\n")
     issue_client.rest.assert_not_called()
 
@@ -261,8 +269,7 @@ def test_issue_create_dry_run(
     body = ISSUE_BODY if issue_type == "Chore" else "Free-form Markdown\n"
     (tmp_path / "body.md").write_text(body, encoding="utf-8")
     assert (
-        close.main([*issue_args, "--type", issue_type, "--parent", "8", "--dry-run"])
-        == 0
+        _create([*issue_args, "--type", issue_type, "--parent", "8", "--dry-run"]) == 0
     )
     out, err = capsys.readouterr()
     assert json.loads(out) == {
@@ -278,7 +285,7 @@ def test_issue_create_dry_run(
     assert not (tmp_path / "audit.jsonl").exists()
 
 
-@pytest.mark.parametrize("parent", [None, "8", "tbhb-dev/tbhbdev#8"])
+@pytest.mark.parametrize("parent", [None, "8", "example/public-parent#8"])
 @pytest.mark.usefixtures("gh")
 def test_issue_create_writes_and_audits(
     issue_args: list[str],
@@ -291,7 +298,7 @@ def test_issue_create_writes_and_audits(
     argv = [*issue_args, "--type", issue_type, "--label", "first", "--label", "second"]
     if parent is not None:
         argv.extend(["--parent", parent, "--reason", "Track rollout"])
-    assert close.main(argv, env=ENV) == 0
+    assert _create(argv, env=ENV) == 0
     assert capsys.readouterr() == (CREATED_ISSUE, "")
     rest: Mock = issue_client.rest
     writes = [entry for entry in rest.call_args_list if entry.args[0] != "GET"]
@@ -309,7 +316,7 @@ def test_issue_create_writes_and_audits(
     if parent is None:
         assert writes[1:] == []
     else:
-        parent_repo = "tbhb-dev/tbhbdev" if "#" in parent else ISSUE_REPO
+        parent_repo = "example/public-parent" if "#" in parent else ISSUE_REPO
         assert writes[1:] == [
             call(
                 "POST",
@@ -334,7 +341,7 @@ def test_issue_create_links_the_blocker(
 ) -> None:
     link = Mock()
     monkeypatch.setattr(close.content, "link_dependency", link)
-    assert close.main([*issue_args, "--blocked-by", "5"], env=ENV) == 0
+    assert _create([*issue_args, "--blocked-by", "5"], env=ENV) == 0
     blocked, blocker = link.call_args.args
     assert (blocked.number, blocker.number) == (9, 5)
 
@@ -345,9 +352,9 @@ def test_issue_create_reports_issue_before_link_refusal(
     issue_client: Mock,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    public_repo = "tbhb-dev/public-repo"
+    public_repo = "example/public-repo"
     assert (
-        close.main(
+        _create(
             [*issue_args, "--repo", public_repo, "--parent", f"{ISSUE_REPO}#8"],
             env=ENV,
         )
@@ -386,7 +393,7 @@ def test_issue_create_replays_journal_receipt(
     journal = IssueJournal(cache_dir=cache)
     with journal.request("req-1", expected_revision=0, origin="vault:f1"):
         for _ in range(2):
-            assert close.main(issue_args, env=ENV) == 0
+            assert _create(issue_args, env=ENV) == 0
             assert capsys.readouterr() == (CREATED_ISSUE, "")
     rest: Mock = issue_client.rest
     [write] = [entry for entry in rest.call_args_list if entry.args[0] == "POST"]
@@ -566,7 +573,7 @@ def test_issue_create_reports_gh_failure(
     issue_client.rest = Mock(
         side_effect=subprocess.CalledProcessError(4, "gh", stderr="API error\n")
     )
-    assert close.main(issue_args, env=ENV) == 4
+    assert _create(issue_args, env=ENV) == 4
     assert capsys.readouterr() == ("", "API error\n")
 
 
@@ -578,7 +585,7 @@ def test_issue_create_reports_missing_file(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert (
-        close.main([*issue_args, "--body-file", str(tmp_path / "missing.md")], env=ENV)
+        _create([*issue_args, "--body-file", str(tmp_path / "missing.md")], env=ENV)
         == 1
     )
     out, err = capsys.readouterr()
@@ -604,7 +611,7 @@ def test_issue_create_rejects_bad_arguments(
 ) -> None:
     flag, value, diagnostic = case
     with pytest.raises(SystemExit) as exc:
-        close.main([*issue_args, flag, value], env=ENV)
+        _create([*issue_args, flag, value], env=ENV)
     assert exc.value.code == 2
     assert diagnostic in capsys.readouterr().err
 
@@ -618,7 +625,7 @@ def test_issue_create_requires_arguments(
     index = issue_args.index(flag)
     del issue_args[index : index + 2]
     with pytest.raises(SystemExit) as exc:
-        close.main(issue_args, env=ENV)
+        _create(issue_args, env=ENV)
     assert exc.value.code == 2
     assert capsys.readouterr().err.endswith(
         f"the following arguments are required: {flag}\n"
@@ -627,7 +634,7 @@ def test_issue_create_requires_arguments(
 
 def test_issue_create_help(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc:
-        close.main(["issue", "create", "--help"], prog="prog issue")
+        _create(["issue", "create", "--help"], prog="prog issue")
     assert exc.value.code == 0
     output = capsys.readouterr().out
     assert "--repo OWNER/REPO" in output
@@ -646,7 +653,7 @@ def test_issue_create_requires_task_parent(
     (tmp_path / "body.md").write_text(
         "verification:\n- Reports arrive on time\n", encoding="utf-8"
     )
-    assert close.main([*issue_args, "--type", "Task"], env=ENV) == 1
+    assert _create([*issue_args, "--type", "Task"], env=ENV) == 1
     assert capsys.readouterr() == (
         "",
         "Refused issue: Task requires a parent (count 0)\n",
@@ -691,7 +698,7 @@ def test_issue_create_refuses_barred_task_parent_before_creating(
     argv = [*issue_args, "--type", "Task", "--parent", "8"]
     if dry_run:
         argv.append("--dry-run")
-    assert close.main(argv, env=ENV) == 1
+    assert _create(argv, env=ENV) == 1
     refusal = (
         f"Cannot create a Task under {ISSUE_REPO}#8: "
         f"a Task cannot have a parent of type {parent_type}\n"
@@ -726,7 +733,7 @@ def test_issue_create_links_task_under_allowed_parent(
         },
     )
     argv = [*issue_args, "--type", "Task", "--parent", "8"]
-    assert close.main(argv, env=ENV) == 0
+    assert _create(argv, env=ENV) == 0
     assert capsys.readouterr() == (CREATED_ISSUE, "")
     rest: Mock = issue_client.rest
     writes = [args for args in rest.call_args_list if args.args[0] != "GET"]
@@ -741,15 +748,13 @@ def test_issue_create_requires_an_agent(
     issue_args: list[str], issue_client: Mock
 ) -> None:
     with pytest.raises(SystemExit, match="recognized agent session"):
-        close.main(issue_args, env={})
+        _create(issue_args, env={})
     issue_client.rest.assert_not_called()
 
 
 def test_issue_create_has_no_worker_path() -> None:
     with pytest.raises(SystemExit) as caught:
-        close.build_parser("p").parse_args(
-            ["issue", "create", "--worker-workflow", "w"]
-        )
+        _create(["issue", "create", "--worker-workflow", "w"])
     assert caught.value.code == 2
 
 

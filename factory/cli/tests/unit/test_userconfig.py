@@ -22,27 +22,14 @@ if TYPE_CHECKING:
 URL = "https://connect-a.example.ts.net"
 
 
-def test_issue_config_parses_writer_and_store(
+def test_issue_config_loads_snapshot_path(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
 
     config = userconfig.load_issue()
 
-    assert config.writer == "vault"
     assert config.store == str(tmp_path)
-
-
-def test_issue_config_rejects_an_unknown_writer(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "unknown")
-
-    with pytest.raises(userconfig.ConfigError) as caught:
-        userconfig.load_issue()
-
-    assert str(caught.value) == "TBHBDEV_ISSUE_WRITER must be vault or github"
 
 
 def test_issue_journal_uses_cache_when_override_is_empty(
@@ -403,27 +390,16 @@ def test_the_model_imports_nothing_that_does_io() -> None:
 
 
 def test_issue_settings_come_from_the_given_environment() -> None:
-    config = model.parse_issue({"TBHBDEV_ISSUE_WRITER": "github"})
+    config = model.parse_issue({"TBHBDEV_ISSUE_STORE": "snapshot.json"})
 
-    assert config == model.IssueConfig("github", None)
+    assert config == model.IssueConfig("snapshot.json")
 
 
-@pytest.mark.parametrize(
-    ("env", "message"),
-    [
-        (
-            {"TBHBDEV_ISSUE_WRITER": "unknown"},
-            "TBHBDEV_ISSUE_WRITER must be vault or github",
-        ),
-        (
-            {"TBHBDEV_ISSUE_STORE": " "},
-            "TBHBDEV_ISSUE_STORE must be a non-blank path",
-        ),
-    ],
-)
-def test_issue_settings_refuse_bad_values(env: dict[str, str], message: str) -> None:
-    with pytest.raises(model.ConfigError, match=message):
-        model.parse_issue(env)
+def test_issue_settings_refuse_a_blank_store() -> None:
+    with pytest.raises(
+        model.ConfigError, match="TBHBDEV_ISSUE_STORE must be a non-blank path"
+    ):
+        model.parse_issue({"TBHBDEV_ISSUE_STORE": " "})
 
 
 def test_telemetry_prefers_the_endpoint_and_names_its_source() -> None:
