@@ -12,18 +12,18 @@ allow:
   deepScan: false
 
 components:
-  metrics-cmd: {in: factory/github-metrics/cmd/github-metrics}
-  metrics-appauth: {in: factory/github-metrics/internal/appauth}
-  metrics-backfill: {in: factory/github-metrics/internal/backfill}
-  metrics-budget: {in: factory/github-metrics/internal/budget}
-  metrics-ghclient: {in: factory/github-metrics/internal/adapters/ghclient}
-  metrics-receiver: {in: factory/github-metrics/internal/adapters/receiver}
-  metrics-reconcile: {in: factory/github-metrics/internal/domain/reconcile}
-  metrics-recorder: {in: factory/github-metrics/internal/domain/recorder}
-  metrics-store: {in: factory/github-metrics/internal/adapters/store}
-  metrics-telemetry: {in: factory/github-metrics/internal/adapters/telemetry}
-  metrics-version: {in: factory/github-metrics/internal/version}
-  metrics-worker: {in: factory/github-metrics/internal/domain/worker}
+  metrics-cmd: {in: factory/metrics/cmd/tbhbdev-metrics}
+  metrics-appauth: {in: factory/metrics/internal/appauth}
+  metrics-backfill: {in: factory/metrics/internal/backfill}
+  metrics-budget: {in: factory/metrics/internal/budget}
+  metrics-ghclient: {in: factory/metrics/internal/adapters/ghclient}
+  metrics-receiver: {in: factory/metrics/internal/adapters/receiver}
+  metrics-reconcile: {in: factory/metrics/internal/domain/reconcile}
+  metrics-recorder: {in: factory/metrics/internal/domain/recorder}
+  metrics-store: {in: factory/metrics/internal/adapters/store}
+  metrics-telemetry: {in: factory/metrics/internal/adapters/telemetry}
+  metrics-version: {in: factory/metrics/internal/version}
+  metrics-worker: {in: factory/metrics/internal/domain/worker}
 
 vendors:
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}

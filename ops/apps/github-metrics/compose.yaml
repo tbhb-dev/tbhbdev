@@ -35,7 +35,7 @@ services:
       - webhook_secret
       - github_app_key
     healthcheck:
-      test: [CMD, /github-metrics, -healthcheck]
+      test: [CMD, /tbhbdev-metrics, -healthcheck]
       interval: 30s
       timeout: 5s
       retries: 3

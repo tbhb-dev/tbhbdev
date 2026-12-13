@@ -59,9 +59,9 @@ FIXED_COMMANDS = {
         "--",
         "--log-opts=--diff-merges=first-parent HEAD",
     ),
-    "github-metrics-vulnerabilities": (
+    "metrics-vulnerabilities": (
         *BAZEL_TEST,
-        "//factory/github-metrics:govulncheck_test",
+        "//factory/metrics:govulncheck_test",
     ),
     "pyrefly-cli": (*BAZEL_TEST, "//factory/cli:pyrefly_test"),
     "agent-capacity-images": (

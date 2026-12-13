@@ -210,7 +210,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [db, api, workflows, events, web, bff-web, github-metrics]
+        service: [db, api, workflows, events, web, bff-web, metrics]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release
@@ -222,7 +222,7 @@ jobs:
     env:
       COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
       REPOSITORY: ${{ vars.INTERNAL_REGISTRY }}/tbhb-dev/tbhbdev-${{ matrix.service }}
-      COMPOSE: ops/apps/${{ matrix.service }}/compose.yaml
+      COMPOSE: ops/apps/${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}/compose.yaml
       STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}
     steps:
       - name: Checkout the triggering commit with release history
@@ -406,7 +406,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          for service in db api workflows events web bff-web github-metrics; do
+          for service in db api workflows events web bff-web metrics github-metrics; do
             pkg="tbhbdev-$service"
             if gh api "/orgs/$OWNER/packages/container/$pkg" >/dev/null 2>&1; then
               gh api --method DELETE "/orgs/$OWNER/packages/container/$pkg"
