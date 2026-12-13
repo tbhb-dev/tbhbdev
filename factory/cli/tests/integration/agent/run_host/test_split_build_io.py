@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from tbhbdev.agent import credentials, lifecycle, process_group, runfiles
-from tbhbdev.agent.model import Invalid, RunPaths
+from tbhbdev.agent.model import RunPaths
 from tbhbdev.agent.run_host import dispatcher, execution, preflight, state
 from tbhbdev.testing.builders.agent_host_example import make_run
 from tbhbdev.testing.files import read_jsonl
@@ -20,8 +20,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pytest_mock import MockerFixture
-
-    from tbhbdev.agent.decisions.run_state import Group
 
 pytestmark = pytest.mark.usefixtures("host_run")
 
@@ -150,17 +148,15 @@ def test_split_skips_build_on_timeout(tmp_path: Path, mocker: MockerFixture) -> 
     assert (rc, [c["mode"] for c in read_jsonl(rec)]) == (124, ["plan"])
 
 
-def test_split_local_kill_during_planner_exit(
-    tmp_path: Path, mocker: MockerFixture
-) -> None:
-    stale_seen = threading.Event()
+def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
+    seen = threading.Event()
     orig_kill = process_group.kill_recorded
 
-    def _track(files: runfiles.RunFiles, recorded: Group) -> int:
+    def _track(*a: object, **kw: object) -> int:
         try:
-            return orig_kill(files, recorded)
+            return orig_kill(*a, **kw)  # type: ignore[arg-type]
         except process_group.StaleGroupError:
-            stale_seen.set()
+            seen.set()
             raise
 
     mocker.patch.object(
@@ -168,39 +164,28 @@ def test_split_local_kill_during_planner_exit(
     )
     orig_wait = execution.harness.wait_harness
     kill_rc: list[int] = []
-    kill_err: list[Exception] = []
     threads: list[threading.Thread] = []
 
-    def _kill_after_wait(r: state.Run, child: object) -> int:
+    def _kill(r: state.Run, child: object) -> int:
         rc = orig_wait(r, child)  # type: ignore[arg-type]
         assert r.files.path("phase").read_text() == "running"
         pgid = process_group.read_record(r.files).pgid
         assert process_group.identity(pgid) is None
-
-        def _run_kill() -> None:
-            try:
-                kill_rc.append(lifecycle.kill_local(r.files, 5))
-            except (Invalid, OSError, ValueError) as exc:
-                kill_err.append(exc)
-
-        thread = threading.Thread(target=_run_kill)
-        threads.append(thread)
-        thread.start()
-        assert stale_seen.wait(timeout=5)
+        t = threading.Thread(
+            target=lambda: kill_rc.append(lifecycle.kill_local(r.files, 5))
+        )
+        threads.append(t)
+        t.start()
+        assert seen.wait(timeout=5)
         return rc
 
     mocker.patch.object(
-        execution.harness,
-        "wait_harness",
-        autospec=True,
-        side_effect=_kill_after_wait,
+        execution.harness, "wait_harness", autospec=True, side_effect=_kill
     )
     try:
         rc, run, rec = _run_split(tmp_path, mocker)
     finally:
-        for thread in threads:
-            thread.join(timeout=5)
-    assert not kill_err
-    assert kill_rc == [0]
-    assert (rc, run.files.path("exit_code").read_text()) == (143, "143\n")
-    assert [c["mode"] for c in read_jsonl(rec)] == ["plan"]
+        for t in threads:
+            t.join(timeout=5)
+    assert (kill_rc, rc, [c["mode"] for c in read_jsonl(rec)]) == ([0], 143, ["plan"])
+    assert run.files.path("exit_code").read_text() == "143\n"

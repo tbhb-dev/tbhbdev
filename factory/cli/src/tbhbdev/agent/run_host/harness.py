@@ -5,7 +5,7 @@ import json
 import re
 import subprocess  # nosec B404
 import time
-from contextlib import ExitStack, nullcontext, suppress
+from contextlib import ExitStack, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -48,12 +48,9 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
-def _check_stop(run: Run) -> None:
+def _timeout_expired(run: Run) -> bool:
     if run.files.path("stop").exists(follow_symlinks=False):
         raise RunInterruptedError
-
-
-def _timeout_expired(run: Run) -> bool:
     if run.timeout_deadline is None or time.monotonic() < run.timeout_deadline:
         return False
     with suppress(OSError):
@@ -61,11 +58,8 @@ def _timeout_expired(run: Run) -> bool:
     return True
 
 
-def _cleanup_signals(stack: ExitStack, plan: object) -> AbstractContextManager[None]:
-    if plan is not None:
-        return process_group.defer_signals()
-    stack.enter_context(process_group.ignore_signals())
-    return nullcontext()
+def _cleanup_signal(plan: object) -> AbstractContextManager[None]:
+    return process_group.defer_signals() if plan else process_group.ignore_signals()
 
 
 def _phase_inputs(
@@ -88,7 +82,7 @@ def run_harness(
 ) -> int:
     starting = time.monotonic()
     active_request, paths, stop_start, out_name = _phase_inputs(run, prepared, plan)
-    value, executable = preflight.resolve_harness(run, paths, request=active_request)
+    value, executable = preflight.resolve_harness(run, paths)
     env = (
         value.env
         | prepared.delivery.env
@@ -109,11 +103,7 @@ def run_harness(
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
-    command = (
-        harness_command(run, prepared, value, executable, plan_model=plan[0])
-        if plan is not None
-        else harness_command(run, prepared, value, executable)
-    )
+    command = harness_command(run, prepared, value, executable, plan=plan)
     if preflight_only:
         log_hook_tools(run, prepared.paths)
         run.files.write("log", f"preflight ok: {executable}\n")
@@ -167,7 +157,6 @@ def run_harness(
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
     if _timeout_expired(run):
         return TIMEOUT_EXIT
-    _check_stop(run)
     start = time.time_ns()
     try:
         with process_group.defer_signals():
@@ -180,21 +169,21 @@ def run_harness(
         rc = wait_harness(run, child)
         return rc
     finally:
-        with _cleanup_signals(stack, plan):
-            if child is not None:
-                run.waited = time.monotonic()
-                run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
-                end = time.time_ns()
-                _stop_harness(run, prepared, child, handoff=plan is not None)
-                if events is not None and child.poll() is not None:
-                    agy.finish(
-                        run,
-                        events,
-                        out,
-                        interval=(start, end),
-                        rc=rc,
-                        version=env.get(LAUNCH_VERSION_ENV, "other"),
-                    )
+        stack.enter_context(_cleanup_signal(plan))
+        if child is not None:
+            run.waited = time.monotonic()
+            run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
+            end = time.time_ns()
+            _stop_harness(run, prepared, child, handoff=plan is not None)
+            if events is not None and child.poll() is not None:
+                agy.finish(
+                    run,
+                    events,
+                    out,
+                    interval=(start, end),
+                    rc=rc,
+                    version=env.get(LAUNCH_VERSION_ENV, "other"),
+                )
 
 
 def launch_version(harness: Harness, executable: str) -> dict[str, str]:
@@ -239,11 +228,9 @@ def harness_command(
     value: Policy,
     executable: str,
     *,
-    plan_model: str | None = None,
+    plan: tuple[str, Path] | None = None,
 ) -> tuple[str, ...]:
-    req = run.request
-    if plan_model is not None:
-        req = dataclasses.replace(req, model=plan_model)
+    req = dataclasses.replace(run.request, model=plan[0]) if plan else run.request
     paths = prepared.paths
     text = run.files.path("prompt").read_text()
     project = (
@@ -264,7 +251,7 @@ def harness_command(
         agy_brief=text,
         schema_file=str(schema) if schema_text is not None else None,
         schema_text=schema_text,
-        permission_mode="plan" if plan_model is not None else "bypassPermissions",
+        permission_mode="plan" if plan else "bypassPermissions",
     )
 
 

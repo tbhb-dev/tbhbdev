@@ -197,10 +197,8 @@ def _run_split_build(
     )
     if len(plan_files) != 1:
         run.files.write("log", f"split build: {len(plan_files)} plan files\n")
-        run.end_reason = (
-            1,
-            "no plan file" if not plan_files else "multiple plan files",
-        )
+        reason = "no plan file" if not plan_files else "multiple plan files"
+        run.end_reason = (1, reason)
         return 1, False
     plan_entry["plan_file"] = str(plan_files[0])
     run.files.write(
@@ -213,11 +211,8 @@ def _run_split_build(
     run.bazel_shutdown, run.deadline = None, math.inf
     build_started = time.monotonic()
     build_rc = harness.run_harness(run, prepared, stack)
-    run.sub_runs.append(
-        _sub_run(
-            "build", run.request.model, build_rc, build_started, run.files.path("out")
-        )
-    )
+    build = ("build", run.request.model, build_rc, build_started, run.files.path("out"))
+    run.sub_runs.append(_sub_run(*build))
     return build_rc, True
 
 

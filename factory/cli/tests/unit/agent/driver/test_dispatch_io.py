@@ -138,7 +138,9 @@ def _setup_record() -> runfiles.RunFiles:
     return files
 
 
-@pytest.mark.parametrize("case", [("shims", False), ("handoff", True)])
+@pytest.mark.parametrize(
+    "case", [("shims", False), ("handoff", True), ("running", True)]
+)
 @pytest.mark.usefixtures("remote")
 def test_kill_waits_past_the_setup_record_for_the_harness_group(
     monkeypatch: pytest.MonkeyPatch,
@@ -156,7 +158,7 @@ def test_kill_waits_past_the_setup_record_for_the_harness_group(
         process_group,
         "identity",
         autospec=True,
-        return_value=Group(4321, "current", "7"),
+        side_effect=[None] * (case[0] == "running") + [Group(4321, "current", "7")],
     )
     stop = mocker.patch.object(
         process_group, "stop_owned", autospec=True, return_value=True
@@ -172,41 +174,10 @@ def test_kill_waits_past_the_setup_record_for_the_harness_group(
         set_clock(monkeypatch, lambda: next(ticks) / 10, harness_starts)
         assert command("kill") == 0
     assert capsys.readouterr().err == ""
-    assert stop.call_args.args[1:] == (4321, 0)
-    identity.assert_called_once_with(4321)
-
-
-@pytest.mark.usefixtures("remote")
-def test_kill_waits_past_stale_running_group_while_locked(
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    files = _setup_record()
-    files.write("phase", "running")
-    files.write("launched", "\n")
-
-    identity = mocker.patch.object(
-        process_group,
-        "identity",
-        autospec=True,
-        side_effect=[None, Group(4321, "current", "7")],
-    )
-    stop = mocker.patch.object(
-        process_group, "stop_owned", autospec=True, return_value=True
-    )
-    ticks = iter(range(100))
-
-    def builder_starts(_: float) -> None:
-        files.write("pgid", '{"pgid": 4321, "boot": "current", "start": "7"}')
-
-    with runfiles.locked(files.path("run.lock")):
-        set_clock(monkeypatch, lambda: next(ticks) / 10, builder_starts)
-        assert command("kill") == 0
-    assert capsys.readouterr().err == ""
     assert files.path("stop").is_file()
     assert stop.call_args.args[1:] == (4321, 0)
-    assert identity.call_args_list == [mocker.call(1234), mocker.call(4321)]
+    expected = [1234, 4321] if case[0] == "running" else [4321]
+    assert [c.args[0] for c in identity.call_args_list] == expected
 
 
 @pytest.mark.usefixtures("remote")

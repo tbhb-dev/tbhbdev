@@ -7,7 +7,7 @@ from pathlib import Path
 from tbhbdev.agent import credentials
 from tbhbdev.agent import host_tools as agent_host_tools
 from tbhbdev.agent.bundle import home
-from tbhbdev.agent.model import Policy, Profile, RunPaths, RunRequest
+from tbhbdev.agent.model import Policy, Profile, RunPaths
 from tbhbdev.agent.run_host import environment
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.agent.run_host.state import GIT_TRACE_FILE
@@ -35,13 +35,7 @@ def announce_access(run: Run) -> None:
     run.files.write("log", notice + "\n")
 
 
-def resolve_harness(
-    run: Run,
-    paths: RunPaths,
-    *,
-    request: RunRequest | None = None,
-) -> tuple[Policy, str]:
-    active_request = request or run.request
+def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
     bundle_bin = home.bin_dir()
     shipped = () if bundle_bin is None else (str(bundle_bin),)
     account_path = ":".join(host_tools.account_path(paths.home))
@@ -62,14 +56,12 @@ def resolve_harness(
     if launchers is not None:
         tool_search = f"{launchers}:{tool_search}"
         search_path = f"{launchers}:{search_path}"
-    value = environment.build(
-        run.settings, run.host, active_request, paths, tool_search
-    )
+    value = environment.build(run.settings, run.host, run.request, paths, tool_search)
     executable = host_tools.resolve(
-        active_request.harness.value, search_path, follow_symlinks=False
+        run.request.harness.value, search_path, follow_symlinks=False
     )
     env = value.env | {"PATH": search_path}
-    if active_request.profile is Profile.BUILD:
+    if run.request.profile is Profile.BUILD:
         # Trace2 includes raw arguments, so keep it in the private run directory.
         env["GIT_TRACE2_EVENT"] = str(run.tmpdir / GIT_TRACE_FILE)
     value = dataclasses.replace(value, env=env)

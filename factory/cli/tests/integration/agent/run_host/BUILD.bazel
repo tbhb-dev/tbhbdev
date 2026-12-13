@@ -494,10 +494,7 @@ cli_py_test(
     name = "test_split_build_io",
     srcs = ["test_split_build_io.py"],
     imports = ["../../.."],
-    pyi_deps = [
-        "@cli_pip//pytest_mock",
-        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
-    ],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
