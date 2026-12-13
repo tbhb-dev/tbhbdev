@@ -7,6 +7,7 @@ import shlex
 import shutil
 import sys
 import tomllib
+from itertools import chain
 from typing import TYPE_CHECKING
 
 import pytest
@@ -59,11 +60,13 @@ def test_main_fails_when_only_the_statusline_step_fails(
 
 
 @pytest.mark.parametrize("launcher", ["entry", "live", "module"])
+@pytest.mark.parametrize("harness", ["claude", "codex", "antigravity"])
 def test_main_installs_the_git_hooks_and_every_harness(
     world: World,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     launcher: str,
+    harness: str,
 ) -> None:
     cli = world.bin / "tbhbdev"
     cli.write_text("#!/bin/sh\nexit 0\n")
@@ -81,25 +84,22 @@ def test_main_installs_the_git_hooks_and_every_harness(
     assert command.main([], "tbhbdev install") == 0
     out = capsys.readouterr().out
     guard = str(gh_shim.bin_dir() / "tbhbdev-next")
-    for harness, path in harness_paths(world).items():
-        assert f"wrote {path}\n" in out
-        config = json.loads(path.read_text())
-        registrations = (
-            config.values() if harness == "antigravity" else [config["hooks"]]
-        )
-        commands = [
-            shlex.split(handler["command"], comments=True)
-            for events in registrations
-            for groups in events.values()
-            for group in groups
-            for handler in group.get("hooks", [group])
-        ]
-        assert [argv for argv in commands if argv[1:3] == ["guard", "memory"]] == [
-            [guard, "guard", "memory", harness]
-        ]
-        cli_commands = [argv for argv in commands if argv[0] != guard]
-        assert cli_commands
-        assert all(argv[: len(invocation)] == invocation for argv in cli_commands)
+    path = harness_paths(world)[harness]
+    assert f"wrote {path}\n" in out
+    config = json.loads(path.read_text())
+    registrations = config.values() if harness == "antigravity" else [config["hooks"]]
+    events = chain.from_iterable(
+        registration.values() for registration in registrations
+    )
+    groups = chain.from_iterable(events)
+    handlers = chain.from_iterable(group.get("hooks", [group]) for group in groups)
+    commands = [shlex.split(handler["command"], comments=True) for handler in handlers]
+    assert [argv for argv in commands if argv[1:3] == ["guard", "memory"]] == [
+        [guard, "guard", "memory", harness]
+    ]
+    cli_commands = [argv for argv in commands if argv[0] != guard]
+    assert cli_commands
+    assert all(argv[: len(invocation)] == invocation for argv in cli_commands)
     assert (world.hooks / "commit-msg").is_file()
 
 
