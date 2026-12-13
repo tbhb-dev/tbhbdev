@@ -20,6 +20,9 @@ pkg_tar(
     srcs = ["//factory/metrics/cmd/tbhbdev-metrics"],
     mode = "0555",
     package_dir = "/",
+    # The Compose healthchecks run /github-metrics, the path the previous image
+    # has, so a rollback to its digest still passes the probe.
+    symlinks = {"/github-metrics": "/tbhbdev-metrics"},
 )
 
 # The Bolt store lives here. A named volume copies the owner of this directory,

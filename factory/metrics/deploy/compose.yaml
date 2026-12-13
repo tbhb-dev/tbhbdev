@@ -41,7 +41,7 @@ services:
       - edge
       - metrics
     healthcheck:
-      test: ["CMD", "/tbhbdev-metrics", "-healthcheck"]
+      test: ["CMD", "/github-metrics", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3

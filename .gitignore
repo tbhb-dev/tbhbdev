@@ -55,5 +55,6 @@ coverage.xml
 /factory/cli/mutants/
 *.pyc
 
-# Local metrics deployment secrets.
+# Local metrics deployment secrets, including the pre-rename directory.
+/factory/github-metrics/deploy/secrets/
 /factory/metrics/deploy/secrets/

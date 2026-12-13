@@ -119,6 +119,7 @@ jobs:
           for component in $COMPONENTS; do
             name=${component##*/}
             if [[ $name == bff ]]; then name=bff-web; fi
+            if [[ $name == metrics ]]; then name=github-metrics; fi
             bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
               --format='%(refname:short)' "refs/tags/$component/v*")
