@@ -109,22 +109,10 @@ def test_edit_outside_checkout_keeps_attribution_and_sets_org_fields(
     def graphql(query: str, variables: dict[str, list[dict[str, str]]]) -> object:
         if "issueFields(" in query:
             return {"data": {"organization": {"issueFields": {"nodes": declarations}}}}
-        if "setIssueFieldValue" in query:
-            saved.update(
-                {
-                    field["fieldId"]: field["singleSelectOptionId"]
-                    for field in variables["fields"]
-                }
-            )
-            return {"data": {"setIssueFieldValue": {"issue": {"id": "I7"}}}}
-        assert "issueFieldValues" in query
-        nodes = [
-            {"field": {"name": name}, "selected": value}
-            for name, value in saved.items()
-        ]
-        return {
-            "data": {"repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}}
-        }
+        assert "setIssueFieldValue" in query
+        for field in variables["fields"]:
+            saved[field["fieldId"]] = field["singleSelectOptionId"]
+        return {"data": {"setIssueFieldValue": {"issue": {"id": "I7"}}}}
 
     def vale(argv: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
         assert "BasedOnStyles = Vale" in (cwd / ".vale.ini").read_text()
@@ -159,11 +147,8 @@ def test_edit_outside_checkout_keeps_attribution_and_sets_org_fields(
         "Readiness=Ready",
     ]
     assert cli.main(argv) == 0
-    stored = api.graphql("issueFieldValues", {})["data"]["repository"]["issue"][
-        "issueFieldValues"
-    ]["nodes"]
 
     assert issue["body"].endswith(f"\n\n{footer}")
     assert "New paragraph." in issue["body"]
-    assert {field["field"]["name"]: field["selected"] for field in stored} == fields
+    assert saved == fields
     assert len(checked) == 2
