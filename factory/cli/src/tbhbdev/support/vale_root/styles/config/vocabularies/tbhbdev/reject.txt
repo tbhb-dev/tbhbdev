@@ -1,1 +1,0 @@
-../../../../../../../../../../.vale/config/vocabularies/tbhbdev/reject.txt

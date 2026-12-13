@@ -3,6 +3,7 @@
 
 """Tests for shared CLI tools."""
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -456,3 +457,28 @@ def test_gh_command_raises_one_error_with_the_exit_code_and_output(
     assert error.value.returncode == 4
     assert error.value.stdout == b"reply\n"
     assert error.value.stderr == b"denied\n"
+
+
+_TOP = Path(__file__).resolve().parents[5]
+
+
+@pytest.mark.skipif(
+    not (_TOP / ".vale.ini").is_file() or not (_TOP / "mise.toml").is_file(),
+    reason="the repository's Vale files are not here",
+)
+def test_packaged_vale_config_matches_the_repository() -> None:
+    packaged = vale.PACKAGED
+    assert (packaged / vale.PACKAGED_INI).read_text() == (
+        _TOP / ".vale.ini"
+    ).read_text()
+    pin = re.search(r'^vale = "(.+)"$', (_TOP / "mise.toml").read_text(), re.MULTILINE)
+    assert pin
+    assert pin[1] in (packaged / vale.PACKAGED_PINS).read_text()
+    styles = packaged / vale.PACKAGED_STYLES
+    # The tests, IMPORT-MAP and README beside the rules stay out of the wheel.
+    kept = sorted(p.relative_to(styles) for p in styles.rglob("*") if p.is_file())
+    assert kept
+    for name in kept:
+        # The end-of-file hook may add the final newline to the copy.
+        copy = (styles / name).read_text().rstrip()
+        assert copy == (_TOP / ".vale" / name).read_text().rstrip()

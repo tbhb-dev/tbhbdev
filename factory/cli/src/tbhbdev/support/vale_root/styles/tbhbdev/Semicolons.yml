@@ -1,1 +1,7 @@
-../../../../../../../../.vale/tbhbdev/Semicolons.yml
+---
+extends: existence
+message: "Replace the semicolon with a period or a conjunction."
+level: error
+nonword: true
+tokens:
+  - ';'
