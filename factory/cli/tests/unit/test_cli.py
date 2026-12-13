@@ -396,6 +396,89 @@ def test_reopen_writes_to_github(
     )
 
 
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (
+            ["update", "--state", "closed", "--if-version", "1"],
+            "version mismatch: expected 1, got 2",
+        ),
+        (["reopen"], "issue example/demo#2 is already open"),
+    ],
+)
+def test_github_write_refusals_do_not_write(
+    args: list[str],
+    message: str,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client = mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True
+    ).return_value
+    client.rest.return_value = {"state": "open", "version": 2}
+    audit = mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
+
+    assert cli.main(["issue", args[0], "example/demo#2", *args[1:]]) == 1
+    assert capsys.readouterr() == ("", f"tbhbdev issue: {message}\n")
+    client.rest.assert_called_once_with("GET", "/repos/example/demo/issues/2")
+    client.graphql.assert_not_called()
+    audit.assert_not_called()
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_github_title_update_scans_after_clean_vale_result(
+    refused: bool,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
+) -> None:
+    client = mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True
+    ).return_value
+    title = "Readers can retry reports"
+    current = {"title": "Old title", "state": "open", "version": 2}
+    updated = current | {"title": title}
+    client.rest.side_effect = [
+        current,
+        {"full_name": "example/demo", "visibility": "public"},
+        updated,
+    ]
+    lint = mocker.patch(
+        "tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[]
+    )
+    scan = mocker.patch(
+        "tbhbdev.issue.title.content.check_text",
+        autospec=True,
+        side_effect=issues.Refused("unsafe title") if refused else None,
+    )
+    audit = mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
+
+    command = ["issue", "update", "example/demo#2", "--title", title]
+    assert cli.main([*command, "--if-version", "2"]) == int(refused)
+    lint.assert_called_once_with([title], 1, vale_only=True)
+    scan.assert_called_once()
+    api, text, source, visibility = scan.call_args.args
+    assert (api, text, source, visibility) == (client, title, "issue title", "PUBLIC")
+    assert scan.call_args.kwargs == {"repo": "example/demo"}
+    reads = [
+        mocker.call("GET", "/repos/example/demo/issues/2"),
+        mocker.call("GET", "/repos/example/demo"),
+    ]
+    captured = capsys.readouterr()
+    if refused:
+        assert captured == ("", "tbhbdev issue: unsafe title\n")
+        assert client.rest.call_args_list == reads
+        audit.assert_not_called()
+    else:
+        assert captured.err == ""
+        assert json.loads(captured.out) == {"dry_run": False, "issue": updated}
+        assert client.rest.call_args_list == [
+            *reads,
+            mocker.call("PATCH", "/repos/example/demo/issues/2", {"title": title}),
+        ]
+        audit.assert_called_once()
+    client.graphql.assert_not_called()
+
+
 def test_github_title_update_refuses_a_vale_error_before_any_request(
     capsys: pytest.CaptureFixture[str],
     mocker: MockerFixture,
