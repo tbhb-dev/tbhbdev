@@ -235,7 +235,9 @@ func TestExportErrorHandlerLogsOncePerError(t *testing.T) {
 	var logs bytes.Buffer
 
 	handler := exportErrorHandler(t.Context(), slog.New(slog.NewJSONHandler(&logs, nil)))
-	unreachable := fmt.Errorf("send: %w", &net.OpError{Op: "dial", Net: "tcp", Source: nil, Addr: nil, Err: errors.ErrUnsupported})
+	unreachable := fmt.Errorf("send: %w", &net.OpError{
+		Op: "dial", Net: "tcp", Source: nil, Addr: nil, Err: errors.ErrUnsupported,
+	})
 
 	for range 10 {
 		handler(unreachable)
@@ -247,6 +249,15 @@ func TestExportErrorHandlerLogsOncePerError(t *testing.T) {
 	assertExportFailed(t, &logs, "rejected")
 	handler(unreachable)
 	assertLogs(t, &logs, "")
+
+	// Past the bound the remembered set is cleared, so an error evicted that way is logged again.
+	for i := range maxExportErrors {
+		handler(fmt.Errorf("%w: %d", errRejected, i))
+	}
+
+	logs.Reset()
+	handler(errRejected)
+	assertExportFailed(t, &logs, "rejected")
 }
 
 func assertExportFailed(t *testing.T, logs *bytes.Buffer, class string) {
