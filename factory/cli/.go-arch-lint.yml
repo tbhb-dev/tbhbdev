@@ -58,6 +58,7 @@ components:
   pr: {in: internal/domain/pr}
   release_ci: {in: cmd/tbhbdev-next-release-ci}
   releaseverify: {in: cmd/releaseverify}
+  report: {in: internal/domain/report}
   repo: {in: internal/domain/repo}
   worktree: {in: internal/adapters/worktree}
 
@@ -86,5 +87,6 @@ deps:
   pr: {mayDependOn: [pr]}
   release_ci: {mayDependOn: [release_ci, cmdrelease, contentports, githubcontent], canUse: [content]}
   releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}
+  report: {mayDependOn: [report], canUse: [rapid]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
   worktree: {mayDependOn: [worktree], canUse: [testscript, testkit]}
