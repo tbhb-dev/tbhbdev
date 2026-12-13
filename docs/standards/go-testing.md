@@ -111,5 +111,3 @@ Cite the Go test that drives the timer or goroutine. Check for no effect before 
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Testing the Go command-line tool](../../factory/docs/designs/go-cli-bootstrap/L-testing.md)
-- [Test doubles and loop models](../../factory/docs/designs/go-cli-bootstrap/M-test-doubles-and-models.md)

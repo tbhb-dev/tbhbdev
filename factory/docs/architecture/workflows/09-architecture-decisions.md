@@ -17,4 +17,4 @@ The repository records one decision for the workflows worker:
 
 - [The worker reads its settings from flags only](decisions/0001-the-worker-reads-its-settings-from-flags-only.md)
 
-The worker follows the Go command-line [design](../../designs/go-cli-bootstrap/README.md): business rules stay in plain Go code and stay the same when Temporal takes over scheduling and retries. Record another decision when the worker gains its first factory workflow, and link it here.
+The worker follows the Go command-line design: business rules stay in plain Go code and stay the same when Temporal takes over scheduling and retries. Record another decision when the worker gains its first factory workflow, and link it here.

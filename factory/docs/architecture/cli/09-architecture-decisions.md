@@ -16,7 +16,7 @@ Runtime configuration validation in `factory/config` uses typed Go methods and a
 
 ### Decision and rationale
 
-`tbhbdev-next` runs on fast paths such as harness hooks and command dispatch where startup latency and binary size matter. Benchmarking five validation approaches on a single-port schema (Go 1.27.3, `darwin/arm64`, `cgo` off) showed that standard-library Go methods don't add external modules, produce the smallest binary, and perform the least package initialization work. See [Validation costs](../../designs/go-cli-bootstrap/D-validation.md) for the probe setup and measurements.
+`tbhbdev-next` runs on fast paths such as harness hooks and command dispatch where startup latency and binary size matter. Benchmarking five validation approaches on a single-port schema (Go 1.27.3, `darwin/arm64`, `cgo` off) showed that standard-library Go methods don't add external modules, produce the smallest binary, and perform the least package initialization work.
 
 | Approach | External modules | Binary bytes | Init ms | Median spawn ms |
 | --- | ---: | ---: | ---: | ---: |

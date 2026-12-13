@@ -47,13 +47,6 @@ _GO_TEST = re.compile(
     r'name\s*=\s*"([\w.-]+)"|\s*name\s*=\s*"(go_format_test)")',
     re.MULTILINE,
 )
-_DESIGN = "factory/docs/designs/go-cli-bootstrap"
-_CLI_DESIGN = (
-    f"A2 `{_DESIGN}/E-modules-and-bazel.md`",
-    f"A5 `{_DESIGN}/J-boundaries.md`",
-    f"A6 `{_DESIGN}/C-output-and-errors.md`",
-    f"A8 `{_DESIGN}/D-configuration.md`",
-)
 
 
 def _checkout_paths(names: list[str]) -> set[PurePosixPath]:
@@ -138,12 +131,14 @@ def _pages(files: set[PurePosixPath], *, cli: bool) -> list[str]:
     standards = STANDARDS + (CLI_STANDARDS if cli else ())
     pages = [f"- `docs/standards/{page}`" for page in standards]
     if cli:
-        architecture = _CLI_ARCHITECTURE
         docs = sorted(
-            p for p in files if p.is_relative_to(architecture) and p.suffix == ".md"
+            p
+            for p in files
+            if p.is_relative_to(_CLI_ARCHITECTURE) and p.suffix == ".md"
         )
-        pages.extend(("", "Read the command-line architecture guidance."))
-        pages.extend(f"- {page}" for page in ([f"`{p}`" for p in docs] or _CLI_DESIGN))
+        if docs:
+            pages.extend(("", "Read the command-line architecture guidance."))
+            pages.extend(f"- `{p}`" for p in docs)
     return pages
 
 

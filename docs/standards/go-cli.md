@@ -21,8 +21,7 @@ Stable rule IDs (`go-cli-NNN`) let reviews and build briefs cite the same obliga
 ## Scope
 
 This standard covers each command in the tree of every Go binary in this repository. That includes service binaries.
-The [human command-line experience](ux-cli-human.md), [agent command-line experience](ux-cli-agent.md), and [configuration](configuration.md) standards set the output, input, and settings these commands use.
-The [output and exit status design](../../factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md) sets the exit classes.
+The [human command-line experience](ux-cli-human.md), [agent command-line experience](ux-cli-agent.md), and [configuration](configuration.md) standards set the output, input, exit classes, and settings these commands use.
 
 ## Rules
 
@@ -34,7 +33,7 @@ The [output and exit status design](../../factory/docs/designs/go-cli-bootstrap/
 | `go-cli-004` | `must` | Build the tree without reading configuration, credentials, or the network, and defer those reads to the command's run function. | Help, version, and completion work with a broken environment. | Pull request review |
 | `go-cli-005` | `must` | Give each command a runner argument that a test can replace, and keep the parsing in the constructor separate from the work in the runner. | A test checks the parsed request without running the command. | Pull request review |
 | `go-cli-006` | `must` | Copy into a command's options only the factory fields that the command uses, and pass domain code values instead of the factory. | The options show a command's dependencies, and domain code has no import of the command layer. | `go_arch_lint_test` and pull request review |
-| `go-cli-007` | `must` | Name each runnable path `<noun> <verb>` or `<noun> <noun> <verb>`, using nouns from the [command vocabulary](../../factory/docs/designs/go-cli-bootstrap/S-command-vocabulary.md#nouns). | Callers can predict a command's path. | Pull request review |
+| `go-cli-007` | `must` | Name each runnable path `<noun> <verb>` or `<noun> <noun> <verb>`, using nouns from the command vocabulary. | Callers can predict a command's path. | Pull request review |
 | `go-cli-008` | `must` | Return errors from the runner to the shared exit function in `internal/cli`, and call `os.Exit` and `fmt.Print*` from no command. | One function maps each error to its exit class and writes each diagnostic once. | Pull request review |
 | `go-cli-009` | `must` | Exercise each changed command as a built binary through `testscript`, and compare each stream and the exit status. | A linked process shows the real arguments, streams, and status. | [Linked binary check](go-testing.md#linked-binary-check) |
 
@@ -56,4 +55,3 @@ This standard has no exceptions.
 - [Human command-line experience](ux-cli-human.md)
 - [Command-line UX for agents](ux-cli-agent.md)
 - [Configuration standard](configuration.md)
-- [Command construction design](../../factory/docs/designs/go-cli-bootstrap/B-commands-and-tests.md)

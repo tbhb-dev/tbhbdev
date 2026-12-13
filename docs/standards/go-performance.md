@@ -50,4 +50,3 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Telemetry and startup design](../../factory/docs/designs/go-cli-bootstrap/F-telemetry-and-startup.md)

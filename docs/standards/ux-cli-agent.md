@@ -62,5 +62,3 @@ Reviewers use these cases to check the changed command against the rules.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Output and errors design](../../factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md)
-- [Command and UX test kit plan](../../factory/docs/designs/go-cli-bootstrap/H-bootstrap-tooling.md)

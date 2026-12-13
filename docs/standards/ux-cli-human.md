@@ -53,7 +53,7 @@ This standard applies to help and human-facing behavior for Go command-line resu
 
 ## How it's checked
 
-Use the fixture case in each rule to check the behavior. For each runnable command, compare terminal and piped output on both streams for success and for each documented exit class. Until the kit provides the fixtures, reviewers check each case against the changed command and its tests. [Terminal output design](../../factory/docs/designs/go-cli-bootstrap/Q-ux-standards.md#terminal-output-for-people) · [Command and UX test kit plan](../../factory/docs/designs/go-cli-bootstrap/H-bootstrap-tooling.md#test-tooling-and-shared-packages)
+Use the fixture case in each rule to check the behavior. For each runnable command, compare terminal and piped output on both streams for success and for each documented exit class. Until the kit provides the fixtures, reviewers check each case against the changed command and its tests.
 
 ## Exceptions
 
@@ -62,4 +62,3 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Output and exit status design](../../factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md)
