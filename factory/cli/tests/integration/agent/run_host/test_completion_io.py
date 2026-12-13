@@ -704,3 +704,57 @@ def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
     run.files.write("log", "x" * 500 + "\n")
     assert host_completion.finish(run, None, None, 101) == 101
     assert end_row(run)["error_tail"] == ["x" * 300]
+
+
+def test_finished_run_without_provider_usage_marks_account_usage_unmeasured(
+    tmp_path: Path,
+) -> None:
+    run = make_run(tmp_path)
+    assert host_completion.finish(run, None, None, 0) == 0
+    account_usage = cast("dict[str, object]", end_row(run)["account_usage"])
+    assert account_usage["run_id"] == run.files.name
+    assert account_usage["account"] == run.request.account
+    assert account_usage["status"] == "unmeasured"
+    assert account_usage["measured"] is False
+    assert (account_usage["measured_units"], account_usage["slices"]) == (None, [])
+
+
+def test_finished_run_exports_reconciled_provider_slices_and_ignores_modeled(
+    tmp_path: Path,
+) -> None:
+    run = make_run(tmp_path)
+    payload = {
+        "bins": [
+            {
+                "source": "modeled",
+                "started_at": 0.0,
+                "ended_at": 40.0,
+                "charged_units": 500.0,
+                "measured": True,
+                "windows": [
+                    {"reset_start": 0.0, "reset_end": 40.0, "allowance": 500.0}
+                ],
+            },
+            {
+                "source": "provider",
+                "started_at": 10.0,
+                "ended_at": 35.0,
+                "charged_units": 25.0,
+                "windows": [
+                    {"reset_start": 0.0, "reset_end": 20.0, "allowance": 50.0},
+                    {"reset_start": 20.0, "reset_end": 40.0, "allowance": 100.0},
+                ],
+            },
+        ]
+    }
+    run.files.write("provider-usage.json", json.dumps(payload))
+    assert host_completion.finish(run, None, None, 0) == 0
+    account_usage = cast("dict[str, object]", end_row(run)["account_usage"])
+    assert (account_usage["status"], account_usage["measured"]) == ("measured", True)
+    assert account_usage["measured_units"] == 25.0
+    assert account_usage["allowance_share"] == pytest.approx(0.35)
+    slices = cast("list[dict[str, object]]", account_usage["slices"])
+    assert [(s["charged_units"], s["allowance"]) for s in slices] == [
+        (10.0, 50.0),
+        (15.0, 100.0),
+    ]

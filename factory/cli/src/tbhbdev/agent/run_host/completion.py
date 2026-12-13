@@ -215,8 +215,14 @@ def run_outcome(run: Run, rc: int) -> JSON:
     with suppress(OSError):
         lines = run.files.path(build_events.COUNTS_SUFFIX).read_text().splitlines()
         bazel, first_bazel = build_events.run_summary(lines)
+    provider_usage: str | None = None
+    with suppress(OSError):
+        provider_usage = run.files.path(run_usage.PROVIDER_USAGE_SUFFIX).read_text()
     outcome: JSON = {
         "usage": usage,
+        "account_usage": run_usage.collect_account_slices(
+            run.files.name, run.request.account, provider_usage
+        ),
         "bazel": bazel,
         "first_bazel": first_bazel,
         "phase_seconds": phases,
