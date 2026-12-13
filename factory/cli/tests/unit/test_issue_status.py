@@ -80,7 +80,6 @@ def test_issue_inventory_finishes_with_one_request_per_repository(
             "blockedBy": empty,
             "blocking": empty,
             "relatesTo": empty,
-            "timelineItems": empty,
         }
         for row in page["nodes"]:
             row.update(
@@ -105,6 +104,55 @@ def test_issue_inventory_finishes_with_one_request_per_repository(
     assert second["address"] == "octo/other#7"
     assert second["id"] is None
     assert (status, result["complete"]) == (2, False)
+
+
+def test_issue_list_uses_cached_parent_without_extra_fetch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = Path(__file__).with_name("testdata") / "issue_reads.json"
+    replies = json.loads(path.read_text(encoding="utf-8"))["replies"]
+    empty = replies["empty connection"]["data"]["node"]["page"]
+    page = replies["first issue only"]["data"]["repository"]["page"]
+    issue = page["nodes"][0]
+    issue.update(
+        {
+            "issueFieldValues": replies["first issue fields"]["data"]["node"]["page"],
+            "labels": empty,
+            "subIssues": empty,
+            "blockedBy": empty,
+            "blocking": empty,
+            "relatesTo": empty,
+            "parent": {"number": 7, "repository": {"nameWithOwner": "octo/other"}},
+        }
+    )
+    queries_seen: list[str] = []
+
+    def graphql(_client: object, query: str, variables: dict[str, object]) -> object:
+        queries_seen.append(query)
+        assert "page: issues(" in query
+        assert "parent {" in query
+        assert variables == {"owner": "octo", "name": "demo", "cursor": None}
+        return {"data": {"repository": {"page": page}}}
+
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    status = cli.main(
+        [
+            "issue",
+            "list",
+            "--repo",
+            "octo/demo",
+            "--include",
+            "relations",
+            "--fresh",
+            "--json",
+        ]
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert (status, result["complete"], len(queries_seen)) == (0, True, 1)
+    assert result["issues"][0]["relations"]["parent"] == "octo/other#7"
 
 
 _CREATE_REPO = "tbhb-dev/tbhbdev"

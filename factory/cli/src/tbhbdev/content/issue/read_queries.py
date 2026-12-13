@@ -37,20 +37,13 @@ FIELD_KEYS = ("text", "number", "date", "selected", "multi")
 ENDPOINT = "number repository { nameWithOwner }"
 RELATIONS = ("subIssues", "blockedBy", "blocking", "relatesTo")
 COMMENT_FIELDS = "id body updatedAt"
-TRANSITIONS = (
-    "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"
-)
-TRANSITION_TYPES = ", itemTypes: [CLOSED_EVENT, REOPENED_EVENT]"
 CLOSED_PRS = ", includeClosedPrs: true"
 
 
 def inventory_query(sections: Sequence[str], filters: Collection[str]) -> str:
     """Build a repository query with the requested first pages of issue details."""
     fields = {"issueFieldValues": FIELD_VALUES, "labels": "name"}
-    options = {
-        "timelineItems": TRANSITION_TYPES,
-        "closedByPullRequestsReferences": CLOSED_PRS,
-    }
+    options = {"closedByPullRequestsReferences": CLOSED_PRS}
     parent = ""
     if {"notes", "runs"}.intersection(sections) or {"run", "pr"}.intersection(filters):
         fields["comments"] = COMMENT_FIELDS
@@ -59,8 +52,6 @@ def inventory_query(sections: Sequence[str], filters: Collection[str]) -> str:
         parent = f"parent {{ {ENDPOINT} }}"
     if "pr" in filters:
         fields["closedByPullRequestsReferences"] = ENDPOINT
-    if "transitions" in sections:
-        fields["timelineItems"] = TRANSITIONS
     # Keep each repository page small enough to include the first nested pages.
     nested = " ".join(
         f"{field}(first: 10{options.get(field, '')}) {{ nodes {{ {shape} }}"
