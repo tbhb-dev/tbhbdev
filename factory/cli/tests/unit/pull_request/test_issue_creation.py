@@ -9,7 +9,7 @@ from uuid import UUID
 lazy from pathlib import Path
 
 import pytest
-lazy from pytest_mock import MockerFixture
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev.pull_request import issue_creation
 lazy from tbhbdev.content.issue_client import IssueRef
@@ -558,14 +558,8 @@ def test_create_change_validates_prose_with_vet(
     github: FakeGitHub,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    mocker: MockerFixture,
 ) -> None:
-    lint = mocker.patch.object(
-        issue_creation.close.vet,
-        "lint",
-        autospec=True,
-        return_value=issue_creation.close.vet.CheckResult(),
-    )
+    lint = cast("MockType", issue_creation.close.vet.lint)
     prose = (
         "## Change\n\nInstall the new certificate and reload the proxy service.\n\n"
         "## Rollback\n\nRestore the previous certificate and reload the proxy.\n\n"
