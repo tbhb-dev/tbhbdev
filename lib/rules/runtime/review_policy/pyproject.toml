@@ -18,7 +18,7 @@ dependencies = [
   "httpx2==2.18.1",
   "jsonschema[format]==4.26.0",
   "onepasswordconnectsdk==2.1.1",
-  "psycopg[binary]==3.3.9",
+  "psycopg[binary]==3.3.10",
   "pyyaml==6.0.4",
   "tomlkit==0.15.3",
 ]
