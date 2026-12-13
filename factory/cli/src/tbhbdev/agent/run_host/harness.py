@@ -49,7 +49,18 @@ from tbhbdev.support.files import open_log
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 if TYPE_CHECKING:
+    from tbhbdev.agent.model import RunRequest
     from tbhbdev.agent.run_host.state import Prepared, Run
+
+
+def _phase_inputs(
+    run: Run, prepared: Prepared, plan: tuple[str, Path] | None
+) -> tuple[RunRequest, RunPaths, str | None, str]:
+    if plan is None:
+        return run.request, prepared.paths, prepared.start, "out"
+    req = dataclasses.replace(run.request, model=plan[0])
+    paths = dataclasses.replace(prepared.paths, plans_dir=str(plan[1]))
+    return req, paths, None, "plan.out"
 
 
 def run_harness(
@@ -61,14 +72,7 @@ def run_harness(
     plan: tuple[str, Path] | None = None,
 ) -> int:
     starting = time.monotonic()
-    active_request = (
-        dataclasses.replace(run.request, model=plan[0]) if plan else run.request
-    )
-    paths = (
-        dataclasses.replace(prepared.paths, plans_dir=str(plan[1]))
-        if plan
-        else prepared.paths
-    )
+    active_request, paths, stop_start, out_name = _phase_inputs(run, prepared, plan)
     value, executable = preflight.resolve_harness(run, paths, request=active_request)
     env = (
         value.env
@@ -90,12 +94,10 @@ def run_harness(
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
-    command = harness_command(
-        run,
-        prepared,
-        value,
-        executable,
-        **({"plan_model": plan[0]} if plan else {}),
+    command = (
+        harness_command(run, prepared, value, executable, plan_model=plan[0])
+        if plan is not None
+        else harness_command(run, prepared, value, executable)
     )
     if preflight_only:
         log_hook_tools(run, prepared.paths)
@@ -111,10 +113,10 @@ def run_harness(
             prepared.paths.worktree,
             run.files,
             run.tmpdir,
-            prepared.start if plan is None else None,
+            stop_start,
         )
     )
-    out = stack.enter_context(run.files.path("plan.out" if plan else "out").open("w"))
+    out = stack.enter_context(run.files.path(out_name).open("w"))
     events = (
         stack.enter_context(
             (run.tmpdir / "agy-output.jsonl").open(

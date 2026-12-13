@@ -170,17 +170,13 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
 def _sub_run(
     phase: str, model: str, rc: int, started: float, out_path: Path
 ) -> dict[str, object]:
-    try:
-        out_text = out_path.read_text(errors="replace")
-        usage = run_usage.parse(Harness.CLAUDE, "", out_text)
-    except OSError:
-        usage = run_usage.unreported()
+    out_text = out_path.read_text(errors="replace")
     return {
         "phase": phase,
         "model": model,
         "exit_code": rc,
         "duration_seconds": time.monotonic() - started,
-        "usage": usage,
+        "usage": run_usage.parse(Harness.CLAUDE, "", out_text),
     }
 
 
