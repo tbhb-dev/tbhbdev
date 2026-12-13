@@ -98,7 +98,7 @@ def test_enforcement(tmp_path: Path) -> None:
     assert _std_errs(tmp_path / "other", retired) == []
 
     assert _std_errs(tmp_path / "reg_ok", cited, {"//a:b_test"}) == []
-    assert _std_errs(tmp_path / "uncited", GOOD, {"//a:b_test"}) == []
+    assert _std_errs(tmp_path / "unused", GOOD, {"//a:b_test"}) == []
     errs = _std_errs(tmp_path / "unknown", cited, {"//a:c_test"})
     assert any("unknown check //a:b_test" in e for e in errs)
 
