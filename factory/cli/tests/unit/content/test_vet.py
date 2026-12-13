@@ -6,7 +6,7 @@ import pytest
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cue_runtime
-from tbhbdev.content import vet
+from tbhbdev.content import issue_client, vet
 from tbhbdev.content.issue.edit import IssueEdit, _patch_sections, edit_issue
 from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.content.model import Refused, normalize
@@ -583,3 +583,111 @@ def test_edit_issue_retype_epic_to_chore_removes_forbidden_section(
     assert dry["changed_keys"] == ["body", "type"]
     payload = cast("JSON", dry["payload"])
     assert "## Acceptance criteria" not in str(payload["body"])
+
+
+class _EditIssueClient:
+    def __init__(self, issue_data: JSON) -> None:
+        self.patched = False
+        self.issue = issue_data
+
+    def rest(self, method: str, path: str, payload: JSON | None = None) -> JSON:
+        if method == "GET":
+            if path == "/repos/example/demo":
+                return {"full_name": "example/demo", "visibility": "private"}
+            return dict(self.issue)
+        assert method == "PATCH"
+        assert payload is not None
+        self.patched = True
+        self.issue.update(payload)
+        if isinstance(version := self.issue.get("version"), int):
+            self.issue["version"] = version + 1
+        return dict(self.issue)
+
+    def graphql(self, *_args: object, **_kwargs: object) -> JSON:
+        return {}
+
+
+def _legacy_defect() -> JSON:
+    return {
+        "number": 12,
+        "title": "Legacy defect",
+        "body": (
+            "## Outcome\n\nOld.\n\n"
+            '```json tbhbdev-record\n{"version": 1, '
+            '"values": {"Severity": "SEV2", "Priority": "P1"}}\n```\n'
+        ),
+        "version": 1,
+    }
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_edit_issue_field_only_skips_prose_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
+    ref = IssueRef("example", "demo", 7)
+    client = _EditIssueClient(_legacy_defect())
+    vale = mocker.patch.object(
+        issue_client,
+        "vale_errors",
+        autospec=True,
+        return_value=[(1, "project.Rule: Avoid it.")],
+    )
+    dry = edit_issue(
+        ref, IssueEdit(fields={"Work status": "Todo"}), client=client, dry_run=True
+    )
+    assert dry["changed_keys"] == ["body"]
+    assert '"Work status": "Todo"' in str(cast("JSON", dry["payload"])["body"])
+    vale.assert_not_called()
+
+    res = edit_issue(ref, IssueEdit(fields={"Work status": "Todo"}), client=client)
+    assert res["changed_keys"] == ["body"]
+    assert client.patched
+    vale.assert_not_called()
+
+    cleared = edit_issue(
+        ref, IssueEdit(clear_fields=("Severity",)), client=client, dry_run=True
+    )
+    assert cleared["changed_keys"] == ["body"]
+    vale.assert_not_called()
+
+    vale.side_effect = FileNotFoundError
+    outside_repo = edit_issue(
+        ref, IssueEdit(fields={"Work status": "Done"}), client=client, dry_run=True
+    )
+    assert outside_repo["changed_keys"] == ["body"]
+    vale.assert_not_called()
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_edit_issue_body_edit_runs_prose_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
+    ref = IssueRef("example", "demo", 7)
+    client = _EditIssueClient(_legacy_defect())
+    vale = mocker.patch.object(
+        issue_client,
+        "vale_errors",
+        autospec=True,
+        return_value=[(1, "project.Rule: Avoid it.")],
+    )
+    with pytest.raises(Refused, match=r"\nline 1: vale project\.Rule: Avoid it\."):
+        edit_issue(
+            ref,
+            IssueEdit(sections={"Outcome": "Bad; prose."}),
+            client=client,
+            dry_run=True,
+        )
+    assert vale.call_count == 1
+    assert not client.patched
+
+    with pytest.raises(Refused, match=r"\nline 1: vale project\.Rule: Avoid it\."):
+        edit_issue(
+            ref,
+            IssueEdit(
+                sections={"Outcome": "Bad; prose."}, fields={"Work status": "Todo"}
+            ),
+            client=client,
+        )
+    assert not client.patched

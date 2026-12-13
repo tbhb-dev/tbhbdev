@@ -147,9 +147,13 @@ def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str
     return payload, patch.title if patch.title is not None else str(cur_title), new_body
 
 
-def _scan_edit(api: Client, repo: str, payload: Json) -> None:
+def _scan_edit(api: Client, repo: str, payload: Json, *, prose_edited: bool) -> None:
+    # Only pass "issue body" when prose sections changed; field-only edits rewrite
+    # the trailing record fence and must still scan for secrets and private paths
+    # without running Vale on unchanged issue prose.
+    body_label = "issue body" if prose_edited else "issue record"
     texts = [
-        (cast("str", payload[key]), f"issue {key}")
+        (cast("str", payload[key]), body_label if key == "body" else f"issue {key}")
         for key in ("title", "body", "type")
         if key in payload
     ]
@@ -188,7 +192,7 @@ def edit_issue(
     def validate(_pending: Sequence[str]) -> None:
         if patch.issue_type is not None:
             _validate_type_change(api, current, patch.issue_type, eff_title, new_body)
-        _scan_edit(api, repo, payload)
+        _scan_edit(api, repo, payload, prose_edited=bool(patch.sections))
 
     out: Json = {
         "dry_run": dry_run,
