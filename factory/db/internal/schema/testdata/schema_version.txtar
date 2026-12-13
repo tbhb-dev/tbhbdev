@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+exec $DB_BINARY migrate up
+stdout '^migrated$'
+! stderr .
+
+exec $DB_BINARY check
+stdout '^current \(schema version 2\)$'
+! stderr .
+
+exec $DB_BINARY check --json
+stdout '^\{"database_schema_version":2,"result":"current","schema_version":1\}$'
+! stderr .

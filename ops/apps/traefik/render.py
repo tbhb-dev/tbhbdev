@@ -36,6 +36,9 @@ WILDCARD_ROUTER = "web"
 # The internal names resolve in private DNS only, so the DNS-01 propagation
 # check asks public resolvers.
 PUBLIC_RESOLVERS = ["1.1.1.1:53", "8.8.8.8:53"]
+COMPOSE_TEMPLATE = Path(__file__).with_name("compose.yaml.tmpl")
+DEFAULT_MEM_LIMIT = "256m"
+DEFAULT_OOM_SCORE_ADJ = 0
 
 
 def listen_address(value: str) -> str:
@@ -126,8 +129,27 @@ def routes(
     return {"http": {"routers": routers, "services": services}}
 
 
+def render_compose(
+    listen_addr: str, mem_limit_value: str | None, oom_score_adj_value: int | None
+) -> str:
+    """Render compose.yaml from the checked template."""
+    rendered = COMPOSE_TEMPLATE.read_text()
+    replacements = {
+        "{{TRAEFIK_LISTEN_ADDR}}": listen_addr,
+        "{{TRAEFIK_MEM_LIMIT}}": mem_limit_value or DEFAULT_MEM_LIMIT,
+        "{{TRAEFIK_OOM_SCORE_ADJ}}": str(
+            DEFAULT_OOM_SCORE_ADJ
+            if oom_score_adj_value is None
+            else oom_score_adj_value
+        ),
+    }
+    for placeholder, value in replacements.items():
+        rendered = rendered.replace(placeholder, value)
+    return rendered
+
+
 def main() -> None:
-    """Write the three files into the output directory."""
+    """Write the rendered files into the output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--listen-addr", type=listen_address, required=True)
     parser.add_argument("--domain", required=True, help="the public domain")
@@ -167,6 +189,9 @@ def main() -> None:
     if args.oom_score_adj is not None:
         env.append(f"TRAEFIK_OOM_SCORE_ADJ={args.oom_score_adj}")
     (args.out / "compose.env").write_text("\n".join(env) + "\n")
+    (args.out / "compose.yaml").write_text(
+        render_compose(args.listen_addr, args.mem_limit, args.oom_score_adj)
+    )
 
 
 if __name__ == "__main__":

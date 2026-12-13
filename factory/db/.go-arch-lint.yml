@@ -14,6 +14,7 @@ vendors:
   cobra: {in: github.com/spf13/cobra}
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
   postgres: {in: [github.com/fergusstrange/embedded-postgres/v2, github.com/lib/pq]}
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 components:
   # Wiring: main, the leaves and the process binding.
@@ -23,4 +24,4 @@ components:
 
 deps:
   wiring: {mayDependOn: [wiring, schema], canUse: [cobra, support]}
-  schema: {mayDependOn: [schema], canUse: [migrate, postgres]}
+  schema: {mayDependOn: [schema], canUse: [migrate, postgres, testscript]}
