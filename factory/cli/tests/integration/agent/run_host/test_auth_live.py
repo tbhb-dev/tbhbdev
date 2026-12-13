@@ -8,14 +8,16 @@ from pathlib import Path
 import pytest
 
 from tbhbdev.agent.run_host.paths import planned_paths
-from tbhbdev.testing.builders import agent_live_evidence
 from tbhbdev.testing.builders.agent_host_example import make_run
 
 
 @pytest.mark.parametrize("failure", [False, True])
 @pytest.mark.parametrize("account_id", [None, "fixture-account"])
 def test_live_codex_auth_refresh_is_written_back_and_removed(
-    tmp_path: Path, failure: bool, account_id: str | None
+    tmp_path: Path,
+    codex_auth: object,
+    failure: bool,
+    account_id: str | None,
 ) -> None:
     root = tmp_path / "probe"
     run = make_run(root)
@@ -41,7 +43,7 @@ def test_live_codex_auth_refresh_is_written_back_and_removed(
     paths = dataclasses.replace(planned_paths(run), codex_home=str(root / "codex"))
 
     def probe() -> None:
-        with agent_live_evidence.codex_auth(run, paths, account, root):
+        with codex_auth(run, paths, account, root):  # type: ignore[operator]
             directory = Path(paths.codex_home)
             assert stat.S_IMODE(directory.stat().st_mode) == 0o700
             assert (directory / "auth.json").read_text() == before

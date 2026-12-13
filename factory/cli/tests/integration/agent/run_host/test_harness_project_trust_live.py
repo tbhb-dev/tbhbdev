@@ -13,7 +13,6 @@ from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.agent.run_host.preflight import resolve_harness
 from tbhbdev.agent.run_host.state import Prepared
 from tbhbdev.testing.builders.agent_host_example import make_run
-from tbhbdev.testing.builders.agent_live_evidence import codex_auth
 
 live_only = pytest.mark.skipif(
     os.environ.get("TBHBDEV_CODEX_TRUST_LIVE") != "1",
@@ -23,7 +22,7 @@ live_only = pytest.mark.skipif(
 
 @live_only
 def test_codex_exec_refuses_project_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codex_auth: object
 ) -> None:
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     installed = shutil.which("codex")
@@ -55,7 +54,7 @@ def test_codex_exec_refuses_project_config(
         "HOME": str(scratch_home),
         "CODEX_HOME": paths.codex_home,
     }
-    with codex_auth(run, paths, run.home, tmp_path):
+    with codex_auth(run, paths, run.home, tmp_path):  # type: ignore[operator]
         untrusted = subprocess.run(
             command,
             input="probe",

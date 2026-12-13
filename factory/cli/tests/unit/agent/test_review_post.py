@@ -23,6 +23,8 @@ from tbhbdev.review import review, review_doc
 from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 if TYPE_CHECKING:
+    from pytest_mock import MockType
+
     from tbhbdev.agent.model import Settings
     from tbhbdev.agent.run_host import state
 
@@ -469,23 +471,26 @@ def test_host_accepts_ordinary_prose_in_summary(summary: str, tmp_path: Path) ->
 
 @pytest.mark.parametrize("schema_two", [False, True])
 def test_validate_finds_the_pinned_cue_outside_a_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, schema_two: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    schema_two: bool,
 ) -> None:
     checkout = tmp_path / "ws"
     checkout.mkdir()
     (checkout / "mise.toml").write_text("[tools]\n")
     outside = tmp_path / "outside"
     outside.mkdir()
-    pinned = cue_runtime.resolve
+    pinned_path = cue_runtime.resolve()
 
     def resolve(root: Path | None = None) -> Path:
         if not ((root or Path.cwd()) / "mise.toml").is_file():
             message = "cue not found"
             raise cue_runtime.CUEError(message)
-        return pinned()
+        return pinned_path
 
     monkeypatch.chdir(outside)
-    monkeypatch.setattr(cue_runtime, "resolve", resolve)
+    cast("MockType", cue_runtime.resolve).side_effect = resolve
     text = document() if schema_two else draft("APPROVE")
     sub = review_post.Submission(
         "github.com/o/r", 7, text, HEAD, STAMP, checkout, document=schema_two

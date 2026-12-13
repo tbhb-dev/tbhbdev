@@ -431,7 +431,9 @@ ast_grep_lint(
 ast_grep_lint(
     name = "ast_grep_test_doubles_scan",
     srcs = [
+        "//factory/cli/src/tbhbdev/testing/fakes:repo_files",
         "//factory/cli/src/tbhbdev/testing/fixtures:repo_files",
+        "//factory/cli/src/tbhbdev/testing/plugins:repo_files",
         "//factory/cli/tests:test_double_scan_files",
     ],
     baseline = "test_doubles_baseline.txt",
