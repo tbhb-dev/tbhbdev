@@ -8,7 +8,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.tbhb.dev/tbhbdev/factory/support v0.0.0
-	go.temporal.io/sdk v1.52.0
+	go.temporal.io/sdk v1.53.0
 )
 
 require (

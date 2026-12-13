@@ -16,7 +16,7 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.1
 	go.tbhb.dev/tbhbdev/factory/support v0.0.0
 	go.temporal.io/api v1.64.4
-	go.temporal.io/sdk v1.52.0
+	go.temporal.io/sdk v1.53.0
 	golang.org/x/sys v0.51.0
 	google.golang.org/protobuf v1.36.12
 )

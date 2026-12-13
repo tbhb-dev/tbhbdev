@@ -252,6 +252,7 @@ BasedOnStyles = Google, extra
 
 def styled(world: World, *present: str) -> None:
     """A .vale.ini naming four styles, with only ``present`` synced."""
+    (world.root / "MODULE.bazel").touch()
     (world.root / ".vale.ini").write_text(VALE_INI)
     (world.root / ".vale").unlink()
     for name in present:
