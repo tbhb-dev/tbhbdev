@@ -3,6 +3,7 @@
 
 """Tests for shared CLI tools."""
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -221,9 +222,12 @@ def fake_run(
 def repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     (tmp_path / ".vale.ini").write_text("StylesPath = .vale\n")
     (tmp_path / ".vale").mkdir()
-    monkeypatch.setattr(tools, "root", lambda: tmp_path)
+    (tmp_path / "MODULE.bazel").touch()
+    monkeypatch.setattr(tools, "root", lambda _cwd=None: tmp_path)
+    monkeypatch.setattr(vale, "installed_root", lambda: tmp_path)
 
-    def find_tool(name: str) -> str:
+    def find_tool(name: str, *, cwd: Path | None = None) -> str:
+        assert cwd in {None, tmp_path}
         return f"/pin/{name}"
 
     monkeypatch.setattr(tools, "find_tool", find_tool)
@@ -270,10 +274,162 @@ def test_errors_refuses_when_vale_cannot_judge(
         vale.errors("Text.")
 
 
-def test_errors_refuses_without_the_config(repo: Path) -> None:
+def test_errors_uses_the_installed_config_outside_a_checkout(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    # The working directory holds no Vale config; the installed copy does.
+    monkeypatch.setattr(tools, "root", lambda _cwd=None: elsewhere)
+    monkeypatch.setattr(vale, "installed_root", lambda: repo)
+    monkeypatch.setattr(tools, "run", fake_run([], "{}"))
+    assert vale.errors("Fine.") == []
+
+
+def test_installed_root_copies_the_packaged_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packaged = tmp_path / "packaged"
+    (packaged / "styles" / "project").mkdir(parents=True)
+    (packaged / "styles" / "project" / "Rule.yml").write_text("rule\n")
+    (packaged / "vale.ini").write_text("StylesPath = .vale\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    copy = vale.installed_root()
+    assert copy.parent == tmp_path / "data" / "tbhbdev" / "vale"
+    assert (copy / ".vale" / "project" / "Rule.yml").read_text() == "rule\n"
+    assert (copy / ".vale.ini").read_text() == "StylesPath = .vale\n"
+    assert "vale" in (copy / "mise.toml").read_text()
+    assert vale.installed_root() == copy
+    (copy / ".vale" / "Google").mkdir()
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.1.0"\n')
+    upgraded = vale.installed_root()
+    assert upgraded != copy
+    assert not (upgraded / ".vale" / "Google").exists()
+    # A change to a bundled style or vocabulary file alone also gets a fresh tree.
+    (packaged / "styles" / "project" / "Rule.yml").write_text("changed\n")
+    assert vale.installed_root() not in {copy, upgraded}
+
+
+def test_installed_root_leaves_no_partial_tree_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packaged = tmp_path / "packaged"
+    packaged.mkdir()
+    (packaged / "vale.ini").write_text("StylesPath = .vale\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    parent = tmp_path / "data" / "tbhbdev" / "vale"
+    with pytest.raises(FileNotFoundError):
+        vale.installed_root()
+    assert list(parent.iterdir()) == []
+    (packaged / "styles").mkdir()
+    copy = vale.installed_root()
+    assert list(parent.iterdir()) == [copy]
+    assert (copy / ".vale.ini").is_file()
+    assert (copy / "mise.toml").is_file()
+
+
+@pytest.mark.parametrize("winner", [True, False])
+def test_installed_root_survives_a_failed_rename_only_after_a_winner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, winner: bool
+) -> None:
+    packaged = tmp_path / "packaged"
+    (packaged / "styles").mkdir(parents=True)
+    (packaged / "vale.ini").write_text("StylesPath = .vale\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    real_replace = Path.replace
+
+    def rename(self: Path, target: Path) -> Path:
+        if winner:
+            real_replace(self, target)
+        msg = "rename failed"
+        raise OSError(msg)
+
+    monkeypatch.setattr(Path, "replace", rename)
+    if winner:
+        assert (vale.installed_root() / ".vale.ini").is_file()
+    else:
+        with pytest.raises(OSError, match="rename failed"):
+            vale.installed_root()
+
+
+def test_installed_root_publishes_only_after_the_styles_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packaged = tmp_path / "packaged"
+    (packaged / "styles").mkdir(parents=True)
+    (packaged / "vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    parent = tmp_path / "data" / "tbhbdev" / "vale"
+
+    def find_tool(name: str, **_kw: object) -> str:
+        return name
+
+    monkeypatch.setattr(tools, "find_tool", find_tool)
+    code = 1
+
+    def run(argv: list[str], *, cwd: Path, **_kwargs: object) -> object:
+        assert argv == ["vale", "sync"]
+        assert list(parent.iterdir()) == [cwd]
+        if code == 0:
+            (cwd / ".vale" / "Google").mkdir()
+        return subprocess.CompletedProcess(argv, code, "", "no net")
+
+    monkeypatch.setattr(tools, "run", run)
+    with pytest.raises(vale.ValeError, match="no net"):
+        vale.installed_root()
+    assert list(parent.iterdir()) == []
+    code = 0
+    assert (vale.installed_root() / ".vale" / "Google").is_dir()
+
+
+def test_errors_refuses_without_any_config(repo: Path) -> None:
     (repo / ".vale.ini").unlink()
+    (repo / ".vale").rmdir()
     with pytest.raises(vale.ValeError, match=r"missing lint config \.vale\.ini"):
         vale.errors("Text.")
+
+
+@pytest.mark.parametrize(
+    ("absent", "pattern"),
+    [(".vale", r"missing lint config \.vale "), (".vale.ini", r"\.vale\.ini ")],
+)
+def test_errors_refuses_a_half_present_config(
+    repo: Path, absent: str, pattern: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if absent == ".vale":
+        (repo / ".vale").rmdir()
+    else:
+        (repo / ".vale.ini").unlink()
+    ran: list[tuple[list[str], str]] = []
+    monkeypatch.setattr(tools, "run", fake_run(ran, "{}"))
+    with pytest.raises(vale.ValeError, match=pattern):
+        vale.errors("Text.")
+    assert not ran
+
+
+def test_errors_resolves_bazelisk_from_the_selected_checkout(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / ".vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
+    seen: list[list[str]] = []
+    monkeypatch.setattr(tools, "run", styled_run(repo, seen, sync=True))
+    where: dict[str, Path | None] = {}
+
+    def find_tool(name: str, *, cwd: Path | None = None) -> str:
+        where[name] = cwd
+        return f"/pin/{name}"
+
+    monkeypatch.setattr(tools, "find_tool", find_tool)
+    vale.errors("Clean.\n")
+    assert where["bazelisk"] == repo
 
 
 def styled_run(
@@ -339,3 +495,28 @@ def test_gh_command_raises_one_error_with_the_exit_code_and_output(
     assert error.value.returncode == 4
     assert error.value.stdout == b"reply\n"
     assert error.value.stderr == b"denied\n"
+
+
+_TOP = Path(__file__).resolve().parents[5]
+
+
+@pytest.mark.skipif(
+    not (_TOP / ".vale.ini").is_file() or not (_TOP / "mise.toml").is_file(),
+    reason="the repository's Vale files are not here",
+)
+def test_packaged_vale_config_matches_the_repository() -> None:
+    packaged = vale.PACKAGED
+    assert (packaged / vale.PACKAGED_INI).read_text() == (
+        _TOP / ".vale.ini"
+    ).read_text()
+    pin = re.search(r'^vale = "(.+)"$', (_TOP / "mise.toml").read_text(), re.MULTILINE)
+    assert pin
+    assert pin[1] in (packaged / vale.PACKAGED_PINS).read_text()
+    styles = packaged / vale.PACKAGED_STYLES
+    # The tests, IMPORT-MAP and README beside the rules stay out of the wheel.
+    kept = sorted(p.relative_to(styles) for p in styles.rglob("*") if p.is_file())
+    assert kept
+    for name in kept:
+        # The end-of-file hook may add the final newline to the copy.
+        copy = (styles / name).read_text().rstrip()
+        assert copy == (_TOP / ".vale" / name).read_text().rstrip()

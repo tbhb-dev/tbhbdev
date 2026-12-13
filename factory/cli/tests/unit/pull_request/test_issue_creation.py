@@ -509,6 +509,75 @@ def test_create_dry_run_prints_the_planned_writes(
     assert not (tmp_path / "journal").exists()
 
 
+@pytest.mark.parametrize("kind", ["Change", "Chore"])
+def test_create_dry_run_accepts_a_markdown_body_from_outside_the_repository(
+    create_args: list[str],
+    kind: str,
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    text = "# Report\n\n## Outcome\n\nReaders get reports.\n\n- AC1: Reports send.\n"
+    body = tmp_path / "markdown.md"
+    body.write_text(text, encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    args = [*create_args[:-1], "--dry-run"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = f"--type={kind}"
+    assert issue_creation.main(args, _PROG) == 0
+    assert json.loads(capsys.readouterr().out)["body"].startswith(text)
+    assert "POST /issues" not in github.calls
+
+
+def test_create_dry_run_accepts_a_markdown_body_with_frontmatter(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    text = (
+        "---\nrelates_to: []\n---\n"
+        "# Report\n\n## Outcome\n\nReaders get reports.\n\n- AC1: Reports send.\n"
+    )
+    body = tmp_path / "frontmatter.md"
+    body.write_text(text, encoding="utf-8")
+    args = [*create_args[:-1], "--dry-run"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = "--type=Chore"
+    assert issue_creation.main(args, _PROG) == 0
+    assert json.loads(capsys.readouterr().out)["body"].startswith(text)
+    assert "POST /issues" not in github.calls
+
+
+def test_create_refuses_unterminated_frontmatter(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    body = tmp_path / "unterminated.md"
+    body.write_text("---\nrelates_to: []\n# Report\n", encoding="utf-8")
+    args = [*create_args[:-1], "--dry-run"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = "--type=Chore"
+    assert issue_creation.main(args, _PROG) == 1
+    assert "unterminated frontmatter" in capsys.readouterr().err
+    assert github.calls == []
+
+
+def test_create_refuses_frontmatter_that_is_not_a_mapping(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    body = tmp_path / "listmeta.md"
+    body.write_text("---\n- one\n---\n# Report\n", encoding="utf-8")
+    args = [*create_args[:-1], "--dry-run"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = "--type=Chore"
+    assert issue_creation.main(args, _PROG) == 1
+    assert "must be a mapping" in capsys.readouterr().err
+    assert github.calls == []
+
+
 def test_create_dry_run_omits_an_unspecified_parent(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
