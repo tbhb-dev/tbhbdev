@@ -50,15 +50,14 @@ def test_create_dry_run_runs_real_vale_from_the_installed_config(
     # A small .vale.ini stands in for the pinned one, whose style packages sync
     # over the network.
     packaged = tmp_path / "packaged"
-    shutil.copytree(_STYLES, packaged / vale.PACKAGED_STYLES)
-    (packaged / vale.PACKAGED_INI).write_text(
+    shutil.copytree(_STYLES, packaged / vale.STYLES)
+    (packaged / vale.VALE_INI).write_text(
         "StylesPath = .vale\nVocab = project, tbhbdev\n"
         "[*.md]\nBasedOnStyles = tbhbdev\n",
         encoding="utf-8",
     )
     (packaged / vale.PACKAGED_PINS).write_text("[tools]\n", encoding="utf-8")
-    monkeypatch.setattr(vale, "PACKAGED", packaged)
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    mocker.patch.object(vale, "installed_root", autospec=True, return_value=packaged)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
