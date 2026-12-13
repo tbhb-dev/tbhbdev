@@ -189,7 +189,20 @@ def _validate_edit(
             api, f"{ref.owner}/{ref.repo}", payload, prose_edited=bool(patch.sections)
         )
     if "set_org_fields" in pending:
-        return org_fields.preview_org_fields(ref, fields, client=api)
+        preview = org_fields.preview_org_fields(ref, fields, client=api)
+        if "Work status" in fields:
+            merged: dict[str, org_fields.OrgFieldValue] = {
+                **org_fields.read_org_fields(ref, client=api),
+                **{k: org_fields.OrgFieldValue(v) for k, v in fields.items()},
+            }
+            org_fields.check_work_status_gates(
+                api,
+                ref,
+                str(fields["Work status"]),
+                issue=current,
+                current=merged,
+            )
+        return preview
     return None
 
 

@@ -95,11 +95,35 @@ _WORK_TYPE: Json = {
     "visibility": "RESTRICTED",
     "options": [{"id": "O_PLANNED", "name": "Planned"}],
 }
+_WORK_STATUS: Json = {
+    "id": "F_WS",
+    "name": "Work status",
+    "dataType": "SINGLE_SELECT",
+    "visibility": "RESTRICTED",
+    "options": [
+        {"id": "O_BACKLOG", "name": "Backlog"},
+        {"id": "O_TODO", "name": "Todo"},
+        {"id": "O_PROG", "name": "In progress"},
+    ],
+}
+_READINESS: Json = {
+    "id": "F_READY",
+    "name": "Readiness",
+    "dataType": "SINGLE_SELECT",
+    "visibility": "RESTRICTED",
+    "options": [
+        {"id": "O_DRAFT", "name": "Draft"},
+        {"id": "O_READY", "name": "Ready"},
+    ],
+}
 
 
 class _EditClient:
-    def __init__(self, records: dict[str, Json]) -> None:
+    def __init__(
+        self, records: dict[str, Json], field_values: dict[str, str] | None = None
+    ) -> None:
         self.patched, self.issues, self.mutations = False, records, []
+        self.field_values = field_values or {}
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         if method == "GET":
@@ -116,7 +140,23 @@ class _EditClient:
 
     def graphql(self, query: str, variables: Json) -> Json:
         if query == of.ORG_FIELDS:
-            return {"data": {"organization": {"issueFields": {"nodes": [_WORK_TYPE]}}}}
+            return {
+                "data": {
+                    "organization": {
+                        "issueFields": {"nodes": [_WORK_TYPE, _WORK_STATUS, _READINESS]}
+                    }
+                }
+            }
+        if query == of.ISSUE_FIELD_VALUES:
+            nodes = [
+                {"selected": val, "field": {"name": name}}
+                for name, val in self.field_values.items()
+            ]
+            return {
+                "data": {
+                    "repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}
+                }
+            }
         if query == of.SET_ORG_FIELDS:
             self.mutations.append(variables)
             return {
@@ -288,3 +328,60 @@ def test_edit_issue_field_sets_org_field_not_body(
             )
     assert not client.patched
     assert len(client.mutations) == 1
+
+
+@pytest.mark.parametrize("dry_mode", [True, False])
+def test_edit_issue_work_status_enforces_entry_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dry_mode: bool
+) -> None:
+    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
+    ref = IssueRef("example", "demo", 7)
+    draft_client = _EditClient({ref.path: _defect()}, {"Readiness": "Draft"})
+    with pytest.raises(Refused, match="Readiness must be Ready"):
+        edit_issue(
+            ref,
+            IssueEdit(fields={"Work status": "Todo"}),
+            client=draft_client,
+            dry_run=dry_mode,
+        )
+    assert draft_client.mutations == []
+
+    unverified = _EditClient(
+        {ref.path: _defect()},
+        {"Readiness": "Ready", "Verification": "Unverified"},
+    )
+    with pytest.raises(Refused, match="Verification must be Verified"):
+        edit_issue(
+            ref,
+            IssueEdit(fields={"Work status": "In progress"}),
+            client=unverified,
+            dry_run=dry_mode,
+        )
+    assert unverified.mutations == []
+
+    ready_client = _EditClient({ref.path: _defect()}, {"Readiness": "Ready"})
+    with pytest.raises(Refused, match="Readiness must be Ready"):
+        edit_issue(
+            ref,
+            IssueEdit(fields={"Work status": "Todo", "Readiness": "Draft"}),
+            client=ready_client,
+            dry_run=dry_mode,
+        )
+    assert ready_client.mutations == []
+
+
+def test_edit_issue_work_status_allows_ready_and_backlog(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
+    ref = IssueRef("example", "demo", 7)
+    draft_client = _EditClient({ref.path: _defect()}, {"Readiness": "Draft"})
+    edit_issue(ref, IssueEdit(fields={"Work status": "Backlog"}), client=draft_client)
+    assert len(draft_client.mutations) == 1
+
+    verified_client = _EditClient(
+        {ref.path: _defect()},
+        {"Readiness": "Ready", "Verification": "Verified"},
+    )
+    edit_issue(ref, IssueEdit(fields={"Work status": "Todo"}), client=verified_client)
+    assert len(verified_client.mutations) == 1
