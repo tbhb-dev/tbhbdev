@@ -563,6 +563,7 @@ def test_create_change_validates_prose_with_vet(
     lint = mocker.patch.object(
         issue_creation.close.vet,
         "lint",
+        autospec=True,
         return_value=issue_creation.close.vet.CheckResult(),
     )
     prose = (

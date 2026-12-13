@@ -321,18 +321,24 @@ def issue_repository(text: str) -> str:
     return text
 
 
+def _vet_issue_body(kind: str, title: str, body: str) -> bool:
+    if kind not in vet.WORK_VARIANTS:
+        return False
+    stripped = body.lstrip()
+    if kind != "change" and not stripped.startswith("#"):
+        return False
+    draft = body if stripped.startswith("# ") else f"# {title}\n\n{body}"
+    if findings := vet.lint(draft, kind).refusals:
+        raise content.Refused("\n".join(map(vet.format_refusal, findings)))
+    return True
+
+
 def validate_issue(args: argparse.Namespace, body: str) -> None:
     if args.type in {"Task", "Epic"} and args.parent is None:
         msg = f"Refused issue: {args.type} requires a parent (count 0)"
         raise content.Refused(msg)
     title: str = " ".join(args.title.splitlines())
-    kind = args.type.casefold()
-    if kind in vet.WORK_VARIANTS and (
-        kind == "change" or body.lstrip().startswith("#")
-    ):
-        draft = body if body.lstrip().startswith("# ") else f"# {title}\n\n{body}"
-        if findings := vet.lint(draft, kind).refusals:
-            raise content.Refused("\n".join(map(vet.format_refusal, findings)))
+    if _vet_issue_body(args.type.casefold(), title, body):
         return
     if args.type not in issue_import.TYPES:
         print(f"no schema check for type {args.type}", file=sys.stderr)

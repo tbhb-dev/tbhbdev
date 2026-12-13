@@ -23,7 +23,17 @@ type Selection struct {
 func Issue(variant string, hasMetadata bool) (Selection, error) {
 	name := strings.ToLower(variant)
 	switch name {
-	case "change", "chore", "defect", "epic", "feature", "imported", "incident", "initiative", "research", "spike", "task":
+	case "change",
+		"chore",
+		"defect",
+		"epic",
+		"feature",
+		"imported",
+		"incident",
+		"initiative",
+		"research",
+		"spike",
+		"task":
 	default:
 		return Selection{}, fmt.Errorf("%w %q", errUnknownVariant, variant)
 	}
