@@ -103,6 +103,7 @@ def test_routes_send_each_name_and_path_to_its_service(
             f"{factory} && (PathPrefix(`/api/v1/`) || Path(`/api/v1`)"
             " || PathPrefix(`/auth/`))"
         ),
+        "bff-ios": f"{factory} && (PathPrefix(`/bff/ios/`) || Path(`/bff/ios`))",
         "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
         "factory-api": f"Host(`factory-api.{internal}`)",
         "temporal-ui": f"Host(`temporal.{internal}`)",
@@ -114,6 +115,7 @@ def test_routes_send_each_name_and_path_to_its_service(
     assert urls == {
         "web": "http://caddy:8080",
         "bff": "http://bff-web:8080",
+        "bff-ios": "http://bff-ios:8080",
         "events": "http://events:8000",
         "factory-api": "http://api:8080",
         "temporal-ui": "http://temporal-ui:8080",

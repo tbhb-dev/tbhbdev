@@ -68,7 +68,11 @@ func handler(ctx context.Context, cfg Config) http.Handler {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	mux.HandleFunc("GET /api/v1/version", func(w http.ResponseWriter, r *http.Request) {
+	versionPath := "/api/v1/version"
+	if cfg.IOS {
+		versionPath = "/bff/ios/v1/version"
+	}
+	mux.HandleFunc("GET "+versionPath, func(w http.ResponseWriter, r *http.Request) {
 		response, err := client.GetVersionWithResponse(r.Context())
 		if err != nil || response.JSON200 == nil || response.JSON200.Version == "" {
 			w.WriteHeader(http.StatusBadGateway)
@@ -81,15 +85,17 @@ func handler(ctx context.Context, cfg Config) http.Handler {
 			APIVersion string `json:"apiVersion"`
 		}{version, response.JSON200.Version})
 	})
-	me := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
-	if cfg.Origin != "" {
-		signIn := newAuth(cfg)
-		me = signIn.me
-		mux.HandleFunc("GET /auth/login/{provider}", providerOnly(signIn.login))
-		mux.HandleFunc("GET /auth/callback/{provider}", providerOnly(signIn.callback))
-		mux.HandleFunc("POST /auth/logout", signIn.logout)
+	if !cfg.IOS {
+		me := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
+		if cfg.Origin != "" {
+			signIn := newAuth(cfg)
+			me = signIn.me
+			mux.HandleFunc("GET /auth/login/{provider}", providerOnly(signIn.login))
+			mux.HandleFunc("GET /auth/callback/{provider}", providerOnly(signIn.callback))
+			mux.HandleFunc("POST /auth/logout", signIn.logout)
+		}
+		mux.HandleFunc("GET /api/v1/me", me)
 	}
-	mux.HandleFunc("GET /api/v1/me", me)
 	return mux
 }
 

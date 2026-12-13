@@ -206,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [db, api, workflows, events, web, bff-web, metrics]
+        service: [db, api, workflows, events, web, bff-web, bff-ios, metrics]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release
@@ -216,10 +216,12 @@ jobs:
       id-token: write
       packages: write
     env:
-      COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
+      COMPONENT: factory/${{ startsWith(matrix.service, 'bff-') && 'bff' || matrix.service }}
       REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}
       COMPOSE: ops/apps/${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}/compose.yaml
-      STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}
+      STAMP: ${{ (matrix.service == 'web' || startsWith(matrix.service, 'bff-')) && '--stamp' || '--nostamp' }}
+      IMAGE_PREFIX: ${{ matrix.service == 'bff-ios' && 'ios_' || '' }}
+      RELEASE_IMAGE_ASSET: ${{ matrix.service == 'bff-ios' && 'bff-ios-release-image.json' || 'release-image.json' }}
     steps:
       - name: Checkout the triggering commit with release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -246,8 +248,8 @@ jobs:
           # A failed lookup must fail the job, not read as "no asset". The release
           # always exists here, so a missing release is an error too.
           assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
-          if [[ $'\n'$assets$'\n' == *$'\nrelease-image.json\n'* ]]; then
-            echo "$tag already has release-image.json; skipping."
+          if [[ $'\n'$assets$'\n' == *$'\n'"$RELEASE_IMAGE_ASSET"$'\n'* ]]; then
+            echo "$tag already has $RELEASE_IMAGE_ASSET; skipping."
             exit 0
           fi
           all=$(git tag --list "$COMPONENT/v*")
@@ -272,7 +274,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           bazelisk build --config=ci --remote_download_toplevel \
-            "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_multiarch"
+            "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:${IMAGE_PREFIX}image_multiarch"
 
       - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''
@@ -292,8 +294,9 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
-          bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_push"
-          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"
+          bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" \
+            "//${COMPONENT}/container:${IMAGE_PREFIX}image_push"
+          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/${IMAGE_PREFIX}image_multiarch"
           if [[ ! -f "$layout/index.json" ]]; then
             echo "::error::Image layout is missing $layout/index.json"
             exit 1
@@ -355,17 +358,23 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
           LAYOUT: ${{ steps.push.outputs.layout }}
           DIGEST: ${{ steps.push.outputs.digest }}
+          SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
           pushed=$(docker buildx imagetools inspect "$REPOSITORY@$DIGEST" --format '{{.Manifest.Digest}}')
           verified=$(gh attestation verify "oci://$REPOSITORY@$DIGEST" --owner tbhb-dev --format json)
           attested=$(jq -r '.[0].verificationResult.statement.subject[0].digest.sha256 | "sha256:" + .' <<<"$verified")
           git show "$GITHUB_SHA:.github/release-image.sh" |
-            bash -s -- "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" "$RUNNER_TEMP/release-image.json" "$COMPOSE"
+            bash -s -- "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" "$RUNNER_TEMP/$RELEASE_IMAGE_ASSET" "$COMPOSE"
           if [[ $COMPONENT == factory/bff ]]; then
-            gh release upload "$TAG" "$COMPOSE" --clobber
+            if [[ $SERVICE == bff-ios ]]; then
+              cp "$COMPOSE" "$RUNNER_TEMP/bff-ios-compose.yaml"
+              gh release upload "$TAG" "$RUNNER_TEMP/bff-ios-compose.yaml" --clobber
+            else
+              gh release upload "$TAG" "$COMPOSE" --clobber
+            fi
           fi
-          gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
+          gh release upload "$TAG" "$RUNNER_TEMP/$RELEASE_IMAGE_ASSET" --clobber
 
       - name: Pull the image anonymously
         if: steps.release.outputs.tag != ''

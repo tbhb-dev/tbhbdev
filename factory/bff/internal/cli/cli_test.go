@@ -68,3 +68,21 @@ func TestConfigureSignInSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigureIOS(t *testing.T) {
+	cfg, err := configureIOS(func(name string) string {
+		if name == "API_URL" {
+			return "http://api:8080"
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.IOS || cfg.Upstream != "http://api:8080" {
+		t.Errorf("config = %+v, want IOS true and upstream http://api:8080", cfg)
+	}
+	if _, err := configureIOS(func(string) string { return "" }); err == nil {
+		t.Fatal("err = nil, want error for missing API_URL")
+	}
+}

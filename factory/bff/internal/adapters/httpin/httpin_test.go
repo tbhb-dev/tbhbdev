@@ -15,11 +15,15 @@ import (
 func TestVersion(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
+		ios            bool
+		path           string
 		upstreamStatus int
 		wantStatus     int
 	}{
-		{"both versions", http.StatusOK, http.StatusOK},
-		{"upstream unavailable", http.StatusServiceUnavailable, http.StatusBadGateway},
+		{"web both versions", false, "/api/v1/version", http.StatusOK, http.StatusOK},
+		{"web upstream unavailable", false, "/api/v1/version", http.StatusServiceUnavailable, http.StatusBadGateway},
+		{"ios both versions", true, "/bff/ios/v1/version", http.StatusOK, http.StatusOK},
+		{"ios upstream unavailable", true, "/bff/ios/v1/version", http.StatusServiceUnavailable, http.StatusBadGateway},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,8 +36,10 @@ func TestVersion(t *testing.T) {
 			}))
 			defer upstream.Close()
 
+			cfg := testConfig(t, upstream.URL)
+			cfg.IOS = tc.ios
 			rec := httptest.NewRecorder()
-			handler(t.Context(), testConfig(t, upstream.URL)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))
+			handler(t.Context(), cfg).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
 			}

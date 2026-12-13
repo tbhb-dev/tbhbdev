@@ -19,6 +19,9 @@ NON_UPSTREAM_PULLS = {
     "ops/apps/api/compose.yaml": {
         "${IMAGE:?Set IMAGE to the API image pinned by SHA-256 digest}"
     },
+    "ops/apps/bff-ios/compose.yaml": {
+        "${IMAGE:?Set IMAGE to the iOS BFF image pinned by SHA-256 digest}"
+    },
     "ops/apps/bff-web/compose.yaml": {
         "${IMAGE:?Set IMAGE to the web BFF image pinned by SHA-256 digest}"
     },

@@ -34,19 +34,50 @@ func Run(ctx context.Context, env func(string) string, stderr io.Writer) int {
 	if cfg.Origin == "" {
 		logger.InfoContext(ctx, "Sign-in is off: none of "+strings.Join(signInSettings, ", ")+" is set")
 	}
+	return serve(ctx, cfg, logger, "Web frontend backend stopped")
+}
+
+// RunIOS serves the iOS BFF until ctx is canceled or serving fails.
+func RunIOS(ctx context.Context, env func(string) string, stderr io.Writer) int {
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	cfg, err := configureIOS(env)
+	if err != nil {
+		logger.ErrorContext(ctx, err.Error())
+		return 1
+	}
+	return serve(ctx, cfg, logger, "iOS frontend backend stopped")
+}
+
+func serve(ctx context.Context, cfg httpin.Config, logger *slog.Logger, stoppedMsg string) int {
 	if err := httpin.Serve(ctx, cfg); err != nil {
-		logger.ErrorContext(ctx, "Web frontend backend stopped", "error", err)
+		logger.ErrorContext(ctx, stoppedMsg, "error", err)
 		return 1
 	}
 	return 0
 }
 
-// configure reads the settings. With none of the sign-in settings it leaves sign-in off.
-func configure(env func(string) string) (httpin.Config, error) {
+func parseAPIURL(env func(string) string) (string, error) {
 	apiURL := env("API_URL")
 	upstream, err := url.ParseRequestURI(apiURL)
 	if err != nil || upstream.Host == "" || (upstream.Scheme != "http" && upstream.Scheme != "https") {
-		return httpin.Config{}, errors.New("API_URL must be an absolute HTTP or HTTPS URL")
+		return "", errors.New("API_URL must be an absolute HTTP or HTTPS URL")
+	}
+	return apiURL, nil
+}
+
+func configureIOS(env func(string) string) (httpin.Config, error) {
+	apiURL, err := parseAPIURL(env)
+	if err != nil {
+		return httpin.Config{}, err
+	}
+	return httpin.Config{Upstream: apiURL, IOS: true}, nil
+}
+
+// configure reads the settings. With none of the sign-in settings it leaves sign-in off.
+func configure(env func(string) string) (httpin.Config, error) {
+	apiURL, err := parseAPIURL(env)
+	if err != nil {
+		return httpin.Config{}, err
 	}
 	var missing []string
 	for _, name := range signInSettings {

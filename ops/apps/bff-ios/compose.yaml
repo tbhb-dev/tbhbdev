@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: bff-ios
+
+services:
+  bff-ios:
+    image: ${IMAGE:?Set IMAGE to the iOS BFF image pinned by SHA-256 digest}
+    ports: ["127.0.0.1:18083:8080"]
+    environment:
+      API_URL: http://api:8080
+    networks:
+      api: {}
+      traefik:
+        # Traefik's bff-ios route names the upstream bff-ios.
+        aliases: [bff-ios]
+    # Docker's embedded resolver resolves the API by service name under runc.
+    runtime: runc
+    mem_limit: 64m
+    cpus: 0.5
+    pids_limit: 32
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: journald
+      options:
+        tag: bff-ios
+
+networks:
+  api:
+    name: api_default
+    external: true
+  traefik:
+    name: traefik_default
+    external: true
