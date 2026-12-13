@@ -4,7 +4,7 @@
 """Run `tbhbdev issue create` against the real Vale binary and repository rules."""
 
 import shutil
-from pathlib import Path
+lazy from pathlib import Path
 
 import pytest
 lazy from pytest_mock import MockerFixture
@@ -15,8 +15,8 @@ from tbhbdev.support import tools, vale
 
 _REPO = "tbhb-dev/tbhbdev"
 _PROG = "tbhbdev issue"
-_RULES = Path(__file__).resolve().parents[5] / ".vale"
-_HAS_VALE = shutil.which("vale") is not None and (_RULES / "tbhbdev").is_dir()
+_STYLES = vale.PACKAGED / vale.PACKAGED_STYLES
+_HAS_VALE = shutil.which("vale") is not None and (_STYLES / "tbhbdev").is_dir()
 
 
 class PublicRepository:
@@ -38,7 +38,7 @@ class PublicRepository:
         ("Readers get reports; they send.", "vale tbhbdev.Semicolons"),
     ],
 )
-def test_create_dry_run_runs_real_vale_from_the_package_checkout(
+def test_create_dry_run_runs_real_vale_from_the_installed_config(
     case: tuple[str, str],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -46,28 +46,25 @@ def test_create_dry_run_runs_real_vale_from_the_package_checkout(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     sentence, refusal = case
-    # An installed package finds its own checkout; the working directory has none.
-    checkout = tmp_path / "checkout"
-    shutil.copytree(_RULES, checkout / ".vale")
-    (checkout / ".vale.ini").write_text(
+    # An installed wheel carries the styles; the working directory has no checkout.
+    # A small .vale.ini stands in for the pinned one, whose style packages sync
+    # over the network.
+    packaged = tmp_path / "packaged"
+    shutil.copytree(_STYLES, packaged / vale.PACKAGED_STYLES)
+    (packaged / vale.PACKAGED_INI).write_text(
         "StylesPath = .vale\nVocab = project, tbhbdev\n"
         "[*.md]\nBasedOnStyles = tbhbdev\n",
         encoding="utf-8",
     )
+    (packaged / vale.PACKAGED_PINS).write_text("[tools]\n", encoding="utf-8")
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    root = tools.root
-
-    def package_root(cwd: Path | None = None) -> Path:
-        return checkout if cwd is not None else root(cwd)
-
-    def find_tool(name: str, *, cwd: Path | None = None) -> str:
-        assert cwd == checkout
-        return str(shutil.which(name))
-
-    mocker.patch.object(tools, "root", autospec=True, side_effect=package_root)
-    mocker.patch.object(tools, "find_tool", autospec=True, side_effect=find_tool)
+    mocker.patch.object(
+        tools, "find_tool", autospec=True, return_value=str(shutil.which("vale"))
+    )
     mocker.patch.object(
         issue_client, "vale_errors", autospec=True, side_effect=vale.errors
     )

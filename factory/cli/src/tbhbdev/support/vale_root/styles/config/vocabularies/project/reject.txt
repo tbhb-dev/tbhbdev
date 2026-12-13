@@ -1,0 +1,1 @@
+../../../../../../../../../../.vale/config/vocabularies/project/reject.txt

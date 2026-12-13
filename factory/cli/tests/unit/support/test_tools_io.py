@@ -221,7 +221,9 @@ def fake_run(
 def repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     (tmp_path / ".vale.ini").write_text("StylesPath = .vale\n")
     (tmp_path / ".vale").mkdir()
+    (tmp_path / "MODULE.bazel").touch()
     monkeypatch.setattr(tools, "root", lambda _cwd=None: tmp_path)
+    monkeypatch.setattr(vale, "installed_root", lambda: tmp_path)
 
     def find_tool(name: str, *, cwd: Path | None = None) -> str:
         assert cwd in {None, tmp_path}
@@ -271,17 +273,69 @@ def test_errors_refuses_when_vale_cannot_judge(
         vale.errors("Text.")
 
 
-def test_errors_finds_the_config_from_outside_a_checkout(
+def test_errors_uses_the_installed_config_outside_a_checkout(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    # The working directory is no worktree; the package's own checkout is.
-    monkeypatch.setattr(
-        tools, "root", lambda cwd=None: repo if cwd is not None else elsewhere
-    )
+    # The working directory holds no Vale config; the installed copy does.
+    monkeypatch.setattr(tools, "root", lambda _cwd=None: elsewhere)
+    monkeypatch.setattr(vale, "installed_root", lambda: repo)
     monkeypatch.setattr(tools, "run", fake_run([], "{}"))
     assert vale.errors("Fine.") == []
+
+
+def test_installed_root_copies_the_packaged_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packaged = tmp_path / "packaged"
+    (packaged / "styles" / "project").mkdir(parents=True)
+    (packaged / "styles" / "project" / "Rule.yml").write_text("rule\n")
+    (packaged / "vale.ini").write_text("StylesPath = .vale\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    copy = vale.installed_root()
+    assert copy == tmp_path / "data" / "tbhbdev" / "vale"
+    assert (copy / ".vale" / "project" / "Rule.yml").read_text() == "rule\n"
+    assert (copy / ".vale.ini").read_text() == "StylesPath = .vale\n"
+    assert "vale" in (copy / "mise.toml").read_text()
+
+
+def test_installed_root_syncs_styles_with_vale_itself(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / ".vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
+    (repo / "MODULE.bazel").unlink()
+    seen: list[list[str]] = []
+
+    def run(
+        argv: list[str], *, cwd: Path | None = None, **_kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        seen.append(argv)
+        if argv[1:] == ["sync"]:
+            assert cwd == repo
+            (repo / ".vale" / "Google").mkdir()
+        return subprocess.CompletedProcess(argv, 0, "{}", "")
+
+    monkeypatch.setattr(tools, "run", run)
+    assert vale.errors("Clean.\n") == []
+    assert seen[0] == ["/pin/vale", "sync"]
+    assert not any("bazelisk" in argv[0] for argv in seen)
+
+
+def test_installed_root_refuses_when_vale_sync_fails(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / ".vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
+    (repo / "MODULE.bazel").unlink()
+
+    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 1, "", "no net")
+
+    monkeypatch.setattr(tools, "run", run)
+    with pytest.raises(vale.ValeError, match=r"`vale sync` exited 1: no net"):
+        vale.errors("Clean.\n")
 
 
 def test_errors_refuses_without_any_config(repo: Path) -> None:
@@ -309,15 +363,14 @@ def test_errors_refuses_a_half_present_config(
     assert not ran
 
 
-def test_errors_does_not_mix_a_half_present_config_with_the_package_checkout(
+def test_errors_does_not_mix_a_half_present_config_with_the_installed_copy(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / ".vale").mkdir(parents=True)
-    # The working checkout holds styles only; the package's checkout is whole.
-    monkeypatch.setattr(
-        tools, "root", lambda cwd=None: repo if cwd is not None else elsewhere
-    )
+    # The working checkout holds styles only; the installed copy is whole.
+    monkeypatch.setattr(tools, "root", lambda _cwd=None: elsewhere)
+    monkeypatch.setattr(vale, "installed_root", lambda: repo)
     message = rf"missing lint config \.vale\.ini in {elsewhere}"
     with pytest.raises(vale.ValeError, match=message):
         vale.errors("Text.")

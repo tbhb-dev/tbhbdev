@@ -3,11 +3,13 @@
 """Run the repository's Vale rules on Markdown text."""
 
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from typing import cast
 
 from tbhbdev.support import tools
+from tbhbdev.support.base_dirs import load_base_dirs
 lazy from tbhbdev.support.json import JSON
 
 # Config Vale reads, mirrored into the temp tree by symlink.
@@ -20,7 +22,16 @@ PATH = Path("text.md")
 VALE_INI = ".vale.ini"
 STYLES = ".vale"
 VALE_SYNC = "//:vale_sync"
+MODULE = "MODULE.bazel"
 BAZEL = "bazelisk"
+# The configuration the wheel carries: the .vale.ini, the mise pin file and the
+# styles the repository keeps, as symlinks to the files they mirror. A copy
+# under the data home serves as a writable root, since style packages sync there.
+PACKAGED = Path(__file__).parent / "vale_root"
+PACKAGED_INI = "vale.ini"
+PACKAGED_STYLES = "styles"
+PACKAGED_PINS = "mise.toml"
+COPY = Path("tbhbdev") / "vale"
 # Vale's built-in style, which no package provides.
 BUILTIN_STYLE = "Vale"
 # The .vale.ini key that names styles, compared without regard to case.
@@ -56,6 +67,8 @@ def style_problem(top: Path) -> str | None:
     missing = missing_styles(top)
     if not missing:
         return None
+    if not (top / MODULE).exists():
+        return _sync_problem(top)
     bazel = tools.find_tool(BAZEL, cwd=top)
     target = tools.run([bazel, "query", VALE_SYNC], cwd=top)
     if target.returncode != 0 or VALE_SYNC not in target.stdout.splitlines():
@@ -74,19 +87,40 @@ def style_problem(top: Path) -> str | None:
     )
 
 
+def _sync_problem(top: Path) -> str | None:
+    """Fetch the style packages with Vale itself; why that failed, or None."""
+    vale = tools.find_tool("vale", cwd=top)
+    done = tools.run([vale, "sync"], cwd=top)
+    still = missing_styles(top)
+    if not still:
+        return None
+    why = " ".join((done.stderr or done.stdout).split())
+    return (
+        f"vale styles missing from .vale/: {', '.join(still)}; "
+        f"`vale sync` exited {done.returncode}: {why}"
+    )
+
+
+def installed_root() -> Path:
+    """A writable copy of the packaged configuration, refreshed on each use."""
+    copy = load_base_dirs().data_home / COPY
+    shutil.copytree(PACKAGED / PACKAGED_STYLES, copy / STYLES, dirs_exist_ok=True)
+    shutil.copyfile(PACKAGED / PACKAGED_INI, copy / VALE_INI)
+    shutil.copyfile(PACKAGED / PACKAGED_PINS, copy / PACKAGED_PINS)
+    return copy
+
+
 def config_root() -> Path:
     """The one checkout whose config, styles and tool pins Vale uses.
 
     The working checkout wins when it holds any Vale config, so a half-present
-    one is refused rather than skipped. Otherwise the checkout this package
-    runs from serves, which lets an editable install check text from any
-    working directory. A wheel outside a checkout has neither, and Vale then
-    refuses the text.
+    one is refused rather than skipped. Otherwise the configuration the wheel
+    carries serves, so an installed CLI checks text from any working directory.
     """
     top = tools.root()
     if any((top / name).exists() for name in CONFIGS):
         return top
-    return tools.root(Path(__file__).parent)
+    return installed_root()
 
 
 def errors(text: str) -> list[tuple[int, str]]:
