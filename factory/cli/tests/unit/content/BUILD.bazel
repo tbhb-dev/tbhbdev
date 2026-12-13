@@ -40,6 +40,7 @@ cli_py_test(
     tags = ["imported"],
     deps = [
         ":issue_create_cases",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content/issue:relationships",
         "//factory/cli/src/tbhbdev/pull_request:close",
@@ -107,7 +108,7 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/content/issue:restore",
+        "//factory/cli/src/tbhbdev/content/issue:render",
         "//factory/cli/src/tbhbdev/content/issue:snapshot",
         "//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql",
         "//factory/cli/tests:conftest",
@@ -169,8 +170,10 @@ cli_py_test(
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:cue_runtime",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/content:vet",
+        "//factory/cli/src/tbhbdev/content/issue:edit",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",

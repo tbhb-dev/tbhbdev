@@ -46,18 +46,10 @@ def test_every_registered_command_is_a_tool() -> None:
             assert cli.TOOLS[name] is command
 
 
-def test_issue_keeps_import_and_gains_the_close_subcommands(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    source = tmp_path / "issues.md"
-    source.write_text("### a\ntype: Chore\ncriteria:\n- It works\n", encoding="utf-8")
+def test_issue_gains_the_close_subcommands(monkeypatch: pytest.MonkeyPatch) -> None:
     run = Mock(return_value=8)
     monkeypatch.setattr(close, "main", run)
     close_args = ["close", "3", "--reason", "completed"]
-    assert cli.main(["issue", "import", str(source), "--check"]) == 0
-    assert capsys.readouterr().out == "Checked 1 issue blocks.\n"
     assert cli.main(["issue", *close_args]) == 8
     run.assert_called_once_with(["issue", *close_args], prog="tbhbdev issue")
 

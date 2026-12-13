@@ -10,7 +10,13 @@ from tbhbops.o11y import render as model
 from tbhbops_cli.o11y import filesystem
 from tbhbops_cli.o11y import render as command
 from tbhbops_cli.testing.o11y_fixture import SOURCE, Fake, render_fixture
-from test_o11y_cli_render import OUTPUT, RENDER_ENV, RENDER_MAIL, render_run, targets
+from tbhbops_cli.testing.o11y_render_fixture import (
+    OUTPUT,
+    RENDER_ENV,
+    RENDER_MAIL,
+    render_run,
+    targets,
+)
 
 
 @pytest.mark.parametrize(

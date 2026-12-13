@@ -27,11 +27,11 @@ A link refusal leaves the created issue open and exits with an error.
 Supply the type, title, and parent as command options.
 Write the body with the [issue template](../../issue-templates.md) for its type.
 The command preserves the Markdown when it posts the issue.
-New work issues in tbhb-dev repositories start with Work status Backlog and Readiness Draft.
-Use `--status Todo` to set the issue's Work status and the Work project's Status.
+New work issues in tbhb-dev repositories start with project Status Backlog, Readiness Draft, and Priority Low.
+Use `--status Todo` to set the Work project's Status and the organization's Work status field when available.
 Repeat `--field NAME=VALUE` to set organization fields such as Priority and Readiness.
 The shared content scans apply to every type.
-With `--dry-run`, the command prints the creation payload as JSON and skips the write, links, and audit entry.
+With `--dry-run`, the command previews the creation payload, requested parent, and planned field values as JSON.
 
 Use `tbhbdev issue link ISSUE --parent PARENT`, `--blocked-by BLOCKER`, or `--duplicate-of CANONICAL` to link existing issues.
 With `issue link`, a bare issue number refers to the current repository's origin.
@@ -48,26 +48,3 @@ Use `owner/repo#N` for a qualified issue reference or `'#N'` for an issue in the
 GitHub requires the same repository owner for the parent and child when adding a sub-issue.
 With `--dry-run`, parent and blocker operations print the numeric ID payload as JSON, and duplicate operations print the relationship they would change.
 This mode skips the write and audit entry.
-
-## Seal a recovery bundle
-
-`tbhbdev issue export --repo OWNER/REPO --recovery DIR` writes a private JSON bundle to standard output.
-Supply a checkpoint captured for the same repository scope and issue journal watermark.
-Close any gaps in the checkpoint and retry the export if it exits with problems.
-
-In `DIR/manifest.json`, supply these fields.
-
-- `repositories` is the sorted list of lowercase repository names.
-- `watermarks` contains the issue journal positions `start` and `end`. Both positions must equal the checkpoint watermark.
-- `revisions` maps issue addresses to objects with `node_id`, `github` (the export's `revisions` object), and `journal` (the export's `journal_revision`).
-- `payloads` maps each payload name to its total record `count` and ordered `pages` array of SHA-256 digests.
-
-Include `plan_order`, `leases`, `retries`, `timers`, `seen_revisions`, `completed_keys`, and `watcher_history` through the end watermark.
-Also include the `picker` and `precedent` snapshot rows used for replay.
-Write each page as a UTF-8 JSON array named `NAME-1.json`, `NAME-2.json`, and so on.
-Use a zero count and an empty page list for a payload with no records.
-Page digests cover the original file bytes.
-
-A successful export embeds the pages and adds the issue count and digest to its manifest.
-The manifest and issue digests use JSON with sorted keys, ASCII escaping, and no whitespace between tokens.
-`tbhbdev issue restore BUNDLE --staging DIR` checks the seal before planning the issue restore.

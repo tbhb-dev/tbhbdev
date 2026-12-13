@@ -9,17 +9,15 @@ from pathlib import Path
 from typing import NoReturn, cast, override
 from uuid import uuid4
 
-from tbhbdev import issue_check, issue_import, issue_status, userconfig
+from tbhbdev import issue_check, userconfig
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet
-from tbhbdev.content.issue import plans, read, relations, restore
+from tbhbdev.content.issue import plans, read, relations, render
+from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.issue import edit as issue_edit
 from tbhbdev.issue import help as issue_help
-from tbhbdev.issue import ids as issue_ids
-from tbhbdev.issue import move_touches as issue_move_touches
-from tbhbdev.issue import record_audit as issue_record_audit
 from tbhbdev.issue import rehearse as issue_rehearse
 from tbhbdev.issue import title as issue_title
 from tbhbdev.userconfig_model import ConfigError
@@ -28,7 +26,7 @@ lazy from tbhbdev.pull_request import close, issue_creation
 lazy from tbhbdev.support.json import JSON
 
 READ_VERBS = frozenset({"list", "show", "render"})
-NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export"}
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
 
 
 class _UsageError(Exception):
@@ -84,7 +82,8 @@ def _build_new_parser(prog: str) -> _Parser:
     listing.add_argument("--plan", type=_non_blank, help="Only issues in this plan.")
 
     view = sub.add_parser("view", help="View a GitHub issue.")
-    restore.add_flags(sub.add_parser, listing, view, _non_blank)
+    issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
+    render.add_render(sub.add_parser)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -206,7 +205,7 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
-        if (status := restore.run_if_requested(args)) is not None:
+        if (status := issue_transfer.run_if_requested(args)) is not None:
             return status
         output = getattr(args, "handler", _run_write)(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
@@ -223,7 +222,7 @@ def _run_new(argv: list[str], prog: str) -> int:
 
 def _run_staged(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(
-        prog=prog, description="Work with issue drafts, issues, and IDs."
+        prog=prog, description="Work with issue drafts and issues."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("lint", help="Lint a draft or an issue.")
@@ -235,48 +234,13 @@ def _run_staged(argv: list[str], prog: str) -> int:
     for flag in ("--json", "--set-readiness", "--comment", "--skip-other-types"):
         check.add_argument(flag, action="store_true")
     check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
-    stage = commands.add_parser("import", help="Check staged issue blocks.")
-    stage.add_argument("file", type=Path)
-    stage.add_argument("--check", action="store_true", required=True)
-    ids = commands.add_parser("ids", help="Audit the shared ID namespace.")
-    audit = ids.add_subparsers(required=True).add_parser(
-        "check",
-        help="Report IDs and resolve aliases without writing anything.",
-        description="Audit a JSON inventory of all issues, decisions, and memories.",
-    )
-    audit.add_argument(
-        "file",
-        type=Path,
-        help="Inventory with entries (name, id, aliases) and an optional id_map.",
-    )
     relations_audit = commands.add_parser(
         "relations-audit", help="Audit issue relations on a snapshot."
     )
     relations_audit.add_argument("file", type=Path)
-    move_touches = commands.add_parser(
-        "move-touches",
-        help="Move Starting points: lines before ## Context to the end of ## Context.",
-    )
-    move_touches.add_argument(
-        "targets", nargs="+", help="owner/repo or owner/repo#N targets."
-    )
-    move_touches.add_argument("--dry-run", action="store_true")
-    record_audit = commands.add_parser(
-        "record-audit",
-        help="Compare open imported issues against their record blocks.",
-    )
-    record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
-    readers = {
-        "relations-audit": relations.audit,
-        "record-audit": issue_record_audit.run,
-        "ids": issue_ids.run,
-        "import": _run_import,
-    }
-    if reader := readers.get(args.command):
-        return reader(args.file, prog)
-    if args.command == "move-touches":
-        return issue_move_touches.run(args.targets, dry_run=args.dry_run, prog=prog)
+    if args.command == "relations-audit":
+        return relations.audit(args.file, prog)
     if args.command == "lint":
         return _lint(args, prog)
     return _run_check(args, prog)
@@ -293,32 +257,6 @@ def _run_check(args: argparse.Namespace, prog: str) -> int:
         json_output=args.json,
         **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
     )
-
-
-def _run_import(file: Path, prog: str) -> int:
-    try:
-        blocks, findings = issue_import.read(file.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError) as exc:
-        print(f"{prog}: cannot read issue blocks: {exc}", file=sys.stderr)
-        return 2
-    findings.extend(issue_import.check(blocks))
-    notes = [b.legacy for b in blocks.values() if b.legacy]
-    report: JSON = {}
-    if notes and not findings:
-        try:
-            report = issue_status.report(len(blocks), notes)
-        except issue_status.UnmappedStatusError as exc:
-            findings.append(issue_import.Finding(exc.note_id, str(exc)))
-    for finding in findings:
-        print(f"Refused {finding}", file=sys.stderr)
-    for block in blocks.values():
-        if issue_import.title_warning(block):
-            print(f"Warning {block.id}: title shape", file=sys.stderr)
-    if findings:
-        return 1
-    checked = f"Checked {len(blocks)} issue blocks."
-    print(json.dumps(report, indent=2) if report else checked)
-    return 0
 
 
 def _read(source: str) -> tuple[str, str | None]:
@@ -368,6 +306,6 @@ def main(argv: list[str], prog: str) -> int:
         return run.get(argv[0], issue_rehearse.main)(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
-    if argv and argv[0] in NEW_VERBS | {"restore"} | ruling.VERBS:
+    if argv and argv[0] in NEW_VERBS | ruling.VERBS:
         return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)

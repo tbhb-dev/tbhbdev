@@ -207,29 +207,12 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "export",
-    srcs = ["export.py"],
+    name = "render",
+    srcs = ["render.py"],
     imports = ["../../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":journal",
-        ":read",
-        ":read_queries",
-        ":transfer",
-        "//factory/cli/src/tbhbdev:adr_decision_trail",
-        "//factory/cli/src/tbhbdev/content:model",
-    ],
-)
-
-cli_py_library(
-    name = "restore",
-    srcs = ["restore.py"],
-    imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":export",
         ":read_snapshot",
         "//factory/cli/src/tbhbdev/content:model",
     ],

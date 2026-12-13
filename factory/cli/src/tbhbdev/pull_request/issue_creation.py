@@ -7,7 +7,7 @@ import re
 import subprocess  # nosec B404
 import sys
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 from uuid import UUID, uuid7
 
 from tbhbdev import issue_check
@@ -99,7 +99,11 @@ def _work_target(
 
 
 def _verify_fields(
-    api: GitHubClient, ref: IssueRef, expected: dict[str, str], work: tuple[str, object]
+    api: GitHubClient,
+    ref: IssueRef,
+    expected: dict[str, str],
+    work: tuple[str, object],
+    status: str,
 ) -> None:
     stored = org_fields.read_org_fields(ref, client=api)
     project, issue = work
@@ -108,8 +112,7 @@ def _verify_fields(
     items = cast("list[Json]", cast("Json", node["projectItems"])["nodes"])
     if not any(
         cast("Json", item["project"])["id"] == project
-        and cast("Json", item.get("fieldValueByName") or {}).get("name")
-        == expected["Work status"]
+        and cast("Json", item.get("fieldValueByName") or {}).get("name") == status
         for item in items
     ):
         msg = "GitHub issue read-back failed for Work project Status"
@@ -129,14 +132,20 @@ def _finish(receipt: Json | None, step: str) -> None:
         cast("list[str]", receipt["completed_steps"]).append(step)
 
 
-def _org_values(args: argparse.Namespace, request_id: str) -> dict[str, str]:
+def _org_values(
+    api: GitHubClient, args: argparse.Namespace, request_id: str
+) -> tuple[dict[str, str], str]:
     status = args.status or _BACKLOG
-    return {
-        "Work status": _BACKLOG if status in _BACKLOG_READINESS else status,
+    work_status = _BACKLOG if status in _BACKLOG_READINESS else status
+    values = {
         "Readiness": status if status in _BACKLOG_READINESS else "Draft",
+        "Priority": "Low",
         **dict(args.field),
         "ID": request_id,
     }
+    if "Work status" in org_fields.org_field_specs(api, args.repo.partition("/")[0]):
+        values.setdefault("Work status", work_status)
+    return values, values.get("Work status", work_status)
 
 
 def _payload(args: argparse.Namespace, marker: str | None) -> Json:
@@ -154,42 +163,38 @@ def _payload(args: argparse.Namespace, marker: str | None) -> Json:
 
 
 def _link_created_issue(
-    ref: IssueRef,
-    links: tuple[IssueRef | None, IssueRef | None],
-    context: tuple[GitHubClient | None, str],
-    journal: issue_journal.IssueJournal | None,
+    refs: tuple[IssueRef, IssueRef],
+    kind: Literal["parent", "blocker"],
+    context: tuple[GitHubClient, str, issue_journal.IssueJournal | None],
     receipt: Json | None,
 ) -> None:
-    parent, blocker = links
-    api, caller = context
+    api, caller, journal = context
     request_id = receipt["request_id"] if receipt is not None else None
-    if parent is not None:
-        with journal.request(f"{request_id}:parent") if journal else nullcontext():
-            content.link_sub_issue(parent, ref, client=api, caller=caller)
-        _finish(receipt, "link_parent")
-    if blocker is not None:
-        with journal.request(f"{request_id}:blocker") if journal else nullcontext():
-            content.link_dependency(ref, blocker, client=api, caller=caller)
-        _finish(receipt, "link_blocker")
+    link = content.link_sub_issue if kind == "parent" else content.link_dependency
+    with journal.request(f"{request_id}:{kind}") if journal else nullcontext():
+        link(*refs, client=api if journal else None, caller=caller)
+    _finish(receipt, f"link_{kind}")
 
 
 def _preview(
     payload: Json,
+    parent: IssueRef | None,
     values: dict[str, str],
-    work: tuple[str | None, Mapping[str, Json] | None],
+    work: tuple[str | None, Mapping[str, Json] | None, str],
     receipt: Json | None,
 ) -> None:
-    project, fields = work
-    plan = payload
+    project, fields, status = work
+    plan = dict(payload)
+    if parent is not None:
+        plan["parent"] = parent.issue_id
     if project is not None:
-        plan = {
-            **payload,
-            "org_fields": values,
-            "status": values["Work status"],
-            "work": issue_journal.project_preview(
+        plan.update(
+            org_fields=values,
+            status=status,
+            work=issue_journal.project_preview(
                 project, "<created-issue-node-id>", fields
             ),
-        }
+        )
     if receipt is None:
         print(json.dumps(plan))
     else:
@@ -221,7 +226,7 @@ def _verify_and_print(
 
 def _check_payload(
     api: GitHubClient, args: argparse.Namespace, payload: Json, request_id: str | None
-) -> tuple[IssueRef | None, dict[str, str]]:
+) -> tuple[IssueRef | None, dict[str, str], str]:
     repo = args.repo
     visibility_name = visibility(api, repo)
     for text, what in (
@@ -234,10 +239,12 @@ def _check_payload(
     parent = close.issue_ref(args.parent, repo) if args.parent else None
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
-    values = _org_values(args, request_id) if request_id is not None else {}
+    values, status = (
+        _org_values(api, args, request_id) if request_id is not None else ({}, _BACKLOG)
+    )
     for text in values.values():
         content.check_text(api, text, "issue field", visibility_name, repo=repo)
-    return parent, values
+    return parent, values, status
 
 
 def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
@@ -251,13 +258,15 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     repo = args.repo
     app = "requests" if args.type in _REQUESTS_APP_TYPES else "issues"
     api.configure(repo, projects=receipt is not None, app=app)
-    parent, values = _check_payload(api, args, payload, request_id)
-    project, work_fields = (
-        _work_target(api, repo, values["Work status"]) if values else (None, None)
-    )
+    parent, values, status = _check_payload(api, args, payload, request_id)
+    project, work_fields = _work_target(api, repo, status) if values else (None, None)
     if args.dry_run:
         _preview(
-            payload, values, (project, work_fields), receipt if args.json else None
+            payload,
+            parent,
+            values,
+            (project, work_fields, status),
+            receipt if args.json else None,
         )
         return
 
@@ -267,15 +276,17 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
             (api, repo, payload, caller), (project, work_fields)
         )
     current = _verify_and_print(api, ref, payload, receipt, as_json=args.json)
+    link_context = (api, caller, journal)
+    if parent is not None:
+        _link_created_issue((parent, ref), "parent", link_context, receipt)
     if project is not None:
         org_fields.set_org_fields(ref, values, client=api, caller=caller)
         _finish(receipt, "set_fields")
-        _verify_fields(api, ref, values, (project, current["node_id"]))
+        _verify_fields(api, ref, values, (project, current["node_id"]), status)
         _finish(receipt, "read_back")
     blocker = close.issue_ref(args.blocked_by, repo) if args.blocked_by else None
-    _link_created_issue(
-        ref, (parent, blocker), (api if journal else None, caller), journal, receipt
-    )
+    if blocker is not None:
+        _link_created_issue((ref, blocker), "blocker", link_context, receipt)
 
 
 def _field(raw: str) -> tuple[str, str]:
@@ -287,9 +298,10 @@ def _field(raw: str) -> tuple[str, str]:
 
 
 def _new_receipt(args: argparse.Namespace, request_id: UUID) -> Json:
-    pending = ["create_issue", "add_to_work", "verify_issue", "set_fields", "read_back"]
+    pending = ["create_issue", "add_to_work", "verify_issue"]
     if args.parent is not None:
         pending.append("link_parent")
+    pending.extend(("set_fields", "read_back"))
     if args.blocked_by is not None:
         pending.append("link_blocker")
     return {
@@ -312,7 +324,7 @@ def main(argv: list[str], prog: str, *, env: Mapping[str, str] | None = None) ->
     parser.add_argument(
         "--status",
         type=close.non_blank,
-        help="Issue Work status and Work project Status (Backlog by default).",
+        help="Work project Status (default: Backlog) and Work status where available.",
     )
     parser.add_argument(
         "--field",
