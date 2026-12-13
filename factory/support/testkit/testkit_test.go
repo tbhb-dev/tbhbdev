@@ -77,7 +77,21 @@ func TestNoTerminal(t *testing.T) {
 }
 
 func TestRunScript(t *testing.T) {
-	t.Setenv("HOME", "/sentinel/home")
+	home, bin := t.TempDir(), t.TempDir()
+
+	err := os.WriteFile(filepath.Join(home, "testkit-host-file"), []byte("host contents"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.Symlink("/bin/sh", filepath.Join(bin, "testkit-host-tool"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("HOME", home)
+	t.Setenv("TESTKIT_HOST_SECRET", "host value")
+	t.Setenv("PATH", bin+string(filepath.ListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TERM", "xterm-256color")
 
 	testkit.RunScript(t, "testdata", func(env *testscript.Env) error {

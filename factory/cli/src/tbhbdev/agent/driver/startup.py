@@ -3,7 +3,7 @@
 import time
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import shims, transport
+from tbhbdev.agent import transport
 from tbhbdev.agent.cleanup import clean
 from tbhbdev.agent.decisions.remote import remote_shell
 from tbhbdev.agent.driver.decisions import lifecycle as rules
@@ -62,21 +62,18 @@ def poll_launch(
 ) -> int:
     monotonic = monotonic or time.monotonic
     sleep = sleep or time.sleep
-    poll_deadline = deadline
     while True:
         reading = transport.read(
             settings,
             run.host,
             (run.name, run.owner),
-            timeout=poll_deadline - monotonic(),
-        )
-        poll_deadline = rules.launch_deadline(
-            reading.phase, deadline, shims.SHIM_SECONDS
+            timeout=deadline - monotonic(),
         )
         action = rules.launch(
             reading.exit_code,
             launched=reading.launched,
-            expired=monotonic() >= poll_deadline,
+            phase=reading.phase,
+            expired=monotonic() >= deadline,
         )
         if action == "finished":
             return finish(settings, run, reading)

@@ -106,6 +106,31 @@ attributes:
     stability: development
     brief: Position of a step in its run.
     annotations: {metrics: false}
+  - key: tbhb.run.launch.prepare_seconds
+    type: double
+    stability: development
+    brief: Seconds the launcher spent preparing the run.
+    annotations: {metrics: false}
+  - key: tbhb.run.launch.admit_seconds
+    type: double
+    stability: development
+    brief: Seconds the launcher spent waiting for host admission.
+    annotations: {metrics: false}
+  - key: tbhb.run.launch.ship_seconds
+    type: double
+    stability: development
+    brief: Seconds the launcher spent shipping the run to the host.
+    annotations: {metrics: false}
+  - key: tbhb.run.launch.start_seconds
+    type: double
+    stability: development
+    brief: Seconds the launcher spent starting the run on the host.
+    annotations: {metrics: false}
+  - key: tbhb.run.launch.poll_seconds
+    type: double
+    stability: development
+    brief: Seconds the launcher spent polling the host until it accepted the run.
+    annotations: {metrics: false}
   - key: tbhb.run.record.dropped_states
     type: int
     stability: development

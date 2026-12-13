@@ -94,7 +94,7 @@ jobs:
           bazel test --config=ci --build_tests_only \
             //factory/agent-capacity/internal/spool/... \
             //factory/agent-capacity/internal/capacity:capacity_test \
-            //factory/github-metrics/internal/budget:budget_test \
+            //factory/support/githubapp/budget:budget_test \
             //factory/github-metrics/internal/version:version_test \
             @tbhb_rules//lint/private/required_status_checks:pytest_test \
             @tbhb_rules//lint/tests/job_timeouts:pytest_test \
