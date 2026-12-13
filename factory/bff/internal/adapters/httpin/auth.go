@@ -16,13 +16,14 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/auth/session"
 )
 
-// Config holds what the sign-in paths need. An empty Origin turns sign-in off.
+// Config holds what the BFF HTTP server needs. An empty Origin turns sign-in off.
 type Config struct {
 	Keys           session.Keys
 	Upstream       string
 	Token          string
 	GitHubClientID string
 	Origin         string
+	IOS            bool
 }
 
 type signIn struct {

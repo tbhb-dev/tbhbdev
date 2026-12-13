@@ -14,8 +14,13 @@
 set -euo pipefail
 
 component=${1:?missing component path}
-compose=${2:-}
-source=${3:-$component}
+shift
+source=$component
+if [[ ${1:-} == --source ]]; then
+  source=${2:?missing source path}
+  shift 2
+fi
+compose=("$@")
 head=$(git rev-parse HEAD)
 main=$(git rev-parse --verify refs/remotes/origin/main)
 if [[ $head != "$main" ]]; then
@@ -43,7 +48,7 @@ if [[ -n $latest ]]; then
   range="$last..$head"
 fi
 
-commits=$(git rev-list --first-parent --reverse "$range" -- "$source" ${compose:+"$compose"} \
+commits=$(git rev-list --first-parent --reverse "$range" -- "$source" ${compose[@]+"${compose[@]}"} \
   ":(exclude,glob)$source/**/*.md" ":(exclude,glob)$source/**/*_test.*")
 if [[ -z $commits ]]; then
   echo "No releasable changes for $component."
