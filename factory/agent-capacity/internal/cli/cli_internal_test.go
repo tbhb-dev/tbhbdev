@@ -258,40 +258,16 @@ func TestExportErrorHandlerLogsOncePerError(t *testing.T) {
 	assertExportFailed(t, &logs, "rejected")
 }
 
-// The test swaps the process's stderr and error handler, so it can't run in parallel with other tests.
-//
-//nolint:paralleltest // The swapped file and handler are process-wide.
 func TestRunReportsExportFailuresOnLocalStderr(t *testing.T) {
 	previous := otel.GetErrorHandler()
 
 	t.Cleanup(func() { otel.SetErrorHandler(previous) })
 
-	diagnostic, err := os.CreateTemp(t.TempDir(), "diagnostic")
-	require.NoError(t, err)
+	var diagnostic bytes.Buffer
 
-	//nolint:reassign // Run builds its logger on os.Stderr, so the test replaces it for its own run.
-	defer func(stderr *os.File) { os.Stderr = stderr }(os.Stderr)
-
-	//nolint:reassign // Run builds its logger on os.Stderr, so the test replaces it for its own run.
-	os.Stderr = diagnostic
-
-	assert.Equal(t, 0, Run(t.Context(), []string{versionCommand}))
+	assert.Equal(t, 0, run(t.Context(), []string{versionCommand}, &diagnostic))
 	otel.Handle(errors.ErrUnsupported)
-
-	_, err = diagnostic.Seek(0, io.SeekStart)
-	require.NoError(t, err)
-	assertExportFailed(t, readerBuffer(t, diagnostic), "rejected")
-}
-
-func readerBuffer(t *testing.T, reader io.Reader) *bytes.Buffer {
-	t.Helper()
-
-	var buffer bytes.Buffer
-
-	_, err := buffer.ReadFrom(reader)
-	require.NoError(t, err)
-
-	return &buffer
+	assertExportFailed(t, &diagnostic, "rejected")
 }
 
 func assertExportFailed(t *testing.T, logs *bytes.Buffer, class string) {

@@ -47,7 +47,11 @@ type Runtime struct {
 
 // Run executes the command line and returns the process exit status.
 func Run(ctx context.Context, args []string) int {
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	return run(ctx, args, os.Stderr)
+}
+
+func run(ctx context.Context, args []string, stderr io.Writer) int {
+	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 
 	// Export failures stay on local stderr. The logger below may feed the log exporter, so reporting through it would
 	// export each failure again.
