@@ -44,6 +44,40 @@ oci_push(
     repository = "ghcr.io/tbhb-dev/tbhbdev-bff-web",
 )
 
+pkg_tar(
+    name = "macos_image_binary",
+    srcs = ["//factory/bff/cmd/tbhbdev-bff-macos"],
+    mode = "0555",
+    package_dir = "/",
+)
+
+oci_image(
+    name = "macos_image",
+    base = "@distroless_static",
+    entrypoint = ["/tbhbdev-bff-macos"],
+    exposed_ports = ["8080/tcp"],
+    labels = {
+        "org.opencontainers.image.source": "https://github.com/tbhb-dev/tbhbdev",
+    },
+    tars = [":macos_image_binary"],
+    user = "65532:65532",
+)
+
+oci_image_index(
+    name = "macos_image_multiarch",
+    images = [":macos_image"],
+    platforms = [
+        "@rules_go//go/toolchain:linux_amd64",
+        "@rules_go//go/toolchain:linux_arm64",
+    ],
+)
+
+oci_push(
+    name = "macos_image_push",
+    image = ":macos_image_multiarch",
+    repository = "ghcr.io/tbhb-dev/tbhbdev-bff-macos",
+)
+
 write_file(
     name = "image_config_source",
     out = "image_config_test.py",
@@ -60,14 +94,15 @@ write_file(
         "",
         "",
         "check = unittest.TestCase()",
-        "for argument in sys.argv[1:]:",
+        "entrypoint = sys.argv[1]",
+        "for argument in sys.argv[2:]:",
         "    layout = Path(argument)",
         "    index = json.loads((layout / \"index.json\").read_text())",
         "    digest = index[\"manifests\"][0][\"digest\"].split(\":\", 1)",
         "    manifest = json.loads((layout / \"blobs\" / digest[0] / digest[1]).read_text())",
         "    digest = manifest[\"config\"][\"digest\"].split(\":\", 1)",
         "    config = json.loads((layout / \"blobs\" / digest[0] / digest[1]).read_text())[\"config\"]",
-        "    check.assertEqual(config[\"Entrypoint\"], [\"/tbhbdev-bff-web\"])",
+        "    check.assertEqual(config[\"Entrypoint\"], [entrypoint])",
         "    check.assertEqual(config[\"User\"], \"65532:65532\")",
         "    check.assertEqual(config[\"Labels\"][\"org.opencontainers.image.source\"], \"https://github.com/tbhb-dev/tbhbdev\")",
     ],
@@ -81,6 +116,19 @@ python_tool(
 native_test(
     name = "image_config_test",
     src = ":image_config_check",
-    args = ["$(rootpath :image)"],
+    args = [
+        "/tbhbdev-bff-web",
+        "$(rootpath :image)",
+    ],
     data = [":image"],
+)
+
+native_test(
+    name = "macos_image_config_test",
+    src = ":image_config_check",
+    args = [
+        "/tbhbdev-bff-macos",
+        "$(rootpath :macos_image)",
+    ],
+    data = [":macos_image"],
 )
