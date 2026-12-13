@@ -40,6 +40,7 @@ cli_py_test(
     tags = ["imported"],
     deps = [
         ":issue_create_cases",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content/issue:relationships",
         "//factory/cli/src/tbhbdev/pull_request:close",

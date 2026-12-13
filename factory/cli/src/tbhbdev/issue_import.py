@@ -3,8 +3,6 @@
 import re
 from dataclasses import dataclass
 
-from tbhbdev import issue_status
-
 CRITERIA = {
     "Initiative": (1, 6),
     "Epic": (1, 6),
@@ -26,7 +24,10 @@ FIELDS = {
     "parent",
     "blocked-by",
     "duplicate-of",
-} | issue_status.FIELDS
+    "status",
+    "ready",
+    "merged-pr",
+}
 ITEM_FIELDS = {"criteria", "verification"}
 RELATIONS = ("parent", "blocked-by", "duplicate-of")
 PARENT_TYPES = {"Epic": "Initiative", "Feature": "Epic"}
@@ -67,7 +68,6 @@ class Block:
     parent: str
     blocked_by: tuple[str, ...]
     duplicate_of: str
-    legacy: issue_status.LegacyNote | None = None
 
     def targets(self, relation: str) -> tuple[str, ...]:
         return {
@@ -139,7 +139,6 @@ def _block(id_: str, lines: list[str]) -> Block:
         get("parent"),
         _comma_list(get("blocked-by")),
         get("duplicate-of"),
-        issue_status.parse(id_, get("type"), fields),
     )
 
 
