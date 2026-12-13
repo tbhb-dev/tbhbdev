@@ -49,6 +49,10 @@ type Runtime struct {
 func Run(ctx context.Context, args []string) int {
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
+	// Export failures stay on local stderr. The logger below may feed the log exporter, so reporting through it would
+	// export each failure again.
+	otel.SetErrorHandler(exportErrorHandler(ctx, logger))
+
 	var base settings
 
 	// Only the long-running collector and session runner export logs. The commands that hooks start stay quick and
@@ -137,8 +141,8 @@ func collectorLogger(stderr io.Writer, provider log.LoggerProvider) *slog.Logger
 // maxExportErrors bounds the distinct export errors remembered, so errors with changing text cannot grow the set.
 const maxExportErrors = 64
 
-// exportErrorHandler logs each distinct export error once. The logger also feeds the OpenTelemetry log provider, so
-// a failing log export would otherwise log an error that is exported, and fail, again every interval.
+// exportErrorHandler logs each distinct export error once. Pass a logger that does not feed the OpenTelemetry log
+// provider, or a failing log export would log an error that is exported, and fails, again every interval.
 func exportErrorHandler(ctx context.Context, logger *slog.Logger) otel.ErrorHandlerFunc {
 	var (
 		mutex sync.Mutex
@@ -180,8 +184,6 @@ func exportClass(err error) string {
 }
 
 func newRuntime(ctx context.Context, logger *slog.Logger, metrics export.Options) Runtime {
-	otel.SetErrorHandler(exportErrorHandler(ctx, logger))
-
 	return Runtime{
 		NewRegistry: func(home, account string) (capacity.Registry, error) {
 			return codex.Register(home, account, logger)
