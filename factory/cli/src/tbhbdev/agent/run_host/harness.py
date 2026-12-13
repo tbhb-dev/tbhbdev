@@ -142,11 +142,10 @@ def run_harness(
 
     def started(value: subprocess.Popen[str]) -> None:
         nonlocal child, launched
-        child, launched = value, time.monotonic()
-        run.setup_seconds, run.setup_steps["harness_start"] = (
-            launched - run.begun,
-            launched - starting,
-        )
+        child = value
+        launched = time.monotonic()
+        run.setup_seconds = launched - run.begun
+        run.setup_steps["harness_start"] = launched - starting
         process_group.record(run.files, child.pid)
         run.files.write("launched", "\n")
 

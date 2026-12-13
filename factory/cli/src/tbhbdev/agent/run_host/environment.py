@@ -135,10 +135,10 @@ def environment(
 
 
 def _claude(
-    env: dict[str, str], program: str, *, plans_directory: str | None = None
+    env: dict[str, str], program: str, *, plans_dir: str | None = None
 ) -> ClaudePolicy:
     # Claude user settings override the process environment.
-    extra = {"plansDirectory": plans_directory} if plans_directory is not None else {}
+    extra = {"plansDirectory": plans_dir} if plans_dir is not None else {}
     return ClaudePolicy(
         {
             "env": {
@@ -175,9 +175,7 @@ def build(
         )
         detail = CodexPolicy("never", search, codex.subagent_model)
     elif harness is Harness.CLAUDE:
-        detail = _claude(
-            env, program(host, paths.home), plans_directory=paths.plans_dir
-        )
+        detail = _claude(env, program(host, paths.home), plans_dir=paths.plans_dir)
     else:
         detail = AgyPolicy()
     return Policy(harness, profile, env, detail, tool_search)

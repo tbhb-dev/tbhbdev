@@ -6,6 +6,7 @@ import signal
 import sys
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -24,6 +25,14 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.usefixtures("host_run")
 
+_SPLIT: dict[str, object] = {
+    "harness": "claude",
+    "claude_profile": "primary",
+    "reason": "split",
+    "plan_model": "claude-opus-4-6",
+    "model": "claude-sonnet-4-6",
+}
+
 
 def _run_split(
     tmp_path: Path,
@@ -32,24 +41,16 @@ def _run_split(
     extra: tuple[str, str] = ("", ""),
     timeout: int | None = None,
 ) -> tuple[int, state.Run, Path]:
-    run = make_run(
-        tmp_path,
-        harness="claude",
-        claude_profile="primary",
-        reason="split",
-        plan_model="claude-opus-4-6",
-        model="claude-sonnet-4-6",
-        timeout=timeout,
-    )
+    run = make_run(tmp_path, timeout=timeout, **_SPLIT)
     h, t, d = run.home, run.tmpdir, runfiles.private_dir
     p = RunPaths(str(h), str(d(h / "w")), str(t), str(d(t.parent / "c")), str(t / "a"))
     prep = state.Prepared(p, credentials.Delivery({}, None, claude_profile=None), None)
     rec, fake = tmp_path / "inv.jsonl", d(tmp_path / "bin") / "claude"
     script = (
         "import json,os,pathlib,signal,sys,time;a=sys.argv[1:]\n"
-        'm,mod=a[a.index("--permission-mode")+1],a[a.index("--model")+1]\n'
-        's=json.loads(a[a.index("--settings")+1])\n'
-        f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':mod,"
+        'g=lambda k:a[a.index(k)+1];m=g("--permission-mode")\n'
+        's=json.loads(g("--settings"))\n'
+        f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':g('--model'),"
         "'settings':s,'brief':sys.stdin.read()})+'\\n')\n"
         'if m=="plan":\n p=pathlib.Path(s["plansDirectory"]);(p/"ignored").mkdir();'
         f'[(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
@@ -111,17 +112,14 @@ def _before_stop(mocker: MockerFixture, fn: Callable[[], object]) -> None:
     mocker.patch.object(process_group, "stop_owned", autospec=True, side_effect=_wrap)
 
 
-@pytest.mark.parametrize(
-    "case", [("plan", ["plan"]), ("build", ["plan", "bypassPermissions"])]
-)
-def test_split_sighup(
-    tmp_path: Path, mocker: MockerFixture, case: tuple[str, list[str]]
-) -> None:
-    b_ex = ""
-    if case[0] == "plan":
+@pytest.mark.parametrize("plan_stop", [True, False])
+def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) -> None:
+    if plan_stop:
         _before_stop(mocker, lambda: os.kill(os.getpid(), signal.SIGHUP))
+        b_ex, wanted = "", ["plan"]
     else:
         b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
+        wanted = ["plan", "bypassPermissions"]
     prev = {s: signal.signal(s, dispatcher.interrupt) for s in process_group.INTERRUPTS}
     try:
         rc, run, rec = _run_split(tmp_path, mocker, extra=("", b_ex))
@@ -129,7 +127,7 @@ def test_split_sighup(
         [signal.signal(num, handler) for num, handler in prev.items()]
     assert (rc, run.files.path("exit_code").read_text()) == (143, "143\n")
     modes = [c["mode"] for c in read_jsonl(rec)]
-    assert (modes, process_group.cleaning()) == (case[1], False)
+    assert (modes, process_group.cleaning()) == (wanted, False)
 
 
 @pytest.mark.parametrize("slow_stop", [False, True])
@@ -156,25 +154,19 @@ def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
             raise
 
     patch(process_group, "kill_recorded", autospec=True, side_effect=_track)
-    kill_rc: list[int] = []
-    threads: list[threading.Thread] = []
+    futs: list[Future[int]] = []
 
     def _kill(r: state.Run, child: object) -> int:
         rc = orig_w(r, child)  # type: ignore[arg-type]
         assert r.files.path("phase").read_text() == "running"
         assert process_group.identity(process_group.read_record(r.files).pgid) is None
-        t = threading.Thread(
-            target=lambda: kill_rc.append(lifecycle.kill_local(r.files, 5))
-        )
-        threads.append(t)
-        t.start()
+        futs.append(pool.submit(lifecycle.kill_local, r.files, 5))
         assert seen.wait(timeout=5)
         return rc
 
     patch(execution.harness, "wait_harness", autospec=True, side_effect=_kill)
-    try:
+    with ThreadPoolExecutor(max_workers=1) as pool:
         rc, run, rec = _run_split(tmp_path, mocker)
-    finally:
-        [t.join(timeout=5) for t in threads]
-    assert (kill_rc, rc, run.files.path("exit_code").read_text()) == ([0], 143, "143\n")
+    assert (futs[0].result(), rc) == (0, 143)
+    assert run.files.path("exit_code").read_text() == "143\n"
     assert [c["mode"] for c in read_jsonl(rec)] == ["plan"]

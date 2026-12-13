@@ -102,7 +102,6 @@ def _claude(
     request: RunRequest,
     detail: ClaudePolicy,
     stop_hooks: Mapping[str, object],
-    *,
     permission_mode: str = "bypassPermissions",
 ) -> tuple[str, ...]:
     own = cast("dict[str, object]", detail.settings.get("hooks", {}))

@@ -220,11 +220,10 @@ def validate(request: RunRequest) -> None:
     _matches("role", request.role, NAME)
     _matches("job_kind", request.job_kind, NAME)
     _matches("plan_model", request.plan_model, _MODEL)
-    if request.plan_model is not None:
-        if request.profile is not Profile.BUILD:
-            _fail("plan_model", "applies only to a build run")
-        if request.harness is not Harness.CLAUDE:
-            _fail("plan_model", "applies only to a claude run")
+    if request.plan_model is not None and request.profile is not Profile.BUILD:
+        _fail("plan_model", "applies only to a build run")
+    if request.plan_model is not None and request.harness is not Harness.CLAUDE:
+        _fail("plan_model", "applies only to a claude run")
     reason = request.reason
     if reason is not None and not (
         reason.strip() and len(reason) <= _REASON_LIMIT and reason.isprintable()

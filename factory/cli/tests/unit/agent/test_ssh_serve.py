@@ -353,7 +353,6 @@ def test_kill_waits_past_handoff(
     files = files_for("example")
     files.write("request.json", "{}")
     files.write("phase", phase)
-    files.write("launched", "\n")
     files.write("pgid", '{"pgid": 98765, "boot": "boot", "start": "start"}')
     monkeypatch.setattr(process_group, "identity", absent_group)
     monkeypatch.setattr(time, "sleep", _finish)
