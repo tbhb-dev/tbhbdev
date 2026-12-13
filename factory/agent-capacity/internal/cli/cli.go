@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
@@ -46,7 +47,15 @@ type Runtime struct {
 
 // Run executes the command line and returns the process exit status.
 func Run(ctx context.Context, args []string) int {
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	return run(ctx, args, os.Stderr)
+}
+
+func run(ctx context.Context, args []string, stderr io.Writer) int {
+	logger := slog.New(slog.NewJSONHandler(stderr, nil))
+
+	// Export failures stay on local stderr. The logger below may feed the log exporter, so reporting through it would
+	// export each failure again.
+	otel.SetErrorHandler(exportErrorHandler(ctx, logger))
 
 	var base settings
 
@@ -70,7 +79,7 @@ func Run(ctx context.Context, args []string) int {
 		defer flush()
 	}
 
-	runtime := newRuntime(ctx, logger, base.metrics)
+	runtime := newRuntime(logger, base.metrics)
 
 	return runtime.Run(ctx, args, os.Stdout, logger)
 }
@@ -133,11 +142,52 @@ func collectorLogger(stderr io.Writer, provider log.LoggerProvider) *slog.Logger
 	))
 }
 
-func newRuntime(ctx context.Context, logger *slog.Logger, metrics export.Options) Runtime {
-	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
-		logger.ErrorContext(ctx, "export failed", "class", capacity.ErrorClass(err))
-	}))
+// maxExportErrors bounds the distinct export errors remembered, so errors with changing text cannot grow the set.
+const maxExportErrors = 64
 
+// exportErrorHandler logs each distinct export error once. Pass a logger that does not feed the OpenTelemetry log
+// provider, or a failing log export would log an error that is exported, and fails, again every interval.
+func exportErrorHandler(ctx context.Context, logger *slog.Logger) otel.ErrorHandlerFunc {
+	var (
+		mutex sync.Mutex
+		seen  = map[string]struct{}{}
+	)
+
+	return func(err error) {
+		text := err.Error()
+
+		mutex.Lock()
+
+		_, repeated := seen[text]
+		if len(seen) >= maxExportErrors {
+			clear(seen)
+		}
+
+		seen[text] = struct{}{}
+
+		mutex.Unlock()
+
+		if repeated {
+			return
+		}
+
+		logger.ErrorContext(ctx, "export failed", "class", exportClass(err))
+		logger.DebugContext(ctx, "export error text", "error", text)
+	}
+}
+
+// exportClass names the cause of an export error. An error that is not a transport or deadline failure came from
+// the endpoint's response or the request it rejected, so it is not reported as a read failure.
+func exportClass(err error) string {
+	class := capacity.ErrorClass(err)
+	if class == "read" {
+		return "rejected"
+	}
+
+	return class
+}
+
+func newRuntime(logger *slog.Logger, metrics export.Options) Runtime {
 	return Runtime{
 		NewRegistry: func(home, account string) (capacity.Registry, error) {
 			return codex.Register(home, account, logger)

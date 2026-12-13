@@ -8,8 +8,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -182,7 +184,7 @@ func TestParseInterval(t *testing.T) {
 func quietRuntime(t *testing.T) Runtime {
 	t.Helper()
 
-	return newRuntime(t.Context(), slog.New(slog.DiscardHandler), export.Options{Protocol: "", Endpoint: ""})
+	return newRuntime(slog.New(slog.DiscardHandler), export.Options{Protocol: "", Endpoint: ""})
 }
 
 func TestRunReportsProviderSetupFailure(t *testing.T) {
@@ -191,7 +193,7 @@ func TestRunReportsProviderSetupFailure(t *testing.T) {
 	var logs bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
+	runtime := newRuntime(logger, export.Options{Protocol: "", Endpoint: ""})
 	args := []string{serveCommand, "--spool-dir=" + t.TempDir()}
 
 	assert.Equal(t, 1, runtime.Run(t.Context(), args, io.Discard, logger))
@@ -208,7 +210,6 @@ func TestRuntimeSetup(t *testing.T) {
 	var logs bytes.Buffer
 
 	runtime := newRuntime(
-		t.Context(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 		export.Options{Protocol: "unknown", Endpoint: ""},
 	)
@@ -220,9 +221,67 @@ func TestRuntimeSetup(t *testing.T) {
 	provider, err := runtime.NewProvider(t.Context())
 	require.ErrorIs(t, err, export.ErrProtocol)
 	assert.Nil(t, provider)
+	assert.Empty(t, logs.String(), "building the runtime installs no export error handler that logs")
+}
 
+var errRejected = errors.New("rejected: 400 Bad Request")
+
+func TestExportErrorHandlerLogsOncePerError(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	handler := exportErrorHandler(t.Context(), slog.New(slog.NewJSONHandler(&logs, nil)))
+	unreachable := fmt.Errorf("send: %w", &net.OpError{
+		Op: "dial", Net: "tcp", Source: nil, Addr: nil, Err: errors.ErrUnsupported,
+	})
+
+	for range 10 {
+		handler(unreachable)
+	}
+
+	assertExportFailed(t, &logs, "unreachable")
+
+	handler(errRejected)
+	assertExportFailed(t, &logs, "rejected")
+	handler(unreachable)
+	assertLogs(t, &logs, "")
+
+	// Past the bound the remembered set is cleared, so an error evicted that way is logged again.
+	for i := range maxExportErrors {
+		handler(fmt.Errorf("%w: %d", errRejected, i))
+	}
+
+	logs.Reset()
+	handler(errRejected)
+	assertExportFailed(t, &logs, "rejected")
+}
+
+func TestRunReportsExportFailuresOnLocalStderr(t *testing.T) {
+	// run replaces the process-wide OpenTelemetry error handler, so this test cannot run in parallel.
+	t.Setenv("CODEX_HOME", "")
+
+	previous := otel.GetErrorHandler()
+
+	t.Cleanup(func() { otel.SetErrorHandler(previous) })
+
+	var diagnostic bytes.Buffer
+
+	assert.Equal(t, 0, run(t.Context(), []string{versionCommand}, &diagnostic))
 	otel.Handle(errors.ErrUnsupported)
-	assertLogs(t, &logs, "export failed")
+	assertExportFailed(t, &diagnostic, "rejected")
+}
+
+func assertExportFailed(t *testing.T, logs *bytes.Buffer, class string) {
+	t.Helper()
+
+	var entry map[string]any
+
+	require.NoError(t, json.NewDecoder(logs).Decode(&entry))
+	assert.Equal(t, "export failed", entry["msg"])
+	assert.Equal(t, class, entry["class"])
+	assert.NotEqual(t, readClass, entry["class"])
+	logs.Reset()
 }
 
 func TestCodexFlags(t *testing.T) {
@@ -281,7 +340,7 @@ func TestCodexRuntime(t *testing.T) {
 		var out, logs bytes.Buffer
 
 		logger := slog.New(slog.NewJSONHandler(&logs, nil))
-		runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
+		runtime := newRuntime(logger, export.Options{Protocol: "", Endpoint: ""})
 		sdk := sdkmetric.NewMeterProvider()
 
 		t.Cleanup(func() { require.NoError(t, sdk.Shutdown(context.Background())) })

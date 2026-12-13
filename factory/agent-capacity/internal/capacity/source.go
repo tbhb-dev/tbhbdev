@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"time"
 )
 
@@ -94,7 +95,17 @@ func ErrorClass(err error) string {
 		return "canceled"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
+	case isUnreachable(err):
+		return "unreachable"
 	default:
 		return "read"
 	}
+}
+
+func isUnreachable(err error) bool {
+	var opErr *net.OpError
+
+	var dnsErr *net.DNSError
+
+	return errors.As(err, &opErr) || errors.As(err, &dnsErr)
 }

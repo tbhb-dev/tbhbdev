@@ -6,8 +6,10 @@ package capacity_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"math"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -273,6 +275,13 @@ func TestErrorClass(t *testing.T) {
 		{context.Canceled, "canceled"},
 		{context.DeadlineExceeded, "timeout"},
 		{errors.ErrUnsupported, "read"},
+		{fmt.Errorf("send: %w", &net.OpError{
+			Op: "dial", Net: "tcp", Source: nil, Addr: nil, Err: errors.ErrUnsupported,
+		}), "unreachable"},
+		{fmt.Errorf("send: %w", &net.DNSError{
+			UnwrapErr: nil, Err: "no such host", Name: "collector.invalid", Server: "",
+			IsTimeout: false, IsTemporary: false, IsNotFound: true,
+		}), "unreachable"},
 	} {
 		assert.Equal(t, testCase.want, capacity.ErrorClass(testCase.err))
 	}
