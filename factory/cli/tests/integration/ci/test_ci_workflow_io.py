@@ -453,7 +453,8 @@ def test_ci_design_report_enforces_go_package_budgets() -> None:
     assert "bazel run" in run
     assert "@tbhb_rules//lint/private/design_report" in run
     assert "--go go-base.json go-head.json" in run
-    assert "factory/cli factory/config factory/support factory/x >>" in run
+    assert "--pr-body" not in run
+    assert "--drift" not in run
     upload = mapping(steps[-1]["with"])
     assert str(steps[-1]["uses"]).startswith("actions/upload-artifact@")
     assert upload["name"] == "design-report"
