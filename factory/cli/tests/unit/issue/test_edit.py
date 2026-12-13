@@ -98,9 +98,13 @@ def test_issue_edit_dry_run_skips_trailers_and_criterion_labels(
             if ";" in line or ":" in line
         ]
 
-    mocker.patch("tbhbdev.content.issues.resolve_client", return_value=Api())
+    mocker.patch(
+        "tbhbdev.content.issues.resolve_client", autospec=True, return_value=Api()
+    )
     mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
-    mocker.patch("tbhbdev.content.issue_client.vale_errors", side_effect=vale)
+    mocker.patch(
+        "tbhbdev.content.issue_client.vale_errors", autospec=True, side_effect=vale
+    )
     argv = ["issue", "edit", "o/r#7", "--section", "Outcome=Done.", "--dry-run"]
     assert cli.main(argv) == 0
     assert json.loads(capsys.readouterr().out)["changed_keys"] == ["body"]
