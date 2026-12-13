@@ -257,9 +257,14 @@ jobs:
             echo "$tag already has $RELEASE_IMAGE_ASSET; skipping."
             exit 0
           fi
-          all=$(git tag --list "$COMPONENT/v*")
+          # Check prior releases for this package's asset rather than component
+          # tags, because shared components like factory/bff host multiple
+          # image packages.
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r --arg c "$COMPONENT/v" --arg a "$RELEASE_IMAGE_ASSET" \
+              '.[] | select(.tag_name | startswith($c)) | .assets[] | select(.name == $a) | .name')
           first=true
-          if [[ $all == *$'\n'* ]]; then first=false; fi
+          if [[ -n $published ]]; then first=false; fi
           {
             echo "tag=$tag"
             echo "version=${tag##*/v}"
