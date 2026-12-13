@@ -453,7 +453,7 @@ def test_missing_docker_compose_stops_the_role_with_a_named_error() -> None:
     )
 
 
-def _stamp_proof_line(stdout: str, rc: int = 0) -> str:
+def _stamp_proof_line(stdout: str, rc: int = 0, hosts: int = 2) -> str:
     """Render the proof play's debug message against a fake Mimir answer."""
     (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
     env = NativeEnvironment()
@@ -461,6 +461,7 @@ def _stamp_proof_line(stdout: str, rc: int = 0) -> str:
     context = dict(play["vars"]) | {
         "host_health_proof_read": {"rc": rc, "stdout": stdout},
         "inventory_hostname": "o11y-a",
+        "groups": {"host_health": [f"h{n}" for n in range(hosts)]},
     }
     task = play["tasks"][1]
     for name, template in task["vars"].items():
@@ -480,6 +481,19 @@ def test_stamp_proof_passes_only_when_every_stamp_is_under_105_seconds() -> None
         "PROOF host-health PASS o11y-a: 2 stamps"
     )
     assert _stamp_proof_line(_ages("3.5", "105")).startswith("PROOF host-health FAIL")
+
+
+def test_stamp_proof_fails_unless_every_host_has_a_reachable_stamp() -> None:
+    assert _stamp_proof_line(_ages("3.5"), hosts=2).startswith("PROOF host-health FAIL")
+    assert _stamp_proof_line(_ages("3.5", "4"), hosts=7).startswith(
+        "PROOF host-health FAIL"
+    )
+    assert "of 7 hosts" in _stamp_proof_line(_ages("3.5"), hosts=7)
+
+
+def test_stamp_proof_reads_only_the_reachable_stamps() -> None:
+    (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
+    assert 'check="reachable"' in play["vars"]["host_health_proof_query"]
 
 
 def test_stamp_proof_fails_without_stamps_or_when_mimir_is_unreachable() -> None:
