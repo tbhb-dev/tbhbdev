@@ -1,0 +1,18 @@
+---
+argument_specs:
+  main:
+    short_description: Install a hash-pinned step release for the ops account
+    description:
+      - >-
+          Downloads the smallstep CLI release archive for the host's platform, checks its sha256,
+          and unpacks the step binary into ~/.local/share/tbhbdev/step/<version>/ for the account.
+          It leaves other versions alone and never deletes one. The link <home>/.local/bin/step
+          points at the pinned version.
+      - >-
+          The tasks run as the account. When the play already connects as the account, which is how
+          ops-tbhbdev.yml runs, they need no become and no sudo. Otherwise they become the account.
+    options:
+      step_cli_account:
+        type: str
+        default: ops
+        description: The account that gets step. The role refuses root and tony.

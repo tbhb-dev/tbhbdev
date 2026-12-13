@@ -426,6 +426,29 @@ checksum_source = "mise-versions"
 url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_darwin_arm64"
 url_api = "https://api.github.com/repos/mvdan/sh/releases/assets/817762072"
 
+[[tools.step]]
+version = "0.31.0"
+backend = "aqua:smallstep/cli"
+specifiers = ["0.31.0"]
+
+[tools.step."platforms.linux-arm64"]
+checksum = "sha256:3252032aded050abe93a642681995d3e36c66eaf1979da1980bf71b5e8973516"
+url = "https://github.com/smallstep/cli/releases/download/v0.31.0/step_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/smallstep/cli/releases/assets/589150310"
+provenance = "cosign"
+
+[tools.step."platforms.linux-x64"]
+checksum = "sha256:2bc654b26ca467848edb764620d6f17febea9d7d3629368b76dd20ce40c6ef32"
+url = "https://github.com/smallstep/cli/releases/download/v0.31.0/step_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/smallstep/cli/releases/assets/589150302"
+provenance = "cosign"
+
+[tools.step."platforms.macos-arm64"]
+checksum = "sha256:99b118794b31357ee9938d3e566aec73b74afad792477f279651a9dcedaa2da5"
+url = "https://github.com/smallstep/cli/releases/download/v0.31.0/step_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/smallstep/cli/releases/assets/589150231"
+provenance = "cosign"
+
 [[tools.tombi]]
 version = "1.11.4"
 backend = "aqua:tombi-toml/tombi"

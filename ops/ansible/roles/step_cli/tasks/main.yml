@@ -1,0 +1,139 @@
+---
+# Runs as the target account, so nothing under its home ends up root-owned.
+# The role never acts on any other account.
+- name: Read the step pin from the repository's mise.toml
+  ansible.builtin.set_fact:
+    step_cli_version: >-
+      {{ lookup('ansible.builtin.file', role_path + '/../../../../mise.toml')
+      | regex_search('(?m)^step = "([0-9]+\.[0-9]+\.[0-9]+)"$', '\1') | default([], true) | first | default('', true) }}
+
+# mise.lock holds the release checksums of the pinned step, one per platform.
+- name: Take the step archive checksums from the repository's mise.lock
+  ansible.builtin.set_fact:
+    step_cli_sha256: >-
+      {{ {
+        'darwin_arm64': lock | regex_search(pattern % 'macos-arm64', '\1')
+          | default([], true) | first | default('', true),
+        'linux_amd64': lock | regex_search(pattern % 'linux-x64', '\1')
+          | default([], true) | first | default('', true),
+        'linux_arm64': lock | regex_search(pattern % 'linux-arm64', '\1')
+          | default([], true) | first | default('', true),
+      } }}
+  vars:
+    lock: "{{ lookup('ansible.builtin.file', role_path + '/../../../../mise.lock') }}"
+    pattern: '(?m)^\[tools\.step\."platforms\.%s"\]\nchecksum = "sha256:([0-9a-f]{64})"$'
+
+- name: Check the account name and the pin
+  ansible.builtin.assert:
+    that:
+      - step_cli_account is match('^[a-z_][a-z0-9_-]*$')
+      - step_cli_account not in ['root', 'tony']
+      - step_cli_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+      - step_cli_platform in step_cli_sha256
+      - step_cli_sha256[step_cli_platform] is match('^[0-9a-f]{64}$')
+    fail_msg: >-
+      step_cli_account must be a plain account name, never root or tony, and the version a plain x.y.z;
+      the host must be Apple silicon macOS or Linux on x86_64 or aarch64
+    quiet: true
+
+# getent is missing on macOS, and Python 3 is on every host the plays reach.
+- name: Find the account's home
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - import pwd,sys; print(pwd.getpwnam(sys.argv[1]).pw_dir)
+      - "{{ step_cli_account }}"
+  register: step_cli_passwd
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+# Unlike an agent account, ops exists before this role runs, so a missing one is a fault.
+- name: Require the account
+  ansible.builtin.assert:
+    that: step_cli_passwd.rc == 0
+    fail_msg: "{{ step_cli_account }} doesn't exist on this host, so step has nowhere to install"
+    quiet: true
+
+# ops has no sudo on the Macs and the play connects as ops, so become only
+# when the play connects as another account.
+- name: Install for the account
+  become: "{{ ansible_facts['user_id'] != step_cli_account }}"
+  become_user: "{{ step_cli_account }}"
+  block:
+    - name: Check the home
+      ansible.builtin.assert:
+        that: step_cli_home is match('^/[^ ]+$') and step_cli_home is not match('.*/(root|tony)$')
+        fail_msg: "{{ step_cli_home }} is not a home this role installs into"
+        quiet: true
+
+    - name: Create the version and link directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ step_cli_home }}/.local"
+        - "{{ step_cli_home }}/.local/bin"
+        - "{{ step_cli_home }}/.local/share"
+        - "{{ step_cli_home }}/.local/share/tbhbdev"
+        - "{{ step_cli_home }}/.local/share/tbhbdev/step"
+        - "{{ step_cli_dir }}"
+      register: step_cli_version_dir
+
+    # The checksum pins the archive, so a changed asset fails the download.
+    - name: Download the release archive
+      ansible.builtin.get_url:
+        url: https://github.com/smallstep/cli/releases/download/v{{ step_cli_version }}/{{ step_cli_archive_name }}
+        dest: "{{ step_cli_dir }}/{{ step_cli_archive_name }}"
+        checksum: sha256:{{ step_cli_sha256[step_cli_platform] }}
+        mode: "0644"
+      register: step_cli_archive
+      when: not (ansible_check_mode and step_cli_version_dir is changed)
+
+    # The archive holds step_<platform>/bin/step. Stripping two levels leaves
+    # <dir>/step. A check run can't unpack an archive it would only download.
+    - name: Unpack the binary
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -xzf
+          - "{{ step_cli_dir }}/{{ step_cli_archive_name }}"
+          - -C
+          - "{{ step_cli_dir }}"
+          - --strip-components=2
+          - "step_{{ step_cli_platform }}/bin/step"
+        creates: "{{ step_cli_dir }}/step"
+      register: step_cli_unpacked
+      when: not (ansible_check_mode and (step_cli_version_dir is changed or step_cli_archive is changed))
+
+    - name: Make the binary executable
+      ansible.builtin.file:
+        path: "{{ step_cli_dir }}/step"
+        mode: "0755"
+      when: >-
+        not (ansible_check_mode and (step_cli_version_dir is changed or
+        step_cli_archive is changed or step_cli_unpacked is changed))
+
+    - name: Check the version
+      ansible.builtin.command:
+        argv: ["{{ step_cli_dir }}/step", version]
+      register: step_cli_reported
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Require the pinned version
+      ansible.builtin.assert:
+        that: step_cli_reported.stdout is search('(?m)^Smallstep CLI/' ~ (step_cli_version | regex_escape) ~ ' ')
+        fail_msg: "{{ step_cli_dir }}/step reports {{ step_cli_reported.stdout }}, not {{ step_cli_version }}"
+        quiet: true
+      when: not ansible_check_mode
+
+    - name: Point the step link at this version
+      ansible.builtin.file:
+        src: "{{ step_cli_dir }}/step"
+        dest: "{{ step_cli_home }}/.local/bin/step"
+        state: link
+        # In check mode the predicted binary has not been unpacked yet.
+        force: "{{ ansible_check_mode }}"

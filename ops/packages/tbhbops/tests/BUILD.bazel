@@ -184,6 +184,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_registry_role.py",
     "test_role_sources.py",
     "test_runner_pool_egress.py",
+    "test_step_cli.py",
     "test_rustfs_probe.py",
     "test_s3_compose.py",
     "test_s3_store.py",
