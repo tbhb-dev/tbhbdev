@@ -4,18 +4,26 @@ import dataclasses
 import json
 import stat
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.testing.builders.agent_host_example import make_run
-from tbhbdev.testing.fixtures.codex_auth import codex_auth
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
+
+    from tbhbdev.agent.model import RunPaths
+    from tbhbdev.agent.run_host.state import Run
 
 
 @pytest.mark.parametrize("failure", [False, True])
 @pytest.mark.parametrize("account_id", [None, "fixture-account"])
 def test_live_codex_auth_refresh_is_written_back_and_removed(
     tmp_path: Path,
+    codex_auth: Callable[[Run, RunPaths, Path, Path], AbstractContextManager[RunPaths]],
     failure: bool,
     account_id: str | None,
 ) -> None:

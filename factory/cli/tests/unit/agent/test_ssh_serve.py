@@ -12,7 +12,6 @@ import pytest
 from tbhbdev.agent import build_info, process_group, runfiles, ssh_serve
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.testing.builders.agent_host_example import build_provenance
-from tbhbdev.testing.fixtures.runfiles import patch_runfile_suffix_case
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -25,8 +24,14 @@ def isolated(
     mocker: MockerFixture,
 ) -> None:
     del isolated_agent_home
-    patch_runfile_suffix_case(mocker)
     monkeypatch.setattr(pwd, "getpwuid", account)
+    original = runfiles.RunFiles.path
+
+    def path(files: runfiles.RunFiles, suffix: str) -> Path:
+        assert suffix == suffix.lower()
+        return original(files, suffix)
+
+    mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
 
 
 @pytest.mark.parametrize(

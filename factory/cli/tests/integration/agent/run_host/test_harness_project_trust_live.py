@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -13,7 +14,13 @@ from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.agent.run_host.preflight import resolve_harness
 from tbhbdev.agent.run_host.state import Prepared
 from tbhbdev.testing.builders.agent_host_example import make_run
-from tbhbdev.testing.fixtures.codex_auth import codex_auth
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
+
+    from tbhbdev.agent.model import RunPaths
+    from tbhbdev.agent.run_host.state import Run
 
 live_only = pytest.mark.skipif(
     os.environ.get("TBHBDEV_CODEX_TRUST_LIVE") != "1",
@@ -23,7 +30,9 @@ live_only = pytest.mark.skipif(
 
 @live_only
 def test_codex_exec_refuses_project_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    codex_auth: Callable[[Run, RunPaths, Path, Path], AbstractContextManager[RunPaths]],
 ) -> None:
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     installed = shutil.which("codex")
