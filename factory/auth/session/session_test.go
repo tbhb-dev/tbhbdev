@@ -5,6 +5,7 @@ package session_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"os"
@@ -52,21 +53,6 @@ func TestSealAndOpenAcrossKeyRotation(t *testing.T) {
 
 	rotated := loadKeys(t, newKey, oldKey)
 
-	keyID, access, refresh := rotated.SealTokens(want.ID, "test-token", "test-token")
-	if keyID != "k2" || bytes.Equal(access, refresh) || bytes.Contains(access, []byte("test-token")) {
-		t.Error("token sealing did not use the active key and separate nonces")
-	}
-
-	token, err := rotated.OpenToken(want.ID, keyID, access)
-	if err != nil || token != "test-token" {
-		t.Errorf("open token = %q, %v, want test-token", token, err)
-	}
-
-	_, err = rotated.OpenToken("other-session", keyID, access)
-	if !errors.Is(err, session.ErrInvalid) {
-		t.Errorf("open token for another session = %v, want ErrInvalid", err)
-	}
-
 	got, err := session.Open(rotated, sealed, now)
 	if err != nil {
 		t.Fatalf("open after rotation: %v", err)
@@ -85,9 +71,45 @@ func TestSealAndOpenAcrossKeyRotation(t *testing.T) {
 		t.Errorf("sealed under %q, want the first key k2", resealed)
 	}
 
+	body, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(resealed, "k2."))
+	if err != nil || bytes.Contains(body, []byte(want.Login)) {
+		t.Errorf("sealed body is not opaque ciphertext: %v", err)
+	}
+
+	got, err = session.Open(loadKeys(t, newKey), resealed, now)
+	if err != nil || got.Login != want.Login {
+		t.Errorf("open under the first key alone = %+v, %v", got, err)
+	}
+
+	_, err = session.Open(loadKeys(t, oldKey), resealed, now)
+	if err == nil {
+		t.Error("open under a key that did not seal succeeded")
+	}
+
 	_, err = session.Open(loadKeys(t, newKey), sealed, now)
 	if err == nil {
 		t.Error("open with the old key removed succeeded")
+	}
+}
+
+func TestSealTokensAcrossKeyRotation(t *testing.T) {
+	t.Parallel()
+
+	rotated := loadKeys(t, newKey, oldKey)
+
+	keyID, access, refresh := rotated.SealTokens("s1", "test-token", "test-token")
+	if keyID != "k2" || bytes.Equal(access, refresh) || bytes.Contains(access, []byte("test-token")) {
+		t.Error("token sealing did not use the active key and separate nonces")
+	}
+
+	token, err := rotated.OpenToken("s1", keyID, access)
+	if err != nil || token != "test-token" {
+		t.Errorf("open token = %q, %v, want test-token", token, err)
+	}
+
+	_, err = rotated.OpenToken("other-session", keyID, access)
+	if !errors.Is(err, session.ErrInvalid) {
+		t.Errorf("open token for another session = %v, want ErrInvalid", err)
 	}
 }
 
@@ -122,7 +144,13 @@ func TestCookieAttributes(t *testing.T) {
 		t.Errorf("cookie = %+v", cookie)
 	}
 
-	got, err := session.ParseSetCookie(cookie.String())
+	header := cookie.String()
+	if strings.Contains(header, "Domain") || !strings.Contains(header, "; Secure") ||
+		!strings.Contains(header, "; HttpOnly") {
+		t.Errorf("Set-Cookie header = %q", header)
+	}
+
+	got, err := session.ParseSetCookie(header)
 	if err != nil || got != "value" {
 		t.Errorf("ParseSetCookie = %q, %v", got, err)
 	}
