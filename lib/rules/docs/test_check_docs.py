@@ -98,8 +98,7 @@ def test_enforcement(tmp_path: Path) -> None:
     assert _std_errs(tmp_path / "other", retired) == []
 
     assert _std_errs(tmp_path / "reg_ok", cited, {"//a:b_test"}) == []
-    errs = _std_errs(tmp_path / "orphan", GOOD, {"//a:b_test"})
-    assert any("orphan check //a:b_test" in e for e in errs)
+    assert _std_errs(tmp_path / "unused", GOOD, {"//a:b_test"}) == []
     errs = _std_errs(tmp_path / "unknown", cited, {"//a:c_test"})
     assert any("unknown check //a:b_test" in e for e in errs)
 
@@ -185,6 +184,7 @@ def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         check_docs.main(["--kind", "arc42", "--no-require-all-sections", str(arc)]) == 0
     )
     assert check_docs.main(["--kind", "arc42", str(arc)]) == 1
-    listed = _w(tmp_path, "checks.txt", "//a:b_test\n\n")
+    _w(tmp_path, "sample.md", GOOD.replace("PR review |", "`//a:b_test` |"))
+    listed = _w(tmp_path, "checks.txt", "//a:c_test\n\n")
     args = ["--kind", "standard", "--checks", str(listed), str(tmp_path)]
     assert check_docs.main(args) == 1

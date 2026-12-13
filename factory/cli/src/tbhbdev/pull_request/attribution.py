@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.description import (
+    ISSUE_KEY,
     OPENED_KEY,
     body_of,
     commit_messages,
@@ -215,4 +216,4 @@ def description(
 def with_issue(text: str, checked: Checked, issue: str) -> str:
     """Append the issue to the trailer paragraph, opening it if necessary."""
     separator = "\n" if text == body_of(checked.rendered) else ""
-    return f"{text}{separator}Issue: {issue}\n"
+    return f"{text}{separator}{ISSUE_KEY}: {issue}\n"
