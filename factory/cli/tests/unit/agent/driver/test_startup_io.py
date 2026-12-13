@@ -126,6 +126,22 @@ def test_launch_returns_while_host_setup_runs(
     assert "launched" in capsys.readouterr().out
 
 
+def test_launch_poll_reports_unconfirmed_at_deadline(
+    remote: Remote, mocker: MockerFixture
+) -> None:
+    assert launch(remote) == 0
+    run = metadata.load(CONFIG, "sample")
+    slow = transport.Reading("unknown", None, launched=False, session=True, text="")
+    mocker.patch.object(transport, "read", autospec=True, return_value=slow)
+    unconfirmed = mocker.patch.object(
+        startup, "unconfirmed", autospec=True, return_value=75
+    )
+    sleeps: list[float] = []
+    clock = {"monotonic": lambda: 121.0, "sleep": sleeps.append}
+    assert startup.poll_launch(CONFIG, run, 120, **clock) == 75
+    unconfirmed.assert_called_once_with(CONFIG, run, "unknown")
+
+
 def test_owner_lost_during_launch_poll(
     remote: Remote,
     mocker: MockerFixture,
