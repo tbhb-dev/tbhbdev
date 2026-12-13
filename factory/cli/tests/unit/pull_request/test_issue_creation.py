@@ -26,7 +26,7 @@ _FIELDS: dict[str, tuple[str, str, list[str]]] = {
         "SINGLE_SELECT",
         ["Draft", "Needs info", "Parked", "Ready"],
     ),
-    "Status": ("F_WORK", "SINGLE_SELECT", ["Backlog", "Todo"]),
+    "Work status": ("F_WORK", "SINGLE_SELECT", ["Backlog", "Todo"]),
     "Priority": ("F_PRIO", "SINGLE_SELECT", ["High", "Low"]),
 }
 
@@ -78,7 +78,7 @@ class FakeGitHub:
             "projectsV2": self._work_project,
             "addProjectV2ItemById": self._add_item,
             "updateProjectV2ItemFieldValue": self._set_status,
-            "fieldValueByName": self._read_status,
+            'fieldValueByName(name: "Status")': self._read_status,
         }
         return next(h for marker, h in handlers.items() if marker in query)(variables)
 
@@ -94,6 +94,7 @@ class FakeGitHub:
         return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
 
     def _set_status(self, variables: Json) -> Json:
+        assert variables["field"] == "F_STATUS"
         option = cast("str", cast("Json", variables["value"])["singleSelectOptionId"])
         self.work_status = option.removeprefix("WORK_")
         return {}
@@ -206,7 +207,7 @@ def test_create_preserves_template_and_reads_back_org_fields(
     )
     (tmp_path / "body.md").write_text(body, encoding="utf-8")
     args = [*create_args[:-3], "--repo", repository]
-    expected = {"Status": "Backlog", "Readiness": "Draft"}
+    expected = {"Work status": "Backlog", "Readiness": "Draft"}
     if explicit_fields:
         args += [
             "--status",
@@ -216,12 +217,12 @@ def test_create_preserves_template_and_reads_back_org_fields(
             "--field",
             "Readiness=Ready",
         ]
-        expected.update({"Status": "Todo", "Priority": "High", "Readiness": "Ready"})
+        expected = {"Work status": "Todo", "Priority": "High", "Readiness": "Ready"}
     assert issue_creation.main(args, _PROG) == 0
     assert capsys.readouterr().out == f"https://github.com/{repository}/issues/7\n7\n"
     stored = github.rest("GET", f"/repos/{repository}/issues/7")
     assert cast("str", stored["body"]).partition("\n\n<!--")[0] == body
-    assert github.work_status == expected["Status"]
+    assert github.work_status == expected["Work status"]
     ref = IssueRef("tbhb-dev", repository.split("/")[1], 7)
     values = {
         key: field.value
@@ -260,7 +261,7 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
         "ID": _REQUEST,
         "Priority": "High",
         "Readiness": "Parked",
-        "Status": "Backlog",
+        "Work status": "Backlog",
     }
     issue = IssueRef("tbhb-dev", "tbhbdev", 7)
     caller = "tbhbdev issue create"
@@ -365,7 +366,7 @@ def test_create_passes_the_explicit_reason_to_the_caller(
     )
     set_fields.assert_any_call(
         IssueRef("tbhb-dev", "tbhbdev", 7),
-        {"ID": _REQUEST, "Status": "Backlog", "Readiness": "Draft"},
+        {"ID": _REQUEST, "Work status": "Backlog", "Readiness": "Draft"},
         client=github,
         caller="tbhbdev issue create: Restore delivery",
     )
@@ -445,7 +446,7 @@ def test_create_dry_run_prints_the_planned_writes(
     output = json.loads(capsys.readouterr().out)
     preview = output["preview"] if "--json" in flags else output
     assert (preview["org_fields"], preview["status"]) == (
-        {"ID": _REQUEST, "Status": "Backlog", "Readiness": "Draft"},
+        {"ID": _REQUEST, "Work status": "Backlog", "Readiness": "Draft"},
         "Backlog",
     )
     work = preview["work"]

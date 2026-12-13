@@ -109,7 +109,7 @@ def _verify_fields(
     if not any(
         cast("Json", item["project"])["id"] == project
         and cast("Json", item.get("fieldValueByName") or {}).get("name")
-        == expected["Status"]
+        == expected["Work status"]
         for item in items
     ):
         msg = "GitHub issue read-back failed for Work project Status"
@@ -132,7 +132,7 @@ def _finish(receipt: Json | None, step: str) -> None:
 def _org_values(args: argparse.Namespace, request_id: str) -> dict[str, str]:
     status = args.status or _BACKLOG
     return {
-        "Status": _BACKLOG if status in _BACKLOG_READINESS else status,
+        "Work status": _BACKLOG if status in _BACKLOG_READINESS else status,
         "Readiness": status if status in _BACKLOG_READINESS else "Draft",
         **dict(args.field),
         "ID": request_id,
@@ -185,7 +185,7 @@ def _preview(
         plan = {
             **payload,
             "org_fields": values,
-            "status": values["Status"],
+            "status": values["Work status"],
             "work": issue_journal.project_preview(
                 project, "<created-issue-node-id>", fields
             ),
@@ -253,7 +253,7 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     api.configure(repo, projects=receipt is not None, app=app)
     parent, values = _check_payload(api, args, payload, request_id)
     project, work_fields = (
-        _work_target(api, repo, values["Status"]) if values else (None, None)
+        _work_target(api, repo, values["Work status"]) if values else (None, None)
     )
     if args.dry_run:
         _preview(
@@ -312,7 +312,7 @@ def main(argv: list[str], prog: str, *, env: Mapping[str, str] | None = None) ->
     parser.add_argument(
         "--status",
         type=close.non_blank,
-        help="Issue and Work project Status (Backlog by default).",
+        help="Issue Work status and Work project Status (Backlog by default).",
     )
     parser.add_argument(
         "--field",

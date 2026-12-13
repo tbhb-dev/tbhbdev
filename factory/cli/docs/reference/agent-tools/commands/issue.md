@@ -6,8 +6,8 @@ generated:
     model: openai:gpt-6.2-sol
     effort: high
     surface: exec
-    session: sha-256-64:71b0ee00ea98a4ea
-    at: "2026-12-13T06:54:00Z"
+    session: sha-256-64:4eb57a96f0aaf60d
+    at: "2026-12-13T10:38:38Z"
 status: stable
 tags: [agent-tools]
 title: Issue commands
@@ -27,8 +27,8 @@ A link refusal leaves the created issue open and exits with an error.
 Supply the type, title, and parent as command options.
 Write the body with the [issue template](../../issue-templates.md) for its type.
 The command preserves the Markdown when it posts the issue.
-New work issues in tbhb-dev repositories start with Status Backlog and Readiness Draft.
-Use `--status Todo` to set Status on the issue and in the Work project.
+New work issues in tbhb-dev repositories start with Work status Backlog and Readiness Draft.
+Use `--status Todo` to set the issue's Work status and the Work project's Status.
 Repeat `--field NAME=VALUE` to set organization fields such as Priority and Readiness.
 The shared content scans apply to every type.
 With `--dry-run`, the command prints the creation payload as JSON and skips the write, links, and audit entry.
