@@ -68,6 +68,20 @@ def test_temporal_is_scraped_with_the_production_instance() -> None:
     assert '"instance" = "temporal-prd"' in config
 
 
+def test_dqt_inputs_tag_every_signal_and_scrape_temporal_without_a_port() -> None:
+    overrides = {
+        "host_alloy_environment": "dqt",
+        "host_alloy_temporal_instance": "temporal-dqt",
+    }
+    config = _render("config.alloy.j2", **overrides)
+    assert '"__address__" = "temporal:8000", "instance" = "temporal-dqt"' in config
+    service = yaml.safe_load(_render("compose.yaml.j2", **overrides))["services"][
+        "alloy"
+    ]
+    assert service["environment"]["ALLOY_ENVIRONMENT"] == "dqt"
+    assert "ports" not in service
+
+
 def test_postgres_and_pgbouncer_exporters_are_scraped() -> None:
     config = _render("config.alloy.j2")
     assert '"__address__" = "pg-exporter:9187"' in config
