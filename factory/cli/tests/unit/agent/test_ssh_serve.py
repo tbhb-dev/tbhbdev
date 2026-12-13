@@ -5,6 +5,7 @@ import os
 import pwd
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,12 +13,24 @@ from tbhbdev.agent import build_info, process_group, runfiles, ssh_serve
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.testing.builders.agent_host_example import build_provenance
 
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
 
 @pytest.fixture(autouse=True)
 def isolated(
-    monkeypatch: pytest.MonkeyPatch, isolated_agent_home: None, agent_suffix_case: None
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_agent_home: None,
+    mocker: MockerFixture,
 ) -> None:
-    del isolated_agent_home, agent_suffix_case
+    del isolated_agent_home
+    original = runfiles.RunFiles.path
+
+    def path(files: runfiles.RunFiles, suffix: str) -> Path:
+        assert suffix == suffix.lower()
+        return original(files, suffix)
+
+    mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
     monkeypatch.setattr(pwd, "getpwuid", account)
 
 

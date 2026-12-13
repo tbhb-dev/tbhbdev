@@ -24,6 +24,8 @@ from tbhbdev.testing.git import git
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
+    from pytest_mock import MockerFixture
+
 type LocalRun = tuple[state.Run, state.Prepared, Path]
 
 
@@ -37,9 +39,18 @@ def umask_022() -> Generator[None]:
 
 @pytest.fixture(autouse=True)
 def push_account(
-    isolated_agent_home: None, agent_suffix_case: None, monkeypatch: pytest.MonkeyPatch
+    isolated_agent_home: None,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    del isolated_agent_home, agent_suffix_case
+    del isolated_agent_home
+    original = runfiles.RunFiles.path
+
+    def path(files: runfiles.RunFiles, suffix: str) -> Path:
+        assert suffix == suffix.lower()
+        return original(files, suffix)
+
+    mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
     original_read = runfiles.read_owned
 
     def read(source: Path, limit: int, label: str) -> str:
