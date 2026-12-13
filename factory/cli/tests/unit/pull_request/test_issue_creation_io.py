@@ -57,7 +57,7 @@ def test_create_dry_run_runs_real_vale_from_the_installed_config(
         encoding="utf-8",
     )
     (packaged / vale.PACKAGED_PINS).write_text("[tools]\n", encoding="utf-8")
-    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    mocker.patch.object(vale, "PACKAGED", packaged)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
