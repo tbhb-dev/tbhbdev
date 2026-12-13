@@ -509,6 +509,15 @@ def test_create_dry_run_prints_the_planned_writes(
     assert not (tmp_path / "journal").exists()
 
 
+def test_create_dry_run_omits_an_unspecified_parent(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert issue_creation.main([*create_args, "--dry-run"], _PROG) == 0
+    preview = _receipt(capsys)["preview"]
+    assert "parent" not in cast("Json", preview)
+    assert "POST /issues" not in github.calls
+
+
 @pytest.mark.parametrize(
     ("setting", "message"),
     [("work_title", "no Work project"), ("work_options", "no Status option")],
