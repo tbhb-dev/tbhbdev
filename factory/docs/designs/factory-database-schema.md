@@ -56,7 +56,7 @@ The `factory` database contains two schemas: `meta` (migration tracking and file
 
 - **Opened pull request ledger (`opened/<root hex>.json`):** per-session JSON read offline by local guards without network access. It stays file-backed.
 - **Raw harness transcripts and capacity probes:** external Claude and Codex session logs and `agent-capacity` probe outputs remain on host or object storage.
-- **`github-metrics` state:** uses its own embedded `bbolt` store.
+- **`factory/metrics` state:** uses its own embedded `bbolt` store.
 
 ## How it works
 

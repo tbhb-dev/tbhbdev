@@ -6,7 +6,7 @@ name: release-components
 
 # Each merge to main releases the components it changed. A component is a path
 # listed in the RELEASE_COMPONENTS repository variable, plus factory/web, factory/bff
-# and factory/deploy.
+# factory/deploy, and factory/metrics.
 # The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` at the
 # checked-out main tip and a GitHub release with the component's merged pull
 # requests since the last tag as notes. The component's Compose file,
@@ -112,14 +112,21 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
-          for component in factory/web factory/bff factory/deploy; do
+          for component in factory/web factory/bff factory/deploy factory/metrics; do
             if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
           done
           tags='{}'
           for component in $COMPONENTS; do
+            # Older RELEASE_COMPONENTS settings can still list the former path.
+            if [[ $component == factory/github-metrics ]]; then continue; fi
             name=${component##*/}
             if [[ $name == bff ]]; then name=bff-web; fi
-            bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
+            previous_component=
+            if [[ $component == factory/metrics ]]; then
+              name=github-metrics
+              previous_component=factory/github-metrics
+            fi
+            bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml" "$previous_component"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
               --format='%(refname:short)' "refs/tags/$component/v*")
             if [[ -n $tag ]] && ! gh release view "$tag" >/dev/null 2>&1; then
@@ -220,7 +227,9 @@ jobs:
       id-token: write
       packages: write
     env:
-      COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
+      COMPONENT: >-
+        factory/${{ matrix.service == 'bff-web' && 'bff' ||
+        matrix.service == 'github-metrics' && 'metrics' || matrix.service }}
       REPOSITORY: ${{ vars.INTERNAL_REGISTRY }}/tbhb-dev/tbhbdev-${{ matrix.service }}
       COMPOSE: ops/apps/${{ matrix.service }}/compose.yaml
       STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}

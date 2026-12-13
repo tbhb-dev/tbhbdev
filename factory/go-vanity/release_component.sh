@@ -11,10 +11,12 @@
 # Contents write access. A rerun continues from the last published tag. The
 # push is never forced, so a tag that exists is never replaced. An optional
 # second path, the component's Compose file, counts as part of the component.
+# After a rename, a third path supplies the previous component's tag history.
 set -euo pipefail
 
 component=${1:?missing component path}
 compose=${2:-}
+previous_component=${3:-}
 head=$(git rev-parse HEAD)
 main=$(git rev-parse --verify refs/remotes/origin/main)
 if [[ $head != "$main" ]]; then
@@ -24,9 +26,15 @@ fi
 
 git fetch --no-tags origin "refs/tags/$component/v*:refs/tags/$component/v*"
 latest=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' "refs/tags/$component/v*")
+tag_component=$component
+if [[ -z $latest && -n $previous_component ]]; then
+  git fetch --no-tags origin "refs/tags/$previous_component/v*:refs/tags/$previous_component/v*"
+  latest=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' "refs/tags/$previous_component/v*")
+  tag_component=$previous_component
+fi
 major=0 minor=0 patch=0 range=$head
 if [[ -n $latest ]]; then
-  re="^${component}/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\$"
+  re="^${tag_component}/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\$"
   kind=$(git cat-file -t "refs/tags/$latest")
   if [[ ! $latest =~ $re || $kind != tag ]]; then
     echo "Unexpected release tag $latest." >&2

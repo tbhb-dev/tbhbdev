@@ -13,7 +13,7 @@ py_test(
         "//factory/bff/container:BUILD.bazel",
         "//factory/db/container:BUILD.bazel",
         "//factory/events/container:BUILD.bazel",
-        "//factory/github-metrics/container:BUILD.bazel",
+        "//factory/metrics/container:BUILD.bazel",
         "//factory/web/container:BUILD.bazel",
         "//factory/workflows/container:BUILD.bazel",
     ],

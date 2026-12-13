@@ -179,7 +179,7 @@ py_test(
         "apps/**/*compose*.y*ml*",
         "o11y/**/*compose*.y*ml*",
     ]) + ["//ops/" + pkg + ":repo_files" for pkg in subpackages(include = ["apps/**"])] + [
-        "//factory/github-metrics/deploy:compose.yaml",
+        "//factory/metrics/deploy:compose.yaml",
         "//ops/ansible:upstream_image_defaults",
     ],
     legacy_create_init = False,

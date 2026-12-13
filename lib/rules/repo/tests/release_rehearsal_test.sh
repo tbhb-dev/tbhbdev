@@ -64,6 +64,20 @@ if [[ $tagged != "$tip" ]]; then
   exit 1
 fi
 
+git switch -q main
+git mv factory/a factory/b
+git commit -qm 'refactor(b): rename the component'
+git push -q origin main
+git checkout -q --detach origin/main
+bash "$releaser" factory/b '' factory/a
+bash "$releaser" factory/b '' factory/a
+tagged=$(git --git-dir="$origin" rev-parse 'refs/tags/factory/b/v0.1.1^{commit}')
+tip=$(git rev-parse HEAD)
+if [[ $tagged != "$tip" ]]; then
+  echo 'FAIL: the renamed component must continue the old version at the main tip' >&2
+  exit 1
+fi
+
 # The push step, with the Bazel calls replaced by a stub that reports the
 # fixture as Bazel's output directory.
 step=$(awk '
