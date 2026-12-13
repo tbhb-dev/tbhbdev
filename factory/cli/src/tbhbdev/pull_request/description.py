@@ -29,6 +29,8 @@ OPENED_LINE = re.compile(rf"{OPENED_KEY}: ")
 # The line that names the issue note a pull request fixes.
 NOTE_LINE = re.compile(r"Issue note `[^`\n]+`")
 
+ISSUE_KEY = "Issue"
+
 
 def body_of(rendered: Sequence[str]) -> str:
     """The description: everything after the title, trimmed."""
