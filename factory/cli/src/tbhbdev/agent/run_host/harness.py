@@ -164,19 +164,31 @@ def run_harness(
         if plan is None:
             stack.enter_context(process_group.ignore_signals())
         with process_group.defer_signals() if plan is not None else nullcontext():
-            if child is not None:
-                run.waited = time.monotonic()
-                run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
-                _stop_harness(run, prepared, child)
-                if events is not None and child.poll() is not None:
-                    agy.finish(
-                        run,
-                        events,
-                        out,
-                        interval=(start, time.time_ns()),
-                        rc=rc,
-                        version=env.get(LAUNCH_VERSION_ENV, "other"),
-                    )
+            if (
+                child is not None
+                and _finish_harness(run, prepared, child, launched)
+                and events is not None
+            ):
+                agy.finish(
+                    run,
+                    events,
+                    out,
+                    interval=(start, time.time_ns()),
+                    rc=rc,
+                    version=env.get(LAUNCH_VERSION_ENV, "other"),
+                )
+
+
+def _finish_harness(
+    run: Run,
+    prepared: Prepared,
+    child: subprocess.Popen[str],
+    launched: float,
+) -> bool:
+    run.waited = time.monotonic()
+    run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
+    _stop_harness(run, prepared, child)
+    return child.poll() is not None
 
 
 def launch_version(harness: Harness, executable: str) -> dict[str, str]:
