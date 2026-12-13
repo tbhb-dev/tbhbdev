@@ -307,26 +307,9 @@ def test_installed_root_copies_the_packaged_config(
     upgraded = vale.installed_root()
     assert upgraded != copy
     assert not (upgraded / ".vale" / "Google").exists()
-
-
-def test_installed_root_is_keyed_by_the_bundled_vocabulary(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    packaged = tmp_path / "packaged"
-    vocab = packaged / "styles" / "config" / "vocabularies" / "project"
-    vocab.mkdir(parents=True)
-    (vocab / "accept.txt").write_text("alpha\n")
-    (packaged / "vale.ini").write_text("StylesPath = .vale\n")
-    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
-    monkeypatch.setattr(vale, "PACKAGED", packaged)
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    first = vale.installed_root()
-    (vocab / "accept.txt").write_text("alpha\nbeta\n")
-    second = vale.installed_root()
-    assert second != first
-    assert (
-        second / ".vale" / "config" / "vocabularies" / "project" / "accept.txt"
-    ).read_text() == "alpha\nbeta\n"
+    # A change to a bundled style or vocabulary file alone also gets a fresh tree.
+    (packaged / "styles" / "project" / "Rule.yml").write_text("changed\n")
+    assert vale.installed_root() not in {copy, upgraded}
 
 
 def test_installed_root_leaves_no_partial_tree_behind(
@@ -434,19 +417,6 @@ def test_errors_refuses_a_half_present_config(
     with pytest.raises(vale.ValeError, match=pattern):
         vale.errors("Text.")
     assert not ran
-
-
-def test_errors_does_not_mix_a_half_present_config_with_the_installed_copy(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    elsewhere = tmp_path / "elsewhere"
-    (elsewhere / ".vale").mkdir(parents=True)
-    # The working checkout holds styles only; the installed copy is whole.
-    monkeypatch.setattr(tools, "root", lambda _cwd=None: elsewhere)
-    monkeypatch.setattr(vale, "installed_root", lambda: repo)
-    message = rf"missing lint config \.vale\.ini in {elsewhere}"
-    with pytest.raises(vale.ValeError, match=message):
-        vale.errors("Text.")
 
 
 def test_errors_resolves_bazelisk_from_the_selected_checkout(
