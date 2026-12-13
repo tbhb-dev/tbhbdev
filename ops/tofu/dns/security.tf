@@ -159,7 +159,7 @@ variable "awrel_hosts" {
 }
 
 variable "github_metrics_hosts" {
-  description = "Hostnames for the github metrics firewall policy."
+  description = "Hostnames for the metrics service firewall policy."
   type        = list(string)
 }
 

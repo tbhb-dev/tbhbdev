@@ -1,4 +1,4 @@
-# GitHub pull request metrics
+# Metrics service
 
 A Go service that turns GitHub pull request activity into OpenTelemetry
 traces and metrics.

@@ -37,7 +37,9 @@ With `METRICS_IMAGE` and `METRICS_NETWORK` also set, run `docker compose -f depl
 
 ## Moving a host from the old path
 
-Set the `RELEASE_COMPONENTS` repository variable to include `factory/metrics`. Before deploying, stop the old Compose project without removing its volumes. Copy the contents of its store volume into the new project's store volume, preserving ownership and permissions. Move the local `.env` and `secrets/` to `factory/metrics/deploy/` if using the launcher, or rename the host application's environment file to `.secrets/metrics.env` if using the host Compose file. Roll back the Compose file and image together.
+Set the `RELEASE_COMPONENTS` repository variable to list `factory/metrics` for this service. Stop the old Compose project and keep its volumes. Copy the contents of its store volume into the new project's store volume. Preserve file ownership and permissions.
+
+For the launcher, move the local `.env` and `secrets/` to `factory/metrics/deploy/`. For the host Compose file, rename the app's environment file to `.secrets/metrics.env`. Roll back the Compose file and image together.
 
 ## Service configuration
 
