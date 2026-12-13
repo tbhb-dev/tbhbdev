@@ -1,4 +1,4 @@
-"""Move Touches: lines before ## Context to the end of ## Context."""
+"""Move Starting points: lines before ## Context to the end of ## Context."""
 
 import contextlib
 import re
@@ -17,6 +17,7 @@ from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.body import fence_flags
 from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_OK, EXIT_USAGE
 from tbhbdev.support.tools import root
+from tbhbdev.support.touches import LABELS
 lazy from tbhbdev.support.json import Json
 
 _ISSUE_BODY = Path(".github/ISSUE_BODY.md")
@@ -46,7 +47,7 @@ def _find_touches_and_context(lines: list[str]) -> tuple[int, int, int] | None:
             break
         if ln.startswith("## ") and ln[3:].strip().casefold() == "context":
             ctx_start = i
-        elif ctx_start is None and t_idx is None and ln.startswith("Touches:"):
+        elif ctx_start is None and t_idx is None and ln.startswith(LABELS):
             t_idx = i
     if ctx_start is None or t_idx is None:
         return None
@@ -54,7 +55,7 @@ def _find_touches_and_context(lines: list[str]) -> tuple[int, int, int] | None:
 
 
 def _move_touches_body(body: str) -> str:
-    """Move a Touches: line before ## Context to the last line of ## Context."""
+    """Move a Starting points: (or old Touches:) line to the end of ## Context."""
     prose, record = split_issue_record(body)
     lines = prose.splitlines()
     found = _find_touches_and_context(lines)
@@ -144,7 +145,7 @@ def _patch_body(
 
 
 def run(targets: list[str], *, dry_run: bool, prog: str) -> int:
-    """Move Touches: lines before ## Context on the given issue targets."""
+    """Move Starting points: lines before ## Context on the given issue targets."""
     api = GitHubClient()
     try:
         for ref in _resolve_targets(api, targets):

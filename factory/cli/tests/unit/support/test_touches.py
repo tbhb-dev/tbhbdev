@@ -1,4 +1,4 @@
-"""Exercise reading the Touches line in a work brief."""
+"""Exercise reading the Starting points line in a work brief."""
 
 import pytest
 
@@ -11,7 +11,7 @@ def test_parse_touches_strips_backticks_and_commas() -> None:
 
 
 def test_parse_touches_without_line_raises() -> None:
-    with pytest.raises(ValueError, match="Touches:"):
+    with pytest.raises(ValueError, match="Starting points:"):
         parse_touches("# Build\n\nNo list here")
 
 
@@ -26,3 +26,16 @@ def test_parse_touches_skips_multiword_notes() -> None:
 
 def test_parse_touches_skips_globs_with_character_classes() -> None:
     assert parse_touches("Touches: x.py a/[bc].py [ab]/d.py") == ["x.py"]
+
+
+def test_parse_touches_reads_starting_points_line() -> None:
+    assert parse_touches("# Build\n\nStarting points: `a/b.py`, c.py") == [
+        "a/b.py",
+        "c.py",
+    ]
+
+
+def test_parse_touches_reads_first_of_both_names() -> None:
+    brief = "Touches: old.py\nStarting points: new.py\n"
+    assert parse_touches(brief) == ["old.py"]
+    assert parse_touches("Starting points: new.py\nTouches: old.py\n") == ["new.py"]

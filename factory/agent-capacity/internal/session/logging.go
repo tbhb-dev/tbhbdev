@@ -32,7 +32,7 @@ func (s *running) setupFailed() int {
 	return 1
 }
 
-// logEnd records how the session ended. Exit code one is a failure, and zero is a stay-down that isn't one.
+// logEnd records how the session ended. Exit code one is a failure.
 func (s *running) logEnd(code int, reason string) {
 	logger := s.logger
 	if logger == nil {

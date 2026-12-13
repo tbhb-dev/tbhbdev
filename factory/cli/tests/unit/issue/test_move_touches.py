@@ -5,6 +5,7 @@ import pytest
 
 from tbhbdev import cli
 from tbhbdev.content import issue_client, issues
+from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -135,16 +136,24 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
             "version": 1,
             "body": "Touches: `g.py`\n## Context\n\nBody seven.\n",
         },
+        11: {
+            "number": 11,
+            "title": "Starting points name",
+            "version": 1,
+            "body": "Starting points: `k.py`\n\n## Context\n\nBody eleven.\n",
+        },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
     setup_move_touches(client_cls)
 
-    assert cli.main(["issue", "move-touches", "o/r#1", "o/r#2", "o/r#3", "o/r#7"]) == 0
+    targets = ["o/r#1", "o/r#2", "o/r#3", "o/r#7", "o/r#11"]
+    assert cli.main(["issue", "move-touches", *targets]) == 0
     out = capsys.readouterr().out
     assert "Updated o/r#1" in out
     assert "Updated o/r#2" in out
     assert "Unchanged o/r#3" in out
     assert "Updated o/r#7" in out
+    assert "Updated o/r#11" in out
     assert client_cls.patched["/repos/o/r/issues/1"]["body"] == (
         "## Context\n\nBody one.\n\nTouches: `a.py`" + record
     )
@@ -155,6 +164,9 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
     )
     assert client_cls.patched["/repos/o/r/issues/7"]["body"] == (
         "## Context\n\nBody seven.\n\nTouches: `g.py`\n"
+    )
+    assert client_cls.patched["/repos/o/r/issues/11"]["body"] == (
+        "## Context\n\nBody eleven.\n\nStarting points: `k.py`\n"
     )
     assert "/repos/o/r/issues/3" not in client_cls.patched
 
@@ -400,3 +412,63 @@ def test_unavailable_vale_refuses_prose_without_echoing_text(
     vale_stub.side_effect = missing  # type: ignore[attr-defined]
     with pytest.raises(issues.Refused, match=r"^cannot check issue body for prose$"):
         issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")
+
+
+def test_issue_edit_dry_run_skips_trailers_and_item_id_colons(
+    mocker: MockerFixture, vale_stub: object
+) -> None:
+    seen: list[str] = []
+
+    def errors(text: str) -> list[tuple[int, str]]:
+        seen.append(text)
+        lines = enumerate(text.splitlines(), 1)
+        return [
+            (n, "project.Rule: Avoid it.") for n, ln in lines if ":" in ln or ";" in ln
+        ]
+
+    mocker.patch.object(issues, "_scan", autospec=True, return_value=None)
+    vale_stub.side_effect = errors  # type: ignore[attr-defined]
+    result = _dry_run_edit(BODY)
+    assert result["changed_keys"] == ["body"]
+    assert "- AC1  It works" in seen[0]
+    assert "- V1  Checked" in seen[0]
+    assert ":" not in seen[0]
+    assert ";" not in seen[0]
+    assert len(seen[0].splitlines()) == len(BODY.splitlines())
+
+
+def test_issue_edit_dry_run_still_refuses_prose_semicolon(
+    mocker: MockerFixture, vale_stub: object
+) -> None:
+    def errors(text: str) -> list[tuple[int, str]]:
+        lines = enumerate(text.splitlines(), 1)
+        return [(n, "project.Rule: Avoid it.") for n, ln in lines if ";" in ln]
+
+    mocker.patch.object(issues, "_scan", autospec=True, return_value=None)
+    vale_stub.side_effect = errors  # type: ignore[attr-defined]
+    body = BODY.replace("Old.", "Old; stale.")
+    with pytest.raises(issues.Refused, match=r"\nline 3: vale project\.Rule"):
+        _dry_run_edit(body, sections={"Notes": "Changed."})
+
+
+def _dry_run_edit(body: str, sections: dict[str, str] | None = None) -> dict:
+    class Client:
+        def rest(self, _method: str, path: str, _body: object = None) -> object:
+            if path.endswith("/issues/1"):
+                return {"title": "T", "body": body, "version": 1}
+            return {"full_name": "o/r", "visibility": "public"}
+
+    return edit_issue(
+        issues.IssueRef("o", "r", 1),
+        IssueEdit(sections=sections or {"Outcome": "Done."}),
+        client=Client(),
+        dry_run=True,
+    )
+
+
+BODY = (
+    "## Outcome\n\nOld.\n\n## Acceptance criteria\n\n- AC1: It works\n\n"
+    "## Verification\n\n- V1: Checked\n\n"
+    "Assisted-by: LLM harness=claude-code;model=anthropic:claude-opus-5-5\n"
+    "Generated-by: LLM session=abc;subagent=def;started_at=2026-01-01T00:00:00Z\n"
+)

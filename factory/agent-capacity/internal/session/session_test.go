@@ -31,7 +31,6 @@ import (
 const (
 	fixtureAlias       = "sample"
 	badAccount         = "Bad Name"
-	reasonRestartLimit = "restart_limit"
 	reasonSignedOut    = "signed_out"
 	reasonStatusFailed = "status_failed"
 	noStatus           = "no status"
@@ -42,6 +41,9 @@ const (
 )
 
 type fakeControl struct {
+	//exhaustruct:optional
+	Snapshot *spool.Snapshot `json:"snapshot,omitempty"`
+
 	Status     int  `json:"status"`
 	ExecExit   int  `json:"execExit"`
 	Warning    bool `json:"warning"`
@@ -115,6 +117,10 @@ func fakeVendor() int {
 	if control.Warning {
 		fmt.Fprint(os.Stdout, "Your login expires in ")
 		fmt.Fprintln(os.Stdout, "3 days")
+	}
+
+	if control.Snapshot != nil && spool.Write(filepath.Join("..", "..", "spool"), *control.Snapshot) != nil {
+		return 9
 	}
 
 	fakeHold((len(os.Args) > 1 && os.Args[1] == "--model" && !control.EndClaude) || control.Hold)
@@ -781,25 +787,6 @@ func TestWarningFlagAndNoOutputStored(t *testing.T) {
 	}
 }
 
-func TestReadingRestartThenStayDown(t *testing.T) {
-	t.Parallel()
-	fixtureValue := setup(t, vendorClaude)
-	_, result := fixtureValue.run(t)
-	fixtureValue.until(t, func() bool { return fixtureValue.running(t) })
-	fixtureValue.clock.advance(readingInterval)
-	fixtureValue.until(t, func() bool { return len(fixtureValue.status(t).Restarts) == 1 })
-	fixtureValue.until(
-		t,
-		func() bool { return fixtureValue.status(t).Phase == phaseRunning && len(fixtureValue.calls(t)) >= 4 },
-	)
-	fixtureValue.clock.advance(readingInterval)
-	fixtureValue.until(t, func() bool { return fixtureValue.status(t).Reason == "reading_unavailable" })
-
-	if <-result != 0 {
-		t.Fatal("exit")
-	}
-}
-
 func TestSixDayRestartWithFreshSnapshot(t *testing.T) {
 	t.Parallel()
 	fixtureValue := setup(t, vendorClaude)
@@ -865,7 +852,7 @@ func TestRestartLimitPersists(t *testing.T) {
 	)
 	must(t, root.Close())
 
-	checkRunnerExit(t, fixtureValue, 0)
+	checkRunnerExit(t, fixtureValue, 1)
 
 	if fixtureValue.status(t).Reason != reasonRestartLimit || len(fixtureValue.calls(t)) != 0 {
 		t.Fatal("limit ignored")

@@ -8,15 +8,15 @@ repo_files(visibility = ["//factory/workflows:__subpackages__"])
 
 go_test(
     name = "e2e_test",
-    # The Temporal dev server starts in this test, so it keeps the moderate class beside the worker test.
+    # The Temporal dev server starts in this test, so it keeps the moderate class.
     size = "medium",
     timeout = "moderate",
     srcs = [
         "serve_test.go",
         "versioncheck_test.go",
     ],
-    data = ["//factory/workflow-worker/cmd/tbhbdev-workflow-worker:temporal_cli"],
-    env = {"TEMPORAL_CLI": "$(rlocationpath //factory/workflow-worker/cmd/tbhbdev-workflow-worker:temporal_cli)"},
+    data = ["//factory/workflows:temporal_cli"],
+    env = {"TEMPORAL_CLI": "$(rlocationpath //factory/workflows:temporal_cli)"},
     visibility = ["//factory/workflows:__pkg__"],
     deps = [
         "//factory/workflows/internal/cli",

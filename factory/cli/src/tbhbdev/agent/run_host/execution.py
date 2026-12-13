@@ -37,7 +37,7 @@ from tbhbdev.agent.run_host.state import (
     Run,
     RunInterruptedError,
 )
-from tbhbdev.support.touches import parse_touches
+from tbhbdev.support.touches import LABELS, parse_touches
 
 INVALID_EXIT = 202
 OS_ERROR_EXIT = 203
@@ -189,7 +189,7 @@ def prepare_brief(
         changed, tracked = snapshot.split("\0\0", maxsplit=1)
         paths = changed.split("\0")
         if kind == "build" or any(
-            line.startswith("Touches:") for line in text.splitlines()
+            line.startswith(LABELS) for line in text.splitlines()
         ):
             # Only literal path suggestions inform Go brief selection.
             paths.extend(path.partition(":")[0] for path in parse_touches(text))

@@ -137,7 +137,6 @@ ansible_syntax_check_test(
         "playbooks/pull-macos.yml",
         "playbooks/registry-proof.yml",
         "playbooks/registry.yml",
-        "playbooks/retire-temporal-worker.yml",
         "playbooks/runner-pool.yml",
         "playbooks/sandbox-runtime.yml",
         "playbooks/tbhbdev-dispatcher.yml",

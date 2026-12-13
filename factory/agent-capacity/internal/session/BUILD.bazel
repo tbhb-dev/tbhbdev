@@ -51,6 +51,7 @@ go_test(
         "launch_internal_test.go",
         "lifecycle_test.go",
         "logging_internal_test.go",
+        "runner_internal_test.go",
         "session_test.go",
         "starttime_darwin_test.go",
         "starttime_linux_test.go",

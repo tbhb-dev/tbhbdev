@@ -49,6 +49,27 @@
     - agent_capacity_run
     - not ansible_check_mode
 
+- name: macos | Validate the session job labels
+  ansible.builtin.assert:
+    that:
+      - agent_capacity_session.label is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+      - agent_capacity_session.label != 'dev.tbhb.agent-capacity'
+  loop: "{{ agent_capacity_sessions }}"
+  loop_control:
+    loop_var: agent_capacity_session
+  when: agent_capacity_run
+
+- name: macos | Install the session launch daemons
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/launch-daemon.yml"
+  vars:
+    launch_daemon_label: "{{ agent_capacity_session.label }}"
+    launch_daemon_source: "{{ role_path }}/templates/dev.tbhb.agent-capacity.plist.j2"
+  loop: "{{ agent_capacity_sessions }}"
+  loop_control:
+    loop_var: agent_capacity_session
+    label: "{{ agent_capacity_session.label }}"
+  when: agent_capacity_run
+
 # The old files go only after the proof above, so a host never loses its probes
 # before the monorepo collector is shown running on the rendered settings.
 - name: macos | Unload the old probe launch files

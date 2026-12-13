@@ -29,6 +29,18 @@ exports_files(
     visibility = ["//factory/workflows:__subpackages__"],
 )
 
+alias(
+    name = "temporal_cli",
+    actual = select({
+        "@bazel_tools//src/conditions:darwin_arm64": "@temporal_darwin_arm64//:temporal",
+        "@bazel_tools//src/conditions:darwin_x86_64": "@temporal_darwin_amd64//:temporal",
+        "@bazel_tools//src/conditions:linux_aarch64": "@temporal_linux_arm64//:temporal",
+        "@bazel_tools//src/conditions:linux_x86_64": "@temporal_linux_amd64//:temporal",
+        "@bazel_tools//src/conditions:windows_x64": "@temporal_windows_amd64//:temporal.exe",
+    }),
+    visibility = ["//factory/workflows:__subpackages__"],
+)
+
 GO_TARGETS = [
     "//factory/workflows/cmd/tbhbdev-workflows",
     "//factory/workflows/internal/cli",

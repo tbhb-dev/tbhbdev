@@ -20,7 +20,6 @@ use (
 	./factory/mcp
 	./factory/sandbox
 	./factory/support
-	./factory/workflow-worker
 	./factory/workflows
 	./factory/x
 	./ops/apps/temporal/claimmapper
