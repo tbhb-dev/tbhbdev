@@ -796,13 +796,13 @@ def test_existing_issue_usage_keeps_prior_exit_code(
     assert capsys.readouterr().out == ""
 
 
-def test_local_comment_rejects_work_note_flags(
+def test_work_note_needs_a_qualified_reference(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert (
         cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
     )
-    assert "work notes require a live issue reference" in capsys.readouterr().err
+    assert "GitHub writes require owner/repo#N" in capsys.readouterr().err
 
 
 def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

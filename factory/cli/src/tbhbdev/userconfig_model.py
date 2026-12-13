@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from typing import Literal
 
 
 TELEMETRY_EXPORT_KEYS = ("OTEL_EXPORTER_OTLP_ENDPOINT", "TBHB_TELEMETRY_ALLOW_HOSTS")
@@ -24,7 +23,6 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class IssueConfig:
-    writer: Literal["vault", "github"] | None
     store: str | None
 
 
@@ -37,16 +35,12 @@ class TelemetryConfig:
 
 
 def parse_issue(env: Mapping[str, str]) -> IssueConfig:
-    """Read the issue writer and store overrides from ENV."""
-    writer = env.get("TBHBDEV_ISSUE_WRITER")
-    if writer not in (None, "vault", "github"):
-        message = "TBHBDEV_ISSUE_WRITER must be vault or github"
-        raise ConfigError(message)
+    """Read the issue snapshot override from ENV."""
     store = env.get("TBHBDEV_ISSUE_STORE")
     if store is not None and not store.strip():
         message = "TBHBDEV_ISSUE_STORE must be a non-blank path"
         raise ConfigError(message)
-    return IssueConfig(writer, store)
+    return IssueConfig(store)
 
 
 def parse_telemetry(

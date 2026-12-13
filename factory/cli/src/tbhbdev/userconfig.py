@@ -39,7 +39,7 @@ from tbhbdev.userconfig_model import (
 
 
 def load_issue() -> IssueConfig:
-    """Read the issue writer and store overrides."""
+    """Read the issue snapshot override."""
     return parse_issue(os.environ)
 
 

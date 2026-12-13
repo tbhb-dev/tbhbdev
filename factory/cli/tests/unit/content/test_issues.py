@@ -727,45 +727,13 @@ def test_project_evidence_refusals_precede_issue_creation(
     assert not (tmp_path / "audit.jsonl").exists()
 
 
-@pytest.mark.parametrize("dry_run", [False, True])
-def test_create_issue_refuses_tbhbdev_repo(
-    dry_run: bool,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    client = RecordingClient()
-    with pytest.raises(cw.Refused, match="vault"):
-        cw.create_issue(
-            "tbhb-dev/tbhbdev",
-            "Title",
-            "Body",
-            issue_type="Task",
-            client=client,
-            dry_run=dry_run,
-        )
-    assert client.calls == []
-    assert client.reads == []
-    assert not (tmp_path / "audit.jsonl").exists()
-
-    def _trailer(_env: object) -> str:
-        return "LLM"
-
-    body = tmp_path / "body.md"
-    body.write_text("Body\n", encoding="utf-8")
-    monkeypatch.setattr(cw, "GitHubClient", lambda: client)
-    monkeypatch.setattr("tbhbdev.pull_request.close.trailer", _trailer)
-    flags = ("--repo", "tbhb-dev/tbhbdev", "--type", "Research", "--title", "Title")
-    cmd = ["issue", "create", *flags, "--body-file", str(body)]
-    if dry_run:
-        cmd.append("--dry-run")
-    assert close_main(cmd, prog="tbhbdev issue") != 0
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "vault" in captured.err
-    assert client.calls == []
-    assert client.reads == []
-    assert not (tmp_path / "audit.jsonl").exists()
+def test_create_issue_accepts_tbhbdev_repo() -> None:
+    repo = "tbhb-dev/tbhbdev"
+    client = RecordingClient(
+        issues={f"/repos/{repo}": {"full_name": repo, "visibility": "public"}}
+    )
+    result = cw.create_issue(repo, "Title", "Body", issue_type="Chore", client=client)
+    assert result == cw.IssueRef("tbhb-dev", "tbhbdev", 7)
 
 
 @pytest.mark.parametrize(

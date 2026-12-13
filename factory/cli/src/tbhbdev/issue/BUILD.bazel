@@ -52,7 +52,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
         "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 

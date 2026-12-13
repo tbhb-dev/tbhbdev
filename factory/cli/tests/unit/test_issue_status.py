@@ -347,7 +347,6 @@ def create_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     body.write_text("criteria:\n- Reports reach readers\n", encoding="utf-8")
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
     monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
     return [
         "issue",
@@ -362,18 +361,12 @@ def create_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize(
-    "case",
-    [("vault", [], "local vault"), ("github", ["--type", "Incident"], "separate app")],
-)
-def test_create_refuses_before_opening_github_client(
+def test_create_refuses_a_type_that_uses_a_separate_app(
     create_args: list[str],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    case: tuple[str, list[str], str],
 ) -> None:
-    writer, flags, error = case
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
+    flags = ["--type", "Incident"]
     client = Mock()
     monkeypatch.setattr(_CREATE_CLIENT, client)
 
@@ -386,7 +379,7 @@ def test_create_refuses_before_opening_github_client(
     assert receipt["request_id"] == _CREATE_REQUEST
     assert receipt["issue_id"] is None
     assert receipt["pending_steps"][0] == "create_issue"
-    assert error in captured.err
+    assert "separate app" in captured.err
 
 
 @pytest.mark.parametrize(
@@ -405,18 +398,6 @@ def test_create_rejects_invalid_flags(
     with pytest.raises(SystemExit, match=r"^2$"):
         cli.main([*create_args, *flags])
     assert error in capsys.readouterr().err
-
-
-def test_create_other_repo_uses_existing_writer(
-    create_args: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    trailer = Mock()
-    write = Mock(return_value=0)
-    monkeypatch.setattr("tbhbdev.pull_request.close.trailer", trailer)
-    monkeypatch.setattr("tbhbdev.pull_request.close.write_issue", write)
-    assert cli.main([*create_args, "--repo", "example/demo"]) == 0
-    trailer.assert_called_once()
-    assert write.call_args.args[0].repo == "example/demo"
 
 
 def test_create_reports_github_command_failure(
