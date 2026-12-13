@@ -48,6 +48,11 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
+def _check_stop(run: Run) -> None:
+    if run.files.path("stop").exists(follow_symlinks=False):
+        raise RunInterruptedError
+
+
 def _timeout_expired(run: Run) -> bool:
     if run.timeout_deadline is None or time.monotonic() < run.timeout_deadline:
         return False
@@ -162,8 +167,7 @@ def run_harness(
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
     if _timeout_expired(run):
         return TIMEOUT_EXIT
-    if run.files.path("stop").exists(follow_symlinks=False):
-        raise RunInterruptedError
+    _check_stop(run)
     start = time.time_ns()
     try:
         with process_group.defer_signals():
