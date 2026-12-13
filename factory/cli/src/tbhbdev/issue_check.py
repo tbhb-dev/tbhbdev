@@ -30,6 +30,10 @@ _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
 APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 _HELD_READINESS = frozenset({"Parked", "Needs info"})
 _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
+_RECEIPT_MARKER_LINES = re.compile(
+    r"^<!-- tbhbdev-[a-z]+(?:-[a-z]+)*:[0-9A-Za-z_-]+ -->[ \t]*\n?",
+    re.MULTILINE,
+)
 
 
 def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
@@ -43,7 +47,8 @@ def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
             (vet.Finding("draft", "", "Frontmatter must be a mapping."),)
         )
     while footer := trailers.last_paragraph(body):
-        if trailers.LLM_LINES.sub("", footer):
+        stripped = trailers.LLM_LINES.sub("", footer)
+        if _RECEIPT_MARKER_LINES.sub("", stripped).strip():
             break
         lines = body.rstrip().splitlines(keepends=True)
         footer_lines = len(footer.splitlines())
