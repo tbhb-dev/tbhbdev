@@ -17,6 +17,7 @@ lazy from tbhbdev.support.json import JSON
 _REVIEW_LOCATION = re.compile(r"(.+):([1-9][0-9]{0,9})")
 _ISSUE_RECORD_INFO = "json tbhbdev-record"
 _ISSUE_RECORD_VERSION = 1
+_ISSUE_RECORD_COMMENT = re.compile(r"^<!-- tbhbdev-issue(?:-id)?:[0-9A-Za-z_-]+ -->$")
 
 
 class Refused(RuntimeError):  # noqa: N818 -- Required public name.
@@ -389,6 +390,23 @@ def render_issue_body(body: str, record: JSON) -> str:
     return f"{prefix}```{_ISSUE_RECORD_INFO}\n{payload}\n```\n"
 
 
+def _strip_issue_record_comments(markdown: str) -> str:
+    """Strip trailing issue creation and recovery comments."""
+    if "<!-- tbhbdev-issue" not in markdown:
+        return markdown
+    nodes = _parse(markdown)
+    cut: int | None = None
+    while (
+        nodes
+        and nodes[-1].type == "html_block"
+        and _ISSUE_RECORD_COMMENT.fullmatch(nodes[-1].content.rstrip("\r\n"))
+    ):
+        cut = cast("tuple[int, int]", nodes.pop().map)[0]
+    if cut is None:
+        return markdown
+    return markdown[: _Document(markdown).offsets[cut]].rstrip("\r\n")
+
+
 def normalize(
     markdown: str,
     *,
@@ -402,13 +420,15 @@ def normalize(
     `issue-comment` and `pr-review` objects, which keep leading text as a
     `preamble` block. Section and draft word, character and paragraph metrics
     exclude headings. For issues, use `split_issue_record` to read values from
-    the trailing record fence, which the Draft excludes. Metadata must already
-    contain JSON values. Frontmatter is the caller's job.
+    the trailing record fence, which the Draft excludes along with trailing
+    issue record comments. Metadata must already contain JSON values.
+    Frontmatter is the caller's job.
     """
     titled = object not in {"issue-comment", "pr-review"}
     markdown = markdown.replace("\x00", "\ufffd")  # The parser does too.
     if object == "issue":
         markdown, _ = split_issue_record(markdown)
+        markdown = _strip_issue_record_comments(markdown)
     nodes = _parse(markdown)
     doc = _Document(markdown)
     blocks: dict[str, dict[str, builtins.object]] = {}
