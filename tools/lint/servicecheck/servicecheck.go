@@ -26,7 +26,6 @@ var serviceModules = []string{
 	"factory/dispatcher",
 	"factory/events",
 	"factory/metrics",
-	"factory/workflow-worker",
 }
 
 var (
