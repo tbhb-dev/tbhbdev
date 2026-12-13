@@ -227,10 +227,10 @@ func New(
 // Get fetches a path such as `/repos/o/r/pulls?per_page=100`, or the Next
 // URL of an earlier response. A new `ETag` is stored on receipt, so a caller
 // that can't use a 200 body gets only a 304 on the next call and must clear
-// the tag first. A redirect returns a status error. It waits for a budget slot at the given
-// priority. A 401 renews the token once. A secondary rate limit response, or
-// a 403 or 429 with no primary budget left, backs the budget off and retries, up to
-// four sends in all.
+// the tag first. A redirect returns a status error. It waits for a budget slot
+// at the given priority. A 401 renews the token once. A secondary rate limit
+// response, or a 403 or 429 with no primary budget left, backs the budget off
+// and retries, up to four sends in all.
 func (c *Client) Get(
 	ctx context.Context,
 	priority budget.Priority,
