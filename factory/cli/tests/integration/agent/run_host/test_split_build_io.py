@@ -11,10 +11,7 @@ import pytest
 
 from tbhbdev.agent import credentials, process_group, runfiles
 from tbhbdev.agent.model import RunPaths
-from tbhbdev.agent.run_host import dispatcher as host_dispatcher
-from tbhbdev.agent.run_host import execution as host_execution
-from tbhbdev.agent.run_host import preflight as host_preflight
-from tbhbdev.agent.run_host import state
+from tbhbdev.agent.run_host import dispatcher, execution, preflight, state
 from tbhbdev.testing.builders.agent_host_example import make_run
 from tbhbdev.testing.files import read_jsonl
 
@@ -52,23 +49,22 @@ def _run_split(
     )
     rec, fake = tmp_path / "inv.jsonl", d(tmp_path / "bin") / "claude"
     code = (
-        "import json,os,pathlib,signal,sys,time; a=sys.argv[1:]\n"
-        'm,mod=a[a.index("--permission-mode")+1],a[a.index("--model")+1]\n'
-        's=json.loads(a[a.index("--settings")+1])\n'
+        "import json,os,pathlib,signal,sys,time;a=sys.argv[1:]\n"
+        'm,mod,s=a[a.index("--permission-mode")+1],a[a.index("--model")+1],'
+        'json.loads(a[a.index("--settings")+1])\n'
         f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':mod,"
         "'settings':s,'brief':sys.stdin.read()})+'\\n')\n"
-        'if m=="plan":\n    p=pathlib.Path(s["plansDirectory"]); '
-        '(p/"ignored").mkdir(parents=True,exist_ok=True)\n'
-        f'    [(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
-        f"{extra[0]}    sys.exit({plan[0]})\n{extra[1]}"
+        'if m=="plan":\n p=pathlib.Path(s["plansDirectory"]);'
+        '(p/"ignored").mkdir(parents=True,exist_ok=True);'
+        f'[(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
+        f"{extra[0]} sys.exit({plan[0]})\n{extra[1]}"
     )
     fake.write_text(
         '#!/bin/sh\n[ "$1" = --version ] && exit 0\n'
         f'exec {shlex.quote(sys.executable)} -c {shlex.quote(code)} "$@"\n'
     )
     fake.chmod(0o700)
-    tools = host_preflight.host_tools
-    orig = tools.resolve
+    orig = preflight.host_tools.resolve
 
     def resolve(t: str, p: str | None = None, *, follow_symlinks: bool = True) -> str:
         return (
@@ -78,10 +74,12 @@ def _run_split(
     def skip(_r: state.Run, _p: state.Prepared, rc: int) -> int:
         return rc
 
-    mocker.patch.object(tools, "resolve", autospec=True, side_effect=resolve)
+    mocker.patch.object(
+        preflight.host_tools, "resolve", autospec=True, side_effect=resolve
+    )
     mocker.patch.object(process_group, "prepare", autospec=True, return_value=prepared)
-    mocker.patch.object(host_execution, "_check", autospec=True, side_effect=skip)
-    return host_execution.execute(run, "build the feature"), run, rec
+    mocker.patch.object(execution, "_check", autospec=True, side_effect=skip)
+    return execution.execute(run, "build the feature"), run, rec
 
 
 def test_split_build_writes_plan_and_passes_to_build(
@@ -90,22 +88,19 @@ def test_split_build_writes_plan_and_passes_to_build(
     rc, run, rec = _run_split(tmp_path, mocker)
     assert rc == 0
     assert math.isinf(run.deadline)
-    plan_call, build_call = read_jsonl(rec)
-    assert (
-        plan_call["mode"],
-        plan_call["model"],
-        build_call["mode"],
-        build_call["model"],
-    ) == ("plan", "claude-opus-4-6", "bypassPermissions", "claude-sonnet-4-6")
-    plan_path = run.files.path("plans") / "plan-0.md"
-    assert plan_path.is_file()
-    assert cast("dict[str, object]", plan_call["settings"])["plansDirectory"] == str(
-        run.files.path("plans")
+    p, b = read_jsonl(rec)
+    assert (p["mode"], p["model"], b["mode"], b["model"]) == (
+        "plan",
+        "claude-opus-4-6",
+        "bypassPermissions",
+        "claude-sonnet-4-6",
     )
-    assert str(plan_path) in cast("str", build_call["brief"])
+    plan_dir = run.files.path("plans")
+    assert (plan_dir / "plan-0.md").is_file()
+    assert cast("dict[str, object]", p["settings"])["plansDirectory"] == str(plan_dir)
+    assert str(plan_dir / "plan-0.md") in cast("str", b["brief"])
     runs = cast(
-        "list[dict[str, object]]",
-        read_jsonl(run.files.root / runfiles.INDEX)[-1]["runs"],
+        "list[dict[str, str]]", read_jsonl(run.files.root / runfiles.INDEX)[-1]["runs"]
     )
     assert [(s["phase"], s["model"]) for s in runs] == [
         ("plan", "claude-opus-4-6"),
@@ -131,7 +126,7 @@ def test_split_build_stops_after_plan_failure(
     [
         ("", ["plan"]),
         (
-            'if m != "plan": os.kill(os.getppid(), signal.SIGHUP); time.sleep(5)\n',
+            'if m!="plan": os.kill(os.getppid(),signal.SIGHUP); time.sleep(5)\n',
             ["plan", "bypassPermissions"],
         ),
     ],
@@ -149,9 +144,7 @@ def test_split_build_stops_on_sighup(
         mocker.patch.object(
             process_group, "stop_owned", autospec=True, side_effect=stop
         )
-    prev = {
-        s: signal.signal(s, host_dispatcher.interrupt) for s in process_group.INTERRUPTS
-    }
+    prev = {s: signal.signal(s, dispatcher.interrupt) for s in process_group.INTERRUPTS}
     try:
         rc, run, rec = _run_split(tmp_path, mocker, extra=("", build_extra))
     finally:
@@ -166,5 +159,5 @@ def test_split_build_stops_on_sighup(
 def test_split_build_shares_timeout_across_phases(
     tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    extra = ("    time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
+    extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
     assert _run_split(tmp_path, mocker, extra=extra, timeout=1)[0] == state.TIMEOUT_EXIT
