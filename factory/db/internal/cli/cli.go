@@ -170,7 +170,7 @@ func upCommand(getenv func(string) string, writer *output.Writer) *cobra.Command
 func checkCommand(getenv func(string) string, writer *output.Writer) *cobra.Command {
 	leaf := new(cobra.Command)
 	leaf.Use = "check"
-	leaf.Short = "Fail unless the schema is at the latest version"
+	leaf.Short = "Report the schema version and fail if it is out of date or dirty"
 	leaf.Args = cobra.NoArgs
 	leaf.RunE = func(*cobra.Command, []string) error {
 		raw, err := databaseURL(getenv)
@@ -188,7 +188,14 @@ func checkCommand(getenv func(string) string, writer *output.Writer) *cobra.Comm
 			return fmt.Errorf("check: %w", err)
 		}
 
-		return writer.Result("current", map[string]string{"result": "current"})
+		return writer.Result(
+			fmt.Sprintf("current (schema version %d)", state.Version),
+			map[string]any{
+				"result":                  "current",
+				"database_schema_version": state.Version,
+				"schema_version":          1,
+			},
+		)
 	}
 
 	return leaf
