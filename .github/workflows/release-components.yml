@@ -114,6 +114,7 @@ jobs:
           for component in $COMPONENTS; do
             name=${component##*/}
             if [[ $name == bff ]]; then name=bff-web; fi
+            if [[ $name == metrics ]]; then name=github-metrics; fi
             bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
               --format='%(refname:short)' "refs/tags/$component/v*")
@@ -205,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [db, api, workflows, events, web, bff-web, github-metrics]
+        service: [db, api, workflows, events, web, bff-web, metrics]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release
@@ -216,8 +217,8 @@ jobs:
       packages: write
     env:
       COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
-      REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service }}
-      COMPOSE: ops/apps/${{ matrix.service }}/compose.yaml
+      REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}
+      COMPOSE: ops/apps/${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}/compose.yaml
       STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}
     steps:
       - name: Checkout the triggering commit with release history

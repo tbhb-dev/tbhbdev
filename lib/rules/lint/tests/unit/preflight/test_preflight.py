@@ -42,7 +42,7 @@ def test_checks_for_changed_paths() -> None:
     expected = (
         "actionlint agent-capacity-images agent-capacity-vulnerabilities "
         "commit-subjects design-report gazelle "
-        "github-metrics-vulnerabilities gitleaks-history lint-baselines "
+        "metrics-vulnerabilities gitleaks-history lint-baselines "
         "module-tidy pr-size prose pyrefly-cli"
     )
     assert set(always) == set(expected.split())
