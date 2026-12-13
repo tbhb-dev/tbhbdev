@@ -186,9 +186,9 @@ jobs:
         if: matrix.workspace == '.'
         run: bazelisk test --config=ci //factory/cli:mutmut_test
 
-      - name: Run factory/github-metrics mutation report
+      - name: Run factory/metrics mutation report
         if: matrix.workspace == '.'
-        run: bazelisk test --config=ci //factory/github-metrics:store_mutation_nightly_test
+        run: bazelisk test --config=ci //factory/metrics:store_mutation_nightly_test
 
       - name: Prove incremental mutation
         if: matrix.workspace == 'lib/rules/python/e2e/workspace'
@@ -461,9 +461,17 @@ jobs:
           if-no-files-found: ignore
 
   agent-capacity-mutation:
-    name: factory/agent-capacity mutation gate
+    name: factory/agent-capacity mutation gate (${{ matrix.gate }})
     runs-on: ubuntu-26.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        gate:
+          - gomutants_test
+          - session_gomutants_test
+    env:
+      MUTATION_GATE: ${{ matrix.gate }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -473,8 +481,8 @@ jobs:
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}
-          targets: //factory/agent-capacity:gomutants_test
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-${{ matrix.gate }}
+          targets: //factory/agent-capacity:${{ matrix.gate }}
 
       # The step stops 15 minutes before the job does, so it ends with a
       # conclusion and the elapsed time instead of being cut off with none.
@@ -482,6 +490,6 @@ jobs:
         timeout-minutes: 75
         run: |
           status=unfinished
-          trap 'echo "agent-capacity gomutants_test: ${SECONDS}s, exit ${status}" >>"$GITHUB_STEP_SUMMARY"' EXIT
-          bazelisk test --config=ci //factory/agent-capacity:gomutants_test && status=0 || status=$?
+          trap 'echo "agent-capacity ${MUTATION_GATE}: ${SECONDS}s, exit ${status}" >>"$GITHUB_STEP_SUMMARY"' EXIT
+          bazelisk test --config=ci "//factory/agent-capacity:${MUTATION_GATE}" && status=0 || status=$?
           exit "$status"

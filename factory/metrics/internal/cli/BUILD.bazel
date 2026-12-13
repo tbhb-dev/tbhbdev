@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/metrics:__subpackages__"])
+
+go_library(
+    name = "cli",
+    srcs = [
+        "cli.go",
+        "health.go",
+        "reconciler.go",
+        "scoped.go",
+        "serve.go",
+        "settings.go",
+    ],
+    importpath = "github.com/tbhb-dev/tbhbdev/factory/metrics/internal/cli",
+    visibility = ["//factory/metrics:__subpackages__"],
+    deps = [
+        "//factory/config",
+        "//factory/config/load",
+        "//factory/metrics/internal/adapters/ghclient",
+        "//factory/metrics/internal/adapters/receiver",
+        "//factory/metrics/internal/adapters/store",
+        "//factory/metrics/internal/adapters/telemetry",
+        "//factory/metrics/internal/domain/reconcile",
+        "//factory/metrics/internal/domain/recorder",
+        "//factory/metrics/internal/domain/worker",
+        "//factory/support/githubapp/appauth",
+        "//factory/support/githubapp/budget",
+        "//factory/support/output",
+        "//factory/support/repofilter",
+        "//factory/support/telemetry",
+        "@io_opentelemetry_go_otel_metric//:metric",
+    ],
+)
+
+go_test(
+    name = "cli_test",
+    srcs = [
+        "health_internal_test.go",
+        "replay_internal_test.go",
+        "scoped_internal_test.go",
+        "serve_internal_test.go",
+        "settings_internal_test.go",
+    ],
+    embed = [":cli"],
+    visibility = ["//factory/metrics:__pkg__"],
+    deps = [
+        "//factory/metrics/internal/adapters/store",
+        "//factory/metrics/internal/domain/recorder",
+        "//factory/support/repofilter",
+        "@io_opentelemetry_go_otel_sdk_metric//:metric",
+        "@io_opentelemetry_go_otel_sdk_metric//metricdata",
+    ],
+)
