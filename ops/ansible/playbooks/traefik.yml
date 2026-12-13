@@ -84,7 +84,7 @@
         group: root
         mode: "0644"
       loop:
-        - {src: "{{ traefik_app_dir }}/compose.yaml", dest: compose.yaml}
+        - {src: "{{ traefik_render_dir }}/compose.yaml", dest: compose.yaml}
         - {src: "{{ traefik_render_dir }}/compose.env", dest: compose.env}
         - {src: "{{ traefik_render_dir }}/traefik.yaml", dest: config/traefik.yaml}
         - {src: "{{ traefik_render_dir }}/routes.yaml", dest: config/routes.yaml}

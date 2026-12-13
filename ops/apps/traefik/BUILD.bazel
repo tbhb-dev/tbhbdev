@@ -12,7 +12,7 @@ py_test(
         "ops/apps/traefik/tests",
     ],
     data = [
-        "compose.yaml",
+        "compose.yaml.tmpl",
         "render.py",
     ],
     legacy_create_init = False,

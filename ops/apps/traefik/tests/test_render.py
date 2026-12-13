@@ -13,7 +13,7 @@ import yaml
 
 APP = Path(__file__).parents[1]
 RENDER = APP / "render.py"
-COMPOSE = APP / "compose.yaml"
+COMPOSE_TEMPLATE = APP / "compose.yaml.tmpl"
 ADDRESS = "100.64.0.7"
 # The two environments, each with a public domain and an internal one:
 # production gets one certificate per public name, and dqt one public wildcard.
@@ -73,10 +73,7 @@ def _interpolate(text: str, env: dict[str, str]) -> str:
 def _compose(tmp_path: Path, environment: str) -> dict[str, Any]:
     domain, internal, certs = ENVIRONMENTS[environment]
     assert _render(tmp_path, ADDRESS, domain, internal, certs).returncode == 0
-    env = dict(
-        line.split("=", 1) for line in (tmp_path / "compose.env").read_text().split()
-    )
-    return yaml.safe_load(_interpolate(COMPOSE.read_text(), env))
+    return yaml.safe_load(_interpolate((tmp_path / "compose.yaml").read_text(), {}))
 
 
 @pytest.mark.parametrize("listen", ["0.0.0.0", "::", "tailnet", "100.64.0.7/32"])
@@ -160,7 +157,7 @@ def test_a_second_render_is_byte_identical(tmp_path: Path, environment: str) -> 
     # a second run reports changed=0.
     _routes(tmp_path / "first", environment)
     _routes(tmp_path / "second", environment)
-    for name in ("routes.yaml", "traefik.yaml", "compose.env"):
+    for name in ("compose.yaml", "routes.yaml", "traefik.yaml", "compose.env"):
         assert (tmp_path / "first" / name).read_bytes() == (
             tmp_path / "second" / name
         ).read_bytes()
@@ -326,12 +323,9 @@ def test_the_limit_flags_set_the_memory_limit_and_oom_score_adj(
         "500",
     )
     assert result.returncode == 0, result.stderr
-    env = dict(
-        line.split("=", 1) for line in (tmp_path / "compose.env").read_text().split()
-    )
-    service = yaml.safe_load(_interpolate(COMPOSE.read_text(), env))["services"][
-        "traefik"
-    ]
+    rendered = (tmp_path / "compose.yaml").read_text()
+    assert "{{" not in rendered
+    service = yaml.safe_load(_interpolate(rendered, {}))["services"]["traefik"]
     assert service["mem_limit"] == "128m"
     assert str(service["oom_score_adj"]) == "500"
 
@@ -344,6 +338,14 @@ def test_without_limit_flags_the_compose_defaults_stand(
     assert "TRAEFIK_MEM_LIMIT" not in (tmp_path / "compose.env").read_text()
     assert service["mem_limit"] == "256m"
     assert str(service["oom_score_adj"]) == "0"
+
+
+def test_compose_is_rendered_from_checked_template(tmp_path: Path) -> None:
+    assert COMPOSE_TEMPLATE.is_file()
+    _routes(tmp_path, "dqt")
+    rendered = (tmp_path / "compose.yaml").read_text()
+    assert "{{" not in rendered
+    assert ADDRESS in rendered
 
 
 @pytest.mark.parametrize(
