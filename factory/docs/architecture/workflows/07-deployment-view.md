@@ -13,16 +13,8 @@ generated:
 
 # 7. Deployment view
 
-Bazel builds the worker as one binary with `bazelisk build //factory/workflow-worker/cmd/tbhbdev-workflow-worker`. It needs network access to the Temporal frontend. With Transport Layer Security (TLS) on, it also needs read access to the certificate files.
+Bazel builds the worker as part of one binary with `bazelisk build //factory/workflows/cmd/tbhbdev-workflows`. The image target is `//factory/workflows/container:image_multiarch`. Compose publishes the listener on `127.0.0.1:8080`, and the deploy agent checks `http://127.0.0.1:8080/version`.
 
-## Unknown
+The worker needs network access to the Temporal frontend. With Transport Layer Security (TLS) on, it also needs read access to the certificate files.
 
-The repository contains no deployment definition for the worker. These facts are unknown:
-
-- Where the worker runs.
-- How the worker gets its certificates.
-- Which Temporal server and namespace it uses in production.
-
-The maintainer who adds the first deployment resolves these facts and updates this page.
-
-The defaults are `localhost:7233`, the namespace `factory`, and the task queue `coordination`.
+The defaults are `localhost:7233` for `--address` and the namespace `default`. The task queue is always `factory`.

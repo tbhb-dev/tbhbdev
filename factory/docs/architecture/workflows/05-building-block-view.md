@@ -19,7 +19,7 @@ The view `Containers` in [workspace.dsl](workspace.dsl) shows the workflow worke
 
 | Container | Responsibility |
 | --- | --- |
-| Workflow worker | The Go binary `tbhbdev-workflow-worker`. It polls one task queue and runs the registered workflows and activities. |
+| Workflow worker | The `serve` command of the Go binary `tbhbdev-workflows`. It polls one task queue and runs the registered workflows and activities. |
 | Temporal | An external server. It stores workflow histories and dispatches tasks. |
 
 ## Level 2: the worker
@@ -28,13 +28,13 @@ The view `Components` shows the parts below and the calls between them.
 
 | Component | Code | Responsibility |
 | --- | --- | --- |
-| Run loop | `run` in `cmd/tbhbdev-workflow-worker/main.go` | Parses the flags, dials Temporal, registers `ping` and `echo`, and polls until the context ends. |
+| Run loop | `Run` and `poll` in `internal/cmd/serve/serve.go` | Serves HTTP, dials Temporal, starts the poller, and drains both on a signal. |
 | Security settings | `setTLS` in the same file | Builds the Transport Layer Security (TLS) configuration from the four TLS flags. |
-| ping workflow | `ping` in the same file | Runs the `echo` activity with a start-to-close timeout of 10 seconds and returns its output. |
-| echo activity | `echo` in the same file | Returns its input. |
+| HTTP handler | `Handler` in the same file | Answers `GET /healthz` and `GET /version`. |
+| Registry | `Register` in the same file | Registers the workflows and activities. It registers nothing yet. |
 
-All four share the Go package `cmd/tbhbdev-workflow-worker`. The architecture check in `.go-arch-lint.yml` sees them as the `cmd` component.
+All four share the Go package `internal/cmd/serve`. The architecture check in `.go-arch-lint.yml` sees them as one `leaf` component, which `internal/cli` wires to the flags.
 
 ## Relationships
 
-The run loop calls the security settings and registers the workflow and the activity. The workflow runs the activity through Temporal.
+The run loop calls the security settings, serves the handler, and calls the registry before it starts the poller.

@@ -15,10 +15,12 @@ generated:
 
 | Goal | Approach |
 | --- | --- |
-| Run workflows on one queue | One `worker.New` poller on the task queue from `-task-queue`. The SDK registers each function under its own name. |
-| Choose plaintext or Transport Layer Security (TLS) | `setTLS` leaves the options untouched when every TLS flag is empty. A client certificate needs both `-tls-cert` and `-tls-key`. |
-| Stop cleanly | The process context ends on `SIGINT` or `SIGTERM`. The worker then stops its poller and logs the stop. |
-| Fail fast on a bad address | The dial has a 5 second system info timeout. An unreachable Temporal ends the run with an error that includes the address. |
-| Log for machines | The worker logs JSON with `log/slog` to standard error. |
+| Run workflows on one queue | One `worker.New` poller on the `factory` task queue. The SDK registers each function under its own name. |
+| Choose plaintext or Transport Layer Security (TLS) | `setTLS` leaves the options untouched when every TLS flag is empty. A client certificate needs both `--tls-cert` and `--tls-key`. |
+| Report readiness | `/healthz` answers 503 until the poller starts and again after it stops. |
+| Survive a late Temporal | The dial retries 10 times, 2 seconds apart. A signal during the retries ends the run cleanly. |
+| Roll out versions | The worker runs under a Temporal worker deployment version, and new runs auto-upgrade to it. |
+| Serve without Temporal | With no deployment name and no build ID, the service answers HTTP only. A break-glass deploy runs this way while Temporal is down. |
+| Stop cleanly | The process context ends on a signal. The worker stops its poller and the HTTP server drains within 20 seconds. |
 
-The connection code stays apart from the workflow code, so a later change can add a workflow without touching `run`. The [building block view](05-building-block-view.md) lists the parts.
+The connection code stays apart from the registrations, so a later change can add a workflow without touching `Run`. The [building block view](05-building-block-view.md) lists the parts.
