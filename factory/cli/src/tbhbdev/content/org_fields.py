@@ -158,18 +158,23 @@ def _field_input(spec: Json, value: str | float) -> Json:
     }
 
 
-def _plan_org_fields(
-    api: Client, ref: IssueRef, values: Mapping[str, str | float], *, create: bool
-) -> tuple[Json, list[tuple[Json, Json]]]:
-    declared = {
+def org_field_specs(api: Client, owner: str) -> dict[str, Json]:
+    """Read the organization issue field definitions visible to the caller."""
+    return {
         cast("str", spec["name"]): spec
         for spec in _nodes(
-            api.graphql(ORG_FIELDS, {"owner": ref.owner}),
+            api.graphql(ORG_FIELDS, {"owner": owner}),
             "organization",
             "issueFields",
             "nodes",
         )
     }
+
+
+def _plan_org_fields(
+    api: Client, ref: IssueRef, values: Mapping[str, str | float], *, create: bool
+) -> tuple[Json, list[tuple[Json, Json]]]:
+    declared = org_field_specs(api, ref.owner)
     issue = api.rest("GET", ref.path)
     incident = _issue_type(issue) == "Incident"
     if unknown := sorted(set(values) - set(declared)):
