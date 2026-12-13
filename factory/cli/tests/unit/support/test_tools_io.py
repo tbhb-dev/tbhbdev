@@ -284,19 +284,46 @@ def test_errors_finds_the_config_from_outside_a_checkout(
     assert vale.errors("Fine.") == []
 
 
-def test_errors_refuses_without_the_config(repo: Path) -> None:
+def test_errors_is_unavailable_without_any_config(repo: Path) -> None:
     (repo / ".vale.ini").unlink()
+    (repo / ".vale").rmdir()
     with pytest.raises(
         vale.ValeUnavailableError, match=r"missing lint config \.vale\.ini"
     ):
         vale.errors("Text.")
 
 
-def test_errors_keeps_a_half_present_config_a_plain_failure(repo: Path) -> None:
-    (repo / ".vale").rmdir()
-    with pytest.raises(vale.ValeError, match=r"missing lint config \.vale ") as caught:
+@pytest.mark.parametrize(
+    ("absent", "pattern"),
+    [(".vale", r"missing lint config \.vale "), (".vale.ini", r"\.vale\.ini ")],
+)
+def test_errors_keeps_a_half_present_config_a_plain_failure(
+    repo: Path, absent: str, pattern: str
+) -> None:
+    if absent == ".vale":
+        (repo / ".vale").rmdir()
+    else:
+        (repo / ".vale.ini").unlink()
+    with pytest.raises(vale.ValeError, match=pattern) as caught:
         vale.errors("Text.")
     assert not isinstance(caught.value, vale.ValeUnavailableError)
+
+
+def test_errors_resolves_bazelisk_from_the_selected_checkout(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / ".vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
+    seen: list[list[str]] = []
+    monkeypatch.setattr(tools, "run", styled_run(repo, seen, sync=True))
+    where: dict[str, Path | None] = {}
+
+    def find_tool(name: str, *, cwd: Path | None = None) -> str:
+        where[name] = cwd
+        return f"/pin/{name}"
+
+    monkeypatch.setattr(tools, "find_tool", find_tool)
+    vale.errors("Clean.\n")
+    assert where["bazelisk"] == repo
 
 
 def styled_run(

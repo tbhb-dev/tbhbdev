@@ -64,7 +64,7 @@ def style_problem(top: Path) -> str | None:
     missing = missing_styles(top)
     if not missing:
         return None
-    bazel = tools.find_tool(BAZEL)
+    bazel = tools.find_tool(BAZEL, cwd=top)
     target = tools.run([bazel, "query", VALE_SYNC], cwd=top)
     if target.returncode != 0 or VALE_SYNC not in target.stdout.splitlines():
         return (
@@ -86,20 +86,22 @@ def errors(text: str) -> list[tuple[int, str]]:
     """Return ``(line, "Style.Rule: message")`` for each error-level alert in ``text``.
 
     Raises:
-        ValeUnavailableError: No ``.vale.ini`` exists in the working
-            checkout or the package's own, as in an installed wheel.
+        ValeUnavailableError: Neither ``.vale.ini`` nor ``.vale`` exists in
+            the working checkout or the package's own, as in an installed
+            wheel.
         ValeError: A config is missing, or Vale could not run or printed
             something other than alerts.
     """
     top = tools.root()
-    if not (top / VALE_INI).exists():
+    if not any((top / name).exists() for name in CONFIGS):
         # Run from outside a checkout: use the checkout this package is in.
         top = tools.root(Path(__file__).parent)
-    if not (top / VALE_INI).exists():
+    present = [name for name in CONFIGS if (top / name).exists()]
+    if not present:
         message = f"missing lint config {VALE_INI} in {top}"
         raise ValeUnavailableError(message)
     for name in CONFIGS:
-        if not (top / name).exists():
+        if name not in present:
             message = f"missing lint config {name} in {top}"
             raise ValeError(message)
     if problem := style_problem(top):
