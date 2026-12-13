@@ -17,7 +17,7 @@ generated:
 | --- | --- |
 | Activity | A function that a workflow runs through Temporal, with its own timeout. |
 | Namespace | The Temporal partition that holds the workflows. The default is `default`. |
-| Task queue | The queue that the worker polls for tasks. It is `factory`. |
+| Task queue | The queue that the worker polls for tasks. The name is `factory`. |
 | Transport Layer Security (TLS) | The protocol that encrypts the connection to Temporal. |
 | Worker | The process that polls a task queue and runs workflows and activities. |
 | Worker deployment version | The pair of `--deployment-name` and `--build-id` that Temporal routes tasks by. |

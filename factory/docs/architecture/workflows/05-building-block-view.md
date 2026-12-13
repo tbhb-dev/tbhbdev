@@ -28,7 +28,7 @@ The view `Components` shows the parts below and the calls between them.
 
 | Component | Code | Responsibility |
 | --- | --- | --- |
-| Run loop | `Run` and `poll` in `internal/cmd/serve/serve.go` | Serves HTTP, dials Temporal, starts the poller, and drains both on a signal. |
+| Run loop | `Run` and `poll` in `internal/cmd/serve/serve.go` | Serves HTTP and dials Temporal. It starts the poller and drains both on a signal. |
 | Security settings | `setTLS` in the same file | Builds the Transport Layer Security (TLS) configuration from the four TLS flags. |
 | HTTP handler | `Handler` in the same file | Answers `GET /healthz` and `GET /version`. |
 | Registry | `Register` in the same file | Registers the workflows and activities. It registers nothing yet. |
@@ -37,4 +37,4 @@ All four share the Go package `internal/cmd/serve`. The architecture check in `.
 
 ## Relationships
 
-The run loop calls the security settings, serves the handler, and calls the registry before it starts the poller.
+The run loop calls the security settings and serves the handler. It calls the registry before it starts the poller.

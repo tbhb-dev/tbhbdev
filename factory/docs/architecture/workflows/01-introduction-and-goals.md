@@ -15,7 +15,7 @@ generated:
 
 ## Summary
 
-The `serve` command of `tbhbdev-workflows` in `factory/workflows` runs the Temporal worker of the factory. It polls the `factory` task queue and answers `GET /healthz` and `GET /version` over HTTP. `Register` in `internal/cmd/serve` registers no workflow or activity yet: later packages add theirs there.
+The `serve` command of `tbhbdev-workflows` in `factory/workflows` runs the Temporal worker of the factory. It polls the `factory` task queue and answers `GET /healthz` and `GET /version` over HTTP. `Register` in `internal/cmd/serve` doesn't register a workflow or an activity yet: later packages add theirs there.
 
 ## Goals
 

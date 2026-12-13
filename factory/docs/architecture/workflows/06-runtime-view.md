@@ -19,7 +19,7 @@ generated:
 2. `Run` listens on `--listen` and serves HTTP. `/healthz` answers 503.
 3. With a deployment name or build ID, `poll` runs `setTLS`, which refuses a certificate without a key, or a key without a certificate.
 4. `poll` dials Temporal, retrying a failed dial. A dial that runs out of attempts returns an error with the address in its text.
-5. `poll` registers the workflows and activities, starts the poller on the `factory` task queue, and marks the worker as running. `/healthz` then answers 200.
+5. `poll` registers the workflows and activities, then starts the poller on the `factory` task queue. Once the poller runs, `/healthz` answers 200.
 
 ## Stop
 
