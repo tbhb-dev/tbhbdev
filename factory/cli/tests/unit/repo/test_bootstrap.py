@@ -11,10 +11,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.repo.repo_settings_example import DEFAULTS, EXAMPLE
 
 import tbhbdev.repo.bootstrap as rb
 from tbhbdev.repo import settings as rs
+from tbhbdev.testing.builders.repo_settings_example import DEFAULTS, EXAMPLE
 from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:

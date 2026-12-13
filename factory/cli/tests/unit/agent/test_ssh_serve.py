@@ -7,11 +7,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
 
 from tbhbdev.agent import build_info, process_group, runfiles, ssh_serve
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.testing.builders.agent_host_example import build_provenance
+from tbhbdev.testing.fixtures.runfiles import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
 
 
 @pytest.fixture(autouse=True)

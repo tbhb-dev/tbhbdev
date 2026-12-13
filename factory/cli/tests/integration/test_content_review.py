@@ -4,10 +4,10 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import cue_runtime
 from tbhbdev.content.review import check_review
+from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 _RESOLVE = cue_runtime.resolve
 

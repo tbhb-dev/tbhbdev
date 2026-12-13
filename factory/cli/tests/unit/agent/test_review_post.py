@@ -11,7 +11,6 @@ from urllib.parse import urlsplit
 
 import httpx2
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import cue_runtime
 from tbhbdev.agent import credentials, review_post, run_stop_hook, runfiles
@@ -21,6 +20,7 @@ from tbhbdev.content.review import check_review
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
+from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Settings

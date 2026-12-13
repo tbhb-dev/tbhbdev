@@ -9,7 +9,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from integration.gh_app.fakes import (
+
+from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.gh_app import signing as gh_app_signing
+from tbhbdev.testing.fakes.gh_app import (
     APP_ID,
     BEGIN,
     END,
@@ -18,9 +21,6 @@ from integration.gh_app.fakes import (
     block_network,
     mode,
 )
-
-from tbhbdev.gh_app import runtime as gh_app_runtime
-from tbhbdev.gh_app import signing as gh_app_signing
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
 

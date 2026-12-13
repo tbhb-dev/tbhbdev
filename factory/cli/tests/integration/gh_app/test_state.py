@@ -10,7 +10,9 @@ import stat
 from pathlib import Path
 
 import pytest
-from integration.gh_app.fakes import (
+
+from tbhbdev.gh_app import state as gh_app_state
+from tbhbdev.testing.fakes.gh_app import (
     APP_VAULT,
     EXPIRES,
     EXPIRES_EPOCH,
@@ -27,8 +29,6 @@ from integration.gh_app.fakes import (
     run,
     seed,
 )
-
-from tbhbdev.gh_app import state as gh_app_state
 
 _disable_network = pytest.fixture(autouse=True)(block_network)
 

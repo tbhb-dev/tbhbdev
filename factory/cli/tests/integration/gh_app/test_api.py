@@ -17,7 +17,12 @@ import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric import rsa as rsa_keys
-from integration.gh_app.fakes import (
+lazy from pytest_mock import MockerFixture, MockType
+
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.gh_app import signing as gh_app_signing
+from tbhbdev.testing.fakes.gh_app import (
     APP_ID,
     EXPIRES,
     EXPIRES_EPOCH,
@@ -34,11 +39,6 @@ from integration.gh_app.fakes import (
     out_path,
     run,
 )
-lazy from pytest_mock import MockerFixture, MockType
-
-from tbhbdev.gh_app import api as gh_app_api
-from tbhbdev.gh_app import runtime as gh_app_runtime
-from tbhbdev.gh_app import signing as gh_app_signing
 
 network = pytest.fixture(autouse=True)(block_network)
 
