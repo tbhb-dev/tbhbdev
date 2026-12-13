@@ -1,6 +1,6 @@
 """Coordinate the stages of a host run and its completion."""
 
-import dataclasses
+import math
 import os
 import shutil
 import subprocess  # nosec B404
@@ -144,8 +144,10 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
         exits: list[int] = []
 
         def launch(run: Run, prepared: Prepared, stack: ExitStack) -> int:
-            if run.request.plan_model is not None:
-                split_rc, from_harness = _run_split_build(run, prepared, stack)
+            if (plan_model := run.request.plan_model) is not None:
+                split_rc, from_harness = _run_split_build(
+                    run, prepared, stack, plan_model
+                )
                 if from_harness:
                     exits.append(split_rc)
                 return split_rc
@@ -183,21 +185,14 @@ def _sub_run(
 
 
 def _run_split_build(
-    run: Run, prepared: Prepared, stack: ExitStack
+    run: Run, prepared: Prepared, stack: ExitStack, plan_model: str
 ) -> tuple[int, bool]:
-    plan_model = run.request.plan_model
-    if plan_model is None:
-        return harness.run_harness(run, prepared, stack), True
     plans_dir = runfiles.private_dir(run.files.path("plans"))
     plan_out, plan_started = run.files.path("plan.out"), time.monotonic()
-    plan_opts = harness.RunOptions(
-        request=dataclasses.replace(run.request, model=plan_model),
-        permission_mode="plan",
-        plans_directory=plans_dir,
-        out_path=plan_out,
-        expect_commit=False,
-    )
-    plan_rc = harness.run_harness(run, prepared, stack, options=plan_opts)
+    with ExitStack() as plan_stack:
+        plan_rc = harness.run_harness(
+            run, prepared, plan_stack, plan=(plan_model, plans_dir)
+        )
     plan_entry = _sub_run("plan", plan_model, plan_rc, plan_started, plan_out)
     run.sub_runs.append(plan_entry)
     if plan_rc:
@@ -223,6 +218,8 @@ def _run_split_build(
         f"Read that plan file first and follow it to complete the build.\n\n{original}",
     )
     run.bazel_shutdown = None
+    # The startup deadline only bounds initial launch, not the build phase.
+    run.deadline = math.inf
     build_started = time.monotonic()
     build_rc = harness.run_harness(run, prepared, stack)
     out = run.files.path("out")
