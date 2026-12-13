@@ -38,6 +38,7 @@ from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import description as pr_description
+from tbhbdev.pull_request import frontmatter as pr_frontmatter
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
 from tbhbdev.pull_request import opened
@@ -326,12 +327,31 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
         msg = f"Refused issue: {args.type} requires a parent (count 0)"
         raise content.Refused(msg)
     title: str = " ".join(args.title.splitlines())
-    kind = args.type.casefold()
-    if kind in vet.WORK_VARIANTS and body.lstrip().startswith("#"):
-        draft = body if body.lstrip().startswith("# ") else f"# {title}\n\n{body}"
-        if findings := vet.lint(draft, kind).refusals:
-            raise content.Refused("\n".join(map(vet.format_refusal, findings)))
+    if body.lstrip().startswith(("#", "---\n")):
+        validate_markdown_issue(args.type, title, body)
+    else:
+        validate_staged_issue(args, title, body)
+
+
+def validate_markdown_issue(issue_type: str, title: str, body: str) -> None:
+    kind = issue_type.casefold()
+    if kind not in vet.WORK_VARIANTS:
+        print(f"no schema check for type {issue_type}", file=sys.stderr)
         return
+    try:
+        meta, text = pr_frontmatter.parse_frontmatter(body.replace("\r\n", "\n"))
+    except pr_frontmatter.FrontmatterError as exc:
+        message = f"Refused frontmatter: {exc}"
+        raise content.Refused(message) from exc
+    if meta is not None and not isinstance(meta, dict):
+        message = "Refused frontmatter: must be a mapping"
+        raise content.Refused(message)
+    draft = text if text.lstrip().startswith("# ") else f"# {title}\n\n{text}"
+    if findings := vet.lint(draft, kind).refusals:
+        raise content.Refused("\n".join(map(vet.format_refusal, findings)))
+
+
+def validate_staged_issue(args: argparse.Namespace, title: str, body: str) -> None:
     if args.type not in issue_import.TYPES:
         print(f"no schema check for type {args.type}", file=sys.stderr)
         return

@@ -1,0 +1,7 @@
+---
+extends: existence
+message: "Qualify '%s' with tbhb-dev/<repo> or link to the issue or pull request."
+level: error
+nonword: true
+tokens:
+  - '(?<![\w./#-])#[0-9]+\b'

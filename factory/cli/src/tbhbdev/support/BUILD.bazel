@@ -235,9 +235,11 @@ cli_py_library(
 cli_py_library(
     name = "vale",
     srcs = ["vale.py"],
+    data = glob(["vale_root/**"]),
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":base_dirs",
         ":json",
         ":tools",
     ],

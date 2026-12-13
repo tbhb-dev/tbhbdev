@@ -1,0 +1,55 @@
+---
+engine: textfsm
+# Keep fenced examples intact for Markdown even when they contain a line
+# that starts with an attribution trailer or a Git comment.
+template: |
+  Value Subject (.+)
+  Value List Body (.*)
+
+  Start
+    ^(?:#(?:[ \t]|$$)|\s*$$) -> Next
+    ^${Subject} -> Body
+
+  Body
+    ^#[ \t]*-+[ \t]*>8[ \t]*-+[ \t]*$$ -> End
+    ^#(?:[ \t]|$$) -> Next
+    ^(?i:(?:Generated|Assisted|Merged)-by): -> Attribution
+    ^(?= {0,3}`{4,}[^`]*$$)${Body} -> LongBackticks
+    ^(?= {0,3}`{3,}[^`]*$$)${Body} -> Backticks
+    ^(?= {0,3}~{4,})${Body} -> LongTildes
+    ^(?= {0,3}~{3,})${Body} -> Tildes
+    ^${Body}
+
+  Attribution
+    ^#[ \t]*-+[ \t]*>8[ \t]*-+[ \t]*$$ -> End
+    ^#(?:[ \t]|$$) -> Next
+    ^[ \t]+\S -> Next
+    ^(?i:(?:Generated|Assisted|Merged)-by): -> Next
+    ^(?= {0,3}`{4,}[^`]*$$)${Body} -> LongBackticks
+    ^(?= {0,3}`{3,}[^`]*$$)${Body} -> Backticks
+    ^(?= {0,3}~{4,})${Body} -> LongTildes
+    ^(?= {0,3}~{3,})${Body} -> Tildes
+    ^${Body} -> Body
+
+  Backticks
+    ^(?= {0,3}`{3,}[ \t]*$$)${Body} -> Body
+    ^${Body}
+
+  LongBackticks
+    ^(?= {0,3}`{4,}[ \t]*$$)${Body} -> Body
+    ^${Body}
+
+  Tildes
+    ^(?= {0,3}~{3,}[ \t]*$$)${Body} -> Body
+    ^${Body}
+
+  LongTildes
+    ^(?= {0,3}~{4,}[ \t]*$$)${Body} -> Body
+    ^${Body}
+scopes:
+  - name: subject
+    expr: Subject
+    type: md
+  - name: body
+    expr: Body
+    type: md
