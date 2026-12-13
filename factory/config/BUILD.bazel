@@ -24,7 +24,7 @@ filegroup(
     ],
     visibility = [
         "//factory/agent-capacity:__pkg__",
-        "//factory/github-metrics:__pkg__",
+        "//factory/metrics:__pkg__",
     ],
 )
 
@@ -33,7 +33,7 @@ exports_files(
     visibility = [
         "//factory/agent-capacity:__pkg__",
         "//factory/api:__pkg__",
-        "//factory/github-metrics:__pkg__",
+        "//factory/metrics:__pkg__",
     ],
 )
 

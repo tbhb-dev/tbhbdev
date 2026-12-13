@@ -11,10 +11,12 @@
 # Contents write access. A rerun continues from the last published tag. The
 # push is never forced, so a tag that exists is never replaced. An optional
 # second path, the component's Compose file, counts as part of the component.
+# An optional former component path supplies release history after a rename.
 set -euo pipefail
 
 component=${1:?missing component path}
 compose=${2:-}
+predecessor=${3:-}
 head=$(git rev-parse HEAD)
 main=$(git rev-parse --verify refs/remotes/origin/main)
 if [[ $head != "$main" ]]; then
@@ -24,9 +26,15 @@ fi
 
 git fetch --no-tags origin "refs/tags/$component/v*:refs/tags/$component/v*"
 latest=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' "refs/tags/$component/v*")
+tag_component=$component
+if [[ -z $latest && -n $predecessor ]]; then
+  git fetch --no-tags origin "refs/tags/$predecessor/v*:refs/tags/$predecessor/v*"
+  latest=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' "refs/tags/$predecessor/v*")
+  tag_component=$predecessor
+fi
 major=0 minor=0 patch=0 range=$head
 if [[ -n $latest ]]; then
-  re="^${component}/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\$"
+  re="^${tag_component}/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\$"
   kind=$(git cat-file -t "refs/tags/$latest")
   if [[ ! $latest =~ $re || $kind != tag ]]; then
     echo "Unexpected release tag $latest." >&2
@@ -42,8 +50,14 @@ if [[ -n $latest ]]; then
   range="$last..$head"
 fi
 
-commits=$(git rev-list --first-parent --reverse "$range" -- "$component" ${compose:+"$compose"} \
-  ":(exclude,glob)$component/**/*.md" ":(exclude,glob)$component/**/*_test.*")
+paths=("$component" ":(exclude,glob)$component/**/*.md" ":(exclude,glob)$component/**/*_test.*")
+if [[ -n $compose ]]; then
+  paths+=("$compose")
+fi
+if [[ $tag_component != "$component" ]]; then
+  paths+=("$predecessor" ":(exclude,glob)$predecessor/**/*.md" ":(exclude,glob)$predecessor/**/*_test.*")
+fi
+commits=$(git rev-list --first-parent --reverse "$range" -- "${paths[@]}")
 if [[ -z $commits ]]; then
   echo "No releasable changes for $component."
   exit 0

@@ -47,7 +47,7 @@ Run the shared documentation checks on this page after each edit. Vale checks it
 
 ## Exceptions
 
-- `observability-001`, `observability-002`, and `observability-003`. The GitHub metrics service doesn't yet export logs. It writes JSON to standard output, and its design adds the OTLP log handler. Its architecture decision 9 records the design.
+- `observability-001`, `observability-002`, and `observability-003`. The metrics service doesn't yet export logs. It writes JSON to standard output, and its design adds the OTLP log handler. Its [architecture decision on OTLP export](../../factory/docs/architecture/metrics/decisions/0009-export-over-http-with-protobuf-to-the-host-s-col.md) records the design.
 - `observability-003`. Codex exports traces and metrics straight to the tailnet OTLP service on port 4318. Alloy has no listener on loopback port 4318 on an agent host, so Codex doesn't pass through it. The README of the `host_telemetry` role records this path.
 - `observability-006`. Older SDKs send `deployment.environment` and not `deployment.environment.name`. The collector copies the old name to the new one, so such a service may keep the old name until it upgrades.
 

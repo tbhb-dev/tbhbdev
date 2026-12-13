@@ -248,8 +248,8 @@ use_repo(
 
 go_mod_proxy = use_extension("@tbhb_rules_go//:extensions.bzl", "go_mod_proxy")
 go_mod_proxy.from_file(
-    name = "github_metrics_go_mod_proxy",
-    go_sum = "//factory/github-metrics:go.sum",
+    name = "metrics_go_mod_proxy",
+    go_sum = "//factory/metrics:go.sum",
 )
 go_mod_proxy.from_file(
     name = "agent_capacity_go_mod_proxy",
@@ -321,9 +321,9 @@ use_repo(
     "db_go_mod_proxy",
     "dispatcher_go_mod_proxy",
     "events_go_mod_proxy",
-    "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",
     "mcp_go_mod_proxy",
+    "metrics_go_mod_proxy",
     "sandbox_go_mod_proxy",
     "support_go_mod_proxy",
     "workflow_worker_go_mod_proxy",
