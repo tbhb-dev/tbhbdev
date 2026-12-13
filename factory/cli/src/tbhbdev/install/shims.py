@@ -70,10 +70,6 @@ def install_next_shim(*, dry_run: bool) -> int:
 
 
 def next_program() -> str | None:
-    """The absolute path of the installed `tbhbdev-next`, for a hook command.
-
-    A harness may not have the agent-bin directory on its PATH, so a bare name
-    would fail every hook call with exit 127.
-    """
-    found = shutil.which(NAME) or shutil.which(str(bin_dir() / NAME))
-    return str(Path(found).absolute()) if found else None
+    """The absolute path of the `tbhbdev-next` a harness can run."""
+    executable = shutil.which(NAME) or shutil.which(str(bin_dir() / NAME))
+    return str(Path(executable).absolute()) if executable else None
