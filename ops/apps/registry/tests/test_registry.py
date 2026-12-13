@@ -8,7 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import jinja2
+import pytest
 import yaml
+from jinja2.nativetypes import NativeEnvironment
 
 ROOT = next(Path(os.environ["TEST_SRCDIR"]).glob("*/ops"))
 APP = ROOT / "apps/registry"
@@ -282,22 +284,60 @@ def test_the_proof_play_pulls_by_digest_and_through_each_cache() -> None:
     digest = tasks["Read the pushed digest"]["ansible.builtin.set_fact"][
         "registry_proof_digest"
     ]
-    assert "sha256:[0-9a-f]{64}" in digest
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    env.filters["regex_findall"] = lambda text, pattern: re.findall(pattern, text)
+    pushed = "sha256:" + "a" * 64
+    assert (
+        env.from_string(digest).render(
+            registry_proof_push={"stdout": f"proof: digest: {pushed} size: 123"}
+        )
+        == pushed
+    )
 
 
-def test_the_proof_play_builds_a_layer_without_attestations() -> None:
+@pytest.mark.parametrize(
+    ("buildx_rc", "buildkit", "flags"),
+    [(0, 1, ["--provenance=false", "--sbom=false"]), (1, 0, [])],
+)
+def test_the_proof_play_builds_a_layer_without_attestations(
+    buildx_rc: int, buildkit: int, flags: list[str]
+) -> None:
     tasks = {t["name"]: t for t in _proof_tasks()}
-    build = tasks["Build the proof image"]["ansible.builtin.command"]
-    argv = build["argv"]
-    assert "--provenance=false" in argv
-    assert "--sbom=false" in argv
-    instructions = [
-        line.strip().split()[0]
-        for line in build["stdin"].splitlines()
-        if line.strip() and not line.strip().startswith("#")
+    probe = tasks["Detect Docker Buildx"]
+    assert probe["ansible.builtin.command"]["argv"][-2:] == ["buildx", "version"]
+    assert probe["failed_when"] is False
+
+    build = tasks["Build the proof image"]
+    env = NativeEnvironment(undefined=jinja2.StrictUndefined)
+    variables = {
+        probe["register"]: {"rc": buildx_rc},
+        "registry_proof_config": {"path": "/tmp/config"},
+        "registry_proof_repository": "registry.example.invalid/proof",
+        "registry_proof_context": "/tmp/config/context",
+    }
+    assert env.from_string(build["ansible.builtin.command"]["argv"]).render(
+        variables
+    ) == [
+        "docker",
+        "--config",
+        "/tmp/config",
+        "build",
+        *flags,
+        "--tag",
+        "registry.example.invalid/proof:proof",
+        "/tmp/config/context",
     ]
-    assert "FROM" in instructions
-    assert any(inst in {"COPY", "ADD"} for inst in instructions)
+    assert (
+        env.from_string(build["environment"]["DOCKER_BUILDKIT"]).render(variables)
+        == buildkit
+    )
+
+    files = {
+        item["name"]: item["content"]
+        for item in tasks["Write the proof build files"]["loop"]
+    }
+    assert "COPY proof /proof" in files["Dockerfile"].splitlines()
+    assert files["proof"] == "registry-proof\n"
 
 
 def _renew(tmp_path: Path, *, issued: str) -> list[str]:
