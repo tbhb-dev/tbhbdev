@@ -19,14 +19,7 @@ from tbhbdev.agent import (
 )
 from tbhbdev.agent.bundle import home
 from tbhbdev.agent.decisions import run_state
-from tbhbdev.agent.model import (
-    AgyPolicy,
-    Harness,
-    Invalid,
-    Policy,
-    Profile,
-    RunPaths,
-)
+from tbhbdev.agent.model import AgyPolicy, Harness, Invalid, Policy, Profile, RunPaths
 from tbhbdev.agent.run_host import (
     agy,
     bazel_shutdown,
@@ -49,8 +42,17 @@ from tbhbdev.support.files import open_log
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
     from tbhbdev.agent.model import RunRequest
     from tbhbdev.agent.run_host.state import Prepared, Run
+
+
+def _cleanup_signals(stack: ExitStack, plan: object) -> AbstractContextManager[None]:
+    if plan is not None:
+        return process_group.defer_signals()
+    stack.enter_context(process_group.ignore_signals())
+    return nullcontext()
 
 
 def _phase_inputs(
@@ -94,10 +96,12 @@ def run_harness(
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
-    command = (
-        harness_command(run, prepared, value, executable, plan_model=plan[0])
-        if plan is not None
-        else harness_command(run, prepared, value, executable)
+    command = harness_command(
+        run,
+        prepared,
+        value,
+        executable,
+        plan_model=None if plan is None else plan[0],
     )
     if preflight_only:
         log_hook_tools(run, prepared.paths)
@@ -161,34 +165,20 @@ def run_harness(
         rc = wait_harness(run, child)
         return rc
     finally:
-        if plan is None:
-            stack.enter_context(process_group.ignore_signals())
-        with process_group.defer_signals() if plan is not None else nullcontext():
-            if (
-                child is not None
-                and _finish_harness(run, prepared, child, launched)
-                and events is not None
-            ):
-                agy.finish(
-                    run,
-                    events,
-                    out,
-                    interval=(start, time.time_ns()),
-                    rc=rc,
-                    version=env.get(LAUNCH_VERSION_ENV, "other"),
-                )
-
-
-def _finish_harness(
-    run: Run,
-    prepared: Prepared,
-    child: subprocess.Popen[str],
-    launched: float,
-) -> bool:
-    run.waited = time.monotonic()
-    run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
-    _stop_harness(run, prepared, child)
-    return child.poll() is not None
+        with _cleanup_signals(stack, plan):
+            if child is not None:
+                run.waited = time.monotonic()
+                run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
+                _stop_harness(run, prepared, child)
+                if events is not None and child.poll() is not None:
+                    agy.finish(
+                        run,
+                        events,
+                        out,
+                        interval=(start, time.time_ns()),
+                        rc=rc,
+                        version=env.get(LAUNCH_VERSION_ENV, "other"),
+                    )
 
 
 def launch_version(harness: Harness, executable: str) -> dict[str, str]:
