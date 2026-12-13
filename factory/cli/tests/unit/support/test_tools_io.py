@@ -309,6 +309,26 @@ def test_installed_root_copies_the_packaged_config(
     assert not (upgraded / ".vale" / "Google").exists()
 
 
+def test_installed_root_is_keyed_by_the_bundled_vocabulary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packaged = tmp_path / "packaged"
+    vocab = packaged / "styles" / "config" / "vocabularies" / "project"
+    vocab.mkdir(parents=True)
+    (vocab / "accept.txt").write_text("alpha\n")
+    (packaged / "vale.ini").write_text("StylesPath = .vale\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    first = vale.installed_root()
+    (vocab / "accept.txt").write_text("alpha\nbeta\n")
+    second = vale.installed_root()
+    assert second != first
+    assert (
+        second / ".vale" / "config" / "vocabularies" / "project" / "accept.txt"
+    ).read_text() == "alpha\nbeta\n"
+
+
 def test_installed_root_leaves_no_partial_tree_behind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

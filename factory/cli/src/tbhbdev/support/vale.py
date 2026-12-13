@@ -105,13 +105,19 @@ def _sync_problem(top: Path) -> str | None:
 def installed_root() -> Path:
     """A writable copy of the packaged configuration, one per configuration.
 
-    The copy's directory name carries a digest of the packaged ini and pins, so a
-    wheel that changes either gets a fresh tree and syncs its packages again
-    instead of reusing the styles an older wheel synced.
+    The copy's directory name carries a digest of the packaged ini, pins, and
+    bundled styles and vocabulary, so a wheel that changes any of them gets a
+    fresh tree and syncs its packages again instead of reusing the files an older
+    wheel wrote.
     """
     digest = hashlib.sha256()
     for name in (PACKAGED_INI, PACKAGED_PINS):
         digest.update((PACKAGED / name).read_bytes())
+    styles = PACKAGED / PACKAGED_STYLES
+    for path in sorted(styles.rglob("*")):
+        if path.is_file():
+            digest.update(path.relative_to(styles).as_posix().encode() + b"\0")
+            digest.update(path.read_bytes())
     parent = load_base_dirs().data_home / COPY
     copy = parent / digest.hexdigest()[:16]
     if copy.exists():
