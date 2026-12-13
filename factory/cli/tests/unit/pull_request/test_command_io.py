@@ -477,6 +477,49 @@ def test_edit_without_labels_and_with_agent(
     assert str(call["stdin"]).endswith(f"v\n\nAssisted-by: {built(POSTING)}\n")
 
 
+def test_edit_adds_the_issue_before_the_trailer_paragraph(
+    world: World, agent: dict[str, str]
+) -> None:
+    write_draft(world)
+    assert run_main("edit", str(DRAFT), "--pr", "7", "--issue", "o/r#5", env=agent) == 0
+    _, _, call = world.calls("gh")
+    assert call["stdin"] == (
+        "## Why\n\nw\n\n## Behavior change\n\nb\n\n## Verification\n\nv\n\n"
+        f"Issue: o/r#5\n\nAssisted-by: {built(POSTING)}\n"
+    )
+
+
+def test_edit_keeps_one_issue_line_with_the_new_value(world: World) -> None:
+    write_draft(world, "---\nbase: main\n---\n" + BASE + "\nIssue: o/r#1\n")
+    assert run_main("edit", str(DRAFT), "--pr", "7", "--issue", "o/r#2") == 0
+    _, _, call = world.calls("gh")
+    assert str(call["stdin"]).endswith("v\n\nIssue: o/r#2\n")
+    assert str(call["stdin"]).count("Issue:") == 1
+
+
+def test_edit_keeps_the_live_issue_line_without_the_flag(world: World) -> None:
+    live = "## Why\n\nw\n\nIssue: o/r#9\n\nAssisted-by: x\n"
+    answer = pr_test_support.view_case(
+        pr_test_support.pr_page(pr_test_support.TARGET), live
+    )
+    world.fake("gh", cases={"pr view": answer})
+    write_draft(world)
+    assert run_main("edit", str(DRAFT), "--pr", "7") == 0
+    call = world.calls("gh")[-1]
+    assert str(call["stdin"]).endswith("v\n\nIssue: o/r#9\n")
+    assert str(call["stdin"]).count("Issue:") == 1
+
+
+@pytest.mark.parametrize("issue", ["#42", "owner/repo#0", "owner/repo#4\nX: y"])
+def test_edit_rejects_invalid_issue_before_any_write(
+    world: World, capsys: pytest.CaptureFixture[str], issue: str
+) -> None:
+    write_draft(world)
+    assert run_main("edit", str(DRAFT), "--pr", "7", "--issue", issue) == 1
+    assert "--issue must be OWNER/REPO#N" in capsys.readouterr().err
+    assert world.calls("gh") == []
+
+
 def test_edit_requires_a_draft(world: World) -> None:
     write_draft(world)
     with pytest.raises(SystemExit) as info:
