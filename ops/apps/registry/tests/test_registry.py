@@ -59,6 +59,10 @@ def _config(**overrides: Any) -> dict[str, Any]:
     return json.loads(_render("zot.json.j2", **overrides))
 
 
+def test_the_config_enables_docker_schema2_manifest_support() -> None:
+    assert _config()["http"]["compat"] == ["docker2s2"]
+
+
 def test_the_config_gives_push_to_one_user_and_read_to_the_pull_users() -> None:
     config = _config()
     rules = config["http"]["accessControl"]["repositories"]
