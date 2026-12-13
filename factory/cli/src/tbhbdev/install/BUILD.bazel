@@ -80,6 +80,7 @@ cli_py_library(
     name = "command",
     srcs = ["command.py"],
     imports = ["../.."],
+    pyi_deps = [":hooks"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":arguments",
@@ -87,7 +88,6 @@ cli_py_library(
         ":cli_build",
         ":config",
         ":designs",
-        ":hooks",
         ":model",
         ":session",
         ":shims",
@@ -102,11 +102,11 @@ cli_py_library(
     name = "config",
     srcs = ["config.py"],
     imports = ["../.."],
+    pyi_deps = [":hooks"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":codex",
         ":files",
-        ":hooks",
         ":model",
         ":settings",
     ],
