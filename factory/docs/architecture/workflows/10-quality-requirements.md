@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Quality requirements
-description: The reliability and security scenarios of the workflows worker and the tests that check them.
+description: The reliability and readiness scenarios of the workflows worker and the tests that check them.
 tags: [architecture, go, workflows]
 status: draft
 generated:
@@ -15,9 +15,10 @@ generated:
 
 | Quality | Scenario | Check |
 | --- | --- | --- |
-| Reliability | Temporal is unreachable. The worker exits with an error that includes the address. | `TestRunDialFailureNamesAddress` |
-| Reliability | A client starts `ping`. It returns its input through `echo`. | `TestPingWorkflowEndToEnd` |
-| Security | You set a Transport Layer Security (TLS) flag. The worker verifies the server with TLS 1.2 or later. | `TestSetTLSBuildsMutualConfig` |
-| Security | A certificate has no key, or a CA file has no certificate. The worker refuses to start. | `TestSetTLSRejectsHalfPair`, `TestSetTLSRejectsBadCA` |
-| Usability | A bad flag prints the usage line with every TLS flag. | `TestRunUsageErrors`, `TestUsageListsTLSFlags` |
+| Reliability | The worker starts, polls, and drains on `SIGTERM`. | `TestServeRunsTheWorkerThenDrainsOnSIGTERM` |
+| Reliability | Temporal answers late. The worker retries the dial. | `TestRetryAfterAFailedDial` |
+| Reliability | Temporal never answers. The dial gives up and names the address. | `TestRetryGivesUp` |
+| Reliability | A signal arrives during the dial retries. The run ends without an error. | `TestStopDuringDialRetriesIsClean` |
+| Readiness | `/healthz` follows the poller. | `TestHealthzFollowsTheWorker` |
+| Availability | With no deployment flags, the service answers `/version` without Temporal. | `TestBareServeAnswersVersionWithoutTemporal` |
 | Maintainability | A package imports the vendors the check allows and no others. | `go_arch_lint_test` in the module BUILD file |

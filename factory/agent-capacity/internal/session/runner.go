@@ -30,6 +30,12 @@ const (
 	restartSkew     = time.Minute
 )
 
+const (
+	reasonRestartLimit       = "restart_limit"
+	reasonReadingRestart     = "reading_restart"
+	reasonReadingUnavailable = "reading_unavailable"
+)
+
 // Clock lets tests advance scheduling without running real vendor sessions.
 type Clock interface {
 	Now() time.Time
@@ -70,8 +76,7 @@ type running struct {
 	signedOutCount int
 }
 
-// Run returns zero only for durable stay-down reasons, and one for other ends. It logs the start and the end through
-// the logger the context carries.
+// Run returns zero for a signed-out or unapproved account and one for other ends. It logs through the context's logger.
 func (r Runner) Run(ctx context.Context) int {
 	options := r.Options
 	state := r.begin(ctx)
@@ -210,7 +215,7 @@ func (s *running) publish(phase, reason string) error {
 func (s *running) finish(code int, reason string) int {
 	s.stopChildren()
 
-	if code == 1 {
+	if code == 1 && reason != reasonRestartLimit {
 		// An operator interrupt and a failed state or approval read aren't failures of the child, so they don't
 		// spend the restart budget.
 		if !slices.Contains([]string{"child_exit", reasonInterrupted, reasonApproval, "invalid_state"}, reason) {
@@ -218,7 +223,7 @@ func (s *running) finish(code int, reason string) int {
 		}
 
 		if s.limitReached() {
-			code, reason = 0, "restart_limit"
+			reason = reasonRestartLimit
 		}
 	}
 
@@ -257,10 +262,8 @@ func (s *running) step(ctx context.Context) (int, bool) {
 		return code, true
 	}
 
-	if s.limitReached() {
-		s.stopChildren()
-
-		return s.finish(0, "restart_limit"), true
+	if s.child == nil && s.limitReached() {
+		return s.finish(1, reasonRestartLimit), true
 	}
 
 	if s.status.Reason == "operator_stop" {
@@ -344,9 +347,6 @@ func (s *running) childEnded(err error) (int, bool) {
 	s.child = nil
 	if s.options.Vendor == vendorClaude || err != nil {
 		s.status.Restarts = append(s.status.Restarts, s.clock.Now())
-		if s.limitReached() {
-			return s.finish(0, "restart_limit"), true
-		}
 
 		return s.finish(1, "child_exit"), true
 	}
@@ -379,26 +379,24 @@ func (s *running) considerRestart() (int, bool) {
 	}
 
 	if s.clock.Now().Sub(s.readingAt) >= readingInterval {
+		reason = reasonReadingRestart
 		if s.readingRestart {
-			s.stopChildren()
-
-			return s.finish(0, "reading_unavailable"), true
+			reason = reasonReadingUnavailable
 		}
 
 		s.readingRestart = true
 		s.readingAt = s.clock.Now()
-		reason = "reading_restart"
 	}
 
 	if reason != "" {
 		s.stopChildren()
 		s.status.Restarts = append(s.status.Restarts, s.clock.Now())
 
-		s.nextCheck = time.Time{}
 		if s.limitReached() {
-			return s.finish(0, "restart_limit"), true
+			return s.finish(1, reasonRestartLimit), true
 		}
 
+		s.nextCheck = s.clock.Now().Add(statusInterval)
 		if s.publish(phaseChecking, reason) != nil {
 			return 1, true
 		}

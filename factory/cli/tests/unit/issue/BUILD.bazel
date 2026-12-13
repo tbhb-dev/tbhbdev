@@ -69,6 +69,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content/issue:edit",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

@@ -8,11 +8,11 @@ Accepted
 
 ## Context
 
-The worker needs the Temporal address, namespace, task queue, and optional Transport Layer Security (TLS) files. It runs as one binary, and the repository has no configuration file for it.
+The worker needs the Temporal address, namespace, deployment version, and optional Transport Layer Security (TLS) files. It runs as one binary, and the repository has no configuration file for it.
 
 ## Decision
 
-The worker reads these settings from command-line flags and from the certificate files that the TLS flags name. It doesn't read environment variables or configuration files.
+The `serve` command reads these settings from command-line flags and from the certificate files that the TLS flags name. It doesn't read a configuration file. The one environment variable is `TBHBDEV_WORKFLOWS_LISTEN`, which sets the default of `--listen`.
 
 ## Consequences
 
