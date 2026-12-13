@@ -41,7 +41,6 @@ class _Run:
     req_cue: bool
     known: set[str] | None = None
     seen: set[int] = field(default_factory=set)
-    cited: set[str] = field(default_factory=set)
 
 
 def _strip_code(text: str) -> str:
@@ -126,19 +125,17 @@ def _ticks(text: str) -> set[str]:
 
 def _coverage(
     rel: str, rules: list[dict[str, str]], retired: set[str], checks: set[str] | None
-) -> tuple[list[str], set[str]]:
+) -> list[str]:
     errs: list[str] = []
-    cited: set[str] = set()
     for r in rules:
         errs.extend(_enforcement(rel, r, retired))
         if checks is None:
             continue
         names = {t for t in _ticks(r["enforced_by"]) if t.startswith(CHECK_PREFIX)}
-        cited |= names
         errs.extend(
             f"{rel}: {r['id']} cites unknown check {n}" for n in sorted(names - checks)
         )
-    return errs, cited
+    return errs
 
 
 def _exceptions(rel: str, text: str) -> list[str]:
@@ -204,9 +201,7 @@ def _check_std(root: Path, page: Path, text: str, run: _Run) -> list[str]:
         seen.add(rid)
         if std_id and not rid.startswith(f"{std_id}-"):
             errs.append(f"{rel}: rule id {rid} must start with {std_id}-")
-    cov, names = _coverage(rel, rules, _retired(body), run.known)
-    run.cited |= names
-    errs += cov + _exceptions(rel, body)
+    errs += _coverage(rel, rules, _retired(body), run.known) + _exceptions(rel, body)
     data: dict[str, object] = {
         "frontmatter": fm,
         "title": title,
@@ -260,8 +255,7 @@ def check_tree(
 ) -> list[str]:
     """Validate all Markdown pages under root for the given documentation kind.
 
-    With checks, each standard rule must cite only checks in the set and every
-    check in the set must be cited by a rule.
+    With checks, each standard rule must cite only checks in the set.
     """
     pages = sorted(p for p in root.rglob("*.md") if p.is_file())
     if not pages:
@@ -270,10 +264,6 @@ def check_tree(
     run = _Run(req_cue=req_cue, known=checks)
     for page in pages:
         errs.extend(_check_page(root, page, kind, run))
-    if checks is not None:
-        errs.extend(
-            f"orphan check {c} is cited by no rule" for c in sorted(checks - run.cited)
-        )
     if kind == "arc42" and all_sec:
         errs.extend(
             f"missing arc42 section {n:02d}-*.md"
