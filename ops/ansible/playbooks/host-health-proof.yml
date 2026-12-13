@@ -1,6 +1,8 @@
 ---
 # Proves the host-health worker after `host-health.yml`: each host in the
-# host_health group has a reachable stamp in Mimir, and each is under 105
+# host_health group has a reachable stamp in Mimir that it reported about
+# itself (the `instance` label of the worker equals the `host` label of the
+# target, so peers that probe it do not count), and each is under 105
 # seconds old, which is the sweep interval plus its 50 second run limit and a
 # margin. It prints one proof line, `PROOF
 # host-health PASS ...` or `PROOF host-health FAIL ...`, and changes nothing.
@@ -39,10 +41,20 @@
 
     - name: Print the proof line
       vars:
-        host_health_proof_ages: >-
+        host_health_proof_hosts: >-
+          {{ groups['host_health'] | map('extract', hostvars, 'host_health_host') | list }}
+        host_health_proof_series: >-
           {{ (host_health_proof_read.stdout | from_json).data.result
-          | map(attribute='value') | map('last') | map('float') | list
           if host_health_proof_read.rc == 0 else [] }}
+        host_health_proof_ages: >-
+          {%- set ns = namespace(ages=[]) -%}
+          {%- for host in host_health_proof_hosts -%}
+          {%- for series in host_health_proof_series
+          if series.metric.host | default('') == host and series.metric.instance | default('') == host -%}
+          {%- set ns.ages = ns.ages + [series.value | last | float] -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ ns.ages }}
         host_health_proof_stale: >-
           {{ host_health_proof_ages | reject('lt', host_health_proof_max_age) | list }}
       ansible.builtin.debug:

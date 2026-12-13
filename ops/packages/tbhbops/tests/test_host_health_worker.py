@@ -458,10 +458,12 @@ def _stamp_proof_line(stdout: str, rc: int = 0, hosts: int = 2) -> str:
     (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
     env = NativeEnvironment()
     env.filters["from_json"] = json.loads
+    env.filters["extract"] = lambda key, mapping, attr: mapping[key][attr]
     context = dict(play["vars"]) | {
         "host_health_proof_read": {"rc": rc, "stdout": stdout},
         "inventory_hostname": "o11y-a",
-        "groups": {"host_health": [f"h{n}" for n in range(hosts)]},
+        "groups": {"host_health": [f"inv{n}" for n in range(hosts)]},
+        "hostvars": {f"inv{n}": {"host_health_host": f"h{n}"} for n in range(hosts)},
     }
     task = play["tasks"][1]
     for name, template in task["vars"].items():
@@ -472,7 +474,20 @@ def _stamp_proof_line(stdout: str, rc: int = 0, hosts: int = 2) -> str:
 
 
 def _ages(*ages: str) -> str:
-    result = [{"metric": {}, "value": [0, age]} for age in ages]
+    """Self-reported stamps of h0, h1, ...: each worker probes its own host."""
+    result = [
+        {"metric": {"host": f"h{n}", "instance": f"h{n}"}, "value": [0, age]}
+        for n, age in enumerate(ages)
+    ]
+    return json.dumps({"status": "success", "data": {"result": result}})
+
+
+def _series(*pairs: tuple[str, str, str]) -> str:
+    """Stamps as (instance, host, age): the worker `instance` probed `host`."""
+    result = [
+        {"metric": {"host": host, "instance": instance}, "value": [0, age]}
+        for instance, host, age in pairs
+    ]
     return json.dumps({"status": "success", "data": {"result": result}})
 
 
@@ -489,6 +504,20 @@ def test_stamp_proof_fails_unless_every_host_has_a_reachable_stamp() -> None:
         "PROOF host-health FAIL"
     )
     assert "of 7 hosts" in _stamp_proof_line(_ages("3.5"), hosts=7)
+
+
+def test_stamp_proof_passes_a_healthy_fleet_whose_workers_probe_every_host() -> None:
+    hosts = ("h0", "h1", "h2")
+    every_pair = tuple((i, h, "3") for i in hosts for h in hosts)
+    line = _stamp_proof_line(_series(*every_pair), hosts=3)
+    assert line.startswith("PROOF host-health PASS o11y-a: 3 stamps of 3 hosts")
+
+
+def test_stamp_proof_ignores_peer_stamps_that_mask_a_stopped_worker() -> None:
+    peers = (("h0", "h0", "3"), ("h0", "h1", "3"), ("h1", "h0", "3"))
+    assert _stamp_proof_line(_series(*peers)).startswith("PROOF host-health FAIL")
+    stale = (("h0", "h0", "3"), ("h1", "h1", "300"), ("h0", "h1", "3"))
+    assert _stamp_proof_line(_series(*stale)).startswith("PROOF host-health FAIL")
 
 
 def test_stamp_proof_reads_only_the_reachable_stamps() -> None:
