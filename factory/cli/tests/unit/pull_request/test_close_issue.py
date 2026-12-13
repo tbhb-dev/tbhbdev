@@ -277,6 +277,7 @@ def test_issue_create_dry_run(
         "body": body,
         "type": issue_type,
         "labels": [],
+        "parent": f"{ISSUE_REPO}#8",
     }
     assert err == (
         "" if issue_type == "Chore" else f"no schema check for type {issue_type}\n"
