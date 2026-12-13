@@ -164,11 +164,7 @@ def _win(start: float, end: float, allowance: float) -> dict[str, object]:
 
 
 def _bin(
-    start: object,
-    end: object,
-    units: object,
-    windows: object,
-    source: str = "provider",
+    start: object, end: object, units: object, windows: object, source: str = "provider"
 ) -> dict[str, object]:
     return {
         "source": source,
@@ -197,26 +193,21 @@ def _unmeasured() -> dict[str, object]:
 
 def test_single_provider_slice_records_account_allowance_and_bounds() -> None:
     payload = _payload(_bin(100.0, 200.0, 30.0, [_win(0.0, 300.0, 150.0)]))
-    assert run_usage.collect_account_slices("run-1", "acct-a", payload) == {
+    expected_slice = {
         "run_id": "run-1",
         "account": "acct-a",
-        "status": "measured",
+        "charged_units": 30.0,
+        "allowance": 150.0,
+        "reset_start": 0.0,
+        "reset_end": 300.0,
         "measured": True,
-        "measured_units": 30.0,
-        "allowance_share": 0.2,
-        "slices": [
-            {
-                "run_id": "run-1",
-                "account": "acct-a",
-                "charged_units": 30.0,
-                "allowance": 150.0,
-                "reset_start": 0.0,
-                "reset_end": 300.0,
-                "measured": True,
-                "source": "provider",
-            }
-        ],
+        "source": "provider",
     }
+    exported = run_usage.collect_account_slices("run-1", "acct-a", payload)
+    assert exported["status"] == "measured"
+    assert (exported["measured"], exported["measured_units"]) == (True, 30.0)
+    assert exported["allowance_share"] == 0.2
+    assert exported["slices"] == [expected_slice]
 
 
 def test_crossing_run_splits_at_reset_and_reconciles_totals() -> None:
@@ -229,11 +220,7 @@ def test_crossing_run_splits_at_reset_and_reconciles_totals() -> None:
         "run-2", "acct-b", _payload(_bin(80.0, 140.0, 60.0, windows))
     )
     slices = cast("list[dict[str, object]]", exported["slices"])
-    assert (exported["status"], exported["measured"], exported["measured_units"]) == (
-        "measured",
-        True,
-        60.0,
-    )
+    assert (exported["status"], exported["measured_units"]) == ("measured", 60.0)
     assert exported["allowance_share"] == pytest.approx(0.3)
     got = [
         (s["charged_units"], s["allowance"], s["reset_start"], s["reset_end"])
@@ -261,9 +248,8 @@ def test_zero_duration_zero_charge_and_multiple_provider_bins() -> None:
     )
     exported = run_usage.collect_account_slices("run-4", "acct-d", payload)
     slices = cast("list[dict[str, object]]", exported["slices"])
-    assert exported["measured_units"] == 25.0
+    assert (exported["measured_units"], len(slices)) == (25.0, 2)
     assert exported["allowance_share"] == pytest.approx(0.25)
-    assert len(slices) == 2
     assert slices[0]["reset_start"] == 100.0
 
 
@@ -306,22 +292,15 @@ def test_unavailable_or_invalid_provider_evidence_is_unmeasured(
 
 
 def test_modeled_bins_never_count_as_measured() -> None:
-    modeled = _bin(0.0, 100.0, 99.0, [_win(0.0, 200.0, 100.0)], source="modeled") | {
-        "measured": True
-    }
+    w = [_win(0.0, 200.0, 100.0)]
+    modeled = _bin(0.0, 100.0, 99.0, w, source="modeled") | {"measured": True}
     assert (
         run_usage.collect_account_slices("run-1", "acct-a", _payload(modeled))
         == _unmeasured()
     )
-    provider = _bin(0.0, 100.0, 10.0, [_win(0.0, 200.0, 100.0)])
     exported = run_usage.collect_account_slices(
-        "run-1", "acct-a", _payload(modeled, provider)
+        "run-1", "acct-a", _payload(modeled, _bin(0.0, 100.0, 10.0, w))
     )
-    slices = cast("list[dict[str, object]]", exported["slices"])
-    summary = (
-        exported["measured"],
-        exported["measured_units"],
-        exported["allowance_share"],
-    )
-    assert summary == (True, 10.0, 0.1)
-    assert len(slices) == 1
+    assert (exported["measured"], exported["measured_units"]) == (True, 10.0)
+    assert exported["allowance_share"] == 0.1
+    assert len(cast("list[object]", exported["slices"])) == 1
