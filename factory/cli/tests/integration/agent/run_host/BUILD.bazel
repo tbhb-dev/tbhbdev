@@ -496,10 +496,12 @@ cli_py_test(
     imports = ["../../.."],
     pyi_deps = [
         "@cli_pip//pytest_mock",
+        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
     ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:lifecycle",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:runfiles",

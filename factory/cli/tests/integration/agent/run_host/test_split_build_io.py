@@ -4,12 +4,13 @@ import os
 import shlex
 import signal
 import sys
+import threading
 import time
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from tbhbdev.agent import credentials, process_group, runfiles
+from tbhbdev.agent import credentials, lifecycle, process_group, runfiles
 from tbhbdev.agent.model import RunPaths
 from tbhbdev.agent.run_host import dispatcher, execution, preflight, state
 from tbhbdev.testing.builders.agent_host_example import make_run
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pytest_mock import MockerFixture
+
+    from tbhbdev.agent.decisions.run_state import Group
 
 pytestmark = pytest.mark.usefixtures("host_run")
 
@@ -71,7 +74,8 @@ def _run_split(
     mocker.patch.object(ht, "resolve", autospec=True, side_effect=res)
     mocker.patch.object(process_group, "prepare", autospec=True, return_value=prep)
     mocker.patch.object(execution, "_check", autospec=True, side_effect=_skip)
-    return execution.execute(run, "build the feature"), run, rec
+    with runfiles.locked(run.files.path("run.lock")):
+        return execution.execute(run, "build the feature"), run, rec
 
 
 def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
@@ -144,3 +148,59 @@ def test_split_skips_build_on_timeout(tmp_path: Path, mocker: MockerFixture) -> 
     mocker.patch.object(process_group, "stop_owned", autospec=True, side_effect=_slow)
     rc, _, rec = _run_split(tmp_path, mocker, timeout=1)
     assert (rc, [c["mode"] for c in read_jsonl(rec)]) == (124, ["plan"])
+
+
+def test_split_local_kill_during_planner_exit(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    stale_seen = threading.Event()
+    orig_kill = process_group.kill_recorded
+
+    def _track(files: runfiles.RunFiles, recorded: Group) -> int:
+        try:
+            return orig_kill(files, recorded)
+        except process_group.StaleGroupError:
+            stale_seen.set()
+            raise
+
+    mocker.patch.object(
+        process_group, "kill_recorded", autospec=True, side_effect=_track
+    )
+    orig_wait = execution.harness.wait_harness
+    kill_rc: list[int] = []
+    kill_err: list[Exception] = []
+    threads: list[threading.Thread] = []
+
+    def _kill_after_wait(r: state.Run, child: object) -> int:
+        rc = orig_wait(r, child)  # type: ignore[arg-type]
+        assert r.files.path("phase").read_text() == "running"
+        pgid = process_group.read_record(r.files).pgid
+        assert process_group.identity(pgid) is None
+
+        def _run_kill() -> None:
+            try:
+                kill_rc.append(lifecycle.kill_local(r.files, 5))
+            except Exception as exc:  # noqa: BLE001
+                kill_err.append(exc)
+
+        thread = threading.Thread(target=_run_kill)
+        threads.append(thread)
+        thread.start()
+        assert stale_seen.wait(timeout=5)
+        return rc
+
+    mocker.patch.object(
+        execution.harness,
+        "wait_harness",
+        autospec=True,
+        side_effect=_kill_after_wait,
+    )
+    try:
+        rc, run, rec = _run_split(tmp_path, mocker)
+    finally:
+        for thread in threads:
+            thread.join(timeout=5)
+    assert not kill_err
+    assert kill_rc == [0]
+    assert (rc, run.files.path("exit_code").read_text()) == (143, "143\n")
+    assert [c["mode"] for c in read_jsonl(rec)] == ["plan"]

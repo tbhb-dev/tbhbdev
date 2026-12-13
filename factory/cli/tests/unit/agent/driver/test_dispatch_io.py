@@ -177,6 +177,39 @@ def test_kill_waits_past_the_setup_record_for_the_harness_group(
 
 
 @pytest.mark.usefixtures("remote")
+def test_kill_waits_past_stale_running_group_while_locked(
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    files = _setup_record()
+    files.write("phase", "running")
+    files.write("launched", "\n")
+
+    identity = mocker.patch.object(
+        process_group,
+        "identity",
+        autospec=True,
+        side_effect=[None, Group(4321, "current", "7")],
+    )
+    stop = mocker.patch.object(
+        process_group, "stop_owned", autospec=True, return_value=True
+    )
+    ticks = iter(range(100))
+
+    def builder_starts(_: float) -> None:
+        files.write("pgid", '{"pgid": 4321, "boot": "current", "start": "7"}')
+
+    with runfiles.locked(files.path("run.lock")):
+        set_clock(monkeypatch, lambda: next(ticks) / 10, builder_starts)
+        assert command("kill") == 0
+    assert capsys.readouterr().err == ""
+    assert files.path("stop").is_file()
+    assert stop.call_args.args[1:] == (4321, 0)
+    assert identity.call_args_list == [mocker.call(1234), mocker.call(4321)]
+
+
+@pytest.mark.usefixtures("remote")
 def test_kill_times_out_when_only_the_setup_record_exists(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

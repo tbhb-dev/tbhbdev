@@ -30,7 +30,7 @@ from tbhbdev.agent.run_host import (
     telemetry,
     trace,
 )
-from tbhbdev.agent.run_host.state import TIMEOUT_EXIT
+from tbhbdev.agent.run_host.state import TIMEOUT_EXIT, RunInterruptedError
 from tbhbdev.bazel import build_events
 from tbhbdev.identity import storage
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
@@ -162,6 +162,8 @@ def run_harness(
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
     if _timeout_expired(run):
         return TIMEOUT_EXIT
+    if run.files.path("stop").exists(follow_symlinks=False):
+        raise RunInterruptedError
     start = time.time_ns()
     try:
         with process_group.defer_signals():

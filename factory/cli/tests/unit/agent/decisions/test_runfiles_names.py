@@ -34,6 +34,7 @@ def test_file_names() -> None:
         ".fetched_bases",
         ".head",
         ".keep",
+        ".stop",
         ".exit_code.pending",
         ".rc.pending",
         ".exit_code.fallback",

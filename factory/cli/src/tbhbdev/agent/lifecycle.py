@@ -74,13 +74,20 @@ def kill_local(files: runfiles.RunFiles, wait_seconds: int) -> int:
                 print("already finished")
                 results.append(0)
                 return True
+            if not unlocked and not files.path("stop").exists(follow_symlinks=False):
+                files.write("stop", "\n")
             if not run_state.setup_record(
                 _phase(files), launched=files.path("launched").exists()
             ):
                 with suppress(FileNotFoundError):
                     recorded = process_group.read_record(files)
-                    results.append(process_group.kill_recorded(files, recorded))
-                    return True
+                    try:
+                        results.append(process_group.kill_recorded(files, recorded))
+                    except process_group.StaleGroupError:
+                        if unlocked:
+                            raise
+                    else:
+                        return True
             if unlocked:
                 message = f"{files.name}: no process group recorded, lock not held"
                 raise Invalid(message)
