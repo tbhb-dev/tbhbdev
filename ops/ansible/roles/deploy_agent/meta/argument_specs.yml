@@ -81,7 +81,7 @@ argument_specs:
         type: str
         required: false
         description: >-
-          Internal registry host (and optional port), such as registry.tail.example:5000. When set,
+          Registry host (and optional port) for authenticated pulls. When set,
           the role writes Docker pull credentials under deploy_agent_dir/.docker/config.json and passes
           DOCKER_CONFIG to the unit.
       deploy_agent_registry_username:
