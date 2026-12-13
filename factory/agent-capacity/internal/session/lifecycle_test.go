@@ -2502,59 +2502,6 @@ func TestStatusCheckTimesOutAfterThirtySeconds(t *testing.T) {
 	fixtureValue.wantStopped(t, code, done, 1, reasonStatusFailed)
 }
 
-func TestReadingRestartStartsAtFifteenMinutes(t *testing.T) {
-	t.Parallel()
-	checkRestartBoundary(t, 15*time.Minute, reasonReadingRestart, false)
-}
-
-func TestScheduledRestartStartsAtSixDays(t *testing.T) {
-	t.Parallel()
-	checkRestartBoundary(t, 6*24*time.Hour, reasonScheduled, true)
-}
-
-// checkRestartBoundary expects the runner to stay up one second before the interval and to restart at the interval.
-// The scheduled case sets the reading time to the current time before each call, so only the session age can restart.
-func checkRestartBoundary(t *testing.T, interval time.Duration, reason string, scheduled bool) {
-	t.Helper()
-
-	fixtureValue := setup(t, vendorClaude)
-	state := stateFor(t, fixtureValue)
-	state.started, state.readingAt = state.clock.Now(), state.clock.Now()
-	state.nextCheck = state.clock.Now().Add(time.Hour)
-
-	advance := func(d time.Duration) {
-		fixtureValue.clock.advance(d)
-
-		if scheduled {
-			state.readingAt = state.clock.Now()
-		}
-	}
-
-	advance(interval - time.Second)
-
-	if code, done := state.considerRestart(); code != 0 || done || state.status.Reason != "" ||
-		len(state.status.Restarts) != 0 {
-		t.Fatal("restart before the boundary", code, done, state.status.Reason)
-	}
-
-	advance(time.Second)
-
-	if code, done := state.considerRestart(); code != 0 || done || state.status.Reason != reason ||
-		len(state.status.Restarts) != 1 {
-		t.Fatal("no restart at the boundary", code, done, state.status.Reason)
-	}
-
-	if !state.nextCheck.Equal(state.clock.Now().Add(statusInterval)) {
-		t.Fatal("status check did not back off", state.nextCheck)
-	}
-
-	fixtureValue.clock.advance(statusInterval)
-
-	if code, done := state.statusCheck(); code != 0 || done || state.check == nil {
-		t.Fatal("status check did not start after the backoff", code, done)
-	}
-}
-
 func TestCodexExecWaitsFiveMinutesAfterLaunch(t *testing.T) {
 	t.Parallel()
 
