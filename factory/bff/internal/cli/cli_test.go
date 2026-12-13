@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,5 +85,16 @@ func TestConfigureIOS(t *testing.T) {
 	}
 	if _, err := configureIOS(func(string) string { return "" }); err == nil {
 		t.Fatal("err = nil, want error for missing API_URL")
+	}
+}
+
+func TestRunMacOSRejectsBadAPIURL(t *testing.T) {
+	var stderr bytes.Buffer
+	code := RunMacOS(t.Context(), func(string) string { return "" }, &stderr)
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "API_URL") {
+		t.Errorf("stderr = %q, want API_URL error", stderr.String())
 	}
 }

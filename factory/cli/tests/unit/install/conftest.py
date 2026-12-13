@@ -40,10 +40,33 @@ common = subprocess.run(
     ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
     capture_output=True, text=True, check=True,
 ).stdout.strip()
+config_mode = os.path.exists(os.path.join(here, "prek.config"))
 for i, arg in enumerate(args):
     if arg != "--hook-type":
         continue
-    hook = os.path.join(common, "hooks", args[i + 1])
+    stage = args[i + 1]
+    if config_mode:
+        config = ["git", "config", "--local"]
+        key = "hook.prek-managed-" + stage
+        if args[0] == "uninstall":
+            subprocess.run(
+                [*config, "--fixed-value", "--unset-all", "prek.managedHook", stage],
+                check=True,
+            )
+            subprocess.run([*config, "--remove-section", key], check=True)
+            continue
+        if "--git-dir" not in args:
+            subprocess.run([*config, "--add", "prek.managedHook", stage], check=True)
+            subprocess.run([*config, key + ".event", stage], check=True)
+            subprocess.run([*config, key + ".command", "prek hook-impl"], check=True)
+            continue
+        managed = subprocess.run(
+            [*config, "--get-all", "prek.managedHook"], capture_output=True, text=True
+        )
+        if stage in managed.stdout.splitlines():
+            sys.exit("already registered in Git config: " + stage)
+    git_dir = args[args.index("--git-dir") + 1] if "--git-dir" in args else common
+    hook = os.path.join(git_dir, "hooks", stage)
     legacy = hook + ".legacy"
     if "-f" in args:
         if os.path.exists(legacy):

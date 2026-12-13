@@ -26,6 +26,12 @@ ROUTERS = {
         "http://bff-ios:8080",
         10,
     ),
+    "bff-macos": (
+        "factory",
+        "(PathPrefix(`/bff/macos/`) || Path(`/bff/macos`))",
+        "http://bff-macos:8080",
+        10,
+    ),
     "events": ("public", "PathPrefix(`/events`)", "http://events:8000", 10),
     # The API answers on its own name, so its paths carry no prefix.
     "factory-api": ("factory-api", "", "http://api:8080", 1),

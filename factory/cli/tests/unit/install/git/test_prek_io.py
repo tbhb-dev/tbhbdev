@@ -32,13 +32,13 @@ def test_find_prek_at_the_checkout_pin(
     assert world.prek_calls() == []
 
 
-def test_prek_install_passes_output_through(
+def test_run_prek_checked_passes_output_through(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    prek.prek_install(["prek"], world.repo, "--hook-type", "pre-push")
+    prek.run_prek_checked(["prek"], world.repo, "install", "--hook-type", "pre-push")
     assert capsys.readouterr() == ("prek installed pre-push\n", "")
     assert world.prek_calls() == [["install", "--hook-type", "pre-push"]]
     (world.bin / "prek.fail").write_text("")
     with pytest.raises(prek.InstallError, match=r"^prek install --hook-type x failed$"):
-        prek.prek_install(["prek"], world.repo, "--hook-type", "x")
+        prek.run_prek_checked(["prek"], world.repo, "install", "--hook-type", "x")
     assert capsys.readouterr() == ("", "prek: boom\n")

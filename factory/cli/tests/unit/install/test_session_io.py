@@ -33,8 +33,9 @@ def test_session_start_reports_a_failure_on_stderr_and_exits_0(
     assert capsys.readouterr() == (
         "",
         (
-            "prek: boom\ntbhbdev install: error: prek install --hook-type "
-            "pre-commit --hook-type pre-push failed\n"
+            "prek: boom\ntbhbdev install: error: prek install"
+            f" --git-dir {world.hooks.parent}"
+            " --hook-type pre-commit --hook-type pre-push failed\n"
         ),
     )
 

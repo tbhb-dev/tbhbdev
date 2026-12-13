@@ -101,6 +101,7 @@ def test_routes_send_each_name_and_path_to_its_service(
             " || PathPrefix(`/auth/`))"
         ),
         "bff-ios": f"{factory} && (PathPrefix(`/bff/ios/`) || Path(`/bff/ios`))",
+        "bff-macos": f"{factory} && (PathPrefix(`/bff/macos/`) || Path(`/bff/macos`))",
         "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
         "factory-api": f"Host(`factory-api.{internal}`)",
         "temporal-ui": f"Host(`temporal.{internal}`)",
@@ -113,6 +114,7 @@ def test_routes_send_each_name_and_path_to_its_service(
         "web": "http://caddy:8080",
         "bff": "http://bff-web:8080",
         "bff-ios": "http://bff-ios:8080",
+        "bff-macos": "http://bff-macos:8080",
         "events": "http://events:8000",
         "factory-api": "http://api:8080",
         "temporal-ui": "http://temporal-ui:8080",
@@ -123,6 +125,7 @@ def test_routes_send_each_name_and_path_to_its_service(
     # The BFF paths are nested inside the catch-all, so they must win.
     routers = http["routers"]
     assert routers["bff"]["priority"] == 10
+    assert routers["bff-macos"]["priority"] == 10
     assert routers["web"]["priority"] == 1
 
 

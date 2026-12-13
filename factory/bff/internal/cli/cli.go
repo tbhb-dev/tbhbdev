@@ -56,7 +56,22 @@ func serve(ctx context.Context, cfg httpin.Config, logger *slog.Logger, stoppedM
 	return 0
 }
 
-func parseAPIURL(env func(string) string) (string, error) {
+// RunMacOS serves the macOS BFF until ctx is canceled or serving fails.
+func RunMacOS(ctx context.Context, env func(string) string, stderr io.Writer) int {
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	apiURL, err := configureAPIURL(env)
+	if err != nil {
+		logger.ErrorContext(ctx, err.Error())
+		return 1
+	}
+	if err := httpin.ServeMacOS(ctx, httpin.Config{Upstream: apiURL}); err != nil {
+		logger.ErrorContext(ctx, "macOS frontend backend stopped", "error", err)
+		return 1
+	}
+	return 0
+}
+
+func configureAPIURL(env func(string) string) (string, error) {
 	apiURL := env("API_URL")
 	upstream, err := url.ParseRequestURI(apiURL)
 	if err != nil || upstream.Host == "" || (upstream.Scheme != "http" && upstream.Scheme != "https") {
@@ -66,7 +81,7 @@ func parseAPIURL(env func(string) string) (string, error) {
 }
 
 func configureIOS(env func(string) string) (httpin.Config, error) {
-	apiURL, err := parseAPIURL(env)
+	apiURL, err := configureAPIURL(env)
 	if err != nil {
 		return httpin.Config{}, err
 	}
@@ -75,7 +90,7 @@ func configureIOS(env func(string) string) (httpin.Config, error) {
 
 // configure reads the settings. With none of the sign-in settings it leaves sign-in off.
 func configure(env func(string) string) (httpin.Config, error) {
-	apiURL, err := parseAPIURL(env)
+	apiURL, err := configureAPIURL(env)
 	if err != nil {
 		return httpin.Config{}, err
 	}

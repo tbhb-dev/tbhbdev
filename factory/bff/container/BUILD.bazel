@@ -17,13 +17,6 @@ pkg_tar(
     package_dir = "/",
 )
 
-pkg_tar(
-    name = "ios_image_binary",
-    srcs = ["//factory/bff/cmd/tbhbdev-bff-ios"],
-    mode = "0555",
-    package_dir = "/",
-)
-
 oci_image(
     name = "image",
     base = "@distroless_static",
@@ -34,6 +27,28 @@ oci_image(
     },
     tars = [":image_binary"],
     user = "65532:65532",
+)
+
+oci_image_index(
+    name = "image_multiarch",
+    images = [":image"],
+    platforms = [
+        "@rules_go//go/toolchain:linux_amd64",
+        "@rules_go//go/toolchain:linux_arm64",
+    ],
+)
+
+oci_push(
+    name = "image_push",
+    image = ":image_multiarch",
+    repository = "ghcr.io/tbhb-dev/tbhbdev-bff-web",
+)
+
+pkg_tar(
+    name = "ios_image_binary",
+    srcs = ["//factory/bff/cmd/tbhbdev-bff-ios"],
+    mode = "0555",
+    package_dir = "/",
 )
 
 oci_image(
@@ -49,15 +64,6 @@ oci_image(
 )
 
 oci_image_index(
-    name = "image_multiarch",
-    images = [":image"],
-    platforms = [
-        "@rules_go//go/toolchain:linux_amd64",
-        "@rules_go//go/toolchain:linux_arm64",
-    ],
-)
-
-oci_image_index(
     name = "ios_image_multiarch",
     images = [":ios_image"],
     platforms = [
@@ -67,15 +73,43 @@ oci_image_index(
 )
 
 oci_push(
-    name = "image_push",
-    image = ":image_multiarch",
-    repository = "ghcr.io/tbhb-dev/tbhbdev-bff-web",
-)
-
-oci_push(
     name = "ios_image_push",
     image = ":ios_image_multiarch",
     repository = "ghcr.io/tbhb-dev/tbhbdev-bff-ios",
+)
+
+pkg_tar(
+    name = "macos_image_binary",
+    srcs = ["//factory/bff/cmd/tbhbdev-bff-macos"],
+    mode = "0555",
+    package_dir = "/",
+)
+
+oci_image(
+    name = "macos_image",
+    base = "@distroless_static",
+    entrypoint = ["/tbhbdev-bff-macos"],
+    exposed_ports = ["8080/tcp"],
+    labels = {
+        "org.opencontainers.image.source": "https://github.com/tbhb-dev/tbhbdev",
+    },
+    tars = [":macos_image_binary"],
+    user = "65532:65532",
+)
+
+oci_image_index(
+    name = "macos_image_multiarch",
+    images = [":macos_image"],
+    platforms = [
+        "@rules_go//go/toolchain:linux_amd64",
+        "@rules_go//go/toolchain:linux_arm64",
+    ],
+)
+
+oci_push(
+    name = "macos_image_push",
+    image = ":macos_image_multiarch",
+    repository = "ghcr.io/tbhb-dev/tbhbdev-bff-macos",
 )
 
 write_file(
@@ -131,4 +165,14 @@ native_test(
         "$(rootpath :ios_image)",
     ],
     data = [":ios_image"],
+)
+
+native_test(
+    name = "macos_image_config_test",
+    src = ":image_config_check",
+    args = [
+        "/tbhbdev-bff-macos",
+        "$(rootpath :macos_image)",
+    ],
+    data = [":macos_image"],
 )
