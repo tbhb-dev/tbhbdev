@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """Run the repository's Vale rules on Markdown text."""
 
+import hashlib
 import json
 import shutil
 import tempfile
@@ -102,8 +103,16 @@ def _sync_problem(top: Path) -> str | None:
 
 
 def installed_root() -> Path:
-    """A writable copy of the packaged configuration, refreshed on each use."""
-    copy = load_base_dirs().data_home / COPY
+    """A writable copy of the packaged configuration, one per configuration.
+
+    The copy's directory name carries a digest of the packaged ini and pins, so a
+    wheel that changes either gets a fresh tree and syncs its packages again
+    instead of reusing the styles an older wheel synced.
+    """
+    digest = hashlib.sha256()
+    for name in (PACKAGED_INI, PACKAGED_PINS):
+        digest.update((PACKAGED / name).read_bytes())
+    copy = load_base_dirs().data_home / COPY / digest.hexdigest()[:16]
     shutil.copytree(PACKAGED / PACKAGED_STYLES, copy / STYLES, dirs_exist_ok=True)
     shutil.copyfile(PACKAGED / PACKAGED_INI, copy / VALE_INI)
     shutil.copyfile(PACKAGED / PACKAGED_PINS, copy / PACKAGED_PINS)

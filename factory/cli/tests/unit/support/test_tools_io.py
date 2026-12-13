@@ -297,10 +297,16 @@ def test_installed_root_copies_the_packaged_config(
     monkeypatch.setattr(vale, "PACKAGED", packaged)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     copy = vale.installed_root()
-    assert copy == tmp_path / "data" / "tbhbdev" / "vale"
+    assert copy.parent == tmp_path / "data" / "tbhbdev" / "vale"
     assert (copy / ".vale" / "project" / "Rule.yml").read_text() == "rule\n"
     assert (copy / ".vale.ini").read_text() == "StylesPath = .vale\n"
     assert "vale" in (copy / "mise.toml").read_text()
+    assert vale.installed_root() == copy
+    (copy / ".vale" / "Google").mkdir()
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.1.0"\n')
+    upgraded = vale.installed_root()
+    assert upgraded != copy
+    assert not (upgraded / ".vale" / "Google").exists()
 
 
 def test_installed_root_syncs_styles_with_vale_itself(
