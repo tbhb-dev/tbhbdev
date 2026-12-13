@@ -191,11 +191,13 @@ _PRIVATE_PATH = re.compile(
     r"|state[\\/](?:tbhbdev|tbhb)))(?![\w.-]))"
 )
 # Fixed text the tools write into a stored body: the attribution trailer lines
-# and the criterion labels. Blanked, not removed, so line numbers stay true.
-_FIXED_BODY_TEXT = re.compile(
-    r"^(?:(?:Generated-by|Assisted-by):.*|(?:criteria|verification|evidence):[ \t]*)",
-    re.MULTILINE | re.IGNORECASE,
+# (the shape of identity/trailers.py LLM_LINES) and the colon after the ID of a
+# numbered AC or V bullet. Blanked, not removed, so line numbers stay true; item
+# prose and every other line reach Vale unchanged.
+_TRAILER_LINE = re.compile(
+    r"^(?:Generated-by|Assisted-by):[ \t]*(?:LLM|tbhbdev)\b.*", re.MULTILINE
 )
+_ITEM_ID_COLON = re.compile(r"^([ \t]*[-*][ \t]+(?:AC|V)\d+):", re.MULTILINE)
 
 
 def check_private_and_prose(text: str, what: str, visibility: str) -> None:
@@ -211,7 +213,8 @@ def check_private_and_prose(text: str, what: str, visibility: str) -> None:
     if what not in _PROSE_TEXTS:
         return
     if what == "issue body":
-        text = _FIXED_BODY_TEXT.sub("", text)
+        text = _TRAILER_LINE.sub("", text)
+        text = _ITEM_ID_COLON.sub(r"\1 ", text)
     try:
         findings = vale_errors(text)
     except ValeError, OSError:
