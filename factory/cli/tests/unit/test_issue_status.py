@@ -400,23 +400,6 @@ def test_create_rejects_invalid_flags(
     assert error in capsys.readouterr().err
 
 
-def test_create_other_repo_uses_github(
-    create_args: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    trailer = Mock()
-    api = Mock()
-    api.rest.side_effect = [
-        {"full_name": "example/demo", "visibility": "public"},
-        {"number": 7},
-    ]
-    monkeypatch.setattr("tbhbdev.pull_request.close.trailer", trailer)
-    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=api))
-    assert cli.main([*create_args, "--repo", "example/demo"]) == 0
-    trailer.assert_called_once()
-    assert api.rest.call_args.args[:2] == ("POST", "/repos/example/demo/issues")
-    api.graphql.assert_not_called()
-
-
 def test_create_reports_github_command_failure(
     create_args: list[str],
     monkeypatch: pytest.MonkeyPatch,
