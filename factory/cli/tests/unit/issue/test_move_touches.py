@@ -5,6 +5,7 @@ import pytest
 
 from tbhbdev import cli
 from tbhbdev.content import issue_client, issues
+from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -400,3 +401,41 @@ def test_unavailable_vale_refuses_prose_without_echoing_text(
     vale_stub.side_effect = missing  # type: ignore[attr-defined]
     with pytest.raises(issues.Refused, match=r"^cannot check issue body for prose$"):
         issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")
+
+
+def test_issue_edit_dry_run_skips_trailers_and_criterion_labels(
+    mocker: MockerFixture, vale_stub: object
+) -> None:
+    seen: list[str] = []
+
+    def errors(text: str) -> list[tuple[int, str]]:
+        seen.append(text)
+        lines = enumerate(text.splitlines(), 1)
+        return [
+            (n, "project.Rule: Avoid it.") for n, ln in lines if ":" in ln or ";" in ln
+        ]
+
+    class Client:
+        def rest(self, _method: str, path: str, _body: object = None) -> object:
+            if path.endswith("/issues/1"):
+                return {"title": "T", "body": BODY, "version": 1}
+            return {"full_name": "o/r", "visibility": "public"}
+
+    mocker.patch.object(issues, "_scan", autospec=True, return_value=None)
+    vale_stub.side_effect = errors  # type: ignore[attr-defined]
+    result = edit_issue(
+        issues.IssueRef("o", "r", 1),
+        IssueEdit(sections={"Outcome": "Done."}),
+        client=Client(),
+        dry_run=True,
+    )
+    assert result["changed_keys"] == ["body"]
+    assert "- It works" in seen[0]
+    assert ":" not in seen[0]
+    assert ";" not in seen[0]
+
+
+BODY = (
+    "## Outcome\n\nOld.\n\n## Notes\n\ncriteria:\n- It works\n\n"
+    "Generated-by: LLM session=abc;subagent=def;started_at=2026-01-01T00:00:00Z\n"
+)

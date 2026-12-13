@@ -190,6 +190,12 @@ _PRIVATE_PATH = re.compile(
     r"|(?:\.bazel_env|\.local[\\/](?:bin|share[\\/](?:mise|tbhbdev)"
     r"|state[\\/](?:tbhbdev|tbhb)))(?![\w.-]))"
 )
+# Fixed text the tools write into a stored body: the attribution trailer lines
+# and the criterion labels. Blanked, not removed, so line numbers stay true.
+_FIXED_BODY_TEXT = re.compile(
+    r"^(?:(?:Generated-by|Assisted-by):.*|(?:criteria|verification|evidence):[ \t]*)",
+    re.MULTILINE | re.IGNORECASE,
+)
 
 
 def check_private_and_prose(text: str, what: str, visibility: str) -> None:
@@ -204,6 +210,8 @@ def check_private_and_prose(text: str, what: str, visibility: str) -> None:
         raise Refused(message)
     if what not in _PROSE_TEXTS:
         return
+    if what == "issue body":
+        text = _FIXED_BODY_TEXT.sub("", text)
     try:
         findings = vale_errors(text)
     except ValeError, OSError:
