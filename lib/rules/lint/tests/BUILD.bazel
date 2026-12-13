@@ -140,6 +140,14 @@ pytest_test(
 )
 
 pytest_test(
+    name = "closing_references_test",
+    srcs = ["//:repo_files"],
+    args = ["lint/tests/unit/private/test_check_closing_references.py"],
+    coverage = ["lint.private.check_closing_references"],
+    path_tools = ["@tbhb_rules_git//:git"],
+)
+
+pytest_test(
     name = "worktree_env_hook_test",
     srcs = ["//:repo_files"],
     args = ["lint/tests/test_worktree_env_hook.py"],
