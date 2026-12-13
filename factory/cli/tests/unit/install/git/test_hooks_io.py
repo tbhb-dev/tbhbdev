@@ -3,6 +3,7 @@
 import errno
 import os
 import stat
+import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -38,6 +39,8 @@ def test_install_git_hooks(world: World, capsys: pytest.CaptureFixture[str]) -> 
         assert f"tbhbdev identity {verb} " in (world.hooks / name).read_text()
     assert world.prek_calls()[0] == [
         "install",
+        "--git-dir",
+        str(world.hooks.parent),
         "--hook-type",
         "pre-commit",
         "--hook-type",
@@ -54,6 +57,30 @@ def test_git_hooks_problem_outside_a_repository(
 ) -> None:
     monkeypatch.chdir(world.home)
     assert git_hooks.git_hooks_problem() == "cannot locate Git's hooks directory"
+
+
+@pytest.mark.parametrize("registered", [False, True])
+def test_install_git_hooks_with_config_capable_prek(
+    world: World, *, registered: bool
+) -> None:
+    (world.bin / "prek.config").touch()
+    world.stages("commit-msg")
+    args = ["prek", "install", "--hook-type", "post-merge"]
+    if registered:
+        for name in ("commit-msg", "pre-push", "pre-commit"):
+            args.extend(("--hook-type", name))
+    subprocess.run(args, cwd=world.repo, check=True)
+
+    assert git_hooks.install_git_hooks(None, dry_run=False) == 0
+
+    hook = world.hooks / "commit-msg"
+    assert stat.S_IMODE(hook.stat().st_mode) == 0o755
+    assert 'tbhbdev identity check "$@"' in hook.read_text()
+    assert os.access(world.hooks / "commit-msg.prek", os.X_OK)
+    assert git(world.repo, "config", "--local", "--get-all", "prek.managedHook") == (
+        "post-merge"
+    )
+    assert git_hooks.git_hooks_problem() == ""
 
 
 def test_install_git_hooks_preserves_the_existing_pre_push_chain(world: World) -> None:
@@ -212,9 +239,10 @@ def test_install_git_hooks_reports_a_failure(
 ) -> None:
     (world.bin / "prek.fail").write_text("")
     assert git_hooks.install_git_hooks(None, dry_run=False) == 1
-    assert capsys.readouterr().err.endswith(
-        "tbhbdev install: error: "
-        "prek install --hook-type pre-commit --hook-type pre-push failed\n"
+    assert capsys.readouterr().err == (
+        "prek: boom\ntbhbdev install: error: prek install"
+        f" --git-dir {world.hooks.parent}"
+        " --hook-type pre-commit --hook-type pre-push failed\n"
     )
     assert not (world.hooks / lock.LOCK).exists()
 

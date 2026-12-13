@@ -7,7 +7,11 @@ from pathlib import Path
 from tbhbdev.gh_app.shim import AGENT_MARKERS
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.install.files import free_name, stamp
-from tbhbdev.install.git.prek import prek_install, prek_run
+from tbhbdev.install.git.prek import (
+    prek_run,
+    remove_prek_registrations,
+    run_prek_checked,
+)
 from tbhbdev.install.model import PROG, InstallError
 from tbhbdev.install.scripts import IDENTITY_SHIM_MARK, identity_shim, pre_push_shim
 from tbhbdev.support.git import TBHB_DEV_ORIGIN, TBHB_DEV_ORIGIN_ERE
@@ -55,6 +59,7 @@ def install_identity_hook(
     if not replaceable(hook):
         print(f"{PROG}: warning: {hook} is not ours; leaving it", file=sys.stderr)
         return
+    remove_prek_registrations(prek, top, name)
     hook.unlink(missing_ok=True)
     chained = hooks / f"{name}.prek"
     chained.unlink(missing_ok=True)
@@ -68,7 +73,16 @@ def install_identity_hook(
     if staged.returncode == 0 and staged.stdout.strip():
         if legacy.is_file():
             back_up_legacy(legacy)
-        prek_install(prek, top, "-f", "--hook-type", name)
+        run_prek_checked(
+            prek,
+            top,
+            "install",
+            "--git-dir",
+            str(hooks.parent),
+            "-f",
+            "--hook-type",
+            name,
+        )
         try:
             hook.rename(chained)
         except FileNotFoundError as exc:
