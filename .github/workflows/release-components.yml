@@ -47,11 +47,6 @@ on:
       - lib/rules/repo/tests/release_rehearsal_test.sh
       - lib/rules/repo/tests/testdata/image_layout/**
   workflow_dispatch:
-    inputs:
-      delete_public_internal_packages:
-        description: Delete internal packages from GHCR (only after dqt and prd roll out to internal digests)
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -119,6 +114,7 @@ jobs:
           for component in $COMPONENTS; do
             name=${component##*/}
             if [[ $name == bff ]]; then name=bff-web; fi
+            if [[ $name == metrics ]]; then name=github-metrics; fi
             bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
               --format='%(refname:short)' "refs/tags/$component/v*")
@@ -210,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [db, api, workflows, events, web, bff-web, github-metrics]
+        service: [db, api, workflows, events, web, bff-web, metrics]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release
@@ -221,8 +217,8 @@ jobs:
       packages: write
     env:
       COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
-      REPOSITORY: ${{ vars.INTERNAL_REGISTRY }}/tbhb-dev/tbhbdev-${{ matrix.service }}
-      COMPOSE: ops/apps/${{ matrix.service }}/compose.yaml
+      REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}
+      COMPOSE: ops/apps/${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}/compose.yaml
       STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}
     steps:
       - name: Checkout the triggering commit with release history
@@ -254,9 +250,13 @@ jobs:
             echo "$tag already has release-image.json; skipping."
             exit 0
           fi
+          all=$(git tag --list "$COMPONENT/v*")
+          first=true
+          if [[ $all == *$'\n'* ]]; then first=false; fi
           {
             echo "tag=$tag"
             echo "version=${tag##*/v}"
+            echo "first=$first"
           } >>"$GITHUB_OUTPUT"
           # Build and hash the files at the release tag, not at a newer main.
           git checkout --detach "refs/tags/$tag"
@@ -274,29 +274,15 @@ jobs:
           bazelisk build --config=ci --remote_download_toplevel \
             "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_multiarch"
 
-      - name: Join the tailnet for the internal registry
-        if: steps.release.outputs.tag != ''
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
-        with:
-          oauth-client-id: ${{ vars.TS_RELEASE_CLIENT_ID }}
-          audience: ${{ vars.TS_RELEASE_AUDIENCE }}
-          tags: tag:release
-
-      - name: Log in to the internal registry
+      - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''
         shell: bash
         env:
-          REGISTRY: ${{ vars.INTERNAL_REGISTRY }}
-          USERNAME: ${{ secrets.INTERNAL_REGISTRY_USERNAME }}
-          PASSWORD: ${{ secrets.INTERNAL_REGISTRY_PASSWORD }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ -z $REGISTRY || -z $USERNAME || -z $PASSWORD ]]; then
-            echo "::error::INTERNAL_REGISTRY, INTERNAL_REGISTRY_USERNAME," \
-              "and INTERNAL_REGISTRY_PASSWORD must be configured"
-            exit 1
-          fi
-          printf '%s' "$PASSWORD" | docker login "$REGISTRY" --username "$USERNAME" --password-stdin
+          printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
 
       - name: Push the image by digest
         if: steps.release.outputs.tag != ''
@@ -306,8 +292,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
-          bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" \
-            "//${COMPONENT}/container:image_push" -- --repository "${REPOSITORY:-}"
+          bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_push"
           layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"
           if [[ ! -f "$layout/index.json" ]]; then
             echo "::error::Image layout is missing $layout/index.json"
@@ -382,33 +367,20 @@ jobs:
           fi
           gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
 
-  # Only delete public GHCR packages on an explicit workflow_dispatch after both
-  # dqt and prd have rolled out to internal digests and no rollback lock names GHCR.
-  cleanup:
-    name: Delete internal packages from the public registry
-    needs: [release, image]
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      !cancelled() &&
-      needs.image.result == 'success' &&
-      inputs.delete_public_internal_packages
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    environment: component-release
-    permissions:
-      packages: write
-    steps:
-      - name: Delete internal container packages from GHCR
+      - name: Pull the image anonymously
+        if: steps.release.outputs.tag != ''
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          OWNER: ${{ github.repository_owner }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          FIRST: ${{ steps.release.outputs.first }}
         run: |
           set -euo pipefail
-          for service in db api workflows events web bff-web github-metrics; do
-            pkg="tbhbdev-$service"
-            if gh api "/orgs/$OWNER/packages/container/$pkg" >/dev/null 2>&1; then
-              gh api --method DELETE "/orgs/$OWNER/packages/container/$pkg"
+          config="$(mktemp -d)"
+          if ! docker --config "$config" pull "$REPOSITORY@$DIGEST"; then
+            if [[ $FIRST == true ]]; then
+              echo "::warning::The first release is private until an administrator sets the package public."
+              exit 0
             fi
-          done
+            echo "::error::The image package is private. Set it public."
+            exit 1
+          fi

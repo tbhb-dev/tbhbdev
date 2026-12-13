@@ -4,16 +4,15 @@ Use this runbook when a defect stops the PR workflow and you can't merge or rele
 
 ## Steps
 
-1. Connect to the tailnet and log in to the internal registry (`docker login "$INTERNAL_REGISTRY"`). Then push the hotfix image from the fix branch with `-- --repository`. For `factory/workflows`:
+1. Log in to GitHub Container Registry (`docker login ghcr.io`) with credentials that can push the package. Run the component's `image_push` target from the fix branch. For `factory/workflows`, run:
 
    ```sh
-   REPOSITORY="$INTERNAL_REGISTRY/tbhb-dev/tbhbdev-workflows"
-   bazelisk run //factory/workflows/container:image_push -- --repository "$REPOSITORY"
+   bazelisk run //factory/workflows/container:image_push
    ```
 
-   Note the digest it reports. For another component, push its image the same way from its container package using `$INTERNAL_REGISTRY/tbhb-dev/tbhbdev-<service>`.
+   Note the digest it reports. The target pushes to `ghcr.io/tbhb-dev/tbhbdev-workflows`. For another component, use the repository in its container package's `image_push` target.
 
-2. Form the reference `REPOSITORY@sha256:DIGEST` using the same `REPOSITORY` and the digest from step 1. For `factory/workflows`, the component name is `workflows`. The command refuses a reference without the digest.
+2. Set `IMAGE` to the repository and digest from step 1. For `factory/workflows`, use `ghcr.io/tbhb-dev/tbhbdev-workflows@sha256:DIGEST` and the component name `workflows`.
 
 3. Deploy it to `dqt` first:
 
