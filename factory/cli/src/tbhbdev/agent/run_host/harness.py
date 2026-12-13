@@ -169,13 +169,14 @@ def run_harness(
             if child is not None:
                 run.waited = time.monotonic()
                 run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
+                end = time.time_ns()
                 _stop_harness(run, prepared, child)
                 if events is not None and child.poll() is not None:
                     agy.finish(
                         run,
                         events,
                         out,
-                        interval=(start, time.time_ns()),
+                        interval=(start, end),
                         rc=rc,
                         version=env.get(LAUNCH_VERSION_ENV, "other"),
                     )

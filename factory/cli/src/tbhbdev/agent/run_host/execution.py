@@ -171,13 +171,14 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
 def _sub_run(
     phase: str, model: str, rc: int, started: float, out_path: Path
 ) -> dict[str, object]:
-    out_text = out_path.read_text(errors="replace")
     return {
         "phase": phase,
         "model": model,
         "exit_code": rc,
         "duration_seconds": time.monotonic() - started,
-        "usage": run_usage.parse(Harness.CLAUDE, "", out_text),
+        "usage": run_usage.parse(
+            Harness.CLAUDE, "", out_path.read_text(errors="replace")
+        ),
     }
 
 
@@ -209,13 +210,12 @@ def _run_split_build(
         )
         run.end_reason = (1, reason)
         return 1, False
-    plan_file = plan_files[0]
-    plan_entry["plan_file"] = str(plan_file)
-    original = run.files.path("prompt").read_text()
+    plan_entry["plan_file"] = str(plan_files[0])
     run.files.write(
         "prompt",
-        f"Carry out the plan in {plan_file}. "
-        f"Read that plan file first and follow it to complete the build.\n\n{original}",
+        f"Carry out the plan in {plan_files[0]}. "
+        "Read that plan file first and follow it to complete the build.\n\n"
+        + run.files.path("prompt").read_text(),
     )
     run.bazel_shutdown = None
     # The startup deadline only bounds initial launch, not the build phase.
