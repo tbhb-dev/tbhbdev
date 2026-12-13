@@ -47,6 +47,11 @@ _NUMERIC_KEYS = frozenset(
         "tbhb.agent.host.pressure",
         "tbhb.agent.host.recent_admitted",
         "tbhb.agent.host.held_slots",
+        "tbhb.run.launch.prepare_seconds",
+        "tbhb.run.launch.admit_seconds",
+        "tbhb.run.launch.ship_seconds",
+        "tbhb.run.launch.start_seconds",
+        "tbhb.run.launch.poll_seconds",
     }
 )
 

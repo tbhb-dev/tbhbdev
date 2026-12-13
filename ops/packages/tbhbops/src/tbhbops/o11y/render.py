@@ -30,6 +30,7 @@ EMAIL = (
 ADDRESS = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+"
 LABEL = r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
 NETWORK_INPUTS = {
+    "REGISTRY_CACHE_HOST": r"(?:[a-z0-9.-]+(?::[0-9]+)?)?",
     "O11Y_TS_HOSTNAME": r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)?",
     "O11Y_FIXED_ADDRESSES": r"(?:true|false)?",
     "O11Y_GRAFANA_TLS_CERT_DIR": r"(?:/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+)?",

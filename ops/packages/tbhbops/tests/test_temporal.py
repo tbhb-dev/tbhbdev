@@ -86,8 +86,11 @@ def test_the_compose_environment_file_holds_the_variables_compose_requires() -> 
     )
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True)
     environment.filters["bool"] = to_bool
-    rendered = environment.from_string(copy["content"]).render(**INPUTS)
+    rendered = environment.from_string(copy["content"]).render(
+        registry_cache_host="registry.example.invalid", **INPUTS
+    )
     assert dict(line.split("=", 1) for line in rendered.splitlines()) == {
+        "REGISTRY_CACHE_HOST": "registry.example.invalid",
         "TEMPORAL_OVERLAY_HOST": "fake-host",
         "COMPOSE_PROFILES": "tailscale",
     }

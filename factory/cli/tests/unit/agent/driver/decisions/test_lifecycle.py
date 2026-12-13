@@ -7,32 +7,28 @@ from tbhbdev.agent.model import Invalid
 
 
 @pytest.mark.parametrize(
-    ("rc", "launched", "expired", "result"),
+    ("rc", "launched", "phase", "expired", "result"),
     [
-        (0, False, False, "finished"),
-        (7, True, True, "finished"),
-        (None, True, False, "launched"),
-        (None, True, True, "launched"),
-        (None, False, False, "poll"),
-        (None, False, True, "deadline"),
+        (0, False, "unknown", False, "finished"),
+        (7, True, "running", True, "finished"),
+        (None, True, "running", False, "launched"),
+        (None, True, "running", True, "launched"),
+        (None, False, "unknown", False, "poll"),
+        (None, False, "unknown", True, "deadline"),
+        # The host accepted the run: its setup may take longer than the launch.
+        (None, False, "check", True, "launched"),
+        (None, False, "workspace", False, "launched"),
+        (None, False, "brief", False, "launched"),
+        (None, False, "shims", True, "launched"),
+        (7, False, "check", False, "finished"),
     ],
 )
-def test_launch(rc: int | None, launched: bool, expired: bool, result: str) -> None:
-    assert lifecycle.launch(rc, launched=launched, expired=expired) == result
-
-
-@pytest.mark.parametrize(
-    ("phase", "now", "action"),
-    [
-        ("workspace", 120, "deadline"),
-        ("shims", 120, "poll"),
-        ("shims", 719, "poll"),
-        ("shims", 720, "deadline"),
-    ],
-)
-def test_shim_launch_deadline(phase: str, now: float, action: str) -> None:
-    deadline = lifecycle.launch_deadline(phase, 120, 600)
-    assert lifecycle.launch(None, launched=False, expired=now >= deadline) == action
+def test_launch(
+    rc: int | None, launched: bool, phase: str, expired: bool, result: str
+) -> None:
+    assert (
+        lifecycle.launch(rc, launched=launched, phase=phase, expired=expired) == result
+    )
 
 
 @pytest.mark.parametrize(

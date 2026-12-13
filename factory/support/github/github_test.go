@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -22,12 +23,22 @@ import (
 
 var errDenied = errors.New("quota denied")
 
+const bearerToken = "Bearer tok"
+
 type fixture struct {
 	auth     atomic.Value
+	target   atomic.Value
 	cfg      github.Config
 	requests atomic.Int64
 	reserved atomic.Int64
 }
+
+// Synthetic response for the journal's project field update, with IDs scrubbed.
+const projectFieldResponse = `{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"item-node"}}}}`
+
+const projectFieldMutation = `mutation($input: UpdateProjectV2ItemFieldValueInput!) {
+	updateProjectV2ItemFieldValue(input: $input) { projectV2Item { id } }
+}`
 
 // newFixture starts a TLS server that answers with status and returns a config that trusts it.
 func newFixture(t *testing.T, status int, reserve func(context.Context) error) *fixture {
@@ -38,10 +49,11 @@ func newFixture(t *testing.T, status int, reserve func(context.Context) error) *
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
 		fix.requests.Add(1)
 		fix.auth.Store(req.Header.Get("Authorization"))
+		fix.target.Store(req.Method + " " + req.URL.RequestURI())
 		resp.Header().Set("Content-Type", "application/json")
 		resp.WriteHeader(status)
 
-		_, err := resp.Write([]byte(`{"data":{}}`))
+		_, err := resp.Write([]byte(projectFieldResponse))
 		if err != nil {
 			t.Error(err)
 		}
@@ -71,12 +83,12 @@ func newFixture(t *testing.T, status int, reserve func(context.Context) error) *
 func mustNew(t *testing.T, cfg github.Config) *gogithub.Client {
 	t.Helper()
 
-	clients, err := github.New(cfg)
+	clients, err := github.NewReader(cfg)
 	if err == nil && clients != nil {
 		return clients
 	}
 
-	t.Fatalf("New() = %v, %v", clients, err)
+	t.Fatalf("NewReader() = %v, %v", clients, err)
 
 	return new(gogithub.Client)
 }
@@ -147,8 +159,105 @@ func TestAllowedRequestCarriesToken(t *testing.T) {
 		t.Fatalf("server saw %d requests, want %d", got, want)
 	}
 
-	if got := fix.auth.Load(); got != "Bearer tok" {
+	if got := fix.auth.Load(); got != bearerToken {
 		t.Fatalf("Authorization = %v, want bearer token", got)
+	}
+}
+
+func TestRESTReaderRefusesWrite(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t, http.StatusOK, allow)
+	reader := mustNew(t, fix.cfg)
+
+	var issue gogithub.CreateIssueRequest
+
+	issue.Title = "title"
+
+	_, _, err := reader.Issues.Create(t.Context(), "o", "r", issue)
+	if !errors.Is(err, github.ErrRequestNotAllowed) {
+		t.Fatalf("Create() = %v, want request refused", err)
+	}
+
+	if fix.requests.Load() != 0 || fix.reserved.Load() != 0 {
+		t.Fatal("REST reader reserved quota or sent a write")
+	}
+}
+
+func updateProjectField(ctx context.Context, cfg github.Config) (string, error) {
+	client, err := github.NewGraphQL(cfg)
+	if err != nil {
+		return "", fmt.Errorf("create GraphQL client: %w", err)
+	}
+
+	var operation struct {
+		UpdateProjectV2ItemFieldValue struct {
+			ProjectV2Item struct{ ID string }
+		}
+	}
+
+	request := github.GraphQLRequest{
+		Query: projectFieldMutation,
+		Variables: map[string]any{
+			"input": map[string]any{
+				"projectId": "project-node",
+				"itemId":    "item-node",
+				"fieldId":   "field-node",
+				"value":     map[string]string{"text": "example"},
+			},
+		},
+	}
+
+	err = client.Do(ctx, request, &operation)
+	if err != nil {
+		return "", fmt.Errorf("update project field: %w", err)
+	}
+
+	return operation.UpdateProjectV2ItemFieldValue.ProjectV2Item.ID, nil
+}
+
+func TestGraphQLReservesQuotaBeforeSendingToken(t *testing.T) {
+	t.Parallel()
+
+	var allowed atomic.Bool
+
+	fix := newFixture(t, http.StatusOK, func(context.Context) error {
+		if allowed.Swap(false) {
+			return nil
+		}
+
+		return errDenied
+	})
+
+	_, err := updateProjectField(t.Context(), fix.cfg)
+	if !errors.Is(err, errDenied) || fix.requests.Load() != 0 {
+		t.Fatalf("mutation with no quota: error %v, requests %d", err, fix.requests.Load())
+	}
+
+	allowed.Store(true)
+
+	id, err := updateProjectField(t.Context(), fix.cfg)
+	if err != nil || id != "item-node" {
+		t.Fatalf("mutation = %q, %v", id, err)
+	}
+
+	if fix.requests.Load() != 1 || fix.reserved.Load() != 2 {
+		t.Fatalf("requests = %d, reservations = %d", fix.requests.Load(), fix.reserved.Load())
+	}
+
+	if fix.auth.Load() != bearerToken || fix.target.Load() != "POST /graphql" {
+		t.Fatalf("expected authorized POST /graphql, got %v", fix.target.Load())
+	}
+}
+
+func TestGraphQLDoesNotReplayMutation(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t, http.StatusServiceUnavailable, allow)
+
+	_, err := updateProjectField(t.Context(), fix.cfg)
+	if !errors.Is(err, github.ErrGraphQLResponse) || fix.requests.Load() != 1 || fix.reserved.Load() != 1 {
+		t.Fatalf("mutation error = %v, requests = %d, reservations = %d", err, fix.requests.Load(), fix.reserved.Load())
 	}
 }
 
@@ -160,7 +269,10 @@ func (c *canned) RoundTrip(req *http.Request) (*http.Response, error) {
 	rec := httptest.NewRecorder()
 	rec.Header().Set("Content-Type", "application/json")
 
-	_, err := rec.WriteString(`{}`)
+	_, err := rec.WriteString(`{
+		"data": {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "item-node"}}},
+		"errors": [{"message": "invalid field value"}]
+	}`)
 	if err != nil {
 		return nil, fmt.Errorf("write canned body: %w", err)
 	}
@@ -169,6 +281,18 @@ func (c *canned) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp.Request = req
 
 	return resp, nil
+}
+
+func TestGraphQLRejectsPartialResponse(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t, http.StatusOK, allow)
+	fix.cfg.Transport = new(canned)
+
+	id, err := updateProjectField(t.Context(), fix.cfg)
+	if !errors.Is(err, github.ErrGraphQLResponse) || id != "" {
+		t.Fatalf("mutation = %q, %v, want a GraphQL error", id, err)
+	}
 }
 
 func TestSuppliedTransportCarriesTokenAndReserves(t *testing.T) {
@@ -187,7 +311,7 @@ func TestSuppliedTransportCarriesTokenAndReserves(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := base.seen.Load(); got != "Bearer tok" {
+	if got := base.seen.Load(); got != bearerToken {
 		t.Fatalf("Authorization = %v, want bearer token", got)
 	}
 
@@ -218,46 +342,76 @@ func TestRetriesStayWithinLimitAndEachReserves(t *testing.T) {
 	}
 }
 
-// hang never answers until the request is cancelled.
+// hang sends the response headers, then stalls the body until the request is cancelled.
 type hang struct{}
 
 func (hang) RoundTrip(req *http.Request) (*http.Response, error) {
-	<-req.Context().Done()
+	body, writer := io.Pipe()
 
-	return nil, fmt.Errorf("silent server: %w", req.Context().Err())
+	go func() {
+		<-req.Context().Done()
+		_ = writer.CloseWithError(req.Context().Err())
+	}()
+
+	resp := new(http.Response)
+	resp.StatusCode = http.StatusOK
+	resp.Body = body
+	resp.Request = req
+
+	return resp, nil
 }
 
-func TestSilentServerFailsWithinDeadline(t *testing.T) {
+func TestStalledBodyHonorsDeadline(t *testing.T) {
 	t.Parallel()
 
-	synctest.Test(t, func(t *testing.T) {
-		cfg := github.Config{
-			Roots:      nil,
-			Transport:  nil,
-			Origin:     "https://api.example.test",
-			Token:      func(context.Context) (string, error) { return "tok", nil },
-			Reserve:    allow,
-			Timeout:    5 * time.Second,
-			MaxRetries: 2,
-		}
-		client := github.HTTPClient(cfg, hang{})
+	requests := map[string]func(*testing.T, github.Config) error{
+		"REST": func(t *testing.T, cfg github.Config) error {
+			t.Helper()
 
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, cfg.Origin, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+			client := mustNew(t, cfg)
 
-		start := time.Now()
+			_, _, err := client.Repositories.Get(t.Context(), "o", "r")
+			if err != nil {
+				return fmt.Errorf("get repository: %w", err)
+			}
 
-		resp, err := client.Do(req)
-		if err == nil {
-			closeErr := resp.Body.Close()
+			return nil
+		},
+		"GraphQL": func(t *testing.T, cfg github.Config) error {
+			t.Helper()
 
-			t.Fatalf("Do() succeeded against a silent server (close: %v)", closeErr)
-		}
+			_, err := updateProjectField(t.Context(), cfg)
 
-		if elapsed := time.Since(start); elapsed > cfg.Timeout {
-			t.Fatalf("Do() took %v, want at most %v", elapsed, cfg.Timeout)
-		}
-	})
+			return err
+		},
+	}
+
+	for name, request := range requests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				cfg := github.Config{
+					Roots:      nil,
+					Transport:  hang{},
+					Origin:     "https://api.example.test",
+					Token:      func(context.Context) (string, error) { return "tok", nil },
+					Reserve:    allow,
+					Timeout:    5 * time.Second,
+					MaxRetries: 2,
+				}
+				start := time.Now()
+
+				err := request(t, cfg)
+				if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != cfg.Timeout {
+					t.Fatalf(
+						"request took %v and returned %v, want deadline at %v",
+						time.Since(start),
+						err,
+						cfg.Timeout,
+					)
+				}
+			})
+		})
+	}
 }

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 [build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
-[build-binary] exec go -C $CLI_MODULE build -o $CLI_BINARY ./cmd/tbhbdev-next
+[build-binary] exec $GO_TOOL -C $CLI_MODULE build -o $CLI_BINARY ./cmd/tbhbdev-next
 exists $HOME
 exists $XDG_CONFIG_HOME
 

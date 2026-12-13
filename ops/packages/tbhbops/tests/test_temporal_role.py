@@ -395,6 +395,7 @@ DEFAULT_LIMITS = {
     "ts": "256m",
 }
 INPUTS = {
+    "registry_cache_host": "registry.example.invalid",
     "temporal_root": "/opt/temporal",
     "temporal_overlay_host": "temporal-prod",
     "temporal_postgres_host": "postgres",

@@ -34,6 +34,8 @@ GO_TARGETS = [
     "//factory/workflows/internal/cli",
     "//factory/workflows/internal/cli:cli_test",
     "//factory/workflows/internal/e2e:e2e_test",
+    "//factory/workflows/internal/cmd/serve",
+    "//factory/workflows/internal/cmd/serve:serve_test",
     "//factory/workflows/internal/cmd/version",
     "//factory/workflows/internal/cmd/versioncheck",
 ]

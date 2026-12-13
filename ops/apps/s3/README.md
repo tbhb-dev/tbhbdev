@@ -42,6 +42,8 @@ If `docker compose version` succeeds, the script uses `docker compose`. Otherwis
 
 ## Settings
 
+Set `REGISTRY_CACHE_HOST` in `compose.env` to the registry authority.
+
 The `S3_*` variable names belong to this compose file: `S3_BIND_ADDR`, `S3_TLS`, `S3_PEER_NAME`, `S3_PEER_ADDR`, `S3_OBS_ENDPOINT` and `S3_ACME_EMAIL`. They start fresh with this file rather than extend an earlier naming convention. `RUSTFS_UNSUPPORTED_FS_POLICY=fail` stays, and RustFS keeps its console off.
 
 ## Paths
