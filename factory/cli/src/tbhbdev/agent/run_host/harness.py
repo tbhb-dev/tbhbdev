@@ -103,7 +103,11 @@ def run_harness(
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
-    command = harness_command(run, prepared, value, executable, plan=plan)
+    command = (
+        harness_command(run, prepared, value, executable, plan=plan)
+        if plan
+        else harness_command(run, prepared, value, executable)
+    )
     if preflight_only:
         log_hook_tools(run, prepared.paths)
         run.files.write("log", f"preflight ok: {executable}\n")
