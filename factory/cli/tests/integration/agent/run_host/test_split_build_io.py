@@ -59,19 +59,18 @@ def _run_split(
         f'exec {shlex.quote(sys.executable)} -c {shlex.quote(script)} "$@"\n'
     )
     fake.chmod(0o700)
+    patch = mocker.patch.object
     ht, orig = preflight.host_tools, preflight.host_tools.resolve
 
-    def res(k: str, q: str | None = None, *, follow_symlinks: bool = True) -> str:
-        return (
-            str(fake) if k == "claude" else orig(k, q, follow_symlinks=follow_symlinks)
-        )
+    def res(k: str, *a: object, **kw: object) -> str:
+        return str(fake) if k == "claude" else orig(k, *a, **kw)  # type: ignore[arg-type]
 
     def _skip(_r: state.Run, _p: state.Prepared, rc: int) -> int:
         return rc
 
-    mocker.patch.object(ht, "resolve", autospec=True, side_effect=res)
-    mocker.patch.object(process_group, "prepare", autospec=True, return_value=prep)
-    mocker.patch.object(execution, "_check", autospec=True, side_effect=_skip)
+    patch(ht, "resolve", autospec=True, side_effect=res)
+    patch(process_group, "prepare", autospec=True, return_value=prep)
+    patch(execution, "_check", autospec=True, side_effect=_skip)
     with runfiles.locked(run.files.path("run.lock")):
         return execution.execute(run, "build the feature"), run, rec
 
@@ -107,7 +106,7 @@ def test_split_plan_failure(
 def test_split_sighup(
     tmp_path: Path, mocker: MockerFixture, case: tuple[str, list[str]]
 ) -> None:
-    b_ex = ""
+    b_ex, patch = "", mocker.patch.object
     if case[0] == "plan":
         orig = process_group.stop_owned
 
@@ -115,62 +114,57 @@ def test_split_sighup(
             os.kill(os.getpid(), signal.SIGHUP)
             return orig(*a, **kw)  # type: ignore[arg-type]
 
-        mocker.patch.object(
-            process_group, "stop_owned", autospec=True, side_effect=_stop
-        )
+        patch(process_group, "stop_owned", autospec=True, side_effect=_stop)
     else:
         b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
     prev = {s: signal.signal(s, dispatcher.interrupt) for s in process_group.INTERRUPTS}
     try:
         rc, run, rec = _run_split(tmp_path, mocker, extra=("", b_ex))
     finally:
-        for num, handler in prev.items():
-            signal.signal(num, handler)
+        [signal.signal(num, handler) for num, handler in prev.items()]
     assert (rc, run.files.path("exit_code").read_text()) == (143, "143\n")
     modes = [c["mode"] for c in read_jsonl(rec)]
     assert (modes, process_group.cleaning()) == (case[1], False)
 
 
-def test_split_shares_timeout(tmp_path: Path, mocker: MockerFixture) -> None:
-    extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
-    assert _run_split(tmp_path, mocker, extra=extra, timeout=1)[0] == 124
+@pytest.mark.parametrize("slow_stop", [False, True])
+def test_split_timeout(tmp_path: Path, mocker: MockerFixture, slow_stop: bool) -> None:
+    patch = mocker.patch.object
+    if slow_stop:
+        orig = process_group.stop_owned
 
+        def _slow(*a: object, **kw: object) -> bool:
+            time.sleep(1.1)
+            return orig(*a, **kw)  # type: ignore[arg-type]
 
-def test_split_skips_build_on_timeout(tmp_path: Path, mocker: MockerFixture) -> None:
-    orig = process_group.stop_owned
-
-    def _slow(*a: object, **kw: object) -> bool:
-        time.sleep(1.1)
-        return orig(*a, **kw)  # type: ignore[arg-type]
-
-    mocker.patch.object(process_group, "stop_owned", autospec=True, side_effect=_slow)
-    rc, _, rec = _run_split(tmp_path, mocker, timeout=1)
-    assert (rc, [c["mode"] for c in read_jsonl(rec)]) == (124, ["plan"])
+        patch(process_group, "stop_owned", autospec=True, side_effect=_slow)
+        extra, wanted = ("", ""), ["plan"]
+    else:
+        extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
+        wanted = ["plan", "bypassPermissions"]
+    rc, _, rec = _run_split(tmp_path, mocker, extra=extra, timeout=1)
+    assert (rc, [c["mode"] for c in read_jsonl(rec)]) == (124, wanted)
 
 
 def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
-    seen = threading.Event()
-    orig_kill = process_group.kill_recorded
+    seen, patch = threading.Event(), mocker.patch.object
+    orig_k, orig_w = process_group.kill_recorded, execution.harness.wait_harness
 
     def _track(*a: object, **kw: object) -> int:
         try:
-            return orig_kill(*a, **kw)  # type: ignore[arg-type]
+            return orig_k(*a, **kw)  # type: ignore[arg-type]
         except process_group.StaleGroupError:
             seen.set()
             raise
 
-    mocker.patch.object(
-        process_group, "kill_recorded", autospec=True, side_effect=_track
-    )
-    orig_wait = execution.harness.wait_harness
+    patch(process_group, "kill_recorded", autospec=True, side_effect=_track)
     kill_rc: list[int] = []
     threads: list[threading.Thread] = []
 
     def _kill(r: state.Run, child: object) -> int:
-        rc = orig_wait(r, child)  # type: ignore[arg-type]
+        rc = orig_w(r, child)  # type: ignore[arg-type]
         assert r.files.path("phase").read_text() == "running"
-        pgid = process_group.read_record(r.files).pgid
-        assert process_group.identity(pgid) is None
+        assert process_group.identity(process_group.read_record(r.files).pgid) is None
         t = threading.Thread(
             target=lambda: kill_rc.append(lifecycle.kill_local(r.files, 5))
         )
@@ -179,13 +173,11 @@ def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
         assert seen.wait(timeout=5)
         return rc
 
-    mocker.patch.object(
-        execution.harness, "wait_harness", autospec=True, side_effect=_kill
-    )
+    patch(execution.harness, "wait_harness", autospec=True, side_effect=_kill)
     try:
         rc, run, rec = _run_split(tmp_path, mocker)
     finally:
         for t in threads:
             t.join(timeout=5)
-    assert (kill_rc, rc, [c["mode"] for c in read_jsonl(rec)]) == ([0], 143, ["plan"])
-    assert run.files.path("exit_code").read_text() == "143\n"
+    assert (kill_rc, rc, run.files.path("exit_code").read_text()) == ([0], 143, "143\n")
+    assert [c["mode"] for c in read_jsonl(rec)] == ["plan"]

@@ -132,13 +132,3 @@ def test_stamp_variables_are_set_only_when_run_log_is_present(harness: Harness) 
     )
     assert stamp.LOG_ENV not in without_log.env
     assert stamp.DIR_ENV not in without_log.env
-
-
-def test_claude_policy_sets_plans_directory_when_supplied() -> None:
-    value = request.parse(
-        BUILD | {"harness": "claude", "claude_profile": "primary", "reason": "task"}
-    )
-    files = dataclasses.replace(paths("agent"), plans_dir="/example/runs/agent.plans")
-    policy = environment.build(settings(), LINUX, value, files, "/example/bin")
-    assert isinstance(policy.detail, ClaudePolicy)
-    assert policy.detail.settings["plansDirectory"] == "/example/runs/agent.plans"

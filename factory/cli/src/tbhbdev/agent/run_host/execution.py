@@ -211,8 +211,8 @@ def _run_split_build(
     run.bazel_shutdown, run.deadline = None, math.inf
     build_started = time.monotonic()
     build_rc = harness.run_harness(run, prepared, stack)
-    build = ("build", run.request.model, build_rc, build_started, run.files.path("out"))
-    run.sub_runs.append(_sub_run(*build))
+    m, out = run.request.model, run.files.path("out")
+    run.sub_runs.append(_sub_run("build", m, build_rc, build_started, out))
     return build_rc, True
 
 
