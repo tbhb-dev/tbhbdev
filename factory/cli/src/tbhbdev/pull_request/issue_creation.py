@@ -5,18 +5,28 @@ import json
 import os
 import subprocess  # nosec B404
 import sys
-from typing import cast
+from contextlib import nullcontext
+from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid7
 
 from tbhbdev import issue_check
 from tbhbdev.content import issues as content
 from tbhbdev.content import org_fields, task_parent
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, visibility
-from tbhbdev.content.issues import _outgoing_body, issue_create, issue_journal
+from tbhbdev.content.issues import (
+    _REQUESTS_APP_TYPES,
+    _outgoing_body,
+    issue_create,
+    issue_journal,
+)
 from tbhbdev.pull_request import close
 lazy from tbhbdev.support.json import Json
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 _PUBLIC_REPO = "tbhb-dev/tbhbdev"
+_SEPARATE_TYPES = _REQUESTS_APP_TYPES | {"Incident", "Problem"}
 _BACKLOG_READINESS = ("Draft", "Needs info", "Parked")
 _BACKLOG = "Backlog"
 _WORK_QUERY = (
@@ -57,9 +67,10 @@ def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
         raise content.Refused(msg)
 
 
-def _work_target(api: GitHubClient, repo: str) -> tuple[str, dict[str, Json]]:
-    """Find the Work project and the field write that files a new item in Backlog."""
-    api.configure(repo, projects=True)
+def _work_target(
+    api: GitHubClient, repo: str, status: str
+) -> tuple[str, dict[str, Json]]:
+    """Find the Work project and its matching Status option."""
     owner = repo.partition("/")[0]
     data = cast("Json", api.graphql(_WORK_QUERY, {"owner": owner})["data"])
     found = cast("Json", cast("Json", data["organization"])["projectsV2"])
@@ -72,10 +83,10 @@ def _work_target(api: GitHubClient, repo: str) -> tuple[str, dict[str, Json]]:
     for field in cast("list[Json]", cast("Json", project["fields"])["nodes"]):
         if field.get("name") == "Status":
             for option in cast("list[Json]", field.get("options") or []):
-                if option["name"] == _BACKLOG:
+                if option["name"] == status:
                     value: Json = {"singleSelectOptionId": option["id"]}
                     return cast("str", project["id"]), {cast("str", field["id"]): value}
-    msg = f"the Work project has no Status option {_BACKLOG}"
+    msg = f"the Work project has no Status option {status}"
     raise content.Refused(msg)
 
 
@@ -89,7 +100,8 @@ def _verify_fields(
     items = cast("list[Json]", cast("Json", node["projectItems"])["nodes"])
     if not any(
         cast("Json", item["project"])["id"] == project
-        and cast("Json", item.get("fieldValueByName") or {}).get("name") == _BACKLOG
+        and cast("Json", item.get("fieldValueByName") or {}).get("name")
+        == expected["Status"]
         for item in items
     ):
         msg = "GitHub issue read-back failed for Work project Status"
@@ -103,43 +115,71 @@ def _verify_fields(
         raise content.Refused(msg)
 
 
-def _print_plan(args: argparse.Namespace, receipt: Json, plan: Json) -> None:
-    if args.json:
-        receipt["preview"] = plan
-    else:
-        print(json.dumps(plan))
+def _finish(receipt: Json | None, step: str) -> None:
+    if receipt is not None:
+        cast("list[str]", receipt["pending_steps"]).remove(step)
+        cast("list[str]", receipt["completed_steps"]).append(step)
 
 
-def _finish(receipt: Json, step: str) -> None:
-    cast("list[str]", receipt["pending_steps"]).remove(step)
-    cast("list[str]", receipt["completed_steps"]).append(step)
+def _org_values(args: argparse.Namespace, request_id: str) -> dict[str, str]:
+    status = args.status or _BACKLOG
+    return {
+        "Status": _BACKLOG if status in _BACKLOG_READINESS else status,
+        "Readiness": status if status in _BACKLOG_READINESS else "Draft",
+        **dict(args.field),
+        "ID": request_id,
+    }
 
 
-def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
-    if args.type in {"Incident", "Problem", "Request", "Decision"}:
-        msg = f"{args.type} issues use a separate app"
-        raise content.Refused(msg)
-    caller = (
-        f"tbhbdev issue create: {args.reason}"
-        if args.reason is not None
-        else "tbhbdev issue create"
-    )
+def _payload(args: argparse.Namespace, marker: str | None) -> Json:
     body = args.body_file.read_text(encoding="utf-8", newline="")
     close.validate_issue(args, body)
-    marker = f"<!-- tbhbdev-issue-id:{receipt['request_id']} -->"
-    body = f"{_outgoing_body(body)}\n\n{marker}"
-    payload: Json = {
+    body = _outgoing_body(body)
+    if marker is not None:
+        body = f"{body}\n\n{marker}"
+    return {
         "title": args.title,
         "body": body,
         "type": args.type,
         "labels": args.label,
     }
+
+
+def _link_created_issue(
+    ref: IssueRef,
+    links: tuple[IssueRef | None, IssueRef | None],
+    context: tuple[GitHubClient | None, str],
+    journal: issue_journal.IssueJournal | None,
+    receipt: Json | None,
+) -> None:
+    parent, blocker = links
+    api, caller = context
+    request_id = receipt["request_id"] if receipt is not None else None
+    if parent is not None:
+        with journal.request(f"{request_id}:parent") if journal else nullcontext():
+            content.link_sub_issue(parent, ref, client=api, caller=caller)
+        _finish(receipt, "link_parent")
+    if blocker is not None:
+        with journal.request(f"{request_id}:blocker") if journal else nullcontext():
+            content.link_dependency(ref, blocker, client=api, caller=caller)
+        _finish(receipt, "link_blocker")
+
+
+def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
+    caller = "tbhbdev issue create"
+    if args.reason is not None:
+        caller += f": {args.reason}"
+    request_id = cast("str", receipt["request_id"]) if receipt is not None else None
+    marker = f"<!-- tbhbdev-issue-id:{request_id} -->" if request_id else None
+    payload = _payload(args, marker)
     api = GitHubClient()
     repo = args.repo
+    app = "requests" if args.type in _REQUESTS_APP_TYPES else "issues"
+    api.configure(repo, projects=receipt is not None, app=app)
     visibility_name = visibility(api, repo)
     for text, what in (
         (args.title, "issue title"),
-        (body, "issue body"),
+        (cast("str", payload["body"]), "issue body"),
         (args.type, "issue type"),
         *((label, "issue label") for label in args.label),
     ):
@@ -147,20 +187,16 @@ def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
     parent = close.issue_ref(args.parent, repo) if args.parent else None
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
-    request_id = cast("str", receipt["request_id"])
-    status = args.status or _BACKLOG
-    readiness = status if status in _BACKLOG_READINESS else "Draft"
-    values: dict[str, str] = {
-        "Status": _BACKLOG if status in _BACKLOG_READINESS else status,
-        "Readiness": readiness,
-        **dict(args.field),
-        "ID": request_id,
-    }
-    for text in values.values():
-        content.check_text(api, text, "issue field", visibility_name, repo=repo)
-    project, work_fields = _work_target(api, repo)
-    if args.dry_run:
-        plan: Json = {
+    project: str | None = None
+    work_fields: Mapping[str, Json] | None = None
+    values: dict[str, str] = {}
+    plan = payload
+    if request_id is not None:
+        values = _org_values(args, request_id)
+        for text in values.values():
+            content.check_text(api, text, "issue field", visibility_name, repo=repo)
+        project, work_fields = _work_target(api, repo, values["Status"])
+        plan = {
             **payload,
             "org_fields": values,
             "status": values["Status"],
@@ -168,36 +204,38 @@ def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
                 project, "<created-issue-node-id>", work_fields
             ),
         }
-        _print_plan(args, receipt, plan)
+    if args.dry_run:
+        if args.json and receipt is not None:
+            receipt["preview"] = plan
+        else:
+            print(json.dumps(plan))
         return
 
-    journal = issue_journal.IssueJournal()
-    with journal.request(request_id):
+    journal = issue_journal.IssueJournal() if request_id is not None else None
+    with journal.request(request_id) if journal and request_id else nullcontext():
         ref = issue_create.create_issue(
             (api, repo, payload, caller), (project, work_fields)
         )
-    receipt["issue_id"] = ref.issue_id
-    _finish(receipt, "create_issue")
-    _finish(receipt, "add_to_work")
-    current = api.rest("GET", ref.path)
-    _verify_created_issue(current, payload, marker)
-    _finish(receipt, "verify_issue")
+    current: Json = {}
+    if receipt is not None and marker is not None:
+        receipt["issue_id"] = ref.issue_id
+        _finish(receipt, "create_issue")
+        _finish(receipt, "add_to_work")
+        current = api.rest("GET", ref.path)
+        _verify_created_issue(current, payload, marker)
+        _finish(receipt, "verify_issue")
     if not args.json:
         print(f"https://github.com/{ref.owner}/{ref.repo}/issues/{ref.number}")
         print(ref.number, flush=True)
-    org_fields.set_org_fields(ref, values, client=api, caller=caller)
-    _finish(receipt, "set_fields")
-    _verify_fields(api, ref, values, (project, current["node_id"]))
-    _finish(receipt, "read_back")
-    if parent is not None:
-        with journal.request(f"{request_id}:parent"):
-            content.link_sub_issue(parent, ref, client=api, caller=caller)
-        _finish(receipt, "link_parent")
-    if args.blocked_by is not None:
-        blocker = close.issue_ref(args.blocked_by, repo)
-        with journal.request(f"{request_id}:blocker"):
-            content.link_dependency(ref, blocker, client=api, caller=caller)
-        _finish(receipt, "link_blocker")
+    if project is not None:
+        org_fields.set_org_fields(ref, values, client=api, caller=caller)
+        _finish(receipt, "set_fields")
+        _verify_fields(api, ref, values, (project, current["node_id"]))
+        _finish(receipt, "read_back")
+    blocker = close.issue_ref(args.blocked_by, repo) if args.blocked_by else None
+    _link_created_issue(
+        ref, (parent, blocker), (api if journal else None, caller), journal, receipt
+    )
 
 
 def _field(raw: str) -> tuple[str, str]:
@@ -208,7 +246,8 @@ def _field(raw: str) -> tuple[str, str]:
     return name, text
 
 
-def main(argv: list[str], prog: str) -> int:
+def main(argv: list[str], prog: str, *, env: Mapping[str, str] | None = None) -> int:
+    """Parse the issue creation command and send its writes to GitHub."""
     parser = argparse.ArgumentParser(prog=f"{prog} create")
     close.add_creation_arguments(parser)
     parser.add_argument(
@@ -218,7 +257,7 @@ def main(argv: list[str], prog: str) -> int:
     parser.add_argument(
         "--status",
         type=close.non_blank,
-        help="Organization Status (Backlog by default).",
+        help="Issue and Work project Status (Backlog by default).",
     )
     parser.add_argument(
         "--field",
@@ -232,14 +271,13 @@ def main(argv: list[str], prog: str) -> int:
     repo: str = args.repo
     public = repo.casefold() == _PUBLIC_REPO
     extended = any((args.request_id, args.json, args.status, args.field))
-    if extended and repo.partition("/")[0].casefold() != "tbhb-dev":
+    managed = repo.partition("/")[0].casefold() == "tbhb-dev"
+    if extended and not managed:
         parser.error(
             "--request-id, --json, --status and --field require --repo in tbhb-dev"
         )
     if not public:
-        close.trailer(os.environ)
-    if not (public or extended):
-        return close.write_issue(args)
+        close.trailer(os.environ if env is None else env)
     args.repo = _PUBLIC_REPO if public else repo
     request_id = args.request_id or uuid7()
     if request_id.version not in (4, 7):
@@ -249,14 +287,21 @@ def main(argv: list[str], prog: str) -> int:
         pending.append("link_parent")
     if args.blocked_by is not None:
         pending.append("link_blocker")
-    receipt: Json = {
-        "request_id": str(request_id),
-        "id": str(request_id),
-        "issue_id": None,
-        "completed_steps": [],
-        "pending_steps": pending,
-    }
+    receipt: Json | None = (
+        {
+            "request_id": str(request_id),
+            "id": str(request_id),
+            "issue_id": None,
+            "completed_steps": [],
+            "pending_steps": pending,
+        }
+        if managed and (public or extended or args.type not in _SEPARATE_TYPES)
+        else None
+    )
     try:
+        if receipt is not None and args.type in _SEPARATE_TYPES:
+            msg = f"{args.type} issues use a separate app"
+            raise content.Refused(msg)
         _create_on_github(args, receipt)
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
@@ -271,7 +316,7 @@ def main(argv: list[str], prog: str) -> int:
         print(exc, file=sys.stderr)
         return 1
     finally:
-        if args.json:
+        if args.json and receipt is not None:
             receipt["status"] = "pending" if pending else "completed"
             print(json.dumps(receipt))
     return 0

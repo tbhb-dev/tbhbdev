@@ -2,12 +2,12 @@
 description: Creating, linking, and picking up issues.
 generated:
   - role: generated
-    harness: codex:0.171.0
+    harness: codex:0.177.1
     model: openai:gpt-6.2-sol
     effort: high
     surface: exec
-    session: sha-256-64:b6da2d7e9e518aa3
-    at: "2026-12-07T20:18:36Z"
+    session: sha-256-64:71b0ee00ea98a4ea
+    at: "2026-12-13T06:54:00Z"
 status: stable
 tags: [agent-tools]
 title: Issue commands
@@ -27,8 +27,9 @@ A link refusal leaves the created issue open and exits with an error.
 Supply the type, title, and parent as command options.
 Write the body with the [issue template](../../issue-templates.md) for its type.
 The command preserves the Markdown when it posts the issue.
-Use `--status Todo` and repeat `--field NAME=VALUE` to set organization fields on a new issue in a tbhb-dev repository.
-On an existing issue, use `tbhbdev issue edit OWNER/REPO#N --field NAME=VALUE` to update Status, Priority, or Readiness.
+New work issues in tbhb-dev repositories start with Status Backlog and Readiness Draft.
+Use `--status Todo` to set Status on the issue and in the Work project.
+Repeat `--field NAME=VALUE` to set organization fields such as Priority and Readiness.
 The shared content scans apply to every type.
 With `--dry-run`, the command prints the creation payload as JSON and skips the write, links, and audit entry.
 

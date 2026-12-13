@@ -126,16 +126,10 @@ def _outgoing_body(text: str) -> str:
 
 
 def _check_text(
-    api: Client,
-    text: str | tuple[str, str],
-    what: str,
-    visibility: str,
-    *,
-    repo: str = "",
+    api: Client, text: str, what: str, visibility: str, *, repo: str = ""
 ) -> None:
-    outgoing = text[1] if isinstance(text, tuple) else text
-    _scan(outgoing, what, visibility)
-    decoded = unquote(unescape(outgoing))
+    _scan(text, what, visibility)
+    decoded = unquote(unescape(text))
     check_private_and_prose(text, what, visibility)
     references = {match["repo"] for match in _REPO_REFERENCE.finditer(decoded)}
     for reference in sorted(references - {repo}):

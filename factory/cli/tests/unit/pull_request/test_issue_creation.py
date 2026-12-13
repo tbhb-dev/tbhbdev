@@ -45,7 +45,7 @@ class FakeGitHub:
         self.stale_id: str | None = None
         self.stale_status: str | None = None
         self.work_title = "Work"
-        self.backlog_option = "Backlog"
+        self.work_options = ["Backlog", "Todo"]
 
     def configure(self, *_args: object, **_kwargs: object) -> None:
         """Accept the repository and Projects access like the real client."""
@@ -94,8 +94,8 @@ class FakeGitHub:
         return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
 
     def _set_status(self, variables: Json) -> Json:
-        if variables["value"] == {"singleSelectOptionId": "O_BACKLOG"}:
-            self.work_status = "Backlog"
+        option = cast("str", cast("Json", variables["value"])["singleSelectOptionId"])
+        self.work_status = option.removeprefix("WORK_")
         return {}
 
     def _set_fields(self, variables: Json) -> Json:
@@ -130,8 +130,8 @@ class FakeGitHub:
         return {"data": {"organization": {"issueFields": {"nodes": nodes}}}}
 
     def _work_project(self, _variables: Json) -> Json:
-        backlog = {"id": "O_BACKLOG", "name": self.backlog_option}
-        status = {"id": "F_STATUS", "name": "Status", "options": [backlog]}
+        options = [{"id": f"WORK_{name}", "name": name} for name in self.work_options]
+        status = {"id": "F_STATUS", "name": "Status", "options": options}
         fields: Json = {"nodes": [{"name": "Readiness"}, status]}
         project = {"id": "PVT_work", "title": self.work_title, "fields": fields}
         return {"data": {"organization": {"projectsV2": {"nodes": [project]}}}}
@@ -181,43 +181,56 @@ def _receipt(capsys: pytest.CaptureFixture[str]) -> Json:
     return cast("Json", json.loads(capsys.readouterr().out))
 
 
-@pytest.mark.parametrize("repository", [_REPO, "tbhb-dev/second"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        (_REPO, False),
+        (_REPO, True),
+        ("tbhb-dev/work-private", False),
+        ("tbhb-dev/work-private", True),
+    ],
+)
 def test_create_preserves_template_and_reads_back_org_fields(
     create_args: list[str],
     github: FakeGitHub,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    repository: str,
+    case: tuple[str, bool],
 ) -> None:
+    repository, explicit_fields = case
     github.repo = repository
     body = (
+        "# Send reports to readers\n\n"
         "## Outcome\n\nReaders get reports on time.\n\n"
-        "## Context\n\nReports now arrive late.\n\n"
-        "## Verification\n\n- Check the delivery timestamp.\n"
+        "## Verification\n\n- V1: Check the delivery timestamp.\n"
     )
     (tmp_path / "body.md").write_text(body, encoding="utf-8")
-    args = [
-        *create_args,
-        "--repo",
-        repository,
-        "--status",
-        "Todo",
-        "--field",
-        "Priority=High",
-        "--field",
-        "Readiness=Ready",
-    ]
+    args = [*create_args[:-3], "--repo", repository]
+    expected = {"Status": "Backlog", "Readiness": "Draft"}
+    if explicit_fields:
+        args += [
+            "--status",
+            "Todo",
+            "--field",
+            "Priority=High",
+            "--field",
+            "Readiness=Ready",
+        ]
+        expected.update({"Status": "Todo", "Priority": "High", "Readiness": "Ready"})
     assert issue_creation.main(args, _PROG) == 0
-    assert _receipt(capsys)["issue_id"] == f"{repository}#7"
+    assert capsys.readouterr().out == f"https://github.com/{repository}/issues/7\n7\n"
     stored = github.rest("GET", f"/repos/{repository}/issues/7")
     assert cast("str", stored["body"]).partition("\n\n<!--")[0] == body
+    assert github.work_status == expected["Status"]
     ref = IssueRef("tbhb-dev", repository.split("/")[1], 7)
-    assert {
+    values = {
         key: field.value
         for key, field in issue_creation.org_fields.read_org_fields(
             ref, client=github
         ).items()
-    } == {"ID": _REQUEST, "Status": "Todo", "Priority": "High", "Readiness": "Ready"}
+    }
+    assert UUID(cast("str", values.pop("ID"))).version == 7
+    assert values == expected
 
 
 def test_create_sets_the_id_and_files_the_issue_under_work(
@@ -430,14 +443,14 @@ def test_create_dry_run_prints_the_planned_writes(
     work = preview["work"]
     assert work["add_item"]["variables"]["project"] == "PVT_work"
     [status] = work["set_fields"]
-    assert status["variables"]["value"] == {"singleSelectOptionId": "O_BACKLOG"}
+    assert status["variables"]["value"] == {"singleSelectOptionId": "WORK_Backlog"}
     assert "POST /issues" not in github.calls
     assert not (tmp_path / "journal").exists()
 
 
 @pytest.mark.parametrize(
     ("setting", "message"),
-    [("work_title", "no Work project"), ("backlog_option", "no Status option")],
+    [("work_title", "no Work project"), ("work_options", "no Status option")],
 )
 def test_create_refuses_missing_work_configuration(
     create_args: list[str],
@@ -446,7 +459,7 @@ def test_create_refuses_missing_work_configuration(
     setting: str,
     message: str,
 ) -> None:
-    setattr(github, setting, "Other")
+    setattr(github, setting, "Other" if setting == "work_title" else ["Other"])
     assert issue_creation.main(create_args, _PROG) == 1
     assert message in capsys.readouterr().err
     assert "POST /issues" not in github.calls
