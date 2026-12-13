@@ -3,6 +3,8 @@
 import argparse
 import os
 import subprocess  # nosec B404
+import sys
+from pathlib import Path
 
 from tbhbdev.install import cli_build, supervise, version_check
 from tbhbdev.install.arguments import build_parser
@@ -10,6 +12,7 @@ from tbhbdev.install.check_tools import install_check_tools
 from tbhbdev.install.config import install_config
 from tbhbdev.install.designs import install_designs_root
 from tbhbdev.install.git.hooks import install_git_hooks
+from tbhbdev.install.hooks import HookProgram, HookPrograms
 from tbhbdev.install.model import HARNESSES
 from tbhbdev.install.session import session_start
 from tbhbdev.install.shims import (
@@ -68,9 +71,20 @@ def main(argv: list[str], prog: str) -> int:
 
 
 def install_harness_hooks(*, dry_run: bool, refresh: bool = False) -> int:
+    # Keep using the live symlink when an upgrade refreshes hooks from a build.
+    live = Path.home() / ".local/bin/tbhbdev"
+    entry = Path(sys.argv[0])
+    program: HookProgram
+    if live.is_file():
+        program = str(live.absolute())
+    elif entry.name == "tbhbdev":
+        program = str(entry.absolute())
+    else:
+        program = (sys.executable, "-I", "-m", "tbhbdev")
     memory_program = next_program()
     if memory_program is None:
         print("memory guard: skipped because tbhbdev-next is not installed")
+    programs = HookPrograms(cli=program, memory=memory_program)
     status = 0
     for harness in HARNESSES:
         status |= install_config(
@@ -78,6 +92,6 @@ def install_harness_hooks(*, dry_run: bool, refresh: bool = False) -> int:
             os.environ,
             dry_run=dry_run,
             refresh=refresh,
-            memory_program=memory_program,
+            programs=programs,
         )
     return status

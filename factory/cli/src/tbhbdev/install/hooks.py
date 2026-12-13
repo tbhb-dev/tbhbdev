@@ -1,6 +1,8 @@
 """Hook registrations for Claude Code, Codex and Antigravity."""
 
 import shlex
+from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -8,7 +10,6 @@ if TYPE_CHECKING:
 
 
 MARK = "# tbhbdev install"
-MEMORY_PROGRAM = "tbhbdev-next"
 AGY_MEMORY_GROUP = "tbhbdev-memory"
 AGY_EDITS = (
     "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content"
@@ -18,6 +19,19 @@ AGY_PR_TIMEOUT = 120
 HARNESS_TIMEOUT = 10
 # Write out the default so the Codex trust hash covers the on-disk command.
 CODEX_TIMEOUT = 600
+
+type HookProgram = str | tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class HookPrograms:
+    """The CLI invocations for ordinary hooks and the optional memory guard."""
+
+    cli: HookProgram = "tbhbdev"
+    memory: str | None = "tbhbdev-next"
+
+
+DEFAULT_PROGRAMS = HookPrograms()
 
 
 def ours(entry: object) -> bool:
@@ -29,12 +43,17 @@ def ours(entry: object) -> bool:
     return isinstance(text, str) and text.endswith(f" {MARK}")
 
 
-def command(args: str, *, program: str = "tbhbdev") -> str:
+def command(args: str, *, program: HookProgram = "tbhbdev") -> str:
     """A marked harness hook command."""
-    return f"{shlex.quote(program)} {args} {MARK}"
+    invocation = (
+        shlex.quote(program) if isinstance(program, str) else shlex.join(program)
+    )
+    return f"{invocation} {args} {MARK}"
 
 
-def handler(args: str, timeout: int | None = None, *, program: str = "tbhbdev") -> JSON:
+def handler(
+    args: str, timeout: int | None = None, *, program: HookProgram = "tbhbdev"
+) -> JSON:
     """One command hook handler."""
     entry: JSON = {"type": "command", "command": command(args, program=program)}
     if timeout is not None:
@@ -49,7 +68,9 @@ def group(matcher: str | None, *handlers: JSON) -> JSON:
     return entry
 
 
-def stop_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]]:
+def stop_hooks(
+    harness: str, *, program: HookProgram = "tbhbdev"
+) -> dict[str, list[JSON]]:
     """The Stop event shared by the user and private run configurations."""
     timeout = {
         "claude": HARNESS_TIMEOUT,
@@ -86,128 +107,127 @@ def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]
     }
 
 
-def claude_hooks(
-    *, memory_program: str | None = MEMORY_PROGRAM
-) -> dict[str, list[JSON]]:
+def claude_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> dict[str, list[JSON]]:
     """Claude Code's hooks, the ones the tbhb-dev repositories used to carry."""
-    record = handler("identity record claude")
-    guard = handler("state-guard", HARNESS_TIMEOUT)
+    hook = partial(handler, program=programs.cli)
+    record = hook("identity record claude")
+    guard = hook("state-guard", HARNESS_TIMEOUT)
     events = {
-        **stop_hooks("claude"),
+        **stop_hooks("claude", program=programs.cli),
         "SessionStart": [
             group(
                 None,
-                handler("install --hook"),
+                hook("install --hook"),
                 record,
                 guard,
-                handler("session-context", HARNESS_TIMEOUT),
+                hook("session-context", HARNESS_TIMEOUT),
             )
         ],
         "SubagentStart": [group(None, record)],
         "PreToolUse": [
             group("Bash|Agent", record),
-            group("Bash", handler("guard-gh-pr")),
-            group("Bash", handler("guard-op")),
-            group("Write|Edit|MultiEdit|NotebookEdit", handler("guard-op")),
-            group("Bash", handler("guard-gh-poll")),
-            group("Write|Edit|MultiEdit|NotebookEdit", handler("guard-gh-poll")),
-            group("Write|Edit|MultiEdit|NotebookEdit|Bash", handler("guard-scripts")),
+            group("Bash", hook("guard-gh-pr")),
+            group("Bash", hook("guard-op")),
+            group("Write|Edit|MultiEdit|NotebookEdit", hook("guard-op")),
+            group("Bash", hook("guard-gh-poll")),
+            group("Write|Edit|MultiEdit|NotebookEdit", hook("guard-gh-poll")),
+            group("Write|Edit|MultiEdit|NotebookEdit|Bash", hook("guard-scripts")),
             group("Bash|Write|Edit", guard),
-            group("Bash", handler("guard-gh-config-dir")),
-            group("Agent", handler("guard-agent-model")),
+            group("Bash", hook("guard-gh-config-dir")),
+            group("Agent", hook("guard-agent-model")),
         ],
         "PostToolUse": [
             group("Write|Edit|MultiEdit|NotebookEdit|Bash", record),
-            group("Write|Edit|MultiEdit", handler("pr hook claude")),
+            group("Write|Edit|MultiEdit", hook("pr hook claude")),
         ],
         "PostToolUseFailure": [group("Bash", record)],
         "PostModelSwitch": [group(None, record)],
     }
-    if memory_program is not None:
+    if programs.memory is not None:
         events["PreToolUse"].append(
             group(
                 "Write|Edit|MultiEdit|NotebookEdit|Bash",
-                memory_guard("claude", HARNESS_TIMEOUT, program=memory_program),
+                memory_guard("claude", HARNESS_TIMEOUT, program=programs.memory),
             )
         )
     return events
 
 
-def codex_hooks(
-    *, memory_program: str | None = MEMORY_PROGRAM
-) -> dict[str, list[JSON]]:
+def codex_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> dict[str, list[JSON]]:
     """Codex's hooks, the ones the tbhb-dev repositories used to carry."""
-    record = handler("identity record codex", CODEX_TIMEOUT)
+    hook = partial(handler, program=programs.cli)
+    record = hook("identity record codex", CODEX_TIMEOUT)
     events = {
-        **stop_hooks("codex"),
+        **stop_hooks("codex", program=programs.cli),
         "SessionStart": [group(None, record)],
         "SubagentStart": [group(None, record)],
         "PostToolUse": [
             group("apply_patch", record),
-            group("apply_patch", handler("pr hook codex", CODEX_TIMEOUT)),
+            group("apply_patch", hook("pr hook codex", CODEX_TIMEOUT)),
         ],
         "PreToolUse": [
-            group("^Bash$", handler("guard-gh-pr", CODEX_TIMEOUT)),
-            group("^Bash$", handler("guard-gh-poll", CODEX_TIMEOUT)),
-            group("^Bash$", handler("guard-scripts", CODEX_TIMEOUT)),
-            group("^apply_patch$", handler("guard-scripts", CODEX_TIMEOUT)),
-            group("^(Bash|shell)$", handler("guard-op", CODEX_TIMEOUT)),
-            group("apply_patch", handler("guard-op", CODEX_TIMEOUT)),
-            group("^Bash$", handler("guard-gh-config-dir", CODEX_TIMEOUT)),
+            group("^Bash$", hook("guard-gh-pr", CODEX_TIMEOUT)),
+            group("^Bash$", hook("guard-gh-poll", CODEX_TIMEOUT)),
+            group("^Bash$", hook("guard-scripts", CODEX_TIMEOUT)),
+            group("^apply_patch$", hook("guard-scripts", CODEX_TIMEOUT)),
+            group("^(Bash|shell)$", hook("guard-op", CODEX_TIMEOUT)),
+            group("apply_patch", hook("guard-op", CODEX_TIMEOUT)),
+            group("^Bash$", hook("guard-gh-config-dir", CODEX_TIMEOUT)),
         ],
     }
-    if memory_program is not None:
+    if programs.memory is not None:
         events["PreToolUse"].append(
             group(
                 "^(apply_patch|Bash|shell)$",
-                memory_guard("codex", CODEX_TIMEOUT, program=memory_program),
+                memory_guard("codex", CODEX_TIMEOUT, program=programs.memory),
             )
         )
     return events
 
 
-def agy_hooks(*, memory_program: str | None = MEMORY_PROGRAM) -> JSON:
+def agy_hooks(*, programs: HookPrograms = DEFAULT_PROGRAMS) -> JSON:
     """Antigravity's named hook groups, the ones the repositories used to carry."""
-    record = handler("identity record antigravity", AGY_TIMEOUT)
+    hook = partial(handler, program=programs.cli)
+    record = hook("identity record antigravity", AGY_TIMEOUT)
     named: JSON = {
-        "tbhbdev-run-stop": stop_hooks("antigravity"),
+        "tbhbdev-run-stop": stop_hooks("antigravity", program=programs.cli),
         "tbhbdev-identity": {
-            "SessionStart": [handler("identity record antigravity")],
+            "SessionStart": [hook("identity record antigravity")],
             "PreToolUse": [group("run_command", record)],
             "PostToolUse": [group(AGY_EDITS, record)],
         },
         "tbhbdev-op-account": {
             "PreToolUse": [
-                group("run_command", handler("guard-op", AGY_TIMEOUT)),
-                group(AGY_EDITS, handler("guard-op", AGY_TIMEOUT)),
+                group("run_command", hook("guard-op", AGY_TIMEOUT)),
+                group(AGY_EDITS, hook("guard-op", AGY_TIMEOUT)),
             ],
         },
         "tbhbdev-pull-request": {
-            "PreToolUse": [group("run_command", handler("guard-gh-pr", AGY_TIMEOUT))],
+            "PreToolUse": [group("run_command", hook("guard-gh-pr", AGY_TIMEOUT))],
             "PostToolUse": [
-                group(AGY_EDITS, handler("pr hook antigravity", AGY_PR_TIMEOUT))
+                group(AGY_EDITS, hook("pr hook antigravity", AGY_PR_TIMEOUT))
             ],
         },
         "tbhbdev-gh-poll": {
-            "PreToolUse": [group("run_command", handler("guard-gh-poll", AGY_TIMEOUT))],
+            "PreToolUse": [group("run_command", hook("guard-gh-poll", AGY_TIMEOUT))],
         },
         "tbhbdev-gh-config-dir": {
             "PreToolUse": [
-                group("run_command", handler("guard-gh-config-dir", AGY_TIMEOUT))
+                group("run_command", hook("guard-gh-config-dir", AGY_TIMEOUT))
             ],
         },
         "tbhbdev-scripts": {
             "PreToolUse": [
-                group("run_command|write_file", handler("guard-scripts", AGY_TIMEOUT))
+                group("run_command|write_file", hook("guard-scripts", AGY_TIMEOUT))
             ],
         },
     }
-    if memory_program is not None:
+    if programs.memory is not None:
         named[AGY_MEMORY_GROUP] = {
             "PreToolUse": [
                 group(
                     f"run_command|add_ad_hoc_note|{AGY_EDITS}",
-                    memory_guard("antigravity", AGY_TIMEOUT, program=memory_program),
+                    memory_guard("antigravity", AGY_TIMEOUT, program=programs.memory),
                 )
             ],
         }
