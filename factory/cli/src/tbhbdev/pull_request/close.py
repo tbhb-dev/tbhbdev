@@ -326,15 +326,23 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
         msg = f"Refused issue: {args.type} requires a parent (count 0)"
         raise content.Refused(msg)
     title: str = " ".join(args.title.splitlines())
-    kind = args.type.casefold()
     if body.lstrip().startswith("#"):
-        if kind not in vet.WORK_VARIANTS:
-            print(f"no schema check for type {args.type}", file=sys.stderr)
-            return
-        draft = body if body.lstrip().startswith("# ") else f"# {title}\n\n{body}"
-        if findings := vet.lint(draft, kind).refusals:
-            raise content.Refused("\n".join(map(vet.format_refusal, findings)))
+        validate_markdown_issue(args.type, title, body)
+    else:
+        validate_staged_issue(args, title, body)
+
+
+def validate_markdown_issue(issue_type: str, title: str, body: str) -> None:
+    kind = issue_type.casefold()
+    if kind not in vet.WORK_VARIANTS:
+        print(f"no schema check for type {issue_type}", file=sys.stderr)
         return
+    draft = body if body.lstrip().startswith("# ") else f"# {title}\n\n{body}"
+    if findings := vet.lint(draft, kind).refusals:
+        raise content.Refused("\n".join(map(vet.format_refusal, findings)))
+
+
+def validate_staged_issue(args: argparse.Namespace, title: str, body: str) -> None:
     if args.type not in issue_import.TYPES:
         print(f"no schema check for type {args.type}", file=sys.stderr)
         return
