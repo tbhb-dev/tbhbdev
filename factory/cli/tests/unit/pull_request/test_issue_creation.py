@@ -551,3 +551,42 @@ def test_create_refuses_invalid_options(
     with pytest.raises(SystemExit, match=r"^2$"):
         issue_creation.main([*create_args, *flags], _PROG)
     assert message in capsys.readouterr().err
+
+
+def test_create_change_validates_prose_with_vet(
+    create_args: list[str],
+    github: FakeGitHub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
+) -> None:
+    lint = mocker.patch.object(
+        issue_creation.close.vet,
+        "lint",
+        return_value=issue_creation.close.vet.CheckResult(),
+    )
+    prose = (
+        "## Change\n\nInstall the new certificate and reload the proxy service.\n\n"
+        "## Rollback\n\nRestore the previous certificate and reload the proxy.\n\n"
+        "## Approver\n\nThe operations lead approved this rotation.\n"
+    )
+    body = tmp_path / "body.md"
+    body.write_text(prose, encoding="utf-8")
+    args = [arg.replace("Chore", "Change") for arg in create_args]
+    assert issue_creation.main([*args, "--dry-run"], _PROG) == 0
+    preview = cast("Json", _receipt(capsys)["preview"])
+    assert preview["type"] == "Change"
+    assert cast("str", preview["body"]).partition("\n\n<!--")[0] == prose
+    lint.assert_called_once_with(f"# Send reports to readers\n\n{prose}", "change")
+
+    lint.return_value = issue_creation.close.vet.CheckResult(
+        (
+            issue_creation.close.vet.Finding(
+                "cue", "blocks.approver", "field is required but not present"
+            ),
+        )
+    )
+    body.write_text("Plain text without headings.\n", encoding="utf-8")
+    assert issue_creation.main([*args, "--dry-run"], _PROG) == 1
+    assert "blocks.approver" in capsys.readouterr().err
+    assert not any(call.startswith("POST ") for call in github.calls)

@@ -27,6 +27,7 @@ func TestIssueSelection(t *testing.T) {
 	for _, testCase := range []struct {
 		variant, file, body string
 	}{
+		{"Change", "issue.change.cue", body},
 		{"Chore", "issue.chore.cue", body},
 		{"Defect", "issue.defect.cue", body},
 		{"Epic", "issue.epic.cue", body},

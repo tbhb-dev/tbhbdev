@@ -39,7 +39,7 @@ func TestPathsFindEveryFileASelectionNames(t *testing.T) {
 	names := []string{
 		"core.cue", "issue.cue", "taxonomy.cue", "review.cue",
 		"issue-sections.cue", "issue-comment.work-note.cue",
-		"issue.chore.cue", "issue.defect.cue", "issue.epic.cue", "issue.feature.cue", "issue.imported.cue",
+		"issue.change.cue", "issue.chore.cue", "issue.defect.cue", "issue.epic.cue", "issue.feature.cue", "issue.imported.cue",
 		"issue.incident.cue", "issue.initiative.cue", "issue.research.cue", "issue.spike.cue", "issue.task.cue",
 	}
 

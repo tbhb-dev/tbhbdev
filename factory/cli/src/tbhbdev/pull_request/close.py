@@ -327,7 +327,9 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
         raise content.Refused(msg)
     title: str = " ".join(args.title.splitlines())
     kind = args.type.casefold()
-    if kind in vet.WORK_VARIANTS and body.lstrip().startswith("#"):
+    if kind in vet.WORK_VARIANTS and (
+        kind == "change" or body.lstrip().startswith("#")
+    ):
         draft = body if body.lstrip().startswith("# ") else f"# {title}\n\n{body}"
         if findings := vet.lint(draft, kind).refusals:
             raise content.Refused("\n".join(map(vet.format_refusal, findings)))
