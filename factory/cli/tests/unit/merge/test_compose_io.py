@@ -295,3 +295,23 @@ def test_a_missing_cue_stops_the_merge(mocker: MockerFixture) -> None:
     mocker.patch.object(cue_runtime, "resolve", autospec=True, side_effect=error)
     with pytest.raises(SystemExit, match="merge validation could not run: no cue"):
         message_of("## Why\n\nw\n")
+
+
+@pytest.mark.usefixtures("tools")
+def test_create_issue_body_round_trips_through_merge() -> None:
+    agent_body = f"{SECTIONS}\n{OPENED}\n{GEN}\n{ASSIST}\nIssue: owner/repo#42\n"
+    agent_msg = build_message("fix: x", 7, agent_body, kind="agent").text()
+    assert agent_msg.endswith(f"\n\n{GEN}\n{ASSIST}\nIssue: owner/repo#42\n")
+    assert read_back(agent_msg) == f"{GEN}\n{ASSIST}\nIssue: owner/repo#42\n"
+    assert check_message(agent_msg) == []
+
+    human_msg = build_message(
+        "fix: x", 7, f"{SECTIONS}\nIssue: owner/repo#42\n", kind="human"
+    ).text()
+    assert human_msg.endswith("\n\nIssue: owner/repo#42\n")
+    assert read_back(human_msg) == "Issue: owner/repo#42\n"
+
+    with pytest.raises(SystemExit, match="agent PR is missing final trailer paragraph"):
+        build_message("fix: x", 7, f"{SECTIONS}\nIssue: owner/repo#42\n", kind="agent")
+    with pytest.raises(SystemExit, match="invalid Issue trailer"):
+        build_message("fix: x", 7, f"{SECTIONS}\n{GEN}\nIssue: #42\n", kind="agent")

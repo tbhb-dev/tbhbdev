@@ -12,7 +12,7 @@ import (
 func TestName(t *testing.T) {
 	t.Parallel()
 
-	if version.Name != "github-metrics" {
-		t.Errorf("Name = %q, want %q", version.Name, "github-metrics")
+	if version.Name != "metrics" {
+		t.Errorf("Name = %q, want %q", version.Name, "metrics")
 	}
 }

@@ -309,7 +309,7 @@ func TestHzlLock(t *testing.T) {
 	image := "test/image@sha256:" + strings.Repeat("a", 64)
 	locks := map[string]signedLock{}
 	for _, environment := range []string{"hzl", "dqt", "prd"} {
-		payload := []byte(`{"environment":"` + environment + `","images":{"observability":"` + image + `","github-metrics":"` + image + `"}}`)
+		payload := []byte(`{"environment":"` + environment + `","images":{"observability":"` + image + `","metrics":"` + image + `"}}`)
 		locks["/lock/"+environment] = signedLock{Payload: payload, Signature: ed25519.Sign(key, payload)}
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -320,8 +320,8 @@ func TestHzlLock(t *testing.T) {
 	defer server.Close()
 	var calls []string
 	a := agent{config: config{Environment: "hzl", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL + "/lock/hzl",
-		Compose: map[string]string{"observability": "observability.yaml", "github-metrics": "github-metrics.yaml"},
-		Checks:  map[string]string{"observability": server.URL + "/version", "github-metrics": server.URL + "/version"}},
+		Compose: map[string]string{"observability": "observability.yaml", "metrics": "metrics.yaml"},
+		Checks:  map[string]string{"observability": server.URL + "/version", "metrics": server.URL + "/version"}},
 		rejectedDir: t.TempDir(),
 		docker: func(image string, args ...string) ([]byte, error) {
 			if args[0] != "inspect" && args[3] == "up" {
@@ -337,14 +337,14 @@ func TestHzlLock(t *testing.T) {
 		}
 	}
 	a.LockURL = server.URL + "/lock/hzl"
-	want := []string{"github-metrics:" + image, "observability:" + image}
+	want := []string{"metrics:" + image, "observability:" + image}
 	if err := a.reconcile(); err != nil || !slices.Equal(calls, want) {
 		t.Fatalf("reconcile() with an hzl lock = %v, applies = %v, want %v", err, calls, want)
 	}
 	response := httptest.NewRecorder()
 	a.serveApplied(response, nil)
 	var status map[string]result
-	if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil || len(status) != 2 || status["observability"].Image != image || status["github-metrics"].Check != "passed" {
+	if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil || len(status) != 2 || status["observability"].Image != image || status["metrics"].Check != "passed" {
 		t.Fatalf("applied status = %s, want every lock digest passed", response.Body)
 	}
 }

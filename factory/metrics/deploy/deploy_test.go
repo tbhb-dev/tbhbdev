@@ -14,7 +14,7 @@ import (
 
 const (
 	digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	image  = "registry.example/github-metrics@" + digest
+	image  = "registry.example/metrics@" + digest
 	helper = "registry.example/helper@" + digest
 	resolv = "resolv.conf"
 )
@@ -139,7 +139,7 @@ func TestUpStartsCompose(t *testing.T) {
 	envFile, err := root.ReadFile("envfile")
 	must(t, err)
 
-	want := "GITHUB_METRICS_IMAGE=" + image + "\nRECEIVER_RESOLV_CONF=" + dir + "/" + resolv + "\n"
+	want := "METRICS_IMAGE=" + image + "\nRECEIVER_RESOLV_CONF=" + dir + "/" + resolv + "\n"
 	if string(envFile) != want {
 		t.Errorf("env file = %q, want %q", envFile, want)
 	}
@@ -245,15 +245,15 @@ func TestComposeMountsKeyOnlyInReceiver(t *testing.T) {
 	}
 }
 
-func TestComposeProbesThePathThePreviousImageShips(t *testing.T) {
+func TestComposeProbesMetricsBinary(t *testing.T) {
 	t.Parallel()
 
 	raw, err := os.ReadFile("compose.yaml")
 	must(t, err)
 
-	want := `test: ["CMD", "/github-metrics", "-healthcheck"]`
+	want := `test: ["CMD", "/tbhbdev-metrics", "-healthcheck"]`
 	if !strings.Contains(string(raw), want) {
-		t.Errorf("compose.yaml lacks %q, so a rollback leaves the receiver unhealthy", want)
+		t.Errorf("compose.yaml lacks %q", want)
 	}
 }
 

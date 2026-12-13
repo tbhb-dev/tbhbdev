@@ -32,7 +32,7 @@ def render() -> dict[str, Any]:
 
 def test_a_render_with_a_digest_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("IMAGE", IMAGE)
-    assert set(render()["services"]) == {"github-metrics"}
+    assert set(render()["services"]) == {"metrics"}
 
 
 @pytest.mark.parametrize(
@@ -53,36 +53,34 @@ def test_a_render_without_a_digest_fails(
 
 def test_the_service_is_hardened_and_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("IMAGE", IMAGE)
-    service = render()["services"]["github-metrics"]
+    service = render()["services"]["metrics"]
     assert service["read_only"] is True
     assert service["cap_drop"] == ["ALL"]
     assert service["security_opt"] == ["no-new-privileges:true"]
     assert {"mem_limit", "cpus", "pids_limit"} <= set(service)
     assert service["logging"]["driver"] == "journald"
-    assert service["logging"]["options"]["tag"] == "github-metrics"
+    assert service["logging"]["options"]["tag"] == "metrics"
 
 
 def test_the_service_is_reachable_for_health_and_resolves_upstream(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("IMAGE", IMAGE)
-    service = render()["services"]["github-metrics"]
+    service = render()["services"]["metrics"]
     assert service["ports"] == ["127.0.0.1:8080:8080"]
     assert "./.secrets/resolv.conf:/etc/resolv.conf:ro" in service["volumes"]
 
 
-def test_the_probe_runs_in_the_previous_image_for_a_rollback(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_probe_runs_the_metrics_binary(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("IMAGE", IMAGE)
-    service = render()["services"]["github-metrics"]
-    assert service["healthcheck"]["test"] == ["CMD", "/github-metrics", "-healthcheck"]
+    service = render()["services"]["metrics"]
+    assert service["healthcheck"]["test"] == ["CMD", "/tbhbdev-metrics", "-healthcheck"]
 
 
 def test_the_repository_scope_comes_from_the_env_file_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("IMAGE", IMAGE)
-    service = render()["services"]["github-metrics"]
-    assert service["env_file"] == "./.secrets/github-metrics.env"
+    service = render()["services"]["metrics"]
+    assert service["env_file"] == "./.secrets/metrics.env"
     assert "TBHBDEV_GITHUB_METRICS_REPOSITORIES" not in service["environment"]

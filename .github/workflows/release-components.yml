@@ -112,9 +112,6 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
-          # The metrics service moved from factory/github-metrics to factory/metrics.
-          # A RELEASE_COMPONENTS value that still names the old path releases the new one.
-          COMPONENTS=${COMPONENTS//factory\/github-metrics/factory\/metrics}
           for component in factory/web factory/bff factory/deploy; do
             if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
           done
@@ -409,7 +406,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          for service in db api workflows events web bff-web github-metrics metrics; do
+          for service in db api workflows events web bff-web metrics; do
             pkg="tbhbdev-$service"
             if gh api "/orgs/$OWNER/packages/container/$pkg" >/dev/null 2>&1; then
               gh api --method DELETE "/orgs/$OWNER/packages/container/$pkg"

@@ -2,18 +2,18 @@
 # Copyright Tony Burns
 
 ---
-# Start this Compose project with deploy/up.sh, which sets GITHUB_METRICS_IMAGE
+# Start this Compose project with deploy/up.sh, which sets METRICS_IMAGE
 # to an image digest and RECEIVER_RESOLV_CONF to the checked resolver file.
 # Set REGISTRY_CACHE_HOST and METRICS_NETWORK in .env beside this file.
 #
 # The webhook secret and tunnel token are files in secrets/. The App private key
 # reaches the receiver only through secrets/runtime/github_app_key, the copy
 # up.sh publishes with mode 400 and owner 65532:65532.
-name: github-metrics
+name: metrics
 
 services:
   receiver:
-    image: ${GITHUB_METRICS_IMAGE:?start with deploy/up.sh, which sets the image digest}
+    image: ${METRICS_IMAGE:?start with deploy/up.sh, which sets the image digest}
     user: "65532:65532"
     read_only: true
     cap_drop: [ALL]
@@ -22,7 +22,7 @@ services:
     restart: unless-stopped
     environment:
       LISTEN_ADDR: ":8080"
-      STORE_FILE: /var/lib/github-metrics/store.db
+      STORE_FILE: /var/lib/metrics/store.db
       WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
       GITHUB_APP_KEY_FILE: /run/secrets/github_app_key
       TBHBDEV_GITHUB_METRICS_REPOSITORIES: ${TBHBDEV_GITHUB_METRICS_REPOSITORIES:?set it in .env}
@@ -32,7 +32,7 @@ services:
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-}
       TBHB_TELEMETRY_ALLOW_HOSTS: ${TBHB_TELEMETRY_ALLOW_HOSTS:-}
     volumes:
-      - store:/var/lib/github-metrics
+      - store:/var/lib/metrics
       - ${RECEIVER_RESOLV_CONF:?start with deploy/up.sh, which checks the resolver file}:/etc/resolv.conf:ro
     secrets:
       - webhook_secret
@@ -41,9 +41,7 @@ services:
       - edge
       - metrics
     healthcheck:
-      # Rollback reuses this file with the previous image, which ships only
-      # /github-metrics. The current image links that path to /tbhbdev-metrics.
-      test: ["CMD", "/github-metrics", "-healthcheck"]
+      test: ["CMD", "/tbhbdev-metrics", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3

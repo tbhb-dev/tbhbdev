@@ -6,4 +6,4 @@
 package version
 
 // Name is the service name.
-const Name = "github-metrics"
+const Name = "metrics"

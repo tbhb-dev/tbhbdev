@@ -40,7 +40,7 @@ def test_template_matches_draft_policy(tmp_path: Path) -> None:
     policy = tomllib.loads((ROOT / ".github/pull-request-sections.toml").read_text())
     template = (ROOT / ".github/PULL_REQUEST_TEMPLATE.md").read_text()
     guidance = re.findall(
-        r"^## (.+)\n\n<!-- (Required|Optional), at most (\d+) words",
+        r"^## (.+)\n+<!--\s*(Required|Optional),\s*at most (\d+) words\b",
         template,
         re.MULTILINE,
     )

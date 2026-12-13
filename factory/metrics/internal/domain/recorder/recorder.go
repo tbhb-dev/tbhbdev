@@ -145,7 +145,7 @@ func New(
 	var recorder Recorder
 
 	recorder.ledger, recorder.pushRecords, recorder.log, recorder.now = ledger, records, log, time.Now
-	recorder.tracer = noop.NewTracerProvider().Tracer("github-metrics")
+	recorder.tracer = noop.NewTracerProvider().Tracer("metrics")
 
 	for _, option := range options {
 		option(&recorder)

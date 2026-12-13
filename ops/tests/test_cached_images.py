@@ -44,7 +44,7 @@ NON_UPSTREAM_PULLS = {
         "${IMAGE:?Set IMAGE to the workflows image pinned by SHA-256 digest}"
     },
     "factory/metrics/deploy/compose.yaml": {
-        "${GITHUB_METRICS_IMAGE:?start with deploy/up.sh, which sets the image digest}",
+        "${METRICS_IMAGE:?start with deploy/up.sh, which sets the image digest}",
     },
 }
 

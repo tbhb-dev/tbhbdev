@@ -52,7 +52,7 @@ const (
 	requestTimeout = 2 * budget.MaxReset
 
 	apiVersion = "2022-11-28"
-	userAgent  = "github-metrics"
+	userAgent  = "metrics"
 )
 
 // ErrGaveUp is wrapped by the error of a Get that used every attempt.

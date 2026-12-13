@@ -1,5 +1,5 @@
 # Edge rules for the host names the Bazel cache, Go vanity import and awrel
-# Workers answer on, and the events tunnel. The github-metrics host is listed
+# Workers answer on, and the events tunnel. The metrics host is listed
 # only in the API host rule. Requests a Worker would refuse anyway stop here,
 # so most drive-bys never run a Worker.
 locals {
@@ -11,7 +11,7 @@ locals {
   github_metrics_hosts = var.github_metrics_hosts
 
   # Served by a tunnel and CNAME created by admin-vm outside this repository,
-  # like github-metrics.
+  # like metrics.
   events_hosts = var.events_hosts
 
   cache_host_match  = "http.host in {${join(" ", formatlist("\"%s\"", local.cache_hosts))}}"

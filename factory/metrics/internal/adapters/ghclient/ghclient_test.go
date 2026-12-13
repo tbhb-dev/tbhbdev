@@ -86,7 +86,7 @@ func TestGetSendsHeaders(t *testing.T) {
 		}
 
 		if req.Header.Get("X-Github-Api-Version") == "" || req.Header.Get("Accept") == "" ||
-			req.Header.Get("User-Agent") != "github-metrics" {
+			req.Header.Get("User-Agent") != "metrics" {
 			t.Error("missing version, accept or user agent header")
 		}
 

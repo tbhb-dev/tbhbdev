@@ -7,7 +7,7 @@ On the production container host, Compose runs the service and the tunnel connec
 | Element | Setting |
 | --- | --- |
 | Image | Distroless static, non-root, one Go binary, referenced by digest |
-| Filesystem | Read-only root, one writable volume at `/var/lib/github-metrics` |
+| Filesystem | Read-only root, one writable volume at `/var/lib/metrics` |
 | Network | Off the host network. The tunnel connector makes only outbound connections |
 | Secrets | Read-only files. The service gets the webhook secret and the App private key. The connector gets the tunnel token |
 | Configuration | Environment variables set the App ID, the installation ID, the listen addresses, the schedule, and the collector endpoint |
@@ -33,11 +33,11 @@ Set `RECEIVER_RESOLV_CONF`, which `up.sh` requires, to the path of an existing, 
 
 Mounting this file in the receiver replaces Docker's embedded DNS for that container. Set the receiver's collector endpoint to an IP address so the receiver can send metrics to the collector.
 
-With `GITHUB_METRICS_IMAGE` and `METRICS_NETWORK` also set, run `docker compose -f deploy/compose.yaml config` to review the mount and environment settings without reading the key. Check that only the receiver mounts `github_app_key`, that its source ends in `secrets/runtime/github_app_key`, and that `GITHUB_APP_KEY_FILE` names `/run/secrets/github_app_key`. This command checks configuration, not file access. Run the helper on the deployment host before starting the containers.
+With `METRICS_IMAGE` and `METRICS_NETWORK` also set, run `docker compose -f deploy/compose.yaml config` to review the mount and environment settings without reading the key. Check that only the receiver mounts `github_app_key`, that its source ends in `secrets/runtime/github_app_key`, and that `GITHUB_APP_KEY_FILE` names `/run/secrets/github_app_key`. This command checks configuration, not file access. Run the helper on the deployment host before starting the containers.
 
 ## Moving a host from the old path
 
-A host that deployed from `factory/github-metrics/deploy/` needs its ignored local files `.env` and `secrets/` moved to `factory/metrics/deploy/` before `deploy/up.sh` runs, because the rename leaves them behind and the launcher reads them beside the script. Keep the modes and owners of `secrets/`. Set the `RELEASE_COMPONENTS` repository variable to name `factory/metrics` in place of `factory/github-metrics`.
+Set the `RELEASE_COMPONENTS` repository variable to include `factory/metrics`. Before deploying, stop the old Compose project without removing its volumes. Copy the contents of its store volume into the new project's store volume, preserving ownership and permissions. Move the local `.env` and `secrets/` to `factory/metrics/deploy/` if using the launcher, or rename the host application's environment file to `.secrets/metrics.env` if using the host Compose file. Roll back the Compose file and image together.
 
 ## Service configuration
 

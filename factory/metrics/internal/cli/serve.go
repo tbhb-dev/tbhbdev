@@ -67,7 +67,7 @@ func run(ctx context.Context, settings Settings, version string, log *slog.Logge
 
 	stdout := log
 
-	log, shutdownLogs, err := telemetry.NewLogger(ctx, "github-metrics", version, settings.Metrics, stdout.Handler())
+	log, shutdownLogs, err := telemetry.NewLogger(ctx, "metrics", version, settings.Metrics, stdout.Handler())
 	if err != nil {
 		return errors.Join(err, repo.Close())
 	}
@@ -102,7 +102,7 @@ func serve(
 
 	relay := new(exportRelay)
 
-	shutdownTelemetry, meter, err := telemetry.Setup(ctx, "github-metrics", version, metrics, relay)
+	shutdownTelemetry, meter, err := telemetry.Setup(ctx, "metrics", version, metrics, relay)
 	if err != nil {
 		return fmt.Errorf("set up telemetry: %w", err)
 	}

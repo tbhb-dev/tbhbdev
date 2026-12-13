@@ -103,7 +103,7 @@ $docker_cmd run --rm --network none --log-driver none \
 
 env_file=$(mktemp)
 trap 'rm -f "$env_file"' EXIT
-printf 'GITHUB_METRICS_IMAGE=%s\nRECEIVER_RESOLV_CONF=%s\n' "$image" "$resolv" >"$env_file"
+printf 'METRICS_IMAGE=%s\nRECEIVER_RESOLV_CONF=%s\n' "$image" "$resolv" >"$env_file"
 
 set -- -f "$deploy_dir/compose.yaml" --env-file "$env_file" up -d --force-recreate "$@"
 if [ -f "$deploy_dir/.env" ]; then
