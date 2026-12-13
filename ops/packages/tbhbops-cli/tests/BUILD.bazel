@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@rules_python//python:defs.bzl", "py_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//ops/packages:pytest.bzl", "ops_py_test")
 
@@ -9,7 +8,7 @@ load("//ops/packages:pytest.bzl", "ops_py_test")
 # gazelle:python_generation_mode package
 # gazelle:python_generation_mode_per_package_require_test_entry_point false
 # gazelle:python_resolve_sibling_imports true
-# gazelle:python_ignore_dependencies test_o11y_cli,test_o11y_cli_render,test_o11y_cli_validate,pytest_mock
+# gazelle:python_ignore_dependencies pytest_mock
 # gazelle:map_kind py_test ops_py_test //ops/packages:pytest.bzl
 # gazelle:exclude integration
 # gazelle:exclude testdata
@@ -54,24 +53,6 @@ filegroup(
     name = "o11y_testdata",
     srcs = glob(["testdata/**"]),
     visibility = ["//ops/packages/tbhbops-cli/tests:__subpackages__"],
-)
-
-py_library(
-    name = "o11y_test_helpers",
-    srcs = [
-        "test_o11y_admin_http.py",
-        "test_o11y_cli.py",
-        "test_receipt.py",
-    ],
-    imports = ["."],
-    visibility = ["//ops/packages/tbhbops-cli/tests:__subpackages__"],
-    deps = [
-        "//ops/packages/tbhbops-cli/src",
-        "//ops/packages/tbhbops-cli/src/tbhbops_cli/testing",
-        "//ops/packages/tbhbops/src",
-        "@cli_pip//pytest",
-        "@cli_pip//pyyaml",
-    ],
 )
 
 # The Python files of this package, for //:format_test.
