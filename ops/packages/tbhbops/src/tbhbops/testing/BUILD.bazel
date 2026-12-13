@@ -9,9 +9,21 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 repo_files()
 
 py_library(
+    name = "bazel_test_io",
+    testonly = True,
+    srcs = ["bazel_test_io.py"],
+    imports = ["../.."],
+    visibility = ["//ops/packages:__subpackages__"],
+    deps = ["@cli_pip//pytest"],
+)
+
+py_library(
     name = "testing",
     testonly = True,
-    srcs = glob(["*.py"]),
+    srcs = glob(
+        ["*.py"],
+        exclude = ["bazel_test_io.py"],
+    ),
     imports = ["../.."],
     visibility = ["//ops/packages/tbhbops/tests:__subpackages__"],
     deps = [

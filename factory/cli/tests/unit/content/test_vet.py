@@ -7,7 +7,9 @@ lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cue_runtime
 from tbhbdev.content import vet
-from tbhbdev.content.model import normalize
+from tbhbdev.content.issue.edit import IssueEdit, _patch_sections, edit_issue
+from tbhbdev.content.issue_client import IssueRef
+from tbhbdev.content.model import Refused, normalize
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 lazy from tbhbdev.support.json import JSON
 
@@ -515,3 +517,69 @@ def test_non_defect_cannot_be_unverified() -> None:
         ),
     )
     assert vet.guide(result.refusals[0]).startswith("Use Draft")
+
+
+def test_patch_sections_removes_empty_sections() -> None:
+    prose = (
+        "## Outcome\n\nDone.\n\n"
+        "## Acceptance criteria\n\n- Criteria one.\n\n"
+        "## Verification\n\n- Run test.\n"
+    )
+    assert _patch_sections(prose, {"Acceptance criteria": ""}) == (
+        "## Outcome\n\nDone.\n\n## Verification\n\n- Run test.\n"
+    )
+    assert (
+        _patch_sections(prose, {"Outcome": "   ", "Verification": "", "Missing": ""})
+        == "## Acceptance criteria\n\n- Criteria one.\n"
+    )
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_edit_issue_retype_epic_to_chore_removes_forbidden_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
+    ref = IssueRef("example", "demo", 7)
+    epic: JSON = {
+        "number": 7,
+        "title": "Update build configuration",
+        "type": {"name": "Epic"},
+        "labels": [{"name": "area:cli"}],
+        "assignees": [],
+        "version": 1,
+        "body": (
+            "## Outcome\n\n"
+            "Build configuration stays current across targets.\n\n"
+            "## Context\n\n"
+            "Retype check.\n\n"
+            "## Acceptance criteria\n\n"
+            "- Configuration builds cleanly.\n\n"
+            "## Verification\n\n"
+            "- V1: Run `bazelisk test //factory/cli/...` and confirm it passes.\n"
+        ),
+    }
+
+    class _Client:
+        def rest(self, method: str, path: str, payload: JSON | None = None) -> JSON:
+            assert method == "GET"
+            assert payload is None
+            if path == "/repos/example/demo":
+                return {"full_name": "example/demo", "visibility": "private"}
+            return epic
+
+        def graphql(self, *_a: object, **_kw: object) -> JSON:
+            return {}
+
+    client = _Client()
+    with pytest.raises(Refused, match="acceptance-criteria"):
+        edit_issue(ref, IssueEdit(issue_type="Chore"), client=client, dry_run=True)
+
+    dry = edit_issue(
+        ref,
+        IssueEdit(issue_type="Chore", sections={"Acceptance criteria": ""}),
+        client=client,
+        dry_run=True,
+    )
+    assert dry["changed_keys"] == ["body", "type"]
+    payload = cast("JSON", dry["payload"])
+    assert "## Acceptance criteria" not in str(payload["body"])

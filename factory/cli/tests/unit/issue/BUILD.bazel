@@ -9,7 +9,6 @@ package(default_testonly = True)
 # Listed for the test double scan only: these tests fail the type check or pylint, so package_files leaves them out.
 exports_files([
     "test_edit.py",
-    "test_move_touches.py",
     "test_rehearse.py",
     "test_undo.py",
 ])
@@ -26,7 +25,6 @@ filegroup(
         ["*.py"],
         exclude = [
             "test_edit.py",
-            "test_move_touches.py",
             "test_rehearse.py",
             "test_undo.py",
         ],
@@ -57,22 +55,6 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
-    name = "test_move_touches",
-    srcs = ["test_move_touches.py"],
-    imports = ["../.."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content/issue:edit",
-        "//factory/cli/src/tbhbdev/support:vale",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
 

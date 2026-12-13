@@ -31,14 +31,6 @@ class ValeError(RuntimeError):
     """Vale or its configuration is missing or failed, so the text is unchecked."""
 
 
-class ValeUnavailableError(ValeError):
-    """No Vale configuration exists in the checkout or beside the package.
-
-    An installed wheel ships none, so outside a checkout the text cannot be
-    checked. Callers that run there may warn and go on.
-    """
-
-
 def parse_styles(text: str) -> list[str]:
     """The styles .vale.ini's ``BasedOnStyles`` lines name, in any section."""
     named: list[str] = []
@@ -82,26 +74,31 @@ def style_problem(top: Path) -> str | None:
     )
 
 
+def config_root() -> Path:
+    """The one checkout whose config, styles and tool pins Vale uses.
+
+    The working checkout wins when it holds any Vale config, so a half-present
+    one is refused rather than skipped. Otherwise the checkout this package
+    runs from serves, which lets an editable install check text from any
+    working directory. A wheel outside a checkout has neither, and Vale then
+    refuses the text.
+    """
+    top = tools.root()
+    if any((top / name).exists() for name in CONFIGS):
+        return top
+    return tools.root(Path(__file__).parent)
+
+
 def errors(text: str) -> list[tuple[int, str]]:
     """Return ``(line, "Style.Rule: message")`` for each error-level alert in ``text``.
 
     Raises:
-        ValeUnavailableError: Neither ``.vale.ini`` nor ``.vale`` exists in
-            the working checkout or the package's own, as in an installed
-            wheel.
         ValeError: A config is missing, or Vale could not run or printed
             something other than alerts.
     """
-    top = tools.root()
-    if not any((top / name).exists() for name in CONFIGS):
-        # Run from outside a checkout: use the checkout this package is in.
-        top = tools.root(Path(__file__).parent)
-    present = [name for name in CONFIGS if (top / name).exists()]
-    if not present:
-        message = f"missing lint config {VALE_INI} in {top}"
-        raise ValeUnavailableError(message)
+    top = config_root()
     for name in CONFIGS:
-        if name not in present:
+        if not (top / name).exists():
             message = f"missing lint config {name} in {top}"
             raise ValeError(message)
     if problem := style_problem(top):

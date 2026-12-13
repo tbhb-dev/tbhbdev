@@ -20,8 +20,8 @@ def ops_py_test(name, data = [], deps = [], paths = None, tags = [], block_io = 
     package = native.package_name()
     project = package.split("/tests")[0]
     test_paths = [package + "/" + path for path in paths] if paths != None else [package]
-    io_args = ["-p", "bazel_test_io"] if block_io else []
-    io_deps = ["//ops/packages/tbhbops/tests:bazel_test_io"] if block_io else []
+    io_args = ["-p", "tbhbops.testing.bazel_test_io"] if block_io else []
+    io_deps = ["//ops/packages/tbhbops/src/tbhbops/testing:bazel_test_io"] if block_io else []
     io_tags = ["block-network"] if block_io else []
     py_test(
         name = name,

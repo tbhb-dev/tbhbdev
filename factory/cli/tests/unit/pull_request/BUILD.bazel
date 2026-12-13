@@ -612,6 +612,22 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_issue_creation_io",
+    srcs = ["test_issue_creation_io.py"],
+    data = ["//:cli_check_inputs"],
+    imports = ["../.."],
+    deps = [
+        ":test_issue_creation",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/support:tools",
+        "//factory/cli/src/tbhbdev/support:vale",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_opened",
     srcs = ["test_opened.py"],
     imports = ["../.."],

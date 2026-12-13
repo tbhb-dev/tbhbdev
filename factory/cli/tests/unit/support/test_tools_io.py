@@ -284,12 +284,10 @@ def test_errors_finds_the_config_from_outside_a_checkout(
     assert vale.errors("Fine.") == []
 
 
-def test_errors_is_unavailable_without_any_config(repo: Path) -> None:
+def test_errors_refuses_without_any_config(repo: Path) -> None:
     (repo / ".vale.ini").unlink()
     (repo / ".vale").rmdir()
-    with pytest.raises(
-        vale.ValeUnavailableError, match=r"missing lint config \.vale\.ini"
-    ):
+    with pytest.raises(vale.ValeError, match=r"missing lint config \.vale\.ini"):
         vale.errors("Text.")
 
 
@@ -297,16 +295,32 @@ def test_errors_is_unavailable_without_any_config(repo: Path) -> None:
     ("absent", "pattern"),
     [(".vale", r"missing lint config \.vale "), (".vale.ini", r"\.vale\.ini ")],
 )
-def test_errors_keeps_a_half_present_config_a_plain_failure(
-    repo: Path, absent: str, pattern: str
+def test_errors_refuses_a_half_present_config(
+    repo: Path, absent: str, pattern: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if absent == ".vale":
         (repo / ".vale").rmdir()
     else:
         (repo / ".vale.ini").unlink()
-    with pytest.raises(vale.ValeError, match=pattern) as caught:
+    ran: list[tuple[list[str], str]] = []
+    monkeypatch.setattr(tools, "run", fake_run(ran, "{}"))
+    with pytest.raises(vale.ValeError, match=pattern):
         vale.errors("Text.")
-    assert not isinstance(caught.value, vale.ValeUnavailableError)
+    assert not ran
+
+
+def test_errors_does_not_mix_a_half_present_config_with_the_package_checkout(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / ".vale").mkdir(parents=True)
+    # The working checkout holds styles only; the package's checkout is whole.
+    monkeypatch.setattr(
+        tools, "root", lambda cwd=None: repo if cwd is not None else elsewhere
+    )
+    message = rf"missing lint config \.vale\.ini in {elsewhere}"
+    with pytest.raises(vale.ValeError, match=message):
+        vale.errors("Text.")
 
 
 def test_errors_resolves_bazelisk_from_the_selected_checkout(

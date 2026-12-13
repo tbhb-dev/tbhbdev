@@ -132,11 +132,6 @@ class IssueJournal:
         """Return the position of the last receipt write in this journal."""
         return cast("int", (self._load("watermark") or {}).get("seq", 0))
 
-    def receipts(self) -> list[IssueReceipt]:
-        """Load every persisted receipt, oldest write first."""
-        raws = [json.loads(p.read_text("utf-8")) for p in self.root.glob("req-*.json")]
-        return [_receipt_from(r) for r in sorted(raws, key=lambda r: r.get("seq", 0))]
-
     def origin_of(self, issue: IssueRef | str) -> str | None:
         """Return the recorded origin for an issue ID, or None."""
         issue_id = issue if isinstance(issue, str) else issue.issue_id
