@@ -8,9 +8,9 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
+from unit.guard.scripts.fixtures import bash, outside, patch, tool
 
 from tbhbdev.guard.scripts.paths import TMP_ROOT
-from tbhbdev.testing.fixtures.guard_scripts import bash, outside, patch, tool
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

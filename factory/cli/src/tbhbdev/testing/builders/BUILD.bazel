@@ -206,14 +206,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "agent_git_plants",
-    srcs = ["agent_git_plants.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [":agent_host_example"],
-)
-
-cli_py_library(
     name = "repo_settings_example",
     srcs = ["repo_settings_example.py"],
     imports = ["../../.."],

@@ -48,6 +48,9 @@ factory/cli/tests/unit/agent/test_sweep_io.py
 factory/cli/tests/unit/content/test_issues.py
 factory/cli/tests/unit/content/test_org_fields.py
 factory/cli/tests/unit/gh_app/test_shim.py
+factory/cli/tests/unit/guard/scripts/test_command.py
+factory/cli/tests/unit/guard/scripts/test_filesystem.py
+factory/cli/tests/unit/guard/scripts/test_writes.py
 factory/cli/tests/unit/guard/test_gh_config_dir.py
 factory/cli/tests/unit/guard/test_pre_push_guard_agent_io.py
 factory/cli/tests/unit/guard/test_pre_push_guard_hooks_io.py

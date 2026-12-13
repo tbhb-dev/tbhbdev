@@ -179,7 +179,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_git_plants",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
