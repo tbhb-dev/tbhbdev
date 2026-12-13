@@ -26,7 +26,7 @@ from tbhbdev.pull_request.body import (
     split_blocks,
     trailer_problems,
 )
-from tbhbdev.pull_request.description import ISSUE_KEY, OPENED_LINE, issue_reference
+from tbhbdev.pull_request.description import OPENED_LINE
 from tbhbdev.pull_request.prose import title_problems
 from tbhbdev.support.tools import GIT, find_tool, run
 
@@ -95,9 +95,7 @@ def build_message(title: str, number: int, body: str, *, kind: str) -> Message:
     raw = body.splitlines()
     lines, _ = scan(raw, 1)
     _, unclosed = fence_flags(raw)
-    without_issue, issue = split_issue(
-        lines, LINE, OPENED_LINE, ISSUE_KEY, issue_reference
-    )
+    without_issue, issue = split_issue(lines, LINE, OPENED_LINE)
     rest, final = split_trailers(drop_opened(without_issue, LINE, OPENED_LINE), LINE)
     trailers = [line.raw.rstrip() for line in final]
     final_trailers = [*trailers, *([issue] if issue else [])]

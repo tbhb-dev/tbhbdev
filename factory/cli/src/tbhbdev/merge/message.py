@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """Assemble and validate the subject, body and trailers of a merge commit."""
 
+import re
 from dataclasses import dataclass
 from itertools import takewhile
 from typing import TYPE_CHECKING
@@ -9,8 +10,19 @@ from typing import TYPE_CHECKING
 from tbhbdev.merge.body import MarkdownLine
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
     from re import Pattern
+
+
+ISSUE_KEY = "Issue"
+_ISSUE_REPO = r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.+(?:/|#))[A-Za-z0-9_.-]+"
+ISSUE_LINE = re.compile(rf"^{ISSUE_KEY}:[ \t]+({_ISSUE_REPO}#[1-9][0-9]*)[ \t]*$")
+
+
+def issue_reference(line: str) -> str | None:
+    """The validated ``owner/repo#N`` from an ``Issue:`` line, or None."""
+    found = ISSUE_LINE.fullmatch(line)
+    return found[1] if found else None
 
 
 @dataclass(frozen=True)
@@ -60,8 +72,6 @@ def split_issue[T: MarkdownLine](
     lines: Sequence[T],
     trailer: Pattern[str],
     opened: Pattern[str],
-    issue_key: str,
-    parse_issue: Callable[[str], str | None],
 ) -> tuple[list[T], str | None]:
     """Validate and separate one final Issue reference from the body lines.
 
@@ -74,23 +84,23 @@ def split_issue[T: MarkdownLine](
     if not end or lines[end - 1].code:
         return list(lines), None
     last = lines[end - 1]
-    prefix = f"{issue_key}:"
+    prefix = f"{ISSUE_KEY}:"
     if not last.text.startswith(prefix):
         return list(lines), None
     if end > 1:
         prev = lines[end - 2]
         if not prev.code and prev.text.startswith(prefix):
-            error = f"invalid Issue trailer: only one {issue_key} line is allowed"
+            error = f"invalid Issue trailer: only one {ISSUE_KEY} line is allowed"
             raise SystemExit(error)
         if not is_blank(prev) and (
             prev.code or not (trailer.match(prev.text) or opened.match(prev.text))
         ):
             return list(lines), None
-    ref = parse_issue(last.text)
+    ref = issue_reference(last.text)
     if ref is None:
-        error = f"invalid Issue trailer: must be {issue_key}: OWNER/REPO#N"
+        error = f"invalid Issue trailer: must be {ISSUE_KEY}: OWNER/REPO#N"
         raise SystemExit(error)
-    return list(lines[: end - 1]), f"{issue_key}: {ref}"
+    return list(lines[: end - 1]), f"{ISSUE_KEY}: {ref}"
 
 
 def split_trailers[T: MarkdownLine](
