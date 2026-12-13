@@ -44,8 +44,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: {{TRAEFIK_MEM_LIMIT}}
-    oom_score_adj: {{TRAEFIK_OOM_SCORE_ADJ}}
+    mem_limit: "{{TRAEFIK_MEM_LIMIT}}"
+    oom_score_adj: "{{TRAEFIK_OOM_SCORE_ADJ}}"
     cpus: 1.0
     pids_limit: 128
     runtime: runc
