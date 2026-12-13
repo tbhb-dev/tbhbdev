@@ -327,7 +327,10 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
         raise content.Refused(msg)
     title: str = " ".join(args.title.splitlines())
     kind = args.type.casefold()
-    if kind in vet.WORK_VARIANTS and body.lstrip().startswith("#"):
+    if body.lstrip().startswith("#"):
+        if kind not in vet.WORK_VARIANTS:
+            print(f"no schema check for type {args.type}", file=sys.stderr)
+            return
         draft = body if body.lstrip().startswith("# ") else f"# {title}\n\n{body}"
         if findings := vet.lint(draft, kind).refusals:
             raise content.Refused("\n".join(map(vet.format_refusal, findings)))

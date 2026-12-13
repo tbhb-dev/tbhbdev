@@ -82,6 +82,9 @@ def errors(text: str) -> list[tuple[int, str]]:
             something other than alerts.
     """
     top = tools.root()
+    if not (top / VALE_INI).exists():
+        # Run from outside a checkout: use the checkout this package is in.
+        top = tools.root(Path(__file__).parent)
     for name in CONFIGS:
         if not (top / name).exists():
             message = f"missing lint config {name} in {top}"
@@ -93,7 +96,8 @@ def errors(text: str) -> list[tuple[int, str]]:
         for name in CONFIGS:
             (work / name).symlink_to(top / name)
         (work / PATH).write_text(text)
-        argv = [tools.find_tool("vale"), "--output=JSON", "--minAlertLevel=error"]
+        vale = tools.find_tool("vale", cwd=top)
+        argv = [vale, "--output=JSON", "--minAlertLevel=error"]
         done = tools.run([*argv, str(PATH)], cwd=work)
     try:
         alerts = cast("dict[str, list[JSON]]", json.loads(done.stdout))

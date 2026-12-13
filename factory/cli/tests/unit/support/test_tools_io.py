@@ -221,9 +221,10 @@ def fake_run(
 def repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     (tmp_path / ".vale.ini").write_text("StylesPath = .vale\n")
     (tmp_path / ".vale").mkdir()
-    monkeypatch.setattr(tools, "root", lambda: tmp_path)
+    monkeypatch.setattr(tools, "root", lambda _cwd=None: tmp_path)
 
-    def find_tool(name: str) -> str:
+    def find_tool(name: str, *, cwd: Path | None = None) -> str:
+        assert cwd in {None, tmp_path}
         return f"/pin/{name}"
 
     monkeypatch.setattr(tools, "find_tool", find_tool)
@@ -268,6 +269,19 @@ def test_errors_refuses_when_vale_cannot_judge(
     monkeypatch.setattr(tools, "run", fake_run([], stdout, code, stderr))
     with pytest.raises(vale.ValeError, match="vale failed"):
         vale.errors("Text.")
+
+
+def test_errors_finds_the_config_from_outside_a_checkout(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    # The working directory is no worktree; the package's own checkout is.
+    monkeypatch.setattr(
+        tools, "root", lambda cwd=None: repo if cwd is not None else elsewhere
+    )
+    monkeypatch.setattr(tools, "run", fake_run([], "{}"))
+    assert vale.errors("Fine.") == []
 
 
 def test_errors_refuses_without_the_config(repo: Path) -> None:

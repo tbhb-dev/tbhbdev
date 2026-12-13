@@ -457,6 +457,29 @@ def test_create_dry_run_prints_the_planned_writes(
     assert not (tmp_path / "journal").exists()
 
 
+@pytest.mark.parametrize("kind", ["Change", "Chore"])
+def test_create_dry_run_accepts_a_markdown_body_from_outside_the_repository(
+    create_args: list[str],
+    kind: str,
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    text = "# Report\n\n## Outcome\n\nReaders get reports.\n\n- AC1: Reports send.\n"
+    body = tmp_path / "markdown.md"
+    body.write_text(text, encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    args = [*create_args[:-1], "--dry-run"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = f"--type={kind}"
+    assert issue_creation.main(args, _PROG) == 0
+    assert json.loads(capsys.readouterr().out)["body"].startswith(text)
+    assert "POST /issues" not in github.calls
+
+
 @pytest.mark.parametrize(
     ("setting", "message"),
     [("work_title", "no Work project"), ("work_options", "no Status option")],
