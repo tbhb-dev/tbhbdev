@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess  # nosec B404
 import sys
 from contextlib import nullcontext
@@ -29,6 +30,7 @@ _PUBLIC_REPO = "tbhb-dev/tbhbdev"
 _SEPARATE_TYPES = _REQUESTS_APP_TYPES | {"Incident", "Problem"}
 _BACKLOG_READINESS = ("Draft", "Needs info", "Parked")
 _BACKLOG = "Backlog"
+_RECOVERY_MARKER = re.compile(r"<!-- tbhbdev-issue:[0-9a-f]{32} -->")
 _WORK_QUERY = (
     "query($owner: String!) { organization(login: $owner) { projectsV2(first: 20, "
     'query: "Work") { nodes { id title fields(first: 50) { nodes { ... on '
@@ -52,6 +54,9 @@ def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
         else None
     )
     body = current.get("body")
+    markdown, _, footer = (
+        body.rpartition("\n\n") if isinstance(body, str) else ("", "", "")
+    )
     checks = {
         "title": current.get("title") == payload["title"],
         "type": issue_check.issue_type_name(current) == payload["type"],
@@ -60,7 +65,10 @@ def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
         and set(names) == set(cast("list[str]", payload["labels"])),
         "UUID": isinstance(body, str) and marker in body.splitlines(),
         "body": body == payload["body"]
-        or (isinstance(body, str) and body.startswith(f"{payload['body']}\n\n")),
+        or (
+            markdown == payload["body"]
+            and _RECOVERY_MARKER.fullmatch(footer) is not None
+        ),
     }
     if mismatch := ", ".join(field for field, matches in checks.items() if not matches):
         msg = f"GitHub issue verification failed for {mismatch}"

@@ -348,6 +348,21 @@ def test_create_stays_pending_when_issue_verification_fails(
     assert github.values == {}
 
 
+def test_create_refuses_extra_markdown_in_the_stored_body(
+    create_args: list[str],
+    github: FakeGitHub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    body = (tmp_path / "body.md").read_text(encoding="utf-8")
+    github.issue_overrides["body"] = (
+        f"{body}\n\n<!-- tbhbdev-issue-id:{_REQUEST} -->\n\nUnexpected text."
+    )
+    assert issue_creation.main(create_args, _PROG) == 1
+    assert capsys.readouterr().err == "GitHub issue verification failed for body\n"
+    assert github.values == {}
+
+
 def test_create_passes_the_explicit_reason_to_the_caller(
     create_args: list[str], github: FakeGitHub, mocker: MockerFixture
 ) -> None:
