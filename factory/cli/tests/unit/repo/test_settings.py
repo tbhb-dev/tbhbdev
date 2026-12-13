@@ -9,9 +9,9 @@ from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from unit.repo.repo_settings_example import DEFAULTS, EXAMPLE
 
 from tbhbdev.repo import settings as rs
+from tbhbdev.testing.builders.repo_settings_example import DEFAULTS, EXAMPLE
 
 # Each allowed key with the kind of value it takes, in the order the commands list them.
 KINDS = {

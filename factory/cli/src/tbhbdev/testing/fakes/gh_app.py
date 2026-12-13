@@ -15,7 +15,6 @@ lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev import secrets
 from tbhbdev.gh_app import runtime as gh_app_runtime
-lazy from tbhbdev.gh_app import command as gh_app_command
 
 NOW = 1_800_000_000
 # The token a fake GitHub mints lives an hour past the fake clock.
@@ -114,30 +113,12 @@ def env_for(
     )
 
 
-def run(
-    capsys: pytest.CaptureFixture[str], env: gh_app_runtime.Env, *argv: str
-) -> tuple[int, str, str]:
-    code = gh_app_command.main(list(argv), "gh-app", env=env)
-    out, err = capsys.readouterr()
-    return code, out, err
-
-
 def out_path(tmp_path: Path, *parts: str, vault: str = "tbhb-dev") -> Path:
     return tmp_path.joinpath("state", vault, "bot", "acme", *parts)
 
 
 def mode(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
-
-
-def seed(tmp_path: Path, expires: bytes | None, *, hosts: bool = True) -> Path:
-    out_dir = out_path(tmp_path, "widget")
-    out_dir.mkdir(parents=True)
-    if hosts:
-        (out_dir / "hosts.yml").write_text("old\n")
-    if expires is not None:
-        (out_dir / "expires-at").write_bytes(expires)
-    return out_dir
 
 
 def block_network(

@@ -11,7 +11,15 @@ lazy from types import ModuleType
 
 import httpx2
 import pytest
-from integration.gh_app.fakes import (
+
+from tbhbdev import secrets
+from tbhbdev.gh_app import api as gh_app_api
+from tbhbdev.gh_app import args as gh_app_args
+from tbhbdev.gh_app import command as gh_app_command
+from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.gh_app import signing as gh_app_signing
+from tbhbdev.gh_app import state as gh_app_state
+from tbhbdev.testing.fakes.gh_app import (
     APP_VAULT,
     NOW,
     REPO,
@@ -25,19 +33,18 @@ from integration.gh_app.fakes import (
     mode,
     ok_routes,
     out_path,
-    run,
-    seed,
 )
 
-from tbhbdev import secrets
-from tbhbdev.gh_app import api as gh_app_api
-from tbhbdev.gh_app import args as gh_app_args
-from tbhbdev.gh_app import command as gh_app_command
-from tbhbdev.gh_app import runtime as gh_app_runtime
-from tbhbdev.gh_app import signing as gh_app_signing
-from tbhbdev.gh_app import state as gh_app_state
-
 _disable_network = pytest.fixture(autouse=True)(block_network)
+
+
+def run(
+    capsys: pytest.CaptureFixture[str], env: gh_app_runtime.Env, *argv: str
+) -> tuple[int, str, str]:
+    code = gh_app_command.main(list(argv), "gh-app", env=env)
+    out, err = capsys.readouterr()
+    return code, out, err
+
 
 # The names of the 1Password service account's variable, command and token
 # file, split for gitleaks.
@@ -225,7 +232,10 @@ def test_dry_run_signs_without_a_request_or_state(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, rsa: Key
 ) -> None:
     store, github = app_store(rsa.pem), Github()
-    out_dir = seed(tmp_path, f"{NOW + 9999}".encode())
+    out_dir = out_path(tmp_path, "widget")
+    out_dir.mkdir(parents=True)
+    (out_dir / "hosts.yml").write_text("old\n")
+    (out_dir / "expires-at").write_bytes(f"{NOW + 9999}".encode())
     code, out, err = run(
         capsys, env_for(tmp_path, store, github), "bot", REPO, "--dry-run"
     )

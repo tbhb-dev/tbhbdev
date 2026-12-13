@@ -7,6 +7,7 @@ language: Python
 severity: error
 files:
   - "**/tests/**"
+  - "**/testing/**"
 message: tmpdir is the legacy py.path fixture; use an in-memory fake, or tmp_path in an integration test.
 rule:
   kind: identifier
