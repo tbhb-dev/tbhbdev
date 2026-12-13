@@ -107,7 +107,7 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/content/issue:restore",
+        "//factory/cli/src/tbhbdev/content/issue:render",
         "//factory/cli/src/tbhbdev/content/issue:snapshot",
         "//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql",
         "//factory/cli/tests:conftest",

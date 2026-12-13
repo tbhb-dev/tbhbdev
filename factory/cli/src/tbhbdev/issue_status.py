@@ -1,12 +1,10 @@
 """Map legacy vault statuses to Work status and keep the original spelling."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-
-lazy from tbhbdev.support.json import JSON
 
 
 @dataclass(frozen=True)
@@ -83,14 +81,3 @@ def map_statuses(
 def proposed_decisions(notes: Sequence[LegacyNote]) -> list[str]:
     """List Decision notes that are still Proposed."""
     return [n.id for n in notes if n.type == "Decision" and n.status == "Proposed"]
-
-
-def report(checked: int, notes: Sequence[LegacyNote]) -> JSON:
-    """Build the import check report for blocks that carry a legacy status."""
-    mapped, receipt = map_statuses(notes)
-    return {
-        "checked": checked,
-        "mappings": [asdict(entry) for entry in mapped],
-        "receipt": receipt,
-        "proposed_decisions": proposed_decisions(notes),
-    }

@@ -60,180 +60,6 @@ def test_unverified_defect_is_not_mapped() -> None:
         issue_status.map_statuses([note])
 
 
-def test_check_maps_legacy_statuses_and_emits_receipt(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    source = tmp_path / "legacy.md"
-    source.write_text(
-        """### init
-type: Initiative
-title: Reports reach every team
-criteria:
-- People receive their reports
-status: Open
-
-### epic
-type: Epic
-title: Weekly report delivery
-criteria:
-- Weekly reports arrive on Monday
-parent: init
-status: Verified
-
-### feat-ready
-type: Feature
-title: Operators can schedule weekly reports
-criteria:
-- Operators choose a weekday
-- Reports arrive that weekday
-parent: epic
-status: Verified
-ready: true
-
-### feat-merged
-type: Feature
-title: Teams can export weekly reports
-criteria:
-- Teams select export format
-- Reports export cleanly
-parent: epic
-status: Done
-merged-pr: true
-
-### feat-done-bare
-type: Feature
-title: Teams can archive weekly reports
-criteria:
-- Teams select archive action
-- Reports move to archive
-parent: epic
-status: Done
-
-### chore-unverified
-type: Chore
-title: Clean up stale report drafts
-criteria:
-- Stale drafts are removed
-status: Unverified
-
-### proposal
-type: Decision
-title: Adopt weekly report schedule
-status: Proposed
-""",
-        encoding="utf-8",
-    )
-    entries = set(tmp_path.iterdir())
-    assert cli.main(["issue", "import", str(source), "--check"]) == 0
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    report = json.loads(captured.out)
-    assert report["checked"] == 7
-    mappings = {entry["id"]: entry for entry in report["mappings"]}
-    assert {k: v["work_status"] for k, v in mappings.items()} == {
-        "init": "Draft",
-        "epic": "Draft",
-        "feat-ready": "Ready",
-        "feat-merged": "Merged",
-        "feat-done-bare": "Draft",
-        "chore-unverified": "Draft",
-        "proposal": "Draft",
-    }
-    assert all(v["reason"] for v in mappings.values())
-    assert report["receipt"] == {
-        "init": "Open",
-        "epic": "Verified",
-        "feat-ready": "Verified",
-        "feat-merged": "Done",
-        "feat-done-bare": "Done",
-        "chore-unverified": "Unverified",
-        "proposal": "Proposed",
-    }
-    assert report["proposed_decisions"] == ["proposal"]
-    assert set(tmp_path.iterdir()) == entries
-
-
-def test_check_mixed_status_and_status_free_blocks(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    source = tmp_path / "mixed.md"
-    source.write_text(
-        """### init
-type: Initiative
-title: Reports reach every team
-criteria:
-- People receive their reports
-
-### epic
-type: Epic
-title: Weekly report delivery
-criteria:
-- Weekly reports arrive on Monday
-parent: init
-status: Verified
-""",
-        encoding="utf-8",
-    )
-    assert cli.main(["issue", "import", str(source), "--check"]) == 0
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    report = json.loads(captured.out)
-    assert report["checked"] == 2
-    assert len(report["mappings"]) == 1
-    assert report["mappings"][0]["id"] == "epic"
-    assert report["mappings"][0]["work_status"] == "Draft"
-    assert report["mappings"][0]["reason"]
-    assert report["receipt"] == {"epic": "Verified"}
-    assert report["proposed_decisions"] == []
-
-
-def test_check_refuses_unverified_defect_and_malformed_booleans(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    defect_file = tmp_path / "defect.md"
-    defect_file.write_text(
-        """### bug
-type: Defect
-title: Reports fail when exported on Monday
-criteria:
-- Export succeeds on Monday
-status: Unverified
-""",
-        encoding="utf-8",
-    )
-    assert cli.main(["issue", "import", str(defect_file), "--check"]) == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "Refused bug:" in captured.err
-    assert "Unverified Defect" in captured.err
-
-    bool_file = tmp_path / "bad_bool.md"
-    bool_file.write_text(
-        """### feat
-type: Chore
-title: Clean up stale report drafts
-criteria:
-- Stale drafts are removed
-status: Verified
-ready: yes
-
-### other
-type: Chore
-title: Archive old report drafts
-criteria:
-- Old drafts are archived
-status: Done
-merged-pr: 1
-""",
-        encoding="utf-8",
-    )
-    assert cli.main(["issue", "import", str(bool_file), "--check"]) == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "Refused feat: ready must be true or false" in captured.err
-    assert "Refused other: merged-pr must be true or false" in captured.err
-
-
 def test_live_issue_reads(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -267,9 +93,7 @@ def test_live_issue_reads(
         assert next(responses, None) is None, argv
 
 
-@pytest.mark.parametrize("verb", ["list", "export"])
 def test_issue_inventory_finishes_with_one_request_per_repository(
-    verb: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -317,21 +141,15 @@ def test_issue_inventory_finishes_with_one_request_per_repository(
 
     monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    args = ["issue", verb, "--repo", "octo/demo", "--repo", "octo/other"]
-    if verb == "list":
-        args += ["--fresh", "--json"]
-    status = cli.main(args)
+    args = ["issue", "list", "--repo", "octo/demo", "--repo", "octo/other"]
+    status = cli.main([*args, "--fresh", "--json"])
     assert next(repositories, None) is None
     result = json.loads(capsys.readouterr().out)
     first, second = result["issues"]
     assert first["id"] == "00000000-0000-4000-8000-000000000001"
     assert second["address"] == "octo/other#7"
     assert second["id"] is None
-    if verb == "export":
-        assert (status, result["complete"], result["problems"]) == (0, True, [])
-        assert second["complete"] is False
-    else:
-        assert (status, result["complete"]) == (2, False)
+    assert (status, result["complete"]) == (2, False)
 
 
 _CREATE_REPO = "tbhb-dev/tbhbdev"
