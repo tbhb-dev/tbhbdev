@@ -38,9 +38,18 @@ the `postgres` container, which creates the roles and databases on an empty
 volume. Passwords come from the vault references in `postgres_role_password_refs`
 and reach `psql` on stdin alone.
 
-Set `postgres_storage: docker` to keep data and logs in the `postgres-data`
-and `postgres-logs` volumes instead of bind-mounting `postgres_data_dir` and
-`postgres_log_dir`. With Docker storage the role skips the host directories.
+Docker storage requires explicit volume keys. Use the keys in the existing
+Compose declaration to keep the same volumes mounted. A stack with the
+Postgres 19 volume keys uses these inventory settings.
+
+```yaml
+postgres_storage: docker
+postgres_data_volume: postgres-data-19
+postgres_log_volume: postgres-logs-19
+```
+
+For host storage, set `postgres_data_dir` and `postgres_log_dir` for the bind
+mounts.
 
 `ansible/playbooks/postgres-proof.yml` checks the result. Success means
 `pg_up 1` from the exporter and every client database in `pg_database`. A login

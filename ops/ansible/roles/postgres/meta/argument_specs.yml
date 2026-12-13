@@ -33,6 +33,12 @@ argument_specs:
         description: >-
           Absolute host directory for Postgres logs, the POSTGRES_LOG_DIR of the project.
           Required when postgres_storage is host; unused when it is docker.
+      postgres_data_volume:
+        type: str
+        description: Compose volume key for Postgres data. Required when postgres_storage is docker.
+      postgres_log_volume:
+        type: str
+        description: Compose volume key for Postgres logs. Required when postgres_storage is docker.
       postgres_tailscale_enabled:
         type: bool
         default: true

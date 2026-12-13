@@ -59,6 +59,10 @@ DOCKER_INPUTS = {
     for name, value in INPUTS.items()
     if name not in {"postgres_data_dir", "postgres_log_dir"}
 } | {"postgres_storage": "docker"}
+DOCKER_VOLUME_NAMES = {
+    "postgres_data_volume": "postgres-data-19",
+    "postgres_log_volume": "postgres-logs-19",
+}
 SERVICES = [
     "postgres",
     "pgbouncer",
@@ -96,6 +100,7 @@ def _assertions() -> list[str]:
 def _environment() -> jinja2.Environment:
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
     environment.filters["bool"] = to_bool
+    environment.filters["to_json"] = json.dumps
     environment.tests["match"] = lambda value, pattern: bool(
         isinstance(value, str) and re.match(pattern, value)
     )
@@ -144,9 +149,20 @@ def test_the_checks_refuse_invalid_paths(path_var: str, bad: str) -> None:
 
 
 def test_docker_volumes_need_no_host_directory() -> None:
-    assert _passes(DOCKER_INPUTS)
+    assert _passes(DOCKER_INPUTS | DOCKER_VOLUME_NAMES)
     assert not _passes(INPUTS | {"postgres_storage": "nfs"})
-    assert not _passes(DOCKER_INPUTS | {"postgres_root": "relative"})
+    assert not _passes(
+        DOCKER_INPUTS | DOCKER_VOLUME_NAMES | {"postgres_root": "relative"}
+    )
+
+
+@pytest.mark.parametrize("name", DOCKER_VOLUME_NAMES)
+def test_docker_storage_requires_each_volume_name(name: str) -> None:
+    inputs = DOCKER_INPUTS | DOCKER_VOLUME_NAMES
+    del inputs[name]
+    assert not _passes(inputs)
+    assert not _passes(inputs | {name: ""})
+    assert not _passes(inputs | {name: "./directory"})
 
 
 @pytest.mark.parametrize("role", PROVISIONED)
@@ -315,21 +331,29 @@ def test_default_storage_keeps_the_host_bind_mounts() -> None:
     assert options["postgres_storage"]["default"] == "host"
 
 
-def test_docker_storage_names_volumes_and_no_host_directory() -> None:
-    lines = _storage_env_lines(DOCKER_INPUTS)
+@pytest.mark.parametrize("suffix", ["-19", ""])
+def test_docker_storage_renders_the_configured_volumes(suffix: str) -> None:
+    data_volume = f"postgres-data{suffix}"
+    log_volume = f"postgres-logs{suffix}"
+    inputs = DOCKER_INPUTS | {
+        "postgres_data_volume": data_volume,
+        "postgres_log_volume": log_volume,
+    }
+    lines = _storage_env_lines(inputs)
     assert not [line for line in lines if "_DIR=" in line]
     assert "POSTGRES_MOUNT_TYPE=volume" in lines
-    assert "POSTGRES_DATA_SOURCE=postgres-data" in lines
-    assert "POSTGRES_LOG_SOURCE=postgres-logs" in lines
+    assert f"POSTGRES_DATA_SOURCE={data_volume}" in lines
+    assert f"POSTGRES_LOG_SOURCE={log_volume}" in lines
     assert "COMPOSE_FILE=compose.yaml:compose.docker-volumes.yaml" in lines
-    declared = yaml.safe_load((APP / "compose.docker-volumes.yaml").read_text())
-    assert set(declared["volumes"]) == {"postgres-data", "postgres-logs"}
-    (task,) = (
-        t
-        for t in _tasks("render.yml")
-        if "compose.docker-volumes" in t.get("ansible.builtin.copy", {}).get("src", "")
-    )
+    (task,) = (t for t in _tasks("render.yml") if "ansible.builtin.template" in t)
     assert task["when"] == "postgres_storage == 'docker'"
+    template = task["ansible.builtin.template"]
+    assert template["dest"] == "{{ postgres_root }}/compose.docker-volumes.yaml"
+    source = Path(template["src"].replace("{{ role_path }}", str(ROLE)))
+    declared = yaml.safe_load(
+        _environment().from_string(source.read_text()).render(**inputs)
+    )
+    assert declared["volumes"] == {data_volume: None, log_volume: None}
 
 
 def test_docker_storage_gives_the_volumes_to_the_image_owner() -> None:
@@ -414,6 +438,7 @@ def test_the_specs_require_every_variable_the_tasks_check() -> None:
     assert required == set(INPUTS) - optional
     assert not any(options[name].get("required") for name in optional)
     assert set(options) - required == optional | {
+        *DOCKER_VOLUME_NAMES,
         "postgres_limits",
         "postgres_tailscale_enabled",
     }
