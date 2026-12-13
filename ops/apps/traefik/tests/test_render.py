@@ -103,9 +103,7 @@ def test_routes_send_each_name_and_path_to_its_service(
             f"{factory} && (PathPrefix(`/api/v1/`) || Path(`/api/v1`)"
             " || PathPrefix(`/auth/`))"
         ),
-        "bff-macos": (
-            f"{factory} && (PathPrefix(`/bff/macos/`) || Path(`/bff/macos`))"
-        ),
+        "bff-macos": f"{factory} && (PathPrefix(`/bff/macos/`) || Path(`/bff/macos`))",
         "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
         "factory-api": f"Host(`factory-api.{internal}`)",
         "temporal-ui": f"Host(`temporal.{internal}`)",

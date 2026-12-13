@@ -302,7 +302,10 @@ jobs:
           pkg="//${BUILD_DIR:-$COMPONENT}/container"
           target="${IMAGE_TARGET:-image}"
           bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "${pkg}:${target}_push"
-          layout="$(bazelisk info --config=ci bazel-bin)/${BUILD_DIR:-$COMPONENT}/container/${target}_multiarch"
+          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"
+          if [[ ${BUILD_DIR:-$COMPONENT} != "$COMPONENT" || $target != image ]]; then
+            layout="$(bazelisk info --config=ci bazel-bin)/${BUILD_DIR:-$COMPONENT}/container/${target}_multiarch"
+          fi
           if [[ ! -f "$layout/index.json" ]]; then
             echo "::error::Image layout is missing $layout/index.json"
             exit 1
