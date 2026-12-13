@@ -25,7 +25,7 @@ var serviceModules = []string{
 	"factory/api",
 	"factory/dispatcher",
 	"factory/events",
-	"factory/github-metrics",
+	"factory/metrics",
 }
 
 var (

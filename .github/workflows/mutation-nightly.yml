@@ -186,9 +186,9 @@ jobs:
         if: matrix.workspace == '.'
         run: bazelisk test --config=ci //factory/cli:mutmut_test
 
-      - name: Run factory/github-metrics mutation report
+      - name: Run factory/metrics mutation report
         if: matrix.workspace == '.'
-        run: bazelisk test --config=ci //factory/github-metrics:store_mutation_nightly_test
+        run: bazelisk test --config=ci //factory/metrics:store_mutation_nightly_test
 
       - name: Prove incremental mutation
         if: matrix.workspace == 'lib/rules/python/e2e/workspace'

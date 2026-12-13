@@ -40,7 +40,7 @@ go_test(
     ],
     embed = [":telemetry"],
     visibility = [
-        "//factory/github-metrics:__pkg__",
+        "//factory/metrics:__pkg__",
         "//factory/support:__pkg__",
     ],
     deps = [

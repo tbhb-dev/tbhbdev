@@ -15,7 +15,7 @@ use (
 	./factory/deploy
 	./factory/dispatcher
 	./factory/events
-	./factory/github-metrics
+	./factory/metrics
 	./factory/host-health
 	./factory/mcp
 	./factory/sandbox
