@@ -1,6 +1,6 @@
 # Frontend backends
 
-The web backend serves build versions at `/api/v1/version` and signs users in with GitHub at `/auth/login/github`, `/auth/callback/github` and `POST /auth/logout`, which set and clear the sealed `__Host-session` cookie. `/api/v1/me` returns 401 until the session check on `/api/v1` lands. For iOS and macOS, the Apple contract defines the same version response under platform-specific prefixes; `tbhbdev-bff-ios` serves `/bff/ios/v1/version`, `/healthz` and `/readyz` on port 8080 using `API_URL`, and `ops/apps/bff-ios/compose.yaml` publishes port 18083 on loopback for deploy checks.
+The web backend serves build versions at `/api/v1/version` and signs users in with GitHub at `/auth/login/github`, `/auth/callback/github` and `POST /auth/logout`, which set and clear the sealed `__Host-session` cookie. `/api/v1/me` returns 401 until the session check on `/api/v1` lands. For iOS and macOS, the Apple contract defines the same version response under platform-specific prefixes. `tbhbdev-bff-ios` serves `/bff/ios/v1/version`, `/healthz` and `/readyz` on port 8080 using `API_URL`, and `ops/apps/bff-ios/compose.yaml` publishes port 18083 on loopback for deploy checks.
 
 ## Run and deploy
 
