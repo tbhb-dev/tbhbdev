@@ -38,3 +38,26 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/guard/scripts:paths"],
 )
+
+cli_py_library(
+    name = "codex_auth",
+    srcs = ["codex_auth.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/run_host:auth",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+    ],
+)
+
+cli_py_library(
+    name = "runfiles",
+    srcs = ["runfiles.py"],
+    imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/agent:runfiles"],
+)

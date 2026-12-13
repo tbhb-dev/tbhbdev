@@ -1,55 +1,19 @@
 """Opt-in check of the Codex project configuration trust override."""
 
-import dataclasses
 import os
 import shutil
 import subprocess
-from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.agent import credentials, runfiles
-from tbhbdev.agent.model import Harness
-from tbhbdev.agent.run_host.auth import finish_auth
+from tbhbdev.agent import credentials
 from tbhbdev.agent.run_host.harness import harness_command
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.agent.run_host.preflight import resolve_harness
 from tbhbdev.agent.run_host.state import Prepared
 from tbhbdev.testing.builders.agent_host_example import make_run
-
-if TYPE_CHECKING:
-    from collections.abc import Generator
-
-    from tbhbdev.agent.model import RunPaths
-    from tbhbdev.agent.run_host.state import Run
-
-
-@contextmanager
-def _codex_auth(
-    run: Run, paths: RunPaths, account_home: Path, root: Path
-) -> Generator[RunPaths]:
-    assert run.request.harness is Harness.CODEX
-    directory = Path(paths.codex_home)
-    assert directory.resolve().is_relative_to(root.resolve())
-    runfiles.private_dir(directory)
-    before = None
-    try:
-        before = credentials.auth_copy(
-            account_home / ".codex" / "auth.json", directory / "auth.json"
-        )
-        yield paths
-    finally:
-        prepared = Prepared(
-            paths,
-            credentials.Delivery({}, None, claude_profile=None),
-            before,
-        )
-        reason = finish_auth(dataclasses.replace(run, home=account_home), prepared)
-        assert reason is None, reason
-        assert not list(root.rglob("auth.json"))
-
+from tbhbdev.testing.fixtures.codex_auth import codex_auth
 
 live_only = pytest.mark.skipif(
     os.environ.get("TBHBDEV_CODEX_TRUST_LIVE") != "1",
@@ -91,7 +55,7 @@ def test_codex_exec_refuses_project_config(
         "HOME": str(scratch_home),
         "CODEX_HOME": paths.codex_home,
     }
-    with _codex_auth(run, paths, run.home, tmp_path):
+    with codex_auth(run, paths, run.home, tmp_path):
         untrusted = subprocess.run(
             command,
             input="probe",

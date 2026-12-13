@@ -19,6 +19,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     host_settings,
     run_request,
 )
+from tbhbdev.testing.fixtures.runfiles import patch_runfile_suffix_case
 from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
@@ -44,13 +45,7 @@ def push_account(
     mocker: MockerFixture,
 ) -> None:
     del isolated_agent_home
-    original = runfiles.RunFiles.path
-
-    def path(files: runfiles.RunFiles, suffix: str) -> Path:
-        assert suffix == suffix.lower()
-        return original(files, suffix)
-
-    mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
+    patch_runfile_suffix_case(mocker)
     original_read = runfiles.read_owned
 
     def read(source: Path, limit: int, label: str) -> str:
