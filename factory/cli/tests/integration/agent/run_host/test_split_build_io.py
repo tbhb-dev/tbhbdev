@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from tbhbdev.agent import credentials, lifecycle, process_group, runfiles
-from tbhbdev.agent.model import RunPaths
+from tbhbdev.agent.model import Invalid, RunPaths
 from tbhbdev.agent.run_host import dispatcher, execution, preflight, state
 from tbhbdev.testing.builders.agent_host_example import make_run
 from tbhbdev.testing.files import read_jsonl
@@ -180,7 +180,7 @@ def test_split_local_kill_during_planner_exit(
         def _run_kill() -> None:
             try:
                 kill_rc.append(lifecycle.kill_local(r.files, 5))
-            except Exception as exc:  # noqa: BLE001
+            except (Invalid, OSError, ValueError) as exc:
                 kill_err.append(exc)
 
         thread = threading.Thread(target=_run_kill)
