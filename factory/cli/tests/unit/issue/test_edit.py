@@ -69,3 +69,38 @@ def test_issue_edit_failures(
     mocker.patch("tbhbdev.issue.edit.edit_issue", autospec=True, side_effect=error)
     assert cli.main(["issue", "edit", "o/r#7"]) == expected
     assert capsys.readouterr().err.startswith("tbhbdev issue edit: ")
+
+
+def test_issue_edit_dry_run_skips_trailers_and_criterion_labels(
+    mocker: pytest_mock.MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    body = (
+        "## Acceptance criteria\n\n"
+        "criteria:\n- AC1: A body edit works.\n\n"
+        "## Verification\n\n- V1: Run the dry run.\n\n"
+        "Assisted-by: LLM harness=x;model=y;role=assisted\n"
+        "Generated-by: LLM harness=unknown;model=unknown\n"
+    )
+
+    class Api:
+        def rest(self, method: str, path: str, _payload: object = None) -> object:
+            if path == "/repos/o/r":
+                return {"full_name": "o/r", "visibility": "public"}
+            assert method == "GET"
+            return {"number": 7, "title": "T", "body": body}
+
+    def vale(text: str) -> list[tuple[int, str]]:
+        # The repository rules reject semicolons and colons.
+        return [
+            (number, "project.Rule: no")
+            for number, line in enumerate(text.splitlines(), 1)
+            if ";" in line or ":" in line
+        ]
+
+    mocker.patch("tbhbdev.content.issues.resolve_client", return_value=Api())
+    mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
+    mocker.patch("tbhbdev.content.issue_client.vale_errors", side_effect=vale)
+    argv = ["issue", "edit", "o/r#7", "--section", "Outcome=Done.", "--dry-run"]
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["changed_keys"] == ["body"]

@@ -190,6 +190,18 @@ _PRIVATE_PATH = re.compile(
     r"|(?:\.bazel_env|\.local[\\/](?:bin|share[\\/](?:mise|tbhbdev)"
     r"|state[\\/](?:tbhbdev|tbhb)))(?![\w.-]))"
 )
+# Machine-written lines that the prose rules do not govern: the identity trailers
+# and the criterion labels (``criteria:``, ``AC1:``, ``V1:``) that start an item.
+_TRAILER = re.compile(r"^(?:Assisted|Generated)-by:.*$", re.MULTILINE)
+_LABEL = re.compile(
+    r"^([ \t]*(?:[-*][ \t]+)?)(?:criteria|verification|evidence|(?:AC|V)\d+):[ \t]*",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def _prose_only(text: str) -> str:
+    """Blank the trailer lines and drop the criterion labels, keeping every line."""
+    return _LABEL.sub(r"\1", _TRAILER.sub("", text))
 
 
 def check_private_and_prose(text: str, what: str, visibility: str) -> None:
@@ -205,7 +217,7 @@ def check_private_and_prose(text: str, what: str, visibility: str) -> None:
     if what not in _PROSE_TEXTS:
         return
     try:
-        findings = vale_errors(text)
+        findings = vale_errors(_prose_only(text))
     except ValeError, OSError:
         message = f"cannot check {what} for prose"
         raise Refused(message) from None
