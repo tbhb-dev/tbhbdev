@@ -217,3 +217,17 @@ def with_issue(text: str, checked: Checked, issue: str) -> str:
     """Append the issue to the trailer paragraph, opening it if necessary."""
     separator = "\n" if text == body_of(checked.rendered) else ""
     return f"{text}{separator}{ISSUE_KEY}: {issue}\n"
+
+
+def with_issue_paragraph(checked: Checked, issue: str) -> Checked:
+    """The draft with one ``Issue`` line, in a paragraph after its body.
+
+    ``description`` adds the trailer paragraph after it, so the line lands in
+    the paragraph before the final trailer paragraph. A line the draft already
+    has is dropped.
+    """
+    prefix = f"{ISSUE_KEY}: "
+    lines = [line for line in checked.rendered if not line.startswith(prefix)]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return replace(checked, rendered=[*lines, "", f"{prefix}{issue}"])

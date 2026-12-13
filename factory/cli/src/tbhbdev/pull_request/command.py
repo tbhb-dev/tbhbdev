@@ -65,10 +65,10 @@ def command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         return _run_command(args, env)
 
 
-def _refuse_create(message: str) -> bool:
+def _refuse_create(message: str, verb: str = "create") -> bool:
     """Print the refusal, append it to the run log, and answer False."""
     print(f"tbhbdev pr: {message}", file=sys.stderr)
-    run_log.record_refusal("pr create", message)
+    run_log.record_refusal(f"pr {verb}", message)
     return False
 
 
@@ -109,6 +109,33 @@ def _create_from_draft(
     return pr_publish.create_pr(argv, body, root, dry_run=args.dry_run)
 
 
+def _edit(args: argparse.Namespace, checked: Checked, env: Mapping[str, str]) -> int:
+    """Rebuild the body of the pull request from the checked draft."""
+    if args.issue is not None and not valid_issue_reference(args.issue):
+        _refuse_create("--issue must be OWNER/REPO#N", "edit")
+        return 1
+    line, note, url = live_pr(args.pr)
+    target = target_of_pr(url)
+    if args.issue is not None:
+        checked = pr_attribution.with_issue_paragraph(checked, args.issue)
+    body = description(checked, env, pr_trailers(args.pr, target), line, note)
+    pr_publish.post_text(checked.title, body, repo_visibility(target))
+    argv = [
+        GH,
+        "pr",
+        "edit",
+        str(args.pr),
+        "--title",
+        checked.title,
+        "--body-file",
+        "-",
+    ]
+    labels = cast("list[str]", checked.meta.get("labels", []))  # pragma: no mutate
+    for label in labels:
+        argv += ["--add-label", label]
+    return pr_github.invoke_gh(argv, body)[0]
+
+
 def _run_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     """Check the draft and carry out the requested action."""
     issue = None
@@ -134,24 +161,7 @@ def _run_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         return 0
     if args.command == "create":
         return _create_from_draft(args, checked, env, issue)
-    line, note, url = live_pr(args.pr)
-    target = target_of_pr(url)
-    body = description(checked, env, pr_trailers(args.pr, target), line, note)
-    pr_publish.post_text(checked.title, body, repo_visibility(target))
-    argv = [
-        GH,
-        "pr",
-        "edit",
-        str(args.pr),
-        "--title",
-        checked.title,
-        "--body-file",
-        "-",
-    ]
-    labels = cast("list[str]", checked.meta.get("labels", []))  # pragma: no mutate
-    for label in labels:
-        argv += ["--add-label", label]
-    return pr_github.invoke_gh(argv, body)[0]
+    return _edit(args, checked, env)
 
 
 def main(
