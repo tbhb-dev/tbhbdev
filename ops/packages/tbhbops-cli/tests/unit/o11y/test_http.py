@@ -2,7 +2,7 @@
 
 import pytest
 from tbhbops_cli.o11y.http import LocalAdminHttp
-from test_o11y_admin_http import Response, connection
+from tbhbops_cli.testing.o11y_http import Response, connection
 
 
 def test_admin_post_method(monkeypatch: pytest.MonkeyPatch) -> None:
