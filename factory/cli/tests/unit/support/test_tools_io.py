@@ -372,6 +372,7 @@ def test_installed_root_publishes_only_after_the_styles_sync(
     code = 1
 
     def run(argv: list[str], *, cwd: Path, **_kwargs: object) -> object:
+        assert argv == ["vale", "sync"]
         assert list(parent.iterdir()) == [cwd]
         if code == 0:
             (cwd / ".vale" / "Google").mkdir()
@@ -383,42 +384,6 @@ def test_installed_root_publishes_only_after_the_styles_sync(
     assert list(parent.iterdir()) == []
     code = 0
     assert (vale.installed_root() / ".vale" / "Google").is_dir()
-
-
-def test_installed_root_syncs_styles_with_vale_itself(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (repo / ".vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
-    (repo / "MODULE.bazel").unlink()
-    seen: list[list[str]] = []
-
-    def run(
-        argv: list[str], *, cwd: Path | None = None, **_kwargs: object
-    ) -> subprocess.CompletedProcess[str]:
-        seen.append(argv)
-        if argv[1:] == ["sync"]:
-            assert cwd == repo
-            (repo / ".vale" / "Google").mkdir()
-        return subprocess.CompletedProcess(argv, 0, "{}", "")
-
-    monkeypatch.setattr(tools, "run", run)
-    assert vale.errors("Clean.\n") == []
-    assert seen[0] == ["/pin/vale", "sync"]
-    assert not any("bazelisk" in argv[0] for argv in seen)
-
-
-def test_installed_root_refuses_when_vale_sync_fails(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (repo / ".vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
-    (repo / "MODULE.bazel").unlink()
-
-    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(argv, 1, "", "no net")
-
-    monkeypatch.setattr(tools, "run", run)
-    with pytest.raises(vale.ValeError, match=r"`vale sync` exited 1: no net"):
-        vale.errors("Clean.\n")
 
 
 def test_errors_refuses_without_any_config(repo: Path) -> None:
