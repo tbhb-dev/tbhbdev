@@ -55,10 +55,9 @@ def _run_split(
         "import json,os,pathlib,signal,sys,time; a=sys.argv[1:]\n"
         'm,mod=a[a.index("--permission-mode")+1],a[a.index("--model")+1]\n'
         's=json.loads(a[a.index("--settings")+1])\n'
-        f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,"
-        "'model':mod,'settings':s,'brief':sys.stdin.read()})+'\\n')\n"
-        'if m=="plan":\n'
-        '    p=pathlib.Path(s["plansDirectory"]); '
+        f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':mod,"
+        "'settings':s,'brief':sys.stdin.read()})+'\\n')\n"
+        'if m=="plan":\n    p=pathlib.Path(s["plansDirectory"]); '
         '(p/"ignored").mkdir(parents=True,exist_ok=True)\n'
         f'    [(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
         f"{extra[0]}    sys.exit({plan[0]})\n{extra[1]}"
@@ -132,10 +131,7 @@ def test_split_build_stops_after_plan_failure(
     [
         ("", ["plan"]),
         (
-            (
-                'if m == "bypassPermissions":\n'
-                "    os.kill(os.getppid(), signal.SIGHUP); time.sleep(5)\n"
-            ),
+            'if m != "plan": os.kill(os.getppid(), signal.SIGHUP); time.sleep(5)\n',
             ["plan", "bypassPermissions"],
         ),
     ],
@@ -170,8 +166,5 @@ def test_split_build_stops_on_sighup(
 def test_split_build_shares_timeout_across_phases(
     tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    extra = (
-        "    time.sleep(0.6)\n",
-        'if m == "bypassPermissions":\n    time.sleep(0.7)\n',
-    )
+    extra = ("    time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
     assert _run_split(tmp_path, mocker, extra=extra, timeout=1)[0] == state.TIMEOUT_EXIT

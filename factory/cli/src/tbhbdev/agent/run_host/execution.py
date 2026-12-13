@@ -203,11 +203,7 @@ def _run_split_build(
     )
     if len(plan_files) != 1:
         reason = "no plan file" if not plan_files else "multiple plan files"
-        count = len(plan_files)
-        run.files.write(
-            "log",
-            f"split build: planning run wrote {count} plan files in {plans_dir}\n",
-        )
+        run.files.write("log", f"split build: {len(plan_files)} plan files\n")
         run.end_reason = (1, reason)
         return 1, False
     plan_entry["plan_file"] = str(plan_files[0])

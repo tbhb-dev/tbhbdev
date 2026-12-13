@@ -227,9 +227,9 @@ def harness_command(
     plan_model: str | None = None,
 ) -> tuple[str, ...]:
     active_request = (
-        dataclasses.replace(run.request, model=plan_model)
-        if plan_model is not None
-        else run.request
+        run.request
+        if plan_model is None
+        else dataclasses.replace(run.request, model=plan_model)
     )
     paths = prepared.paths
     text = run.files.path("prompt").read_text()
