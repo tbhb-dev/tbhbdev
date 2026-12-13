@@ -81,12 +81,7 @@ def test_create_dry_run_runs_real_vale_from_the_package_checkout(
     )
     mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
     mocker.patch.object(issue_creation.close, "trailer", autospec=True)
-    mocker.patch.object(
-        issue_creation.close.vet,
-        "lint",
-        autospec=True,
-        return_value=issue_creation.close.vet.CheckResult(),
-    )
+    mocker.patch.object(issue_creation.close, "validate_issue", autospec=True)
     body = tmp_path / "markdown.md"
     body.write_text(f"# Report\n\n## Outcome\n\n{sentence}\n", encoding="utf-8")
     args = [
