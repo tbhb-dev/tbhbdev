@@ -490,6 +490,7 @@ cli_py_library(
     deps = [
         ":attribution",
         ":description",
+        ":frontmatter",
         ":github",
         ":metadata",
         ":opened",

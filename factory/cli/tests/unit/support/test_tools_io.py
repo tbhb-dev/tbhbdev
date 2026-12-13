@@ -309,6 +309,26 @@ def test_installed_root_copies_the_packaged_config(
     assert not (upgraded / ".vale" / "Google").exists()
 
 
+def test_installed_root_leaves_no_partial_tree_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packaged = tmp_path / "packaged"
+    packaged.mkdir()
+    (packaged / "vale.ini").write_text("StylesPath = .vale\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    parent = tmp_path / "data" / "tbhbdev" / "vale"
+    with pytest.raises(FileNotFoundError):
+        vale.installed_root()
+    assert list(parent.iterdir()) == []
+    (packaged / "styles").mkdir()
+    copy = vale.installed_root()
+    assert list(parent.iterdir()) == [copy]
+    assert (copy / ".vale.ini").is_file()
+    assert (copy / "mise.toml").is_file()
+
+
 def test_installed_root_syncs_styles_with_vale_itself(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -112,10 +112,26 @@ def installed_root() -> Path:
     digest = hashlib.sha256()
     for name in (PACKAGED_INI, PACKAGED_PINS):
         digest.update((PACKAGED / name).read_bytes())
-    copy = load_base_dirs().data_home / COPY / digest.hexdigest()[:16]
-    shutil.copytree(PACKAGED / PACKAGED_STYLES, copy / STYLES, dirs_exist_ok=True)
-    shutil.copyfile(PACKAGED / PACKAGED_INI, copy / VALE_INI)
-    shutil.copyfile(PACKAGED / PACKAGED_PINS, copy / PACKAGED_PINS)
+    parent = load_base_dirs().data_home / COPY
+    copy = parent / digest.hexdigest()[:16]
+    if copy.exists():
+        return copy
+    # Build the tree beside its final name and rename it into place, so a
+    # concurrent command never reads a half-written configuration.
+    parent.mkdir(parents=True, exist_ok=True)
+    build = Path(tempfile.mkdtemp(dir=parent, prefix=f"{copy.name}."))
+    try:
+        shutil.copytree(PACKAGED / PACKAGED_STYLES, build / STYLES)
+        shutil.copyfile(PACKAGED / PACKAGED_INI, build / VALE_INI)
+        shutil.copyfile(PACKAGED / PACKAGED_PINS, build / PACKAGED_PINS)
+        try:
+            build.replace(copy)
+        except OSError:
+            # A concurrent command renamed its identical tree first.
+            if not copy.exists():
+                raise
+    finally:
+        shutil.rmtree(build, ignore_errors=True)
     return copy
 
 
