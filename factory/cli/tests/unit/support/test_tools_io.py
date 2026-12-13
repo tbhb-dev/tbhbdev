@@ -358,6 +358,33 @@ def test_installed_root_survives_a_failed_rename_only_after_a_winner(
             vale.installed_root()
 
 
+def test_installed_root_publishes_only_after_the_styles_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packaged = tmp_path / "packaged"
+    (packaged / "styles").mkdir(parents=True)
+    (packaged / "vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    parent = tmp_path / "data" / "tbhbdev" / "vale"
+    monkeypatch.setattr(tools, "find_tool", lambda name, **_kw: name)
+    code = 1
+
+    def run(argv: list[str], *, cwd: Path, **_kwargs: object) -> object:
+        assert list(parent.iterdir()) == [cwd]
+        if code == 0:
+            (cwd / ".vale" / "Google").mkdir()
+        return subprocess.CompletedProcess(argv, code, "", "no net")
+
+    monkeypatch.setattr(tools, "run", run)
+    with pytest.raises(vale.ValeError, match="no net"):
+        vale.installed_root()
+    assert list(parent.iterdir()) == []
+    code = 0
+    assert (vale.installed_root() / ".vale" / "Google").is_dir()
+
+
 def test_installed_root_syncs_styles_with_vale_itself(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

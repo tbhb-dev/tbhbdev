@@ -122,14 +122,18 @@ def installed_root() -> Path:
     copy = parent / digest.hexdigest()[:16]
     if copy.exists():
         return copy
-    # Build the tree beside its final name and rename it into place, so a
-    # concurrent command never reads a half-written configuration.
+    # Build and sync the tree beside its final name and rename it into place, so
+    # a concurrent command never reads a half-written configuration.
     parent.mkdir(parents=True, exist_ok=True)
     build = Path(tempfile.mkdtemp(dir=parent, prefix=f"{copy.name}."))
     try:
         shutil.copytree(PACKAGED / PACKAGED_STYLES, build / STYLES)
         shutil.copyfile(PACKAGED / PACKAGED_INI, build / VALE_INI)
         shutil.copyfile(PACKAGED / PACKAGED_PINS, build / PACKAGED_PINS)
+        # Sync the style packages before publishing, so no command sees the
+        # tree without them.
+        if problem := style_problem(build):
+            raise ValeError(problem)
         try:
             build.replace(copy)
         except OSError:
