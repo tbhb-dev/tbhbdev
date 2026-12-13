@@ -173,17 +173,56 @@ def _link_created_issue(
         _finish(receipt, "link_blocker")
 
 
-def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
-    caller = "tbhbdev issue create"
-    if args.reason is not None:
-        caller += f": {args.reason}"
-    request_id = cast("str", receipt["request_id"]) if receipt is not None else None
-    marker = f"<!-- tbhbdev-issue-id:{request_id} -->" if request_id else None
-    payload = _payload(args, marker)
-    api = GitHubClient()
+def _preview(
+    payload: Json,
+    values: dict[str, str],
+    work: tuple[str | None, Mapping[str, Json] | None],
+    receipt: Json | None,
+) -> None:
+    project, fields = work
+    plan = payload
+    if project is not None:
+        plan = {
+            **payload,
+            "org_fields": values,
+            "status": values["Status"],
+            "work": issue_journal.project_preview(
+                project, "<created-issue-node-id>", fields
+            ),
+        }
+    if receipt is None:
+        print(json.dumps(plan))
+    else:
+        receipt["preview"] = plan
+
+
+def _verify_and_print(
+    api: GitHubClient,
+    ref: IssueRef,
+    payload: Json,
+    receipt: Json | None,
+    *,
+    as_json: bool,
+) -> Json:
+    current: Json = {}
+    if receipt is not None:
+        receipt["issue_id"] = ref.issue_id
+        _finish(receipt, "create_issue")
+        _finish(receipt, "add_to_work")
+        current = api.rest("GET", ref.path)
+        marker = f"<!-- tbhbdev-issue-id:{receipt['request_id']} -->"
+        _verify_created_issue(current, payload, marker)
+        _finish(receipt, "verify_issue")
+    if not as_json:
+        print(f"https://github.com/{ref.owner}/{ref.repo}/issues/{ref.number}")
+        print(ref.number, flush=True)
+    return current
+
+
+def _check_payload(
+    api: GitHubClient, args: argparse.Namespace, payload: Json, request_id: str | None
+) -> tuple[IssueRef | None, dict[str, str]]:
     repo = args.repo
-    app = "requests" if args.type in _REQUESTS_APP_TYPES else "issues"
-    api.configure(repo, projects=receipt is not None, app=app)
     visibility_name = visibility(api, repo)
     for text, what in (
         (args.title, "issue title"),
@@ -195,46 +234,39 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     parent = close.issue_ref(args.parent, repo) if args.parent else None
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
-    project: str | None = None
-    work_fields: Mapping[str, Json] | None = None
-    values: dict[str, str] = {}
-    plan = payload
-    if request_id is not None:
-        values = _org_values(args, request_id)
-        for text in values.values():
-            content.check_text(api, text, "issue field", visibility_name, repo=repo)
-        project, work_fields = _work_target(api, repo, values["Status"])
-        plan = {
-            **payload,
-            "org_fields": values,
-            "status": values["Status"],
-            "work": issue_journal.project_preview(
-                project, "<created-issue-node-id>", work_fields
-            ),
-        }
+    values = _org_values(args, request_id) if request_id is not None else {}
+    for text in values.values():
+        content.check_text(api, text, "issue field", visibility_name, repo=repo)
+    return parent, values
+
+
+def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
+    caller = "tbhbdev issue create"
+    if args.reason is not None:
+        caller += f": {args.reason}"
+    request_id = cast("str", receipt["request_id"]) if receipt is not None else None
+    marker = f"<!-- tbhbdev-issue-id:{request_id} -->" if request_id else None
+    payload = _payload(args, marker)
+    api = GitHubClient()
+    repo = args.repo
+    app = "requests" if args.type in _REQUESTS_APP_TYPES else "issues"
+    api.configure(repo, projects=receipt is not None, app=app)
+    parent, values = _check_payload(api, args, payload, request_id)
+    project, work_fields = (
+        _work_target(api, repo, values["Status"]) if values else (None, None)
+    )
     if args.dry_run:
-        if args.json and receipt is not None:
-            receipt["preview"] = plan
-        else:
-            print(json.dumps(plan))
+        _preview(
+            payload, values, (project, work_fields), receipt if args.json else None
+        )
         return
 
     journal = issue_journal.IssueJournal() if request_id is not None else None
-    with journal.request(request_id) if journal and request_id else nullcontext():
+    with journal.request(cast("str", request_id)) if journal else nullcontext():
         ref = issue_create.create_issue(
             (api, repo, payload, caller), (project, work_fields)
         )
-    current: Json = {}
-    if receipt is not None and marker is not None:
-        receipt["issue_id"] = ref.issue_id
-        _finish(receipt, "create_issue")
-        _finish(receipt, "add_to_work")
-        current = api.rest("GET", ref.path)
-        _verify_created_issue(current, payload, marker)
-        _finish(receipt, "verify_issue")
-    if not args.json:
-        print(f"https://github.com/{ref.owner}/{ref.repo}/issues/{ref.number}")
-        print(ref.number, flush=True)
+    current = _verify_and_print(api, ref, payload, receipt, as_json=args.json)
     if project is not None:
         org_fields.set_org_fields(ref, values, client=api, caller=caller)
         _finish(receipt, "set_fields")
@@ -252,6 +284,21 @@ def _field(raw: str) -> tuple[str, str]:
         msg = f"expected NAME=VALUE, got {raw!r}"
         raise argparse.ArgumentTypeError(msg)
     return name, text
+
+
+def _new_receipt(args: argparse.Namespace, request_id: UUID) -> Json:
+    pending = ["create_issue", "add_to_work", "verify_issue", "set_fields", "read_back"]
+    if args.parent is not None:
+        pending.append("link_parent")
+    if args.blocked_by is not None:
+        pending.append("link_blocker")
+    return {
+        "request_id": str(request_id),
+        "id": str(request_id),
+        "issue_id": None,
+        "completed_steps": [],
+        "pending_steps": pending,
+    }
 
 
 def main(argv: list[str], prog: str, *, env: Mapping[str, str] | None = None) -> int:
@@ -290,22 +337,12 @@ def main(argv: list[str], prog: str, *, env: Mapping[str, str] | None = None) ->
     request_id = args.request_id or uuid7()
     if request_id.version not in (4, 7):
         parser.error("--request-id must be a UUID v4 or v7")
-    pending = ["create_issue", "add_to_work", "verify_issue", "set_fields", "read_back"]
-    if args.parent is not None:
-        pending.append("link_parent")
-    if args.blocked_by is not None:
-        pending.append("link_blocker")
-    receipt: Json | None = (
-        {
-            "request_id": str(request_id),
-            "id": str(request_id),
-            "issue_id": None,
-            "completed_steps": [],
-            "pending_steps": pending,
-        }
-        if managed and (public or extended or args.type not in _SEPARATE_TYPES)
-        else None
-    )
+    work = managed and (public or extended or args.type not in _SEPARATE_TYPES)
+    receipt = _new_receipt(args, request_id) if work else None
+    return _run(args, receipt)
+
+
+def _run(args: argparse.Namespace, receipt: Json | None) -> int:
     try:
         if receipt is not None and args.type in _SEPARATE_TYPES:
             msg = f"{args.type} issues use a separate app"
@@ -325,6 +362,6 @@ def main(argv: list[str], prog: str, *, env: Mapping[str, str] | None = None) ->
         return 1
     finally:
         if args.json and receipt is not None:
-            receipt["status"] = "pending" if pending else "completed"
+            receipt["status"] = "pending" if receipt["pending_steps"] else "completed"
             print(json.dumps(receipt))
     return 0
