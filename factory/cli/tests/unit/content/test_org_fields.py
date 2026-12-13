@@ -561,6 +561,7 @@ def _edit_client(
 def _defect() -> Json:
     body = (
         "## Outcome\n\nOld.\n\n## Context\n\n```\n## Outcome\n```\n\n"
+        "Generated-by: LLM generator\n\n"
         '```json tbhbdev-record\n{"version": 1, '
         '"values": {"Severity": "SEV2", "Priority": "P1", "Estimate": null}}\n```\n'
     )
@@ -613,7 +614,7 @@ def test_edit_issue_sections_fields_and_journal(
         s in str(after["body"])
         for s in (
             "## Outcome\n\nNew.\n\n## Context\n\n```\n## Outcome\n```",
-            "## Notes\n\nAdded.",
+            "## Notes\n\nAdded.\n\nGenerated-by: LLM generator\n\n```json",
             '"Priority": "P1"',
         )
     )

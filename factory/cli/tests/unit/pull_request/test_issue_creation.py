@@ -361,6 +361,20 @@ def test_create_prints_the_issue_url_and_number_without_json(
     assert github.work_status == "Backlog"
 
 
+def test_create_refuses_a_markdown_body_with_an_empty_title(
+    github: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("# \n", encoding="utf-8")
+    args = [f"--repo={_REPO}", "--type=Chore", "--title=Report", f"--body-file={body}"]
+    assert issue_creation.main(args, _PROG) == 1
+    assert (
+        "Markdown must start with a nonempty level-one ATX heading"
+        in capsys.readouterr().err
+    )
+    assert github.calls == []
+
+
 @pytest.mark.parametrize(
     "case",
     [("id", "other", "ID"), ("status", "Done", "Work project Status")],
