@@ -1,9 +1,8 @@
 ---
 # One Traefik per environment, on the host's private-network address. The
 # routes come from a file, so the project never mounts the Docker socket.
-# `render.py` writes traefik.yaml, routes.yaml, and compose.env, which holds
-# the validated listen address and the optional memory limit and OOM score
-# adjustment, into TRAEFIK_CONFIG_DIR.
+# `render.py` renders compose.yaml from this template along with traefik.yaml,
+# routes.yaml, and compose.env into TRAEFIK_CONFIG_DIR's parent directory.
 # Pass --internal-domain tbhb.cloud when rendering production routes.
 name: traefik
 
@@ -45,8 +44,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: ${TRAEFIK_MEM_LIMIT:-256m}
-    oom_score_adj: ${TRAEFIK_OOM_SCORE_ADJ:-0}
+    mem_limit: {{TRAEFIK_MEM_LIMIT}}
+    oom_score_adj: {{TRAEFIK_OOM_SCORE_ADJ}}
     cpus: 1.0
     pids_limit: 128
     runtime: runc
@@ -54,7 +53,7 @@ services:
     networks: [default, web-ingress, api]
     # The entrypoint listens on 8443 so the container needs no capability.
     ports:
-      - "${TRAEFIK_LISTEN_ADDR:?Run render.py first}:443:8443/tcp"
+      - "{{TRAEFIK_LISTEN_ADDR}}:443:8443/tcp"
     environment:
       CF_DNS_API_TOKEN_FILE: /run/secrets/dns-token
       # Lego adds this root to its trust pool, for a private ACME server.
