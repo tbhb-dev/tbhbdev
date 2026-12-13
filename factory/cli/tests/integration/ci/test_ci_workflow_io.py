@@ -376,12 +376,13 @@ def test_ci_test_steps_do_not_exclude_slow_external() -> None:
         assert "slow-external" not in script
 
 
-def test_ci_gates_merges_on_bazel_jobs_only() -> None:
+def test_ci_lists_every_required_job_in_conclusion() -> None:
     jobs = workflow_jobs()
     required = {
         "affected-targets",
         "bazel",
         "cli-coverage",
+        "closing-references",
         "content-parity",
         "gazelle-current",
         "design-report",
@@ -393,6 +394,14 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     publishers = {"host-health-release", "publish-go-modules", "release-publish"}
     assert set(jobs) == required | publishers | reporting | {"host-health-changes"}
     assert set(as_list(mapping(jobs["conclusion"])["needs"])) == required
+
+
+def test_ci_checks_pull_request_closing_references() -> None:
+    job = mapping(workflow_jobs()["closing-references"])
+    assert job["if"] == "github.event_name == 'pull_request'"
+    checkout, check = workflow_steps(job)
+    assert mapping(checkout["with"])["fetch-depth"] == 0
+    assert check["run"] == "python3 lib/rules/lint/private/check_closing_references.py"
 
 
 @pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])
@@ -587,6 +596,9 @@ def test_ci_conclusion_requires_the_selection_digest(
         job: {"result": "success"} for job in as_list(conclusion["needs"])
     }
     needs["pr-size"]["result"] = pr_size
+    needs["closing-references"]["result"] = (
+        "success" if event == "pull_request" else "skipped"
+    )
     if event == "workflow_dispatch":
         needs["design-report"]["result"] = "skipped"
     digest = hashlib.sha256(targets).hexdigest() if targets is not None else ""
@@ -598,16 +610,24 @@ def test_ci_conclusion_requires_the_selection_digest(
 
 
 @pytest.mark.parametrize(
-    "job", ["affected-targets", "bazel", "cli-coverage", "design-report"]
+    "job",
+    [
+        "affected-targets",
+        "bazel",
+        "cli-coverage",
+        "closing-references",
+        "design-report",
+    ],
 )
-def test_ci_conclusion_rejects_failed_selection_or_shard(job: str) -> None:
+@pytest.mark.parametrize("result", ["failure", "skipped"])
+def test_ci_conclusion_rejects_a_required_job_result(job: str, result: str) -> None:
     conclusion = workflow_jobs()["conclusion"]
     needs: dict[object, dict[str, object]] = {
         name: {"result": "success"} for name in as_list(mapping(conclusion)["needs"])
     }
     digest = hashlib.sha256(b"//:tests\n").hexdigest()
-    needs["affected-targets"]["outputs"] = {"digest": digest}
-    needs[job]["result"] = "failure"
+    needs["affected-targets"]["outputs"] = {"digest": digest, "cli": "true"}
+    needs[job]["result"] = result
     step = next(step for step in workflow_steps(conclusion) if "run" in step)
     run = run_shell(
         step, SHA256SUM, check=False, EVENT="pull_request", NEEDS=json.dumps(needs)

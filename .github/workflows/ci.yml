@@ -887,6 +887,21 @@ jobs:
           # workflow file, and a rejected push would strand the draft.
           gh release edit "$TAG" --draft=false
 
+  closing-references:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the pull request history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Reject GitHub closing references
+        shell: bash
+        run: python3 lib/rules/lint/private/check_closing_references.py
+
   pr-size:
     name: pr-size
     if: github.event_name == 'pull_request'
@@ -1362,6 +1377,7 @@ jobs:
       - affected-targets
       - bazel
       - cli-coverage
+      - closing-references
       - content-parity
       - design-report
       - gazelle-current
@@ -1390,6 +1406,7 @@ jobs:
             .value.result == "success" or
             (.value.result == "skipped" and (
               (.key == "pr-size" and $event != "pull_request") or
+              (.key == "closing-references" and $event != "pull_request") or
               (.key == "design-report" and $event == "workflow_dispatch") or
               (.key == "web-scope" and $event == "workflow_dispatch") or
               ((.key == "web-checks" or .key == "web-audit") and

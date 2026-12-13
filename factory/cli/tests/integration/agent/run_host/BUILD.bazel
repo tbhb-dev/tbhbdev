@@ -10,7 +10,6 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 # gazelle:resolve py fake_tool //factory/cli/tests:fake_tool
 # gazelle:resolve py host_fixtures //factory/cli/tests:host_fixtures
 # gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
-# gazelle:resolve py runfile_fixtures //factory/cli/tests:runfile_fixtures
 
 package(default_testonly = True)
 
@@ -31,8 +30,17 @@ cli_py_library(
     testonly = True,
     srcs = ["conftest.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["//factory/cli/tests:host_fixtures"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/run_host:auth",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/tests:host_fixtures",
+        "@cli_pip//pytest",
+    ],
 )
 
 cli_py_test(
@@ -242,11 +250,14 @@ cli_py_test(
     name = "test_auth_live",
     srcs = ["test_auth_live.py"],
     imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/agent:model",
+    ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
-        "//factory/cli/tests:agent_live_evidence",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",
@@ -371,6 +382,7 @@ cli_py_test(
     name = "test_harness_project_trust_live",
     srcs = ["test_harness_project_trust_live.py"],
     imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent:model"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
@@ -379,7 +391,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:preflight",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
-        "//factory/cli/tests:agent_live_evidence",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",

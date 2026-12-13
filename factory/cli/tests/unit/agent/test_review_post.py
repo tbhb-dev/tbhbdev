@@ -11,7 +11,6 @@ from urllib.parse import urlsplit
 
 import httpx2
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import cue_runtime
 from tbhbdev.agent import credentials, review_post, run_stop_hook, runfiles
@@ -21,8 +20,11 @@ from tbhbdev.content.review import check_review
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
+from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 if TYPE_CHECKING:
+    from pytest_mock import MockType
+
     from tbhbdev.agent.model import Settings
     from tbhbdev.agent.run_host import state
 
@@ -476,16 +478,16 @@ def test_validate_finds_the_pinned_cue_outside_a_checkout(
     (checkout / "mise.toml").write_text("[tools]\n")
     outside = tmp_path / "outside"
     outside.mkdir()
-    pinned = cue_runtime.resolve
+    pinned_path = cue_runtime.resolve()
 
     def resolve(root: Path | None = None) -> Path:
         if not ((root or Path.cwd()) / "mise.toml").is_file():
             message = "cue not found"
             raise cue_runtime.CUEError(message)
-        return pinned()
+        return pinned_path
 
     monkeypatch.chdir(outside)
-    monkeypatch.setattr(cue_runtime, "resolve", resolve)
+    cast("MockType", cue_runtime.resolve).side_effect = resolve
     text = document() if schema_two else draft("APPROVE")
     sub = review_post.Submission(
         "github.com/o/r", 7, text, HEAD, STAMP, checkout, document=schema_two

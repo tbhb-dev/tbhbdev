@@ -10,7 +10,11 @@ import stat
 from pathlib import Path
 
 import pytest
-from integration.gh_app.fakes import (
+
+from tbhbdev.gh_app import command as gh_app_command
+from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.gh_app import state as gh_app_state
+from tbhbdev.testing.fakes.gh_app import (
     APP_VAULT,
     EXPIRES,
     EXPIRES_EPOCH,
@@ -24,13 +28,27 @@ from integration.gh_app.fakes import (
     env_for,
     mode,
     out_path,
-    run,
-    seed,
 )
 
-from tbhbdev.gh_app import state as gh_app_state
-
 _disable_network = pytest.fixture(autouse=True)(block_network)
+
+
+def run(
+    capsys: pytest.CaptureFixture[str], env: gh_app_runtime.Env, *argv: str
+) -> tuple[int, str, str]:
+    code = gh_app_command.main(list(argv), "gh-app", env=env)
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def seed(tmp_path: Path, expires: bytes | None, *, hosts: bool = True) -> Path:
+    out_dir = out_path(tmp_path, "widget")
+    out_dir.mkdir(parents=True)
+    if hosts:
+        (out_dir / "hosts.yml").write_text("old\n")
+    if expires is not None:
+        (out_dir / "expires-at").write_bytes(expires)
+    return out_dir
 
 
 def test_cooldown_path() -> None:

@@ -7,6 +7,7 @@ language: Python
 severity: error
 files:
   - "**/tests/**"
+  - "**/testing/**"
 message: A mock needs a spec; pass spec= or spec_set=, or use create_autospec.
 rule:
   all:

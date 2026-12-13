@@ -204,3 +204,10 @@ cli_py_library(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_library(
+    name = "repo_settings_example",
+    srcs = ["repo_settings_example.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
