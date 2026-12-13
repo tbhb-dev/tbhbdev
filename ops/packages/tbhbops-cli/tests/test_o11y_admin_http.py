@@ -1,7 +1,6 @@
 """The recovery transport keeps Basic credentials in memory on loopback."""
 
 import base64
-import io
 from http.client import IncompleteRead
 from unittest.mock import Mock
 
@@ -13,19 +12,7 @@ from tbhbops_cli.o11y.http import (
     LocalHttp,
     TransportError,
 )
-
-
-def connection(monkeypatch: pytest.MonkeyPatch, response: io.BytesIO) -> Mock:
-    instance = Mock()
-    instance.getresponse.return_value = response
-    constructor = Mock(return_value=instance)
-    monkeypatch.setattr("tbhbops_cli.o11y.http.HTTPConnection", constructor)
-    return constructor
-
-
-class Response(io.BytesIO):
-    status = 201
-    length: int | None = None
+from tbhbops_cli.testing.o11y_http import Response, connection
 
 
 def test_admin_request_contract(monkeypatch: pytest.MonkeyPatch) -> None:

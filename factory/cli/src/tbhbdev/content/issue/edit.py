@@ -50,16 +50,20 @@ def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
     for (start, key), (end, _) in reversed(list(pairwise(headings))):
         if key in by_key:
             matched.add(key)
-            lines[start + 1 : end] = [
-                "",
-                by_key[key][1].strip("\r\n"),
-                *([""] if end < len(lines) else []),
-            ]
+            text = by_key[key][1].strip("\r\n")
+            if not text.strip():
+                del lines[start:end]
+            else:
+                lines[start + 1 : end] = [
+                    "",
+                    text,
+                    *([""] if end < len(lines) else []),
+                ]
     blocks = ["\n".join(lines).rstrip("\r\n")]
     blocks.extend(
         f"## {name}\n\n{text.strip()}"
         for key, (name, text) in by_key.items()
-        if key not in matched
+        if key not in matched and text.strip()
     )
     return "\n\n".join(filter(None, blocks)) + "\n"
 

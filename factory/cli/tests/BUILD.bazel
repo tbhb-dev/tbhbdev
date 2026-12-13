@@ -279,7 +279,6 @@ filegroup(
         "//factory/cli/tests/unit:test_testing.py",
         "//factory/cli/tests/unit/content:test_issue_decision.py",
         "//factory/cli/tests/unit/issue:test_edit.py",
-        "//factory/cli/tests/unit/issue:test_move_touches.py",
         "//factory/cli/tests/unit/issue:test_rehearse.py",
         "//factory/cli/tests/unit/issue:test_undo.py",
         "//factory/cli/tests/unit/scan_config:package_files",

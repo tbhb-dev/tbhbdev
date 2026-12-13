@@ -10,7 +10,6 @@ load(":test_partition.bzl", "pytest_partition_test")
 # gazelle:python_generation_mode package
 # gazelle:python_generation_mode_per_package_require_test_entry_point false
 # gazelle:map_kind py_test ops_py_test //ops/packages:pytest.bzl
-# gazelle:exclude bazel_test_io.py
 # gazelle:exclude integration
 # gazelle:exclude testdata
 # gazelle:exclude unit
@@ -21,15 +20,6 @@ package(default_testonly = True)
 
 repo_files(testonly = False)
 
-# keep
-py_library(
-    name = "bazel_test_io",
-    srcs = ["bazel_test_io.py"],
-    imports = ["."],
-    visibility = ["//ops/packages:__subpackages__"],
-    deps = ["@cli_pip//pytest"],
-)
-
 py_library(
     name = "conftest",
     testonly = True,
@@ -38,32 +28,6 @@ py_library(
     deps = [
         "//ops/packages/tbhbops/src",
         "@cli_pip//hypothesis",
-    ],
-)
-
-py_library(
-    name = "deploy_test_fixtures",
-    # The nested conftests import fixtures from these test modules.
-    srcs = glob(
-        [
-            "integration/**/*.py",
-            "unit/**/*.py",
-        ],
-        exclude = [
-            "**/*_test.py",
-            "**/test_*.py",
-        ],
-    ) + [
-        "test_deploy_config.py",
-        "test_deploy_filesystem.py",
-        "test_deploy_protocol.py",
-    ],
-    # Share execution requirements with deployment_unit_test, which precompiles the same sources.
-    tags = ["block-network"],
-    deps = [
-        "//ops/packages/tbhbops/src",
-        "//ops/packages/tbhbops/src/tbhbops/testing",
-        "@cli_pip//pytest",
     ],
 )
 
@@ -95,10 +59,10 @@ DEPLOYMENT_INTEGRATION_TESTS = glob(
 ops_py_test(
     name = "deployment_integration_test",
     timeout = "moderate",
-    srcs = DEPLOYMENT_INTEGRATION_TESTS,
+    srcs = DEPLOYMENT_INTEGRATION_TESTS + ["integration/deploy/conftest.py"],
     data = TEST_DATA,
     paths = DEPLOYMENT_INTEGRATION_TESTS,
-    deps = TEST_DEPS + [":deploy_test_fixtures"],
+    deps = TEST_DEPS,
 )
 
 DOCKER_COMPOSE = select({
@@ -129,11 +93,11 @@ DEPLOYMENT_UNIT_TESTS = [
 ops_py_test(
     name = "deployment_unit_test",
     timeout = "moderate",
-    srcs = DEPLOYMENT_UNIT_TESTS,
+    srcs = DEPLOYMENT_UNIT_TESTS + ["unit/deploy/conftest.py"],
     block_io = True,
     data = TEST_DATA,
     paths = DEPLOYMENT_UNIT_TESTS,
-    deps = TEST_DEPS + [":deploy_test_fixtures"],
+    deps = TEST_DEPS,
 )
 
 DSM_TESTS = glob(["test_dsm_*.py"])

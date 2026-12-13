@@ -12,7 +12,11 @@ from tbhbops_cli.o11y import filesystem
 from tbhbops_cli.o11y import validate as validation
 from tbhbops_cli.o11y.runner import Result
 from tbhbops_cli.testing.o11y_fixture import Fake, world
-from test_o11y_cli_validate import ValidationRunner, validate_run, validation_fixture
+from tbhbops_cli.testing.o11y_validate_fixture import (
+    ValidationRunner,
+    validate_run,
+    validation_fixture,
+)
 
 
 def test_validate_nonlocal_and_no_api_pin() -> None:
