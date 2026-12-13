@@ -125,6 +125,7 @@
     mode: '0644'
   loop:
     - compose.yaml
+    - pgbackrest.conf
     - provision.sql
     - serve.json
 

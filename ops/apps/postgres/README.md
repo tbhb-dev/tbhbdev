@@ -69,3 +69,16 @@ the Docker-network proof on its own, leave `postgres_service_host` unset.
 
 To stop the stack while keeping its volumes, run
 `docker compose --profile tailscale stop` in the project directory.
+
+## Backups and restore drill
+
+`pgbackrest.conf` configures the `main` stanza for write-ahead log (WAL)
+archiving to the object store, with host-specific repository credentials and
+cipher settings mounted read-only from `.secrets/pgbackrest/`.
+`backup/postgres-pgbackrest.timer` triggers `backup/postgres-pgbackrest.service`
+nightly to ensure the stanza exists and run a full backup.
+
+`backup/restore-drill.sh` reads the dump private key from the `backup` vault
+(or `POSTGRES_BACKUP_VAULT`), downloads and decrypts the newest dump prefix,
+starts a throwaway `shared-postgres:19` container, restores roles and each
+database dump, and queries table row counts before removing the container.

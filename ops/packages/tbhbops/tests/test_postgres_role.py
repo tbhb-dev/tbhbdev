@@ -81,7 +81,7 @@ esac
 FAKE_BUILD = """#!/bin/sh
 printf 'build.sh %s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 """
-PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json"]
+PROJECT_FILES = ["compose.yaml", "pgbackrest.conf", "provision.sql", "serve.json"]
 BUILD_FILES = ["build.sh", "Dockerfile"]
 IMAGE = "shared-postgres:19"
 NETWORKS = ["backup", "temporal"]
@@ -198,6 +198,7 @@ def test_render_copies_the_project_files_before_compose_runs() -> None:
     copy = task["ansible.builtin.copy"]
     assert task["loop"] == [
         "compose.yaml",
+        "pgbackrest.conf",
         "provision.sql",
         "serve.json",
     ]
