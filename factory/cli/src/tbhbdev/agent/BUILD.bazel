@@ -354,8 +354,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":build_info",
+        ":lifecycle",
         ":model",
-        ":process_group",
         ":runfiles",
     ],
 )

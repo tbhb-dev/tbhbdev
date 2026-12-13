@@ -17,6 +17,7 @@ from tbhbdev.testing.builders.agent_host_example import make_run
 from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from pytest_mock import MockerFixture
@@ -100,21 +101,25 @@ def test_split_plan_failure(
     assert case[2] in run.files.path("log").read_text().lower()
 
 
+def _before_stop(mocker: MockerFixture, fn: Callable[[], object]) -> None:
+    orig = process_group.stop_owned
+
+    def _wrap(*a: object, **kw: object) -> bool:
+        fn()
+        return orig(*a, **kw)  # type: ignore[arg-type]
+
+    mocker.patch.object(process_group, "stop_owned", autospec=True, side_effect=_wrap)
+
+
 @pytest.mark.parametrize(
     "case", [("plan", ["plan"]), ("build", ["plan", "bypassPermissions"])]
 )
 def test_split_sighup(
     tmp_path: Path, mocker: MockerFixture, case: tuple[str, list[str]]
 ) -> None:
-    b_ex, patch = "", mocker.patch.object
+    b_ex = ""
     if case[0] == "plan":
-        orig = process_group.stop_owned
-
-        def _stop(*a: object, **kw: object) -> bool:
-            os.kill(os.getpid(), signal.SIGHUP)
-            return orig(*a, **kw)  # type: ignore[arg-type]
-
-        patch(process_group, "stop_owned", autospec=True, side_effect=_stop)
+        _before_stop(mocker, lambda: os.kill(os.getpid(), signal.SIGHUP))
     else:
         b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
     prev = {s: signal.signal(s, dispatcher.interrupt) for s in process_group.INTERRUPTS}
@@ -129,15 +134,8 @@ def test_split_sighup(
 
 @pytest.mark.parametrize("slow_stop", [False, True])
 def test_split_timeout(tmp_path: Path, mocker: MockerFixture, slow_stop: bool) -> None:
-    patch = mocker.patch.object
     if slow_stop:
-        orig = process_group.stop_owned
-
-        def _slow(*a: object, **kw: object) -> bool:
-            time.sleep(1.1)
-            return orig(*a, **kw)  # type: ignore[arg-type]
-
-        patch(process_group, "stop_owned", autospec=True, side_effect=_slow)
+        _before_stop(mocker, lambda: time.sleep(1.1))
         extra, wanted = ("", ""), ["plan"]
     else:
         extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
@@ -177,7 +175,6 @@ def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
     try:
         rc, run, rec = _run_split(tmp_path, mocker)
     finally:
-        for t in threads:
-            t.join(timeout=5)
+        [t.join(timeout=5) for t in threads]
     assert (kill_rc, rc, run.files.path("exit_code").read_text()) == ([0], 143, "143\n")
     assert [c["mode"] for c in read_jsonl(rec)] == ["plan"]

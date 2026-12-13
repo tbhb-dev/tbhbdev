@@ -7,12 +7,13 @@ import shlex
 import sys
 from pathlib import Path
 
-from tbhbdev.agent import build_info, process_group, runfiles
+from tbhbdev.agent import build_info, lifecycle, runfiles
 from tbhbdev.agent.model import NAME, Invalid
 
 MACOS_LAUNCH_KEY = Path("/Library/Application Support/tbhbdev/agent-launch/id_ed25519")
 LINUX_LAUNCH_KEY = Path("/etc/tbhbdev/agent-launch/id_ed25519")
 COMMAND_WORDS = 2
+KILL_WAIT_SECONDS = 120
 
 
 def command(arguments: list[str]) -> tuple[str, str]:
@@ -61,10 +62,7 @@ def result(files: runfiles.RunFiles) -> int:
 
 
 def kill(files: runfiles.RunFiles) -> int:
-    if files.exit_code_path().exists():
-        print("already finished")
-        return 0
-    return process_group.kill_recorded(files, process_group.read_record(files))
+    return lifecycle.kill_local(files, KILL_WAIT_SECONDS)
 
 
 def main(arguments: list[str], _prog: str) -> int:
