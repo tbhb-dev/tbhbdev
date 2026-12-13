@@ -109,6 +109,26 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
     assert sleeps == [0.5]
 
 
+def test_launch_deadline_returns_unconfirmed(
+    remote: Remote, mocker: MockerFixture
+) -> None:
+    assert launch(remote) == 0
+    run = metadata.load(CONFIG, "sample")
+    ticks = iter([0.0, 120.0])
+    sleeps: list[float] = []
+    clock = {"monotonic": lambda: next(ticks), "sleep": sleeps.append}
+    reading = transport.Reading("unknown", None, launched=False, session=True, text="")
+    read = mocker.patch.object(transport, "read", autospec=True, return_value=reading)
+    unconfirmed = mocker.patch.object(
+        startup, "unconfirmed", autospec=True, return_value=7
+    )
+
+    assert startup.poll_launch(CONFIG, run, 120, **clock) == 7
+    read.assert_called_once_with(CONFIG, run.host, (run.name, run.owner), timeout=120)
+    unconfirmed.assert_called_once_with(CONFIG, run, "unknown")
+    assert sleeps == []
+
+
 def test_launch_returns_while_host_setup_runs(
     remote: Remote, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -140,6 +160,31 @@ def test_launch_poll_reports_unconfirmed_at_deadline(
     clock = {"monotonic": lambda: 121.0, "sleep": sleeps.append}
     assert startup.poll_launch(CONFIG, run, 120, **clock) == 75
     unconfirmed.assert_called_once_with(CONFIG, run, "unknown")
+
+
+def test_launch_deadline_reports_unconfirmed(
+    remote: Remote, mocker: MockerFixture
+) -> None:
+    assert launch(remote) == 0
+    run = metadata.load(CONFIG, "sample")
+    deadline = 120.0
+    ticks = iter([deadline - 1, deadline])
+    sleeps: list[float] = []
+    reading = transport.Reading("unknown", None, launched=False, session=True, text="")
+    read = mocker.patch.object(transport, "read", autospec=True, return_value=reading)
+    unconfirmed = mocker.patch.object(
+        startup, "unconfirmed", autospec=True, return_value=1
+    )
+
+    assert (
+        startup.poll_launch(
+            CONFIG, run, deadline, monotonic=lambda: next(ticks), sleep=sleeps.append
+        )
+        == unconfirmed.return_value
+    )
+    read.assert_called_once_with(CONFIG, run.host, (run.name, run.owner), timeout=1.0)
+    unconfirmed.assert_called_once_with(CONFIG, run, "unknown")
+    assert sleeps == []
 
 
 def test_owner_lost_during_launch_poll(
