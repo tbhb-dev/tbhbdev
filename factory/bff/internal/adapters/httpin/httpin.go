@@ -98,16 +98,22 @@ func serveVersion(client *apiclient.ClientWithResponses) http.HandlerFunc {
 
 func handler(ctx context.Context, cfg Config) http.Handler {
 	mux, client := baseMux(ctx, cfg)
-	mux.HandleFunc("GET /api/v1/version", serveVersion(client))
-	me := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
-	if cfg.Origin != "" {
-		signIn := newAuth(cfg)
-		me = signIn.me
-		mux.HandleFunc("GET /auth/login/{provider}", providerOnly(signIn.login))
-		mux.HandleFunc("GET /auth/callback/{provider}", providerOnly(signIn.callback))
-		mux.HandleFunc("POST /auth/logout", signIn.logout)
+	versionPath := "/api/v1/version"
+	if cfg.IOS {
+		versionPath = "/bff/ios/v1/version"
 	}
-	mux.HandleFunc("GET /api/v1/me", me)
+	mux.HandleFunc("GET "+versionPath, serveVersion(client))
+	if !cfg.IOS {
+		me := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
+		if cfg.Origin != "" {
+			signIn := newAuth(cfg)
+			me = signIn.me
+			mux.HandleFunc("GET /auth/login/{provider}", providerOnly(signIn.login))
+			mux.HandleFunc("GET /auth/callback/{provider}", providerOnly(signIn.callback))
+			mux.HandleFunc("POST /auth/logout", signIn.logout)
+		}
+		mux.HandleFunc("GET /api/v1/me", me)
+	}
 	return mux
 }
 
