@@ -5,38 +5,47 @@
 
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
-from unit.pull_request.test_issue_creation import create_args as create_args  # noqa: PLC0414
-from unit.pull_request.test_issue_creation import github as github  # noqa: PLC0414
+lazy from pytest_mock import MockerFixture
 
+from tbhbdev.content import issue_client
 from tbhbdev.pull_request import issue_creation
-lazy from tbhbdev.content import issue_client
-lazy from tbhbdev.support import tools, vale
+from tbhbdev.support import tools, vale
 
-if TYPE_CHECKING:
-    from unit.pull_request.test_issue_creation import FakeGitHub
-
+_REPO = "tbhb-dev/tbhbdev"
 _PROG = "tbhbdev issue"
-
 _RULES = Path(__file__).resolve().parents[5] / ".vale"
 _HAS_VALE = shutil.which("vale") is not None and (_RULES / "tbhbdev").is_dir()
 
 
+class PublicRepository:
+    """Answer the repository lookup of a dry run."""
+
+    def configure(self, _repo: str, **_options: object) -> None:
+        """Accept the repository settings."""
+
+    def rest(self, _method: str, _path: str) -> dict[str, str]:
+        """Describe the public repository."""
+        return {"full_name": _REPO, "visibility": "public"}
+
+
 @pytest.mark.skipif(not _HAS_VALE, reason="vale or the repository rules are missing")
 @pytest.mark.parametrize(
-    ("sentence", "status"),
-    [("Readers get reports.", 0), ("Readers get reports; they send.", 1)],
+    "case",
+    [
+        ("Readers get reports.", ""),
+        ("Readers get reports; they send.", "vale tbhbdev.Semicolons"),
+    ],
 )
 def test_create_dry_run_runs_real_vale_from_the_package_checkout(
-    create_args: list[str],
-    sentence: str,
-    status: int,
-    github: FakeGitHub,
+    case: tuple[str, str],
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    sentence, refusal = case
     # An installed package finds its own checkout; the working directory has none.
     checkout = tmp_path / "checkout"
     shutil.copytree(_RULES, checkout / ".vale")
@@ -57,13 +66,36 @@ def test_create_dry_run_runs_real_vale_from_the_package_checkout(
         assert cwd == checkout
         return str(shutil.which(name))
 
-    monkeypatch.setattr(tools, "root", package_root)
-    monkeypatch.setattr(tools, "find_tool", find_tool)
-    monkeypatch.setattr(issue_client, "vale_errors", vale.errors)
+    mocker.patch.object(tools, "root", autospec=True, side_effect=package_root)
+    mocker.patch.object(tools, "find_tool", autospec=True, side_effect=find_tool)
+    mocker.patch.object(
+        issue_client, "vale_errors", autospec=True, side_effect=vale.errors
+    )
+    mocker.patch(
+        "tbhbdev.pull_request.issue_creation.GitHubClient",
+        autospec=True,
+        return_value=PublicRepository(),
+    )
+    mocker.patch.object(
+        issue_creation, "_org_values", autospec=True, return_value=({}, "Backlog")
+    )
+    mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
+    mocker.patch.object(issue_creation.close, "trailer", autospec=True)
+    mocker.patch.object(
+        issue_creation.close.vet,
+        "lint",
+        autospec=True,
+        return_value=issue_creation.close.vet.CheckResult(),
+    )
     body = tmp_path / "markdown.md"
     body.write_text(f"# Report\n\n## Outcome\n\n{sentence}\n", encoding="utf-8")
-    args = [*create_args[:-1], "--dry-run"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = "--type=Change"
-    assert issue_creation.main(args, _PROG) == status
-    assert "POST /issues" not in github.calls
+    args = [
+        f"--repo={_REPO}",
+        "--type=Change",
+        "--title=Send reports to readers",
+        "--body-file",
+        str(body),
+        "--dry-run",
+    ]
+    assert issue_creation.main(args, _PROG) == (1 if refusal else 0)
+    assert refusal in capsys.readouterr().err
