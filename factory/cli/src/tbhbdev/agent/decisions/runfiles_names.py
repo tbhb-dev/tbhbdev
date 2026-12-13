@@ -16,6 +16,8 @@ LAUNCHED = ".launched"
 PHASE = ".phase"
 OUT = ".out"
 FINAL = ".out.final"
+PLAN_OUT = ".plan.out"
+PLANS = ".plans"
 LOG = ".log"
 BUILD = ".build"
 CLI = ".cli"
@@ -52,6 +54,8 @@ SUFFIXES = (
     PHASE,
     OUT,
     FINAL,
+    PLAN_OUT,
+    PLANS,
     LOG,
     BUILD,
     CLI_ARCHIVE,

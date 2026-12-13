@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.launch.decisions.metadata import Run
 
-_OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
+_OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile", "--plan-model")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _NO_HOST = 3

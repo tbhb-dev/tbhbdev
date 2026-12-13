@@ -1,5 +1,6 @@
 """Coordinate the stages of a host run and its completion."""
 
+import dataclasses
 import os
 import shutil
 import subprocess  # nosec B404
@@ -16,10 +17,11 @@ from tbhbdev.agent import (
     process_group,
     push,
     render,
+    runfiles,
     shims,
 )
 from tbhbdev.agent.decisions.runfiles_names import DESIGNS
-from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import (
     completion,
     design_report,
@@ -27,6 +29,7 @@ from tbhbdev.agent.run_host import (
     harness,
     preflight,
     publication,
+    run_usage,
     sweep_first,
     trace,
     workspace,
@@ -141,6 +144,11 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
         exits: list[int] = []
 
         def launch(run: Run, prepared: Prepared, stack: ExitStack) -> int:
+            if run.request.plan_model is not None:
+                split_rc, from_harness = _run_split_build(run, prepared, stack)
+                if from_harness:
+                    exits.append(split_rc)
+                return split_rc
             exits.append(harness.run_harness(run, prepared, stack))
             return exits[0]
 
@@ -155,6 +163,73 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
     finally:
         if run.waited is not None:
             run.publication_seconds = time.monotonic() - run.waited
+
+
+def _sub_run(
+    phase: str, model: str, rc: int, started: float, out_path: Path
+) -> dict[str, object]:
+    try:
+        out_text = out_path.read_text(errors="replace")
+        usage = run_usage.parse(Harness.CLAUDE, "", out_text)
+    except OSError:
+        usage = run_usage.unreported()
+    return {
+        "phase": phase,
+        "model": model,
+        "exit_code": rc,
+        "duration_seconds": time.monotonic() - started,
+        "usage": usage,
+    }
+
+
+def _run_split_build(
+    run: Run, prepared: Prepared, stack: ExitStack
+) -> tuple[int, bool]:
+    plan_model = run.request.plan_model
+    if plan_model is None:
+        return harness.run_harness(run, prepared, stack), True
+    plans_dir = runfiles.private_dir(run.files.path("plans"))
+    plan_out, plan_started = run.files.path("plan.out"), time.monotonic()
+    plan_opts = harness.RunOptions(
+        request=dataclasses.replace(run.request, model=plan_model),
+        permission_mode="plan",
+        plans_directory=plans_dir,
+        out_path=plan_out,
+        expect_commit=False,
+    )
+    plan_rc = harness.run_harness(run, prepared, stack, options=plan_opts)
+    plan_entry = _sub_run("plan", plan_model, plan_rc, plan_started, plan_out)
+    run.sub_runs.append(plan_entry)
+    if plan_rc:
+        return plan_rc, True
+    plan_files = sorted(
+        p for p in plans_dir.iterdir() if not p.is_symlink() and p.is_file()
+    )
+    if len(plan_files) != 1:
+        reason = "no plan file" if not plan_files else "multiple plan files"
+        count = len(plan_files)
+        run.files.write(
+            "log",
+            f"split build: planning run wrote {count} plan files in {plans_dir}\n",
+        )
+        run.end_reason = (1, reason)
+        return 1, False
+    plan_file = plan_files[0]
+    plan_entry["plan_file"] = str(plan_file)
+    original = run.files.path("prompt").read_text()
+    run.files.write(
+        "prompt",
+        f"Carry out the plan in {plan_file}. "
+        f"Read that plan file first and follow it to complete the build.\n\n{original}",
+    )
+    run.bazel_shutdown = None
+    build_started = time.monotonic()
+    build_rc = harness.run_harness(run, prepared, stack)
+    out = run.files.path("out")
+    run.sub_runs.append(
+        _sub_run("build", run.request.model, build_rc, build_started, out)
+    )
+    return build_rc, True
 
 
 def _check(run: Run, prepared: Prepared, rc: int) -> int:

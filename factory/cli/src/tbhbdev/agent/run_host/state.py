@@ -46,6 +46,7 @@ class Run:
     end_reason: tuple[int, str] | None = None
     # Which step set the exit status: "harness", "wrapper" or "gate".
     exit_producer: str = "wrapper"
+    sub_runs: list[dict[str, object]] = dataclasses.field(default_factory=list)
 
     @contextmanager
     def measure_setup(self, step: str) -> Generator[None]:

@@ -228,6 +228,8 @@ def run_outcome(run: Run, rc: int) -> JSON:
         outcome["ended_for"] = dict(notice)
     if tail:
         outcome["error_tail"] = tail
+    if run.sub_runs:
+        outcome["runs"] = run.sub_runs
     return outcome
 
 

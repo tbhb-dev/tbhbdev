@@ -1,10 +1,12 @@
 """Launch the harness and shut down its process group."""
 
+import dataclasses
 import json
 import re
 import subprocess  # nosec B404
 import time
 from contextlib import ExitStack, suppress
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,7 +20,15 @@ from tbhbdev.agent import (
 )
 from tbhbdev.agent.bundle import home
 from tbhbdev.agent.decisions import run_state
-from tbhbdev.agent.model import AgyPolicy, Harness, Invalid, Policy, Profile, RunPaths
+from tbhbdev.agent.model import (
+    AgyPolicy,
+    Harness,
+    Invalid,
+    Policy,
+    Profile,
+    RunPaths,
+    RunRequest,
+)
 from tbhbdev.agent.run_host import (
     agy,
     bazel_shutdown,
@@ -41,35 +51,89 @@ from tbhbdev.support.files import open_log
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 if TYPE_CHECKING:
+    from typing import TextIO
+
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
+def _open_streams(
+    run: Run,
+    stack: ExitStack,
+    active_request: RunRequest,
+    out_path: Path | None,
+) -> tuple[TextIO, TextIO | None, tuple[TextIO, TextIO, TextIO]]:
+    out = stack.enter_context((out_path or run.files.path("out")).open("w"))
+    events = (
+        stack.enter_context(
+            (run.tmpdir / "agy-output.jsonl").open(
+                "w+", encoding="utf-8", errors="replace"
+            )
+        )
+        if active_request.harness is Harness.AGY
+        else None
+    )
+    streams = (
+        stack.enter_context(run.files.path("prompt").open()),
+        events if events is not None else out,
+        stack.enter_context(open_log(run.files.path("log"))),
+    )
+    return out, events, streams
+
+
+@dataclass(frozen=True)
+class RunOptions:
+    """Overrides for a sub-run inside a split build."""
+
+    request: RunRequest | None = None
+    permission_mode: str = "bypassPermissions"
+    plans_directory: Path | None = None
+    out_path: Path | None = None
+    expect_commit: bool = True
+
+
 def run_harness(
-    run: Run, prepared: Prepared, stack: ExitStack, *, preflight_only: bool = False
+    run: Run,
+    prepared: Prepared,
+    stack: ExitStack,
+    *,
+    preflight_only: bool = False,
+    options: RunOptions | None = None,
 ) -> int:
     starting = time.monotonic()
-    value, executable = preflight.resolve_harness(run, prepared.paths)
+    active_request = (options.request if options else None) or run.request
+    paths = (
+        dataclasses.replace(prepared.paths, plans_dir=str(options.plans_directory))
+        if options is not None and options.plans_directory is not None
+        else prepared.paths
+    )
+    value, executable = preflight.resolve_harness(run, paths, request=active_request)
     env = (
         value.env
         | prepared.delivery.env
         | telemetry.resource_attributes(
             run.settings.otel_endpoint,
-            run.request,
+            active_request,
             host=run.host.name,
             run_name=run.files.name,
         )
         | (
             {"TBHB_TELEMETRY_ENDPOINT": run.settings.otel_endpoint.removesuffix("/")}
-            if run.settings.otel_endpoint is not None
+            if run.settings.otel_endpoint
             else {}
         )
-        | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
-        | {RUN_MODEL_ENV: run.request.model}
-        | launch_version(run.request.harness, executable)
+        | telemetry.claude_export(run.settings.otel_endpoint, active_request.harness)
+        | {RUN_MODEL_ENV: active_request.model}
+        | launch_version(active_request.harness, executable)
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
-    command = harness_command(run, prepared, value, executable)
+    command = harness_command(
+        run,
+        prepared,
+        value,
+        executable,
+        **({} if options is None else {"options": options}),
+    )
     if preflight_only:
         log_hook_tools(run, prepared.paths)
         run.files.write("log", f"preflight ok: {executable}\n")
@@ -80,23 +144,15 @@ def run_harness(
         command = app_server.launch_command(command, socket)
     env[run_stop_hook.ENV] = json.dumps(
         run_stop_hook.run_context(
-            run.request, prepared.paths.worktree, run.files, run.tmpdir, prepared.start
+            active_request,
+            prepared.paths.worktree,
+            run.files,
+            run.tmpdir,
+            prepared.start if (options is None or options.expect_commit) else None,
         )
     )
-    out = stack.enter_context(run.files.path("out").open("w"))
-    events = (
-        stack.enter_context(
-            (run.tmpdir / "agy-output.jsonl").open(
-                "w+", encoding="utf-8", errors="replace"
-            )
-        )
-        if run.request.harness is Harness.AGY
-        else None
-    )
-    streams = (
-        stack.enter_context(run.files.path("prompt").open()),
-        events if events is not None else out,
-        stack.enter_context(open_log(run.files.path("log"))),
+    out, events, streams = _open_streams(
+        run, stack, active_request, None if options is None else options.out_path
     )
     if time.monotonic() >= run.deadline:
         raise TimeoutError
@@ -133,7 +189,7 @@ def run_harness(
         stack.enter_context(process_group.ignore_signals())
         if child is not None:
             run.waited = time.monotonic()
-            run.model_seconds = run.waited - launched
+            run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
             end = time.time_ns()
             _stop_harness(run, prepared, child)
             if events is not None and child.poll() is not None:
@@ -184,8 +240,17 @@ def _record_run(run: Run, workspace: Path) -> None:
 
 
 def harness_command(
-    run: Run, prepared: Prepared, value: Policy, executable: str
+    run: Run,
+    prepared: Prepared,
+    value: Policy,
+    executable: str,
+    *,
+    options: RunOptions | None = None,
 ) -> tuple[str, ...]:
+    active_request = (options.request if options else None) or run.request
+    permission_mode = (
+        "bypassPermissions" if options is None else options.permission_mode
+    )
     paths = prepared.paths
     text = run.files.path("prompt").read_text()
     project = (
@@ -194,18 +259,19 @@ def harness_command(
     schema = run.files.path("schema.json")
     schema_text = schema.read_text() if schema.is_file() else None
     return command_line.harness(
-        run.request,
+        active_request,
         value,
         worktree=paths.worktree,
         executable=executable,
         final_message=str(run.tmpdir / "out.final"),
         stop_hooks=run_hooks("claude", program=home.program())
-        if run.request.harness is Harness.CLAUDE
+        if active_request.harness is Harness.CLAUDE
         else {},
         agy_project=project,
         agy_brief=text,
         schema_file=str(schema) if schema_text is not None else None,
         schema_text=schema_text,
+        permission_mode=permission_mode,
     )
 
 

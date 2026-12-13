@@ -490,3 +490,14 @@ def test_job_kind_round_trips_and_validates() -> None:
     assert refused(made(BUILD, job_kind="bad value")).startswith(
         "request job_kind must match"
     )
+
+
+def test_plan_model_round_trips_and_requires_claude_build() -> None:
+    assert request.parse(BUILD).plan_model is None
+    split = made(CLAUDE, plan_model="claude-opus-4-6")
+    parsed = request.parse(split)
+    assert parsed.plan_model == "claude-opus-4-6"
+    assert request.to_dict(parsed)["plan_model"] == "claude-opus-4-6"
+    assert "build run" in refused(made(split, profile="review", commit=COMMIT))
+    assert "claude run" in refused(made(BUILD, plan_model="claude-opus-4-6"))
+    assert "must match" in refused(made(CLAUDE, plan_model="bad model"))
