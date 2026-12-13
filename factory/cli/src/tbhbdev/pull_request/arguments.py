@@ -57,4 +57,9 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
             )
         if name == "edit":
             one.add_argument("--pr", type=int, required=True)
+            one.add_argument(
+                "--issue",
+                metavar="OWNER/REPO#N",
+                help="link an issue without closing it",
+            )
     return parser
