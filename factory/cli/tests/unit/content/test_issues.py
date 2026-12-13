@@ -10,6 +10,7 @@ lazy from pathlib import Path
 import pytest
 from unit.content.issue_create_cases import RECOVERY_CASES, RecoveryClient
 
+from tbhbdev.content import issue_client
 from tbhbdev.content import issues as cw
 from tbhbdev.content.issue import relationships as ir
 from tbhbdev.pull_request import repository as pr_repository
@@ -851,3 +852,39 @@ def test_update_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
         cw.update_comment(REF, 555, "Again", client=client, caller="check")
     assert client.calls[0][:2] == ("PATCH", "/repos/example/demo/issues/comments/555")
     assert [c[2] for c in client.calls] == [{"body": "Ok"}, {"body": "Again"}]
+
+
+def test_vale_error_refuses_each_issue_writer_before_any_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def errors(_text: str) -> list[tuple[int, str]]:
+        return [(2, "project.Rule")]
+
+    monkeypatch.setattr(issue_client, "vale_errors", errors)
+    api = RecordingClient()
+    writes = (
+        lambda: cw.create_issue(
+            "example/demo", "T", "Bad", issue_type="Task", client=api
+        ),
+        lambda: cw.create_issue(
+            "example/demo", "T", "Bad", issue_type="Task", client=api, dry_run=True
+        ),
+        lambda: cw.add_comment(REF, "Bad", client=api),
+        lambda: cw.add_comment(REF, "Bad", client=api, dry_run=True),
+        lambda: cw.update_comment(REF, 5, "Bad", client=api),
+    )
+    for write in writes:
+        with pytest.raises(cw.Refused, match=r"\nline 2: vale project\.Rule"):
+            write()
+    assert api.calls == []
+
+
+def test_unavailable_vale_refuses_prose_without_echoing_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(_text: str) -> list[tuple[int, str]]:
+        raise FileNotFoundError
+
+    monkeypatch.setattr(issue_client, "vale_errors", missing)
+    with pytest.raises(cw.Refused, match=r"^cannot check issue body for prose$"):
+        issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")

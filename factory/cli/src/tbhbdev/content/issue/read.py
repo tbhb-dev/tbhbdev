@@ -87,10 +87,9 @@ def _endpoint(value: Json) -> str:
 
 
 class _GitHubReader:
-    def __init__(self, *, allow_missing_id: bool = False) -> None:
+    def __init__(self) -> None:
         self.api = GitHubClient()
         self.problems: list[str] = []
-        self.allow_missing_id = allow_missing_id
         self.issue_nodes: dict[object, Json] = {}
 
     def fetch(self, query: str, variables: Json) -> Json:
@@ -176,10 +175,7 @@ class _GitHubReader:
                 self.problems.append(f"{address}: restricted issue field")
         identifier = _uuid(fields.get("ID"))
         if identifier is None:
-            if self.allow_missing_id and "ID" not in fields:
-                row["complete"] = False
-            else:
-                self.problems.append(f"{address}: missing or restricted issue UUID")
+            self.problems.append(f"{address}: missing or restricted issue UUID")
         return row | {
             "id": identifier,
             "repo": repo,
