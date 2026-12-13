@@ -3,17 +3,17 @@
 
 """Use the pinned CUE executable in review tests."""
 
-import shutil
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev import cue_runtime
+from tbhbdev.testing.cue import use_cue
 
-_REVIEW_CUE = Path(shutil.which("cue") or cue_runtime.resolve())
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 @pytest.fixture
-def review_cue(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Bazel supplies the pinned tool on PATH in its test sandbox.
-    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: _REVIEW_CUE)
+def review_cue(mocker: MockerFixture) -> None:
+    """Resolve cue to the sandbox's executable for one review test."""
+    use_cue(mocker)

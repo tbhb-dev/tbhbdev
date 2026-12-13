@@ -7,6 +7,7 @@ language: Python
 severity: error
 files:
   - "**/tests/**"
+  - "**/testing/**"
 message: monkeypatch.setattr bypasses the target's signature; inject a fake or use mocker.patch with autospec=True.
 rule:
   pattern: monkeypatch.setattr($$$ARGS)

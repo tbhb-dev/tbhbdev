@@ -430,7 +430,10 @@ ast_grep_lint(
 # which may only shrink (see lib/rules/lint/check_lint_baselines.py).
 ast_grep_lint(
     name = "ast_grep_test_doubles_scan",
-    srcs = ["//factory/cli/tests:test_double_scan_files"],
+    srcs = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:repo_files",
+        "//factory/cli/tests:test_double_scan_files",
+    ],
     baseline = "test_doubles_baseline.txt",
     rule_dirs = ["@tbhb_rules//lint/ast_grep:test_doubles_rules"],
 )
