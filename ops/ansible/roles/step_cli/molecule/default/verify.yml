@@ -1,0 +1,67 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  vars:
+    step_cli_version: >-
+      {{ lookup('ansible.builtin.file', playbook_dir + '/../../../../../../mise.toml')
+      | regex_search('(?m)^step = "([0-9]+\.[0-9]+\.[0-9]+)"$', '\1') | first }}
+  tasks:
+    - name: Read the ops account home
+      ansible.builtin.getent:
+        database: passwd
+        key: ops
+
+    - name: Read the installed binary
+      ansible.builtin.stat:
+        path: "{{ ansible_facts.getent_passwd['ops'][4] }}/.local/share/tbhbdev/step/{{ step_cli_version }}/step"
+      become: true
+      become_user: ops
+      register: step_cli_verified_install
+
+    - name: Require ops to own and be able to execute the installed binary
+      ansible.builtin.assert:
+        that:
+          - step_cli_verified_install.stat.exists
+          - step_cli_verified_install.stat.executable
+          - step_cli_verified_install.stat.pw_name == 'ops'
+        quiet: true
+
+    - name: Run step through the link as ops
+      ansible.builtin.command:
+        argv: ["{{ ansible_facts.getent_passwd['ops'][4] }}/.local/bin/step", version]
+      become: true
+      become_user: ops
+      register: step_cli_verified_version
+      changed_when: false
+
+    - name: Require the pinned version
+      ansible.builtin.assert:
+        that: >-
+          step_cli_verified_version.stdout is search('(?m)^Smallstep CLI/' ~ (step_cli_version | regex_escape) ~ ' ')
+        quiet: true
+
+    - name: Read the active binary
+      ansible.builtin.stat:
+        path: "{{ ansible_facts.getent_passwd['ops'][4] }}/.local/bin/step"
+        follow: true
+      register: step_cli_verified_binary
+
+    - name: Require an executable owned by ops
+      ansible.builtin.assert:
+        that:
+          - step_cli_verified_binary.stat.mode == '0755'
+          - step_cli_verified_binary.stat.pw_name == 'ops'
+        quiet: true
+
+    - name: Find files in the home that root owns
+      ansible.builtin.command:
+        argv: [find, "{{ ansible_facts.getent_passwd['ops'][4] }}", -user, root]
+      register: step_cli_verified_root_owned
+      changed_when: false
+
+    - name: Require nothing root-owned in the home
+      ansible.builtin.assert:
+        that: step_cli_verified_root_owned.stdout == ''
+        fail_msg: "Root owns: {{ step_cli_verified_root_owned.stdout_lines | join(', ') }}"
+        quiet: true

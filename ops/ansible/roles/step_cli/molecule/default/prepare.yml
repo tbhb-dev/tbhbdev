@@ -1,0 +1,11 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create the ops account
+      ansible.builtin.user:
+        name: ops
+        create_home: true
+        shell: /bin/bash

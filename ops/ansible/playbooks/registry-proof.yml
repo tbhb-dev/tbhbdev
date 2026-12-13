@@ -73,6 +73,8 @@
 
     - name: Push and pull the proof image
       environment: "{{ registry_path_env }}"
+      vars:
+        registry_proof_context: "{{ registry_proof_config.path }}/context"
       block:
         # The password reaches docker on stdin, never in a command line.
         - name: Log in as the push user
@@ -104,24 +106,50 @@
               (exit {{ registry_proof_login.rc }}): {{ registry_proof_login_cause }}
             quiet: true
 
-        - name: Build the proof image
+        - name: Detect Docker Buildx
           ansible.builtin.command:
             argv:
               - docker
               - --config
               - "{{ registry_proof_config.path }}"
-              - build
-              - --provenance=false
-              - --sbom=false
-              - --tag
-              - "{{ registry_proof_repository }}:proof"
-              - "-"
-            stdin: |
-              FROM scratch
-              COPY <<EOF /proof
-              registry-proof
-              EOF
-              LABEL purpose=registry-proof
+              - buildx
+              - version
+          register: registry_proof_buildx
+          failed_when: false
+          changed_when: false
+
+        # Keep the login config outside the context sent to the builder.
+        - name: Create the proof build context
+          ansible.builtin.file:
+            path: "{{ registry_proof_context }}"
+            state: directory
+            mode: '0700'
+          changed_when: false
+
+        - name: Write the proof build files
+          ansible.builtin.copy:
+            dest: "{{ registry_proof_context }}/{{ item.name }}"
+            content: "{{ item.content }}"
+            mode: '0644'
+          loop:
+            - name: Dockerfile
+              content: |
+                FROM scratch
+                COPY proof /proof
+                LABEL purpose=registry-proof
+            - name: proof
+              content: |
+                registry-proof
+          changed_when: false
+
+        - name: Build the proof image
+          ansible.builtin.command:
+            argv: >-
+              {{ ['docker', '--config', registry_proof_config.path, 'build']
+                + (['--provenance=false', '--sbom=false'] if registry_proof_buildx.rc == 0 else [])
+                + ['--tag', registry_proof_repository ~ ':proof', registry_proof_context] }}
+          environment:
+            DOCKER_BUILDKIT: "{{ '1' if registry_proof_buildx.rc == 0 else '0' }}"
           changed_when: false
           check_mode: false
 
@@ -140,7 +168,7 @@
         - name: Read the pushed digest
           ansible.builtin.set_fact:
             registry_proof_digest: >-
-              {{ registry_proof_push.stdout | regex_search('digest: (sha256:[0-9a-f]{64})', '\\1') | first }}
+              {{ registry_proof_push.stdout | regex_findall('digest: (sha256:[0-9a-f]{64})') | first }}
 
         - name: Remove the local proof image
           ansible.builtin.command:
