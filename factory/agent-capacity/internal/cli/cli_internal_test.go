@@ -227,11 +227,15 @@ func TestRuntimeSetup(t *testing.T) {
 	assertExportFailed(t, &logs, "rejected")
 }
 
+var errRejected = errors.New("rejected: 400 Bad Request")
+
 func TestExportErrorHandlerLogsOncePerError(t *testing.T) {
+	t.Parallel()
+
 	var logs bytes.Buffer
 
 	handler := exportErrorHandler(t.Context(), slog.New(slog.NewJSONHandler(&logs, nil)))
-	unreachable := fmt.Errorf("send: %w", &net.OpError{Op: "dial", Err: errors.ErrUnsupported})
+	unreachable := fmt.Errorf("send: %w", &net.OpError{Op: "dial", Net: "tcp", Source: nil, Addr: nil, Err: errors.ErrUnsupported})
 
 	for range 10 {
 		handler(unreachable)
@@ -239,7 +243,7 @@ func TestExportErrorHandlerLogsOncePerError(t *testing.T) {
 
 	assertExportFailed(t, &logs, "unreachable")
 
-	handler(errors.New("rejected: 400 Bad Request"))
+	handler(errRejected)
 	assertExportFailed(t, &logs, "rejected")
 	handler(unreachable)
 	assertLogs(t, &logs, "")
