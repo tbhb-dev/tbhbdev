@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import cast
 
 from lint.private.git_read import GitError, git_output
+from lint.private.instruction_budgets import check_instruction_budgets
 
 type Ceilings = dict[tuple[str, str], int]
 type Metrics = tuple[dict[str, int], Counter[str]]
@@ -339,7 +340,11 @@ def check(root: Path, base: str, head: str) -> list[str]:
         # missing config.
         old_configs[new] = old_configs[old]
     configs = read_configs(root, head)
-    errors = added_draft(root, base, head) + entry_baseline_errors(root, base, head)
+    errors = (
+        added_draft(root, base, head)
+        + entry_baseline_errors(root, base, head)
+        + check_instruction_budgets(root, base, head)
+    )
     for config in sorted(old_configs.keys() | configs.keys()):
         project, filename = config.rsplit("/", 1)
         if config not in configs:
