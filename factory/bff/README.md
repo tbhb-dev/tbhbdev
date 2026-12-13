@@ -1,6 +1,6 @@
 # Frontend backends
 
-The web backend serves build versions at `/api/v1/version` and signs users in with GitHub at `/auth/login/github`, `/auth/callback/github` and `POST /auth/logout`, which set and clear the sealed `__Host-session` cookie. `/api/v1/me` returns 401 until the session check on `/api/v1` lands. For iOS and macOS, the Apple contract defines the same version response under platform-specific prefixes.
+The web backend serves build versions at `/api/v1/version` and signs users in with GitHub at `/auth/login/github`, `/auth/callback/github` and `POST /auth/logout`, which set and clear the sealed `__Host-session` cookie. `/api/v1/me` returns the signed-in user when the sealed `__Host-session` cookie is valid, or 401 otherwise. For iOS and macOS, the Apple contract defines the same version response under platform-specific prefixes.
 
 ## Run and deploy
 
