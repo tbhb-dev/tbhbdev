@@ -118,9 +118,9 @@ grep -Fq "disk-cache: \${{ github.workflow }}-\${{ github.job }}-\${{ matrix.gat
 # gates share the original fixtures, workers and flags through one rule call.
 capacity_build=${2:-${TEST_SRCDIR:-.}/${CAPACITY_BUILD_RLOCATIONPATH:-factory/agent-capacity/BUILD.bazel}}
 grep -Fq 'GO_TESTS = [target for target in GO_TARGETS if target.endswith("_test")]' "$capacity_build"
-partition=$(tr -d '[:space:]' <"$capacity_build")
-[[ $partition == *'("gomutants_test",[testfortestinGO_TESTSiftest!="//factory/agent-capacity/internal/session:session_test"],),'* ]]
-[[ $partition == *'("session_gomutants_test",["//factory/agent-capacity/internal/session:session_test"],),'* ]]
+partition=$(tr '\n' ' ' <"$capacity_build")
+grep -Eq '\([[:space:]]*"gomutants_test",[[:space:]]*\[test for test in GO_TESTS if test != "//factory/agent-capacity/internal/session:session_test"\],[[:space:]]*\),' <<<"$partition"
+grep -Eq '\([[:space:]]*"session_gomutants_test",[[:space:]]*\["//factory/agent-capacity/internal/session:session_test"\],[[:space:]]*\),' <<<"$partition"
 awk '
   /^    gomutants_test\($/ { rule = 1; calls++; next }
   rule && /^    \)$/ { rule = 0 }
