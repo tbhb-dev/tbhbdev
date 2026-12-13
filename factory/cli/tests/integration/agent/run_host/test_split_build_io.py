@@ -83,8 +83,7 @@ def test_split_build_writes_plan_and_passes_to_build(
 ) -> None:
     rc, run, rec = _run_split(tmp_path, mocker)
     plan_dir = run.files.path("plans")
-    assert rc == 0
-    assert math.isinf(run.deadline)
+    assert (rc, math.isinf(run.deadline)) == (0, True)
     assert (plan_dir / "plan-0.md").is_file()
     p, b = read_jsonl(rec)
     assert (p["mode"], p["model"]) == ("plan", "claude-opus-4-6")
