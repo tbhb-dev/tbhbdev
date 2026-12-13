@@ -329,6 +329,32 @@ def test_installed_root_leaves_no_partial_tree_behind(
     assert (copy / "mise.toml").is_file()
 
 
+@pytest.mark.parametrize("winner", [True, False])
+def test_installed_root_survives_a_failed_rename_only_after_a_winner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, winner: bool
+) -> None:
+    packaged = tmp_path / "packaged"
+    (packaged / "styles").mkdir(parents=True)
+    (packaged / "vale.ini").write_text("StylesPath = .vale\n")
+    (packaged / "mise.toml").write_text('[tools]\nvale = "3.0.0"\n')
+    monkeypatch.setattr(vale, "PACKAGED", packaged)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    real_replace = Path.replace
+
+    def rename(self: Path, target: Path) -> Path:
+        if winner:
+            real_replace(self, target)
+        msg = "rename failed"
+        raise OSError(msg)
+
+    monkeypatch.setattr(Path, "replace", rename)
+    if winner:
+        assert (vale.installed_root() / ".vale.ini").is_file()
+    else:
+        with pytest.raises(OSError, match="rename failed"):
+            vale.installed_root()
+
+
 def test_installed_root_syncs_styles_with_vale_itself(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

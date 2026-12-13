@@ -564,6 +564,20 @@ def test_create_refuses_unterminated_frontmatter(
     assert github.calls == []
 
 
+def test_create_refuses_frontmatter_that_is_not_a_mapping(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    body = tmp_path / "listmeta.md"
+    body.write_text("---\n- one\n---\n# Report\n", encoding="utf-8")
+    args = [*create_args[:-1], "--dry-run"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = "--type=Chore"
+    assert issue_creation.main(args, _PROG) == 1
+    assert "must be a mapping" in capsys.readouterr().err
+    assert github.calls == []
+
+
 def test_create_dry_run_omits_an_unspecified_parent(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
