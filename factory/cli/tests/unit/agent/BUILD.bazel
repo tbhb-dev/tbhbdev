@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli:python.bzl", "cli_py_library")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 package(default_testonly = True)
@@ -16,6 +17,19 @@ filegroup(
     testonly = False,
     srcs = glob(["*.py"]),
     visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_library(
+    name = "conftest",
+    testonly = True,
+    srcs = ["conftest.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "@cli_pip//pytest",
+    ],
 )
 
 cli_py_test(
@@ -250,6 +264,7 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:push",
@@ -258,7 +273,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/testing:git",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
-        "//factory/cli/src/tbhbdev/testing/fixtures:runfiles",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -356,13 +370,13 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/agent:build_info",
         "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:ssh_serve",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
-        "//factory/cli/src/tbhbdev/testing/fixtures:runfiles",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

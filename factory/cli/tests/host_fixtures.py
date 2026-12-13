@@ -21,7 +21,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     isolate_host_git,
 )
 from tbhbdev.testing.builders.credential_values import VALUES
-from tbhbdev.testing.fixtures.runfiles import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
 
 
 @pytest.fixture(params=["regular", "symlinked"])

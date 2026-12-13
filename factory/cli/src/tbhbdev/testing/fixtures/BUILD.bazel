@@ -38,15 +38,3 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/guard/scripts:paths"],
 )
-
-cli_py_library(
-    name = "runfiles",
-    srcs = ["runfiles.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
-)

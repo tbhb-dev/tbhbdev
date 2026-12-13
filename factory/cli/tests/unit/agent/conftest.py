@@ -6,12 +6,13 @@
 from typing import TYPE_CHECKING
 
 import pytest
-lazy from pytest_mock import MockerFixture
 
 from tbhbdev.agent import runfiles
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 
 @pytest.fixture

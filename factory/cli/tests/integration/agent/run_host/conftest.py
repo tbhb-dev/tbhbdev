@@ -16,10 +16,11 @@ from tbhbdev.agent import credentials, runfiles
 from tbhbdev.agent.model import Harness
 from tbhbdev.agent.run_host.auth import finish_auth
 from tbhbdev.agent.run_host.state import Prepared
-from tbhbdev.testing.fixtures.runfiles import agent_suffix_case
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
+
+    from pytest_mock import MockerFixture
 
     from tbhbdev.agent.model import RunPaths
     from tbhbdev.agent.run_host.state import Run
@@ -56,6 +57,18 @@ def _codex_auth(
         reason = finish_auth(dataclasses.replace(run, home=account_home), prepared)
         assert reason is None, reason
         assert not list(root.rglob("auth.json"))
+
+
+@pytest.fixture
+def agent_suffix_case(mocker: MockerFixture) -> None:
+    """Check run-file spelling on case-insensitive filesystems too."""
+    original = runfiles.RunFiles.path
+
+    def path(files: runfiles.RunFiles, suffix: str) -> Path:
+        assert suffix == suffix.lower()
+        return original(files, suffix)
+
+    mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
 
 
 @pytest.fixture

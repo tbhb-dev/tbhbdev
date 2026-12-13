@@ -340,7 +340,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/src/tbhbdev/testing/builders:credential_values",
-        "//factory/cli/src/tbhbdev/testing/fixtures:runfiles",
         "@cli_pip//pytest",
     ],
 )

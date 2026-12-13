@@ -19,7 +19,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     host_settings,
     run_request,
 )
-from tbhbdev.testing.fixtures.runfiles import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
 from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
