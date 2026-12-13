@@ -38,6 +38,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:auth",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/testing/fixtures:runfiles",
         "//factory/cli/tests:host_fixtures",
         "@cli_pip//pytest",
     ],

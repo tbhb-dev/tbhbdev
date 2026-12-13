@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from host_fixtures import (
-    agent_suffix_case,
     fake_host_bin,
     fake_secrets,
     host_run,
@@ -17,6 +16,7 @@ from tbhbdev.agent import credentials, runfiles
 from tbhbdev.agent.model import Harness
 from tbhbdev.agent.run_host.auth import finish_auth
 from tbhbdev.agent.run_host.state import Prepared
+from tbhbdev.testing.fixtures.runfiles import agent_suffix_case
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
