@@ -67,13 +67,11 @@ def _run_split(
         '    (p / "ignored").mkdir(exist_ok=True)\n'
         f'    [(p / f"plan-{{i}}.md").write_text("# Plan\\n") '
         f"for i in range({plan_files})]\n"
-        f"    sys.exit({plan_exit})\n" + build_extra,
-        encoding="utf-8",
+        f"    sys.exit({plan_exit})\n" + build_extra
     )
     fake_claude.write_text(
         '#!/bin/sh\n[ "$1" = --version ] && exit 0\n'
-        f'exec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n',
-        encoding="utf-8",
+        f'exec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n'
     )
     fake_claude.chmod(0o700)
     tools = host_preflight.host_tools
@@ -136,10 +134,9 @@ def test_split_build_stops_after_plan_failure(
     rc, run, record_file = _run_split(
         tmp_path, mocker, plan_files=plan_files, plan_exit=plan_exit
     )
-    expected_rc, message = expected
-    assert rc == expected_rc
+    assert rc == expected[0]
     assert [c["mode"] for c in read_jsonl(record_file)] == ["plan"]
-    assert message in run.files.path("log").read_text().lower()
+    assert expected[1] in run.files.path("log").read_text().lower()
 
 
 def test_split_build_handles_sighup_during_build_phase(
@@ -158,8 +155,5 @@ def test_split_build_handles_sighup_during_build_phase(
             signal.signal(number, handler)
     assert rc == 143
     assert run.files.path("exit_code").read_text() == "143\n"
-    assert [c["mode"] for c in read_jsonl(record_file)] == [
-        "plan",
-        "bypassPermissions",
-    ]
+    assert [c["mode"] for c in read_jsonl(record_file)] == ["plan", "bypassPermissions"]
     assert not process_group.cleaning()
