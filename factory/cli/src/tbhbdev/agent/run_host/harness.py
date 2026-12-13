@@ -97,11 +97,7 @@ def run_harness(
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
     command = harness_command(
-        run,
-        prepared,
-        value,
-        executable,
-        plan_model=None if plan is None else plan[0],
+        run, prepared, value, executable, plan_model=plan[0] if plan else None
     )
     if preflight_only:
         log_hook_tools(run, prepared.paths)
@@ -226,11 +222,9 @@ def harness_command(
     *,
     plan_model: str | None = None,
 ) -> tuple[str, ...]:
-    active_request = (
-        run.request
-        if plan_model is None
-        else dataclasses.replace(run.request, model=plan_model)
-    )
+    req = run.request
+    if plan_model is not None:
+        req = dataclasses.replace(req, model=plan_model)
     paths = prepared.paths
     text = run.files.path("prompt").read_text()
     project = (
@@ -239,7 +233,7 @@ def harness_command(
     schema = run.files.path("schema.json")
     schema_text = schema.read_text() if schema.is_file() else None
     return command_line.harness(
-        active_request,
+        req,
         value,
         worktree=paths.worktree,
         executable=executable,
