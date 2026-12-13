@@ -698,7 +698,10 @@ def test_go_evaluation_brief(
         return
     worktree = worktree_checkout.create(clone, run.files.name, run.request)
     text = "## Outcome\n\nKeep this task.\n\n## Verification\n\nKeep this check.\n" + (
-        f"\nTouches: {', '.join(paths)}\n" if kind == "build" else ""
+        f"\n{'Starting points' if selection in {'go', 'standalone'} else 'Touches'}: "
+        f"{', '.join(paths)}\n"
+        if kind != "read"
+        else ""
     )
     host_execution.prepare_brief(run, worktree, text, preflight_only=True)
     actual, _, _ = (

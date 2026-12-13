@@ -32,7 +32,10 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("list", "List issues."),
     ("lint", "Lint a draft or an issue."),
     ("move", "Check a proposed GitHub issue transfer."),
-    ("move-touches", "Move Touches: lines before ## Context to the end of ## Context."),
+    (
+        "move-touches",
+        "Move Starting points: lines before ## Context to the end of ## Context.",
+    ),
     ("record-audit", "Compare open imported issues against their record blocks."),
     ("refresh", "Apply event gateway changes to the issue snapshot."),
     ("rehearse", "Rehearse the writer switch from a scenario."),

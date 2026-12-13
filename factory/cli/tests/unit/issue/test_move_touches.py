@@ -135,16 +135,24 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
             "version": 1,
             "body": "Touches: `g.py`\n## Context\n\nBody seven.\n",
         },
+        11: {
+            "number": 11,
+            "title": "Starting points name",
+            "version": 1,
+            "body": "Starting points: `k.py`\n\n## Context\n\nBody eleven.\n",
+        },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
     setup_move_touches(client_cls)
 
-    assert cli.main(["issue", "move-touches", "o/r#1", "o/r#2", "o/r#3", "o/r#7"]) == 0
+    targets = ["o/r#1", "o/r#2", "o/r#3", "o/r#7", "o/r#11"]
+    assert cli.main(["issue", "move-touches", *targets]) == 0
     out = capsys.readouterr().out
     assert "Updated o/r#1" in out
     assert "Updated o/r#2" in out
     assert "Unchanged o/r#3" in out
     assert "Updated o/r#7" in out
+    assert "Updated o/r#11" in out
     assert client_cls.patched["/repos/o/r/issues/1"]["body"] == (
         "## Context\n\nBody one.\n\nTouches: `a.py`" + record
     )
@@ -155,6 +163,9 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
     )
     assert client_cls.patched["/repos/o/r/issues/7"]["body"] == (
         "## Context\n\nBody seven.\n\nTouches: `g.py`\n"
+    )
+    assert client_cls.patched["/repos/o/r/issues/11"]["body"] == (
+        "## Context\n\nBody eleven.\n\nStarting points: `k.py`\n"
     )
     assert "/repos/o/r/issues/3" not in client_cls.patched
 
