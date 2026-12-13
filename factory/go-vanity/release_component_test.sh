@@ -181,6 +181,16 @@ got=$(peeled factory/c/v0.1.1)
 notes=$(git -C "$origin" tag -l --format='%(contents)' factory/c/v0.1.1)
 [[ $notes == *'- fix(ops): add the c Compose file (#15)'* ]]
 
+# Additional Compose files count toward the same component when passed.
+mkdir -p ops/apps/c-ios
+change ops/apps/c-ios/compose.yaml 'fix(ops): add the c-ios Compose file (#16)'
+release factory/c ops/apps/c/compose.yaml ops/apps/c-ios/compose.yaml
+tip=$(git rev-parse HEAD)
+got=$(peeled factory/c/v0.1.2)
+[[ $got == "$tip" ]]
+notes=$(git -C "$origin" tag -l --format='%(contents)' factory/c/v0.1.2)
+[[ $notes == *'- fix(ops): add the c-ios Compose file (#16)'* ]]
+
 # A checkout that is not origin/main is refused.
 git checkout -q main
 git commit --allow-empty -qm 'Unreviewed'

@@ -113,9 +113,14 @@ jobs:
           tags='{}'
           for component in $COMPONENTS; do
             name=${component##*/}
-            if [[ $name == bff ]]; then name=bff-web; fi
-            if [[ $name == metrics ]]; then name=github-metrics; fi
-            bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
+            if [[ $name == bff ]]; then
+              compose=("ops/apps/bff-web/compose.yaml" "ops/apps/bff-ios/compose.yaml")
+            elif [[ $name == metrics ]]; then
+              compose=("ops/apps/github-metrics/compose.yaml")
+            else
+              compose=("ops/apps/$name/compose.yaml")
+            fi
+            bash factory/go-vanity/release_component.sh "$component" "${compose[@]}"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
               --format='%(refname:short)' "refs/tags/$component/v*")
             if [[ -n $tag ]] && ! gh release view "$tag" >/dev/null 2>&1; then
@@ -274,7 +279,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           bazelisk build --config=ci --remote_download_toplevel \
-            "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:${IMAGE_PREFIX}image_multiarch"
+            "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:${IMAGE_PREFIX:-}image_multiarch"
 
       - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''
@@ -295,8 +300,8 @@ jobs:
         run: |
           set -euo pipefail
           bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" \
-            "//${COMPONENT}/container:${IMAGE_PREFIX}image_push"
-          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/${IMAGE_PREFIX}image_multiarch"
+            "//${COMPONENT}/container:${IMAGE_PREFIX:-}image_push"
+          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/${IMAGE_PREFIX:-}image_multiarch"
           if [[ ! -f "$layout/index.json" ]]; then
             echo "::error::Image layout is missing $layout/index.json"
             exit 1

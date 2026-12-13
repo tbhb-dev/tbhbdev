@@ -35,7 +35,7 @@ layout=$(awk '
   in_step && /^          layout=/ { print }
 ' "$workflow")
 # shellcheck disable=SC2016 # Match the literal workflow source.
-expected='          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"'
+expected='          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/${IMAGE_PREFIX:-}image_multiarch"'
 if [[ $layout != "$expected" ]]; then
   echo 'FAIL: "Push the image by digest" must resolve the layout under the absolute Bazel bin path' >&2
   exit 1
