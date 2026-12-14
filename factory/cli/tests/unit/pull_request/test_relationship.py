@@ -268,7 +268,7 @@ def test_wrapped_graphql_rejection_adopts_the_existing_project_item(
     wrapped.__cause__ = subprocess.CalledProcessError(
         1, "gh", output='{"errors":[{"type":"UNPROCESSABLE"}]}'
     )
-    page = {"nodes": [{"id": "ITEM", "project": {"id": "P"}}], "pageInfo": {}}
+    page: Json = {"nodes": [{"id": "ITEM", "project": {"id": "P"}}], "pageInfo": {}}
     client = mocker.create_autospec(issue_client.Client, instance=True)
     client.rest.return_value = {"node_id": "ISSUE"}
     client.graphql.side_effect = [wrapped, {"data": {"node": {"projectItems": page}}}]
