@@ -18,6 +18,7 @@ use (
 	./factory/metrics
 	./factory/host-health
 	./factory/mcp
+	./factory/release
 	./factory/sandbox
 	./factory/support
 	./factory/workflows

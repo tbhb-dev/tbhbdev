@@ -54,7 +54,7 @@ if TYPE_CHECKING:
 
 CLOSE_COMMENT_PATH = Path(".github") / "PULL_REQUEST_CLOSE_COMMENT.md"
 REASONS = {"completed": "completed", "not-planned": "not planned"}
-ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision"}
+ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision", "Plan"}
 RELATIONSHIP_WRITES = {
     "link-sub": content.link_sub_issue,
     "unlink-sub": content.unlink_sub_issue,
