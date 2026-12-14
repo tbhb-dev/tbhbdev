@@ -79,11 +79,9 @@ def main(argv: list[str], prog: str) -> int:
     begin.add_argument(
         "--ran", choices=arm.ARMS, help="the arm that ran, when not the one assigned"
     )
-    begin.set_defaults(handler=start)
     nightly = commands.add_parser("join", help="update the outcome ledger")
     nightly.add_argument("--builds", type=Path, required=True, metavar="FILE")
     nightly.add_argument("--pulls", type=Path, required=True, metavar="FILE")
     nightly.add_argument("--ledger", type=Path, required=True, metavar="FILE")
-    nightly.set_defaults(handler=join)
     args = parser.parse_args(argv)
-    return args.handler(args)
+    return start(args) if args.command == "start" else join(args)
