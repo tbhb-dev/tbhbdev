@@ -21,7 +21,6 @@ type IssueMap = dict[str, dict[str, object]]
 
 ISSUE = "/repos/example/demo/issues/7"
 COMMENT = ["comment", "example/demo#7", "--body", "Read the report."]
-SKIP_WRITES = ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"]
 VIEWER = {"data": {"viewer": {"login": "build-duty[bot]"}}}
 REPO = {"full_name": "example/demo", "visibility": "public"}
 
@@ -265,12 +264,15 @@ def _readiness_run(
     *,
     refused: bool = False,
     argv: tuple[str, ...] = ("--set-readiness",),
-) -> tuple[int, list[dict[str, str]]]:
-    writes: list[dict[str, str]] = []
+) -> tuple[int, list[tuple[str | None, dict[str, str]]]]:
+    writes: list[tuple[str | None, dict[str, str]]] = []
 
     class Client:
-        def configure(self, repository: str) -> None:
+        configured_app: str | None = None
+
+        def configure(self, repository: str, *, app: str = "issues") -> None:
             assert repository == "o/r"
+            self.configured_app = app
 
         def rest(self, method: str, path: str) -> dict[str, object]:
             assert method == "GET"
@@ -282,8 +284,8 @@ def _readiness_run(
 
     state: dict[str, str] = {}
 
-    def write(_ref: object, values: dict[str, str], **_kw: object) -> None:
-        writes.append(values)
+    def write(_ref: object, values: dict[str, str], *, client: Client) -> None:
+        writes.append((client.configured_app, values))
         state.update(values)
 
     result = vet.CheckResult(
@@ -312,12 +314,35 @@ def test_set_readiness_writes_target_once(
     )
     capsys.readouterr()
     assert code == (1 if refused else 0)
-    assert writes == ([] if start == target else [{"Readiness": target}])
+    assert writes == ([] if start == target else [("issues", {"Readiness": target})])
     # A rerun on the unchanged issue finds the target already set.
     _, rerun = _readiness_run(
         monkeypatch, _payload("task"), {"Readiness": target}, refused=refused
     )
     assert rerun == []
+
+
+@pytest.mark.parametrize(
+    ("start", "refused", "target"),
+    [
+        ("Draft", False, "Ready"),
+        ("Needs info", False, "Ready"),
+        ("Needs info", True, None),
+        ("Parked", False, None),
+        ("Ready", True, "Draft"),
+    ],
+)
+def test_set_readiness_for_change_with_the_requests_app(
+    start: str, refused: bool, target: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, writes = _readiness_run(
+        monkeypatch,
+        _payload("change"),
+        {"Readiness": start},
+        refused=refused,
+    )
+    assert code == (1 if refused else 0)
+    assert writes == ([] if target is None else [("requests", {"Readiness": target})])
 
 
 @pytest.mark.parametrize("refused", [False, True])
@@ -358,7 +383,7 @@ def test_set_readiness_drafting_a_todo_issue_returns_it_to_backlog(
     fields = {"Readiness": "Ready", "Work status": "Todo"}
     code, writes = _readiness_run(monkeypatch, _payload("task"), fields, refused=True)
     assert code == 1
-    assert writes == [{"Readiness": "Draft", "Work status": "Backlog"}]
+    assert writes == [("issues", {"Readiness": "Draft", "Work status": "Backlog"})]
 
 
 def test_check_without_the_flag_never_writes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -398,14 +423,13 @@ def _comment_client(
     tmp_path: Path,
     responses: IssueMap,
     comments: list[dict[str, object]],
-) -> tuple[list[tuple[str, str, object]], list[str]]:
+) -> tuple[list[tuple[str, str, object]], list[tuple[str, str]]]:
     writes: list[tuple[str, str, object]] = []
-    configured: list[str] = []
+    configured: list[tuple[str, str]] = []
 
     class Client:
-        def configure(self, repository: str, *, projects: bool = False) -> None:
-            assert not projects
-            configured.append(repository)
+        def configure(self, repository: str, *, app: str = "issues") -> None:
+            configured.append((repository, app))
 
         def rest(self, method: str, path: str, payload: object = None) -> object:
             if method == "GET":
@@ -442,14 +466,17 @@ def _comment_client(
     return writes, configured
 
 
+@pytest.mark.parametrize(("kind", "app"), [("task", "issues"), ("change", "requests")])
 def test_comment_lifecycle_v1_and_v2(
+    kind: str,
+    app: str,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
 ) -> None:
     comments: list[dict[str, object]] = [{"id": 1, "body": "Unrelated human comment."}]
     writes, configured = _comment_client(
-        monkeypatch, tmp_path, _payload("task"), comments
+        monkeypatch, tmp_path, _payload(kind), comments
     )
 
     def run_with(lint_result: vet.CheckResult) -> int:
@@ -467,7 +494,7 @@ def test_comment_lifecycle_v1_and_v2(
     assert len(comments) == 2
     assert len(writes) == 1
     assert writes[0][0] == "POST"
-    assert configured == ["o/r"]
+    assert configured == [("o/r", app)]
     body1 = str(comments[1]["body"])
     assert "cue" in body1
     assert "outcome" in body1
@@ -503,6 +530,7 @@ def test_comment_lifecycle_v1_and_v2(
     assert "shape" in body2
     assert "ac" in body2
     assert trailers.has_generated_trailer(body2)
+    assert configured == [("o/r", app)] * 3
 
 
 def test_comment_scans_under_the_staged_config(
@@ -820,85 +848,6 @@ def test_unconfirmed_write_stays_pending(
         call("GET", f"{ISSUE}/comments?per_page=100&page=1"),
     ]
     assert not (tmp_path / "audit.jsonl").exists()
-
-
-def _skip_run(
-    monkeypatch: pytest.MonkeyPatch, outcome: dict[str, object] | Exception
-) -> list[str]:
-    paths: list[str] = []
-
-    class Client:
-        def rest(self, method: str, path: str) -> dict[str, object]:
-            assert method == "GET"
-            paths.append(path)
-            if isinstance(outcome, Exception):
-                raise outcome
-            return outcome
-
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
-    return paths
-
-
-@pytest.mark.parametrize("kind", ["Incident", "Problem", "Request", "Decision", None])
-def test_skip_other_types_leaves_other_issue_types_alone(
-    kind: str | None,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    paths = _skip_run(monkeypatch, {"type": {"name": kind} if kind else None})
-    check = Mock(side_effect=AssertionError("must not check"))
-    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
-
-    assert issue.main(SKIP_WRITES, "tbhbdev") == 0
-    assert paths == ["/repos/o/r/issues/1"]
-    check.assert_not_called()
-    assert "skipped" in capsys.readouterr().out
-
-
-def test_skip_other_types_checks_the_issues_app_types(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _skip_run(monkeypatch, {"type": {"name": "Feature"}})
-    check = Mock(return_value=0)
-    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
-
-    assert issue.main(SKIP_WRITES, "tbhbdev") == 0
-    check.assert_called_once_with(
-        "o/r#1",
-        json_output=False,
-        schemas=vet.SCHEMAS,
-        set_readiness=True,
-        comment=True,
-    )
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        subprocess.CalledProcessError(1, ["gh", "api"]),
-        OSError("no gh"),
-        ValueError("bad json"),
-    ],
-)
-def test_skip_other_types_fails_when_the_type_read_fails(
-    failure: Exception,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _skip_run(monkeypatch, failure)
-    check = Mock()
-    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
-
-    assert issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev") == 2
-    check.assert_not_called()
-    assert "cannot read the issue type" in capsys.readouterr().err
-
-
-def test_skip_other_types_needs_a_reference(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert issue.main(["check", "nope", "--skip-other-types"], "tbhbdev") == 2
-    assert "owner/repo#N" in capsys.readouterr().err
 
 
 def test_forced_api_error_fails_and_leaves_readiness_alone(

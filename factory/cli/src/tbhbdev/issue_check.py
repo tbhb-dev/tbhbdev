@@ -195,19 +195,13 @@ def _plan_readiness(
     if issue.get("state") == "closed":
         msg = "Readiness not set: the issue is closed."
         return [CheckFinding("readiness", "readiness", "warning", msg)], None
-    if held in _HELD_READINESS:
+    can_ready_change = passed and issue_type_name(issue) == "Change"
+    if held in _HELD_READINESS and (held != "Needs info" or not can_ready_change):
         msg = f"Readiness not set: the issue is {held}."
         return [CheckFinding("readiness", "readiness", "warning", msg)], None
     if current is not None and current.value == target:
         return [], None
     return [], target
-
-
-def _write_readiness(ref: IssueRef, client: GitHubClient, target: str | None) -> None:
-    if target is None:
-        return
-    client.configure(f"{ref.owner}/{ref.repo}")
-    org_fields.set_work_field(ref, "Readiness", target, org_fields, client=client)
 
 
 def _comment_trailer() -> str:
@@ -290,13 +284,27 @@ def _write_comment(
     if prepared is None:
         return
     comment_id, desired = prepared
-    client.configure(f"{ref.owner}/{ref.repo}")
     if comment_id is None:
         issues.add_comment(ref, desired, client=client, caller="issue-check")
     else:
         issues.update_comment(
             ref, comment_id, desired, client=client, caller="issue-check"
         )
+
+
+def _write_updates(
+    ref: IssueRef,
+    client: GitHubClient,
+    app: str,
+    target: str | None,
+    prepared: tuple[int | None, str] | None,
+) -> None:
+    if target is None and prepared is None:
+        return
+    client.configure(f"{ref.owner}/{ref.repo}", app=app)
+    if target is not None:
+        org_fields.set_work_field(ref, "Readiness", target, org_fields, client=client)
+    _write_comment(ref, client, prepared)
 
 
 def _evaluate(
@@ -321,7 +329,8 @@ def _evaluate(
     kind = (type_name or "").casefold()
     if kind not in vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
-    if (set_readiness or comment) and not _app_checks(type_name):
+    app = "requests" if type_name == "Change" else "issues"
+    if (set_readiness or comment) and app == "issues" and not _app_checks(type_name):
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     body = (raw_body or "").rstrip()
     lint = lint_draft(body, kind, schemas, title=issue["title"], check_metadata=False)
@@ -343,8 +352,7 @@ def _evaluate(
     if comment:
         passed = not any(f.severity == "error" for f in findings)
         prepared = _prepare_comment(ref, client, issue, findings, passed=passed)
-    _write_readiness(ref, client, target)
-    _write_comment(ref, client, prepared)
+    _write_updates(ref, client, app, target, prepared)
     return findings
 
 
