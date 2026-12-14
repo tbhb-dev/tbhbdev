@@ -765,7 +765,7 @@ def test_ci_gives_the_live_issue_test_writable_data_and_pinned_vale() -> None:
     install = next(
         step for step in steps if step.get("name") == "Install the pinned Vale"
     )
-    assert install["with"]["install_args"] == "vale"
+    assert mapping(install["with"])["install_args"] == "vale"
     live = next(
         step for step in steps if step.get("name") == "Run the live private-issue tests"
     )
