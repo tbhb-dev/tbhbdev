@@ -1,13 +1,11 @@
 """Create, read, transition, and clean up issues against GitHub and awrel.
 
-Run explicitly with TBHBDEV_LIVE_PRIVATE_ISSUES=1. Use a recognized agent
-session with the Issues and Requests Apps configured, a GitHub read credential
-with access to the private repository and Work project, and Node.js 24 or later.
-Set TBHBDEV_LIVE_ISSUES_BOT and TBHBDEV_LIVE_REQUESTS_BOT to the App bot logins,
-and set AWREL_ENDPOINT plus AWREL_CONNECT_TOKEN or AWREL_CONNECT_TOKEN_FILE.
-For a direct pytest run, pass --noconftest to retain the real host configuration.
+The tests run when the App bot logins and write tokens, GitHub read token,
+and awrel settings are present. For a direct pytest run, pass --noconftest
+and use Node.js 24 or later.
 """
 
+# gazelle:include_dep :private_issue_relay
 # gazelle:include_pytest_conftest false
 
 import json
@@ -44,9 +42,22 @@ ISSUE_PLACEMENT = """query($issue: ID!) { node(id: $issue) { ... on Issue {
   } }
 } } }"""
 
+REQUIRED_SETTINGS = (
+    "TBHBDEV_LIVE_ISSUES_BOT",
+    "TBHBDEV_LIVE_REQUESTS_BOT",
+    "AWREL_ENDPOINT",
+    "GH_TOKEN",
+    "TBHBDEV_LIVE_ISSUES_WRITE_TOKEN",
+    "TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN",
+)
+missing_settings = [name for name in REQUIRED_SETTINGS if not os.environ.get(name)]
+if not (
+    os.environ.get("AWREL_CONNECT_TOKEN") or os.environ.get("AWREL_CONNECT_TOKEN_FILE")
+):
+    missing_settings.append("AWREL_CONNECT_TOKEN or AWREL_CONNECT_TOKEN_FILE")
 pytestmark = pytest.mark.skipif(
-    os.environ.get("TBHBDEV_LIVE_PRIVATE_ISSUES") != "1",
-    reason="requires explicit opt-in and private GitHub App and awrel access",
+    bool(missing_settings),
+    reason=f"missing live issue settings: {', '.join(missing_settings)}",
 )
 
 
@@ -57,21 +68,22 @@ def private_issue(
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        # Actions mints real App tokens in place of the host vault. The private
-        # issue command validates agent attribution but does not post the trailer.
+        # The private issue command validates agent attribution in a host session.
         mocker.patch.object(issue_creation.close, "trailer", autospec=True)
-        mocker.patch.object(
-            credentials,
-            "issues_write_token",
-            autospec=True,
-            return_value=os.environ["TBHBDEV_LIVE_ISSUES_WRITE_TOKEN"],
-        )
-        mocker.patch.object(
-            credentials,
-            "requests_write_token",
-            autospec=True,
-            return_value=os.environ["TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN"],
-        )
+        # Bazel runs from runfiles. The CLI needs the checkout's scan and prose configs.
+        monkeypatch.chdir(os.environ["GITHUB_WORKSPACE"])
+    mocker.patch.object(
+        credentials,
+        "issues_write_token",
+        autospec=True,
+        return_value=os.environ["TBHBDEV_LIVE_ISSUES_WRITE_TOKEN"],
+    )
+    mocker.patch.object(
+        credentials,
+        "requests_write_token",
+        autospec=True,
+        return_value=os.environ["TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN"],
+    )
     # Keep GH_TOKEN as a read credential for every case.
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     assert visibility(GitHubClient(), PRIVATE_REPO) == "PRIVATE"

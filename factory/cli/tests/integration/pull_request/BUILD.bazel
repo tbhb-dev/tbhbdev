@@ -2,9 +2,15 @@
 # Copyright Tony Burns
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli:python.bzl", "cli_py_library")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 package(default_testonly = True)
+
+cli_py_library(
+    name = "private_issue_relay",
+    data = ["private_issue_relay.mjs"],
+)
 
 repo_files(
     testonly = False,
@@ -19,31 +25,6 @@ filegroup(
         "*.py",
     ]),
     visibility = ["//factory/cli/tests:__pkg__"],
-)
-
-cli_py_test(
-    name = "test_issue_creation_live",
-    timeout = "long",
-    srcs = ["test_issue_creation_live.py"],
-    data = ["private_issue_relay.mjs"],
-    imports = ["../.."],
-    local = True,
-    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
-    tags = [
-        "manual",
-        "requires-network",
-    ],
-    deps = [
-        "//factory/cli/src/tbhbdev:issue_check",
-        "//factory/cli/src/tbhbdev/agent:credentials",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content:org_fields",
-        "//factory/cli/src/tbhbdev/pull_request:issue_creation",
-        "//factory/cli/src/tbhbdev/support:gh_command",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
 )
 
 cli_py_test(
@@ -82,5 +63,24 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing:git",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_creation_live",
+    srcs = ["test_issue_creation_live.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    deps = [
+        ":private_issue_relay",
+        "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:org_fields",
+        "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/support:gh_command",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )

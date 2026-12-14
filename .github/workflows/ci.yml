@@ -403,6 +403,80 @@ jobs:
           fi
           exit "$status"
 
+      # Keep the private credentials and the test's network access scoped to
+      # one Bazel invocation on the merge queue.
+      - name: Check live issue App settings
+        id: live-issue-settings
+        if: matrix.shard == 1 && github.event_name == 'merge_group'
+        shell: bash
+        env:
+          CONFIGURED: >-
+            ${{ secrets.ISSUES_CLIENT_ID != '' && secrets.ISSUES_PRIVATE_KEY != '' &&
+                secrets.REQUESTS_CLIENT_ID != '' && secrets.REQUESTS_PRIVATE_KEY != '' &&
+                secrets.ISSUE_CHECKS_SCAN_CONFIG != '' }}
+        run: echo "configured=$CONFIGURED" >>"$GITHUB_OUTPUT"
+
+      - name: Install tools for the live issue tests
+        if: steps.live-issue-settings.outputs.configured == 'true'
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+          install_args: cue gitleaks node vale
+
+      - name: Sync Vale styles for the live issue tests
+        if: steps.live-issue-settings.outputs.configured == 'true'
+        run: vale sync
+
+      - name: Mint the Issues App token
+        id: live-issues
+        if: steps.live-issue-settings.outputs.configured == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.ISSUES_CLIENT_ID }}
+          private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
+          repositories: tbhbdev-testing-private
+          permission-issues: write
+          permission-issue-fields: write
+          permission-organization-projects: write
+
+      - name: Mint the Requests App token
+        id: live-requests
+        if: steps.live-issue-settings.outputs.configured == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.REQUESTS_CLIENT_ID }}
+          private-key: ${{ secrets.REQUESTS_PRIVATE_KEY }}
+          repositories: tbhbdev-testing-private
+          permission-issues: write
+
+      - name: Test live private issues
+        if: steps.live-issue-settings.outputs.configured == 'true'
+        shell: bash
+        env:
+          TBHBDEV_LIVE_ISSUES_BOT: ${{ secrets.TBHBDEV_LIVE_ISSUES_BOT }}
+          TBHBDEV_LIVE_REQUESTS_BOT: ${{ secrets.TBHBDEV_LIVE_REQUESTS_BOT }}
+          AWREL_ENDPOINT: ${{ secrets.AWREL_ENDPOINT }}
+          AWREL_CONNECT_TOKEN: ${{ secrets.AWREL_CONNECT_TOKEN }}
+          GH_TOKEN: ${{ secrets.TBHBDEV_LIVE_GITHUB_READ_TOKEN }}
+          TBHBDEV_LIVE_ISSUES_WRITE_TOKEN: ${{ steps.live-issues.outputs.token }}
+          TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN: ${{ steps.live-requests.outputs.token }}
+          ISSUE_CHECKS_SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
+        run: |
+          umask 077
+          config="${HOME}/.config/gitleaks/private.toml"
+          mkdir -p -- "${config%/*}"
+          trap 'rm -f -- "$config"' EXIT
+          printf '%s\n' "$ISSUE_CHECKS_SCAN_CONFIG" >"$config"
+          unset ISSUE_CHECKS_SCAN_CONFIG
+          bazel test --config=ci --strategy=TestRunner=local --test_timeout=300 \
+            --nocache_test_results --noremote_upload_local_results \
+            --test_env=GITHUB_ACTIONS --test_env=GITHUB_WORKSPACE --test_env=HOME --test_env=PATH \
+            --test_env=TBHBDEV_LIVE_ISSUES_BOT --test_env=TBHBDEV_LIVE_REQUESTS_BOT \
+            --test_env=AWREL_ENDPOINT --test_env=AWREL_CONNECT_TOKEN --test_env=GH_TOKEN \
+            --test_env=TBHBDEV_LIVE_ISSUES_WRITE_TOKEN --test_env=TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN \
+            //factory/cli/tests/integration/pull_request:test_issue_creation_live
+
       # The history scan needs its commit range in --test_env, which would
       # change the key of every test in a shared run. It runs apart from the
       # shards, on one, and the same range reuses the cached result.
