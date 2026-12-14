@@ -6,6 +6,7 @@
 import json
 from typing import cast
 from uuid import UUID
+lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
@@ -518,6 +519,15 @@ def test_resumed_create_finishes_the_pending_steps(
     assert github.values["ID"] == _REQUEST
 
 
+def _record_link_keys(keys: list[str]) -> Callable[..., None]:
+    def record(*_args: object, **_kwargs: object) -> None:
+        active = issue_journal.current_request.get()
+        assert active is not None
+        keys.append(active.request_id)
+
+    return record
+
+
 def test_resumed_create_finishes_a_link_journaled_under_the_old_key(
     feature_args: list[str],
     mocker: MockerFixture,
@@ -531,16 +541,36 @@ def test_resumed_create_finishes_a_link_journaled_under_the_old_key(
             "digest", ("resolve_endpoint", "link_sub_issue"), parent.issue_id
         )
     keys: list[str] = []
-
-    def record(*_args: object, **_kwargs: object) -> None:
-        active = issue_journal.current_request.get()
-        assert active is not None
-        keys.append(active.request_id)
-
-    mocker.patch("tbhbdev.content.issues.link_sub_issue", side_effect=record)
+    mocker.patch(
+        "tbhbdev.content.issues.link_sub_issue",
+        autospec=True,
+        side_effect=_record_link_keys(keys),
+    )
     assert issue_creation.main([*feature_args, "--json"], _PROG) == 0
     assert _receipt(capsys)["pending_steps"] == []
     assert keys == [f"{_REQUEST}:parent"]
+
+
+@pytest.mark.usefixtures("github")
+def test_resumed_create_binds_the_old_blocker_key_to_the_last_blocker(
+    create_args: list[str],
+    mocker: MockerFixture,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    journal = issue_journal.IssueJournal(root=tmp_path / "journal")
+    with journal.request(f"{_REQUEST}:blocker"):
+        journal.reserve("digest", ("resolve_endpoint", "link_dependency"), f"{_REPO}#7")
+    keys: list[str] = []
+    mocker.patch(
+        "tbhbdev.content.issues.link_dependency",
+        autospec=True,
+        side_effect=_record_link_keys(keys),
+    )
+    args = [*create_args, "--blocked-by", "example/demo#5", "--blocked-by", "#6"]
+    assert issue_creation.main([*args, "--json"], _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
+    assert keys == [f"{_REQUEST}:blocker:example/demo#5", f"{_REQUEST}:blocker"]
 
 
 @pytest.mark.parametrize("flags", [["--dry-run"], ["--dry-run", "--json"]])

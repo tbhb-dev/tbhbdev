@@ -169,16 +169,17 @@ def _link_created_issue(
     context: tuple[GitHubClient, str, issue_journal.IssueJournal | None],
     receipt: Json | None,
     *,
-    first: bool = True,
+    legacy_candidate: bool = True,
 ) -> None:
     api, caller, journal = context
     request_id = receipt["request_id"] if receipt is not None else None
     link = content.link_sub_issue if kind == "parent" else content.link_dependency
     key = f"{request_id}:{kind}:{refs[1].issue_id}"
     legacy = f"{request_id}:{kind}"
-    # Earlier CLIs journaled the only link of each kind under the bare key.
-    # Resume that receipt for the first link instead of stranding its steps.
-    if first and journal is not None and journal.receipt(legacy) is not None:
+    # Earlier CLIs kept one link of each kind (the last --blocked-by value) and
+    # journaled it under the bare key. Resume that receipt for that link instead
+    # of stranding its steps.
+    if legacy_candidate and journal is not None and journal.receipt(legacy) is not None:
         key = legacy
     with journal.request(key) if journal else nullcontext():
         link(*refs, client=api if journal else None, caller=caller)
@@ -296,7 +297,11 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     for index, blocked_by in enumerate(args.blocked_by):
         blocker = close.issue_ref(blocked_by, repo)
         _link_created_issue(
-            (ref, blocker), "blocker", link_context, receipt, first=index == 0
+            (ref, blocker),
+            "blocker",
+            link_context,
+            receipt,
+            legacy_candidate=index == len(args.blocked_by) - 1,
         )
     if args.blocked_by:
         _finish(receipt, "link_blocker")
