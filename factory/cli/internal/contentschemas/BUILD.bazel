@@ -25,6 +25,7 @@ genrule(
         "cue/issue.imported.cue",
         "cue/issue.incident.cue",
         "cue/issue.initiative.cue",
+        "cue/issue.plan.cue",
         "cue/issue.research.cue",
         "cue/issue.spike.cue",
         "cue/issue.task.cue",
