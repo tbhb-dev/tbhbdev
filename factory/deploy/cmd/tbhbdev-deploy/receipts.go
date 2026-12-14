@@ -121,15 +121,17 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	if err != nil {
 		return err
 	}
-	key, lastKey, count := receiptKey(rec), "", 0
+	var last rolloutReceipt
+	key, count := receiptKey(rec), 0
 	for _, c := range existing {
 		if c.Service == rec.Service {
-			if lastKey = receiptKey(c); lastKey == key {
+			last = c
+			if receiptKey(c) == key {
 				count++
 			}
 		}
 	}
-	if lastKey == key {
+	if last.Service != "" && receiptKey(last) == key && (rec.Outcome != "failed" || last.StartedAt == rec.StartedAt) {
 		return nil
 	}
 	if truncateTo >= 0 {
