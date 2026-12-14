@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Check the build version served by a digest-pinned macOS backend image."""
+"""Check the build version served by a digest-pinned Apple backend image."""
 
 import json
 import subprocess
@@ -23,7 +23,7 @@ class UpstreamVersion(BaseHTTPRequestHandler):
         self.wfile.write(b'{"version":"api-build"}')
 
 
-image, expected = sys.argv[1:]
+image, expected, platform = sys.argv[1:]
 # Bind the upstream fixture to the Docker bridge so the container can reach it.
 gateway = subprocess.check_output(
     [
@@ -67,15 +67,13 @@ with ThreadingHTTPServer((gateway, 0), UpstreamVersion) as upstream:
                     "--retry-connrefused",
                     "--max-time",
                     "5",
-                    f"http://{address}/bff/macos/v1/version",
+                    f"http://{address}/bff/{platform}/v1/version",
                 ]
             )
             version = json.loads(response).get("version")
             if version != expected:
-                sys.exit(
-                    f"macOS backend returned version {version!r}, expected {expected!r}"
-                )
-            print(f"Verified macOS backend version {version} from {image}")
+                sys.exit(f"{image} returned version {version!r}, expected {expected!r}")
+            print(f"Verified backend version {version} from {image}")
         finally:
             subprocess.run(["docker", "rm", "--force", container], check=True)
     finally:
