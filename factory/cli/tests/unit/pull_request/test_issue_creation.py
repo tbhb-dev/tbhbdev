@@ -35,7 +35,6 @@ _FIELDS: dict[str, tuple[str, str, list[str]]] = {
         "SINGLE_SELECT",
         ["Draft", "Needs info", "Parked", "Ready"],
     ),
-    "Work status": ("F_WORK", "SINGLE_SELECT", ["Backlog", "Todo"]),
     "Priority": ("F_PRIO", "SINGLE_SELECT", ["High", "Low"]),
 }
 
@@ -54,6 +53,7 @@ class FakeGitHub:
         self.fields = _FIELDS.copy()
         self.values: dict[str, str] = {}
         self.work_status: str | None = None
+        self.issue_status: str | None = None
         self.fail_set = False
         self.stale_id: str | None = None
         self.stale_status: str | None = None
@@ -102,12 +102,26 @@ class FakeGitHub:
             "setIssueFieldValue": self._set_fields,
             "issueFieldValues": self._read_fields,
             "issueFields(": self._declared,
+            "planningStatuses": self._planning_statuses,
+            "setIssueStatus": self._set_issue_status,
             "projectsV2": self._work_project,
             "addProjectV2ItemById": self._add_item,
             "updateProjectV2ItemFieldValue": self._set_status,
             'fieldValueByName(name: "Status")': self._read_status,
         }
         return next(h for marker, h in handlers.items() if marker in query)(variables)
+
+    def _planning_statuses(self, _variables: Json) -> Json:
+        nodes = [
+            {"id": f"PS_{name}", "name": name}
+            for name in ("Draft", "Backlog", "Todo", "In progress", "In review")
+        ]
+        return {"data": {"organization": {"planningStatuses": {"nodes": nodes}}}}
+
+    def _set_issue_status(self, variables: Json) -> Json:
+        assert variables["issue"] == "I_7"
+        self.issue_status = cast("str", variables["status"]).removeprefix("PS_")
+        return {}
 
     def _read_status(self, _variables: Json) -> Json:
         item = {
@@ -182,12 +196,12 @@ def _receipt(capsys: pytest.CaptureFixture[str]) -> Json:
 def feature_args(
     create_args: list[str], github: FakeGitHub, tmp_path: Path
 ) -> list[str]:
+    del github  # request the fixture so the client is patched before the create runs
     (tmp_path / "body.md").write_text(
         "criteria:\n- Reports reach readers\n- Readers can check delivery times\n"
         "verification:\n- Check the delivery timestamp\n",
         encoding="utf-8",
     )
-    del github.fields["Work status"]
     return [*create_args[:-1], "--type", "Feature", "--parent", f"{_REPO}#2645"]
 
 
@@ -216,7 +230,8 @@ def test_create_preserves_template_and_reads_back_org_fields(
     )
     (tmp_path / "body.md").write_text(body, encoding="utf-8")
     args = [*create_args[:-3], "--repo", repository]
-    expected = {"Work status": "Backlog", "Readiness": "Draft", "Priority": "Low"}
+    expected = {"Readiness": "Draft", "Priority": "Low"}
+    status = "Backlog"
     if explicit_fields:
         args += [
             "--status",
@@ -226,12 +241,13 @@ def test_create_preserves_template_and_reads_back_org_fields(
             "--field",
             "Readiness=Ready",
         ]
-        expected = {"Work status": "Todo", "Priority": "High", "Readiness": "Ready"}
+        expected = {"Priority": "High", "Readiness": "Ready"}
+        status = "Todo"
     assert issue_creation.main(args, _PROG) == 0
     assert capsys.readouterr().out == f"https://github.com/{repository}/issues/7\n7\n"
     stored = github.rest("GET", f"/repos/{repository}/issues/7")
     assert cast("str", stored["body"]).partition("\n\n<!--")[0] == body
-    assert github.work_status == expected["Work status"]
+    assert github.work_status == github.issue_status == status
     ref = IssueRef("tbhb-dev", repository.split("/")[1], 7)
     values = {
         key: field.value
@@ -270,7 +286,6 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
         "ID": _REQUEST,
         "Priority": "High",
         "Readiness": "Parked",
-        "Work status": "Backlog",
     }
     issue = IssueRef("tbhb-dev", "tbhbdev", 7)
     caller = "tbhbdev issue create"
@@ -417,7 +432,6 @@ def test_create_passes_the_explicit_reason_to_the_caller(
         IssueRef("tbhb-dev", "tbhbdev", 7),
         {
             "ID": _REQUEST,
-            "Work status": "Backlog",
             "Readiness": "Draft",
             "Priority": "Low",
         },
@@ -853,8 +867,8 @@ def test_private_repository_create_files_the_issue_and_reads_work_status_back(
     assert github.values == {
         "Readiness": "Ready",
         "Priority": "Low",
-        "Work status": "Todo",
     }
+    assert github.issue_status == "Todo"
     assert github.apps == ["issues"]
 
 

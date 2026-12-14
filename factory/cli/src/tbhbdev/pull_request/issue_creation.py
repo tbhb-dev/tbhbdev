@@ -13,6 +13,7 @@ from uuid import UUID, uuid7
 from tbhbdev import issue_check
 from tbhbdev.content import issues as content
 from tbhbdev.content import org_fields, task_parent
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, visibility
 from tbhbdev.content.issues import (
     _REQUESTS_APP_TYPES,
@@ -135,7 +136,7 @@ def _finish(receipt: Json | None, step: str) -> None:
 
 
 def _org_values(
-    api: GitHubClient, args: argparse.Namespace, request_id: str
+    args: argparse.Namespace, request_id: str
 ) -> tuple[dict[str, str], str]:
     status = args.status or _BACKLOG
     work_status = _BACKLOG if status in _BACKLOG_READINESS else status
@@ -147,9 +148,7 @@ def _org_values(
         **dict(args.field),
         "ID": request_id,
     }
-    if "Work status" in org_fields.org_field_specs(api, args.repo.partition("/")[0]):
-        values.setdefault("Work status", work_status)
-    return values, values.get("Work status", work_status)
+    return values, work_status
 
 
 def _payload(args: argparse.Namespace, marker: str | None) -> Json:
@@ -252,7 +251,7 @@ def _check_payload(
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
     values, status = (
-        _org_values(api, args, request_id) if request_id is not None else ({}, _BACKLOG)
+        _org_values(args, request_id) if request_id is not None else ({}, _BACKLOG)
     )
     for text in values.values():
         content.check_text(api, text, "issue field", visibility_name, repo=repo)
@@ -323,6 +322,8 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
         _finish(receipt, "link_parent")
     if project is not None:
         org_fields.set_org_fields(ref, values, client=api, caller=caller)
+        status_id = native_status.status_option_id(api, ref.owner, status)
+        native_status.set_status(api, cast("str", current["node_id"]), status_id)
         _finish(receipt, "set_fields")
         _verify_fields(api, ref, values, (project, current["node_id"]), status)
         _finish(receipt, "read_back")

@@ -520,11 +520,9 @@ def test_github_title_update_refuses_when_vale_cannot_run(
 
 uses_env = pytest.mark.usefixtures("private_issue_scans")
 
-WORK_STATUS: Json = {
-    "id": "F_WS",
-    "name": "Work status",
-    "options": [{"id": status, "name": status} for status in issues.OPEN_WORK_STATUSES],
-}
+PLANNING_STATUSES: list[Json] = [
+    {"id": f"PS_{name}", "name": name} for name in issues.OPEN_WORK_STATUSES
+]
 
 API = "https://api.github.com/repos/example/demo/issues"
 # number: (type, parent, state, Work status, Readiness)
@@ -585,19 +583,20 @@ class TreeClient:
         return {"id": 900, **self._issue(number)}
 
     def graphql(self, query: str, variables: Json) -> Json:
-        if "issueFields(" in query:
-            return {"data": {"organization": {"issueFields": {"nodes": [WORK_STATUS]}}}}
+        if "planningStatuses(" in query:
+            nodes = {"nodes": PLANNING_STATUSES}
+            return {"data": {"organization": {"planningStatuses": nodes}}}
         if "issueFieldValues(" in query:
-            _, _, _, work, ready = self.tree[cast("int", variables["number"])]
-            nodes = [
-                {"selected": ready, "field": {"name": "Readiness"}},
-                {"selected": work, "field": {"name": "Work status"}},
-            ]
+            ready = self.tree[cast("int", variables["number"])][4]
+            nodes = [{"selected": ready, "field": {"name": "Readiness"}}]
             issue = {"issueFieldValues": {"nodes": nodes}}
             return {"data": {"repository": {"issue": issue}}}
+        if "setIssueStatus(" not in query:
+            work = self.tree[cast("int", variables["number"])][3]
+            issue = {"status": {"id": f"PS_{work}", "name": work}}
+            return {"data": {"repository": {"issue": issue}}}
         number = int(cast("str", variables["issue"])[1:])
-        entry = cast("list[Json]", variables["fields"])[0]
-        status = cast("str", entry["singleSelectOptionId"])
+        status = cast("str", variables["status"]).removeprefix("PS_")
         self.moves.append((number, status))
         kind, parent, state, _, ready = self.tree[number]
         self.tree[number] = (kind, parent, state, status, ready)

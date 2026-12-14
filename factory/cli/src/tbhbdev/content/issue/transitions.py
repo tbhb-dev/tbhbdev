@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, NoReturn, cast
 from uuid import uuid4
 
 from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue import work_notes as issue_work_notes
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
@@ -17,21 +18,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
 OPEN_WORK_STATUSES = ("Backlog", "Todo", "In progress", "In review")
-_ORG_WORK_FIELDS_QUERY = (
-    "query($owner: String!) { organization(login: $owner) { issueFields(first: 50) "
-    "{ nodes { ... on IssueFieldSingleSelect "
-    "{ id name dataType options { id name } } } } } }"
-)
 _ISSUE_FIELD_VALUES_QUERY = (
     "query($owner: String!, $repo: String!, $number: Int!) { repository(owner: $owner, "
     "name: $repo) { issue(number: $number) { issueFieldValues(first: 50) { nodes { "
     "... on IssueFieldSingleSelectValue { selected: name field { ... on "
     "IssueFieldSingleSelect { name } } } } } } } }"
-)
-_SET_ORG_FIELDS_MUTATION = (
-    "mutation($issue: ID!, $fields: [IssueFieldCreateOrUpdateInput!]!) { "
-    "setIssueFieldValue(input: {issueId: $issue, issueFields: $fields}) "
-    "{ issue { id } } }"
 )
 
 
@@ -82,33 +73,21 @@ def _check_entry_gates(api: Client, ref: IssueRef, issue: Json, status: str) -> 
         _refuse(f"Verification must be Verified to move a Defect to {status}")
 
 
-def _validate_work_status(
-    api: Client, ref: IssueRef, issue: Json, status: str
-) -> tuple[str, str]:
+def _validate_work_status(api: Client, ref: IssueRef, issue: Json, status: str) -> str:
+    """Check the move and return the id of the native issue status to set."""
     if status not in OPEN_WORK_STATUSES:
         _refuse(f"invalid Work status: {status!r}")
-    resp = api.graphql(_ORG_WORK_FIELDS_QUERY, {"owner": ref.owner})
-    nodes = _graphql_nodes(resp, "organization", "issueFields", "nodes")
-    field = next((n for n in nodes if n.get("name") == "Work status"), None)
-    if field is None:
-        _refuse(f"organization {ref.owner} has no Work status field")
-    options = cast("list[Json]", field.get("options") or [])
-    opt = next((o for o in options if o.get("name") == status), None)
-    if opt is None:
-        _refuse(f"Work status has no option {status!r}")
+    status_id = native_status.status_option_id(api, ref.owner, status)
     if status != "Backlog":
         _check_entry_gates(api, ref, issue, status)
-    return cast("str", field["id"]), cast("str", opt["id"])
+    return status_id
 
 
 def _apply_work_status(
     api: Client, ref: IssueRef, issue: Json, status: str, caller: str
 ) -> None:
-    fid, oid = _validate_work_status(api, ref, issue, status)
-    entry: Json = {"fieldId": fid, "singleSelectOptionId": oid}
-    api.graphql(
-        _SET_ORG_FIELDS_MUTATION, {"issue": issue["node_id"], "fields": [entry]}
-    )
+    status_id = _validate_work_status(api, ref, issue, status)
+    native_status.set_status(api, cast("str", issue["node_id"]), status_id)
     _audit(ref, "set_work_status", "not-needed", caller=caller)
 
 
