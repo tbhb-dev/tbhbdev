@@ -80,6 +80,6 @@ nightly to ensure the stanza exists and run a full backup.
 
 `backup/restore-drill.sh` reads the dump private key from the `backup` vault
 (or `POSTGRES_BACKUP_VAULT`) and pulls the newest encrypted dump prefix. It
-decrypts those files into a temporary directory, starts a throwaway
-`shared-postgres:19` container, and restores the roles and each database dump.
-After querying table row counts, it removes the container.
+decrypts those files into a temporary directory and starts a throwaway
+`shared-postgres:19` container. After restoring the roles and each database dump,
+it queries table row counts and removes the container.
