@@ -219,7 +219,11 @@ def test_script_encrypts_each_dump_before_upload(tmp_path: Path) -> None:
     done, uploaded = _run_dump(tmp_path, AGE_STUB)
     assert done.returncode == 0, done.stderr
     names = sorted(path.name for path in uploaded.iterdir())
-    assert names == ["appdb.dump.age", "roles.sql.age"]
+    assert names == ["COMPLETE", "appdb.dump.age", "roles.sql.age"]
+    assert (uploaded / "COMPLETE").read_text(encoding="utf-8").splitlines() == [
+        "roles.sql.age",
+        "appdb.dump.age",
+    ]
     for path in uploaded.iterdir():
         assert "SECRET" not in path.read_text(encoding="utf-8")
 
@@ -228,3 +232,11 @@ def test_script_uploads_nothing_when_encryption_fails(tmp_path: Path) -> None:
     done, uploaded = _run_dump(tmp_path, "exit 1\n")
     assert done.returncode != 0
     assert list(uploaded.iterdir()) == []
+
+
+def test_script_leaves_partial_upload_unmarked(tmp_path: Path) -> None:
+    done, uploaded = _run_dump(
+        tmp_path, '[[ "$*" != *appdb.dump ]] || exit 1\n' + AGE_STUB
+    )
+    assert done.returncode != 0
+    assert sorted(path.name for path in uploaded.iterdir()) == ["roles.sql.age"]
