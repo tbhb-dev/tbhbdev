@@ -263,7 +263,7 @@ def _usage_slices(run: Run, usage: JSON) -> list[JSON]:
         charged=charged,
         windows=(),
     )
-    return [dataclasses.asdict(item) for item in slices]
+    return [dict(dataclasses.asdict(item)) for item in slices]
 
 
 def _end_reason(
