@@ -385,10 +385,7 @@ def write_duplicate(
 ) -> Edge:
     """Write and audit a duplicate relationship, journaled under the active request."""
     api = _client(None, f"{issue.owner}/{issue.repo}")
-
-    def audit(operation: str) -> None:
-        _audit(issue, operation, caller="tbhbdev issue")
-
+    audit = partial(_audit, issue, caller="tbhbdev issue")
     return issue_link_edges.write_journaled_duplicate(
         api, (issue, target), audit, remove=remove, dry_run=dry_run
     )
