@@ -71,7 +71,10 @@ func prRule() Rule {
 }
 
 func newDispatcher(temporal Temporal, parks Parks, rules ...Rule) *Dispatcher {
-	return &Dispatcher{Temporal: temporal, Parks: parks, Log: slog.New(slog.DiscardHandler), Rules: rules, Live: true}
+	return &Dispatcher{
+		Temporal: temporal, Parks: parks, Log: slog.New(slog.DiscardHandler),
+		Rules: rules, Live: true, PlanEvents: true,
+	}
 }
 
 func TestAnswerClasses(t *testing.T) {
@@ -441,7 +444,7 @@ func TestPlanIssueEventsSignalAndBypassIssueWorkflow(t *testing.T) {
 	}
 }
 
-func TestGitHubRulesDefaultNotLive(t *testing.T) {
+func TestGitHubRulesKeepPlanFenceClosedByDefault(t *testing.T) {
 	t.Parallel()
 
 	rules := GitHubRules()
@@ -450,36 +453,38 @@ func TestGitHubRulesDefaultNotLive(t *testing.T) {
 	}
 
 	for _, rule := range rules {
-		if rule.Live {
-			t.Fatalf("rule %s defaults to Live = true", rule.Name)
+		if rule.Live != (rule.IssueType == planIssueType) {
+			t.Fatalf("unexpected live state of rule %s: %v", rule.Name, rule.Live)
 		}
 	}
 
 	temporal := &fakeTemporal{err: nil, calls: nil}
-	dispatcher := newDispatcher(temporal, fakeParks{}, rules...)
+	parks := fakeParks{}
+	dispatcher := &Dispatcher{
+		Temporal: temporal, Parks: parks, Log: slog.New(slog.DiscardHandler),
+		Rules: rules, Live: true, PlanEvents: false,
+	}
 
 	for _, delivery := range []Event{
 		event(issuesEvent, issuePayload(openedAction, "", "I_1", 1)),
 		event(pullReq, prPayload(2, "main", "")),
 		event(issuesEvent, issuePayload(openedAction, planIssueType, "I_3", 3)),
+		event(issuesEvent, issuePayload("closed", planIssueType, "I_3", 3)),
+		event("issue_comment", issuePayload("created", planIssueType, "I_3", 3)),
+		event(issuesEvent, issuePayload(openedAction, planIssueType, "", 4)),
 	} {
 		if !dispatcher.Handle(t.Context(), delivery, 1).Ack {
 			t.Fatalf("event %s not acked", delivery.Name)
 		}
 	}
 
-	if len(temporal.calls) != 0 {
-		t.Fatalf("expected 0 calls when rules are not live, got %+v", temporal.calls)
+	if len(temporal.calls) != 0 || len(parks) != 0 {
+		t.Fatalf("closed fence: calls = %+v, parks = %v", temporal.calls, parks)
 	}
 }
 
 func TestPlanReplayWithIssueRouteIdle(t *testing.T) {
 	t.Parallel()
-
-	rules := GitHubRules()
-	for i := range rules {
-		rules[i].Live = rules[i].IssueType == planIssueType
-	}
 
 	opened := event(issuesEvent, issuePayload(openedAction, planIssueType, "I_plan99", 99))
 	closed := event(issuesEvent, issuePayload("closed", planIssueType, "I_plan99", 99))
@@ -487,22 +492,26 @@ func TestPlanReplayWithIssueRouteIdle(t *testing.T) {
 	ordinary := event(issuesEvent, issuePayload(openedAction, "Task", "I_task", 42))
 	temporal := &fakeTemporal{err: nil, calls: nil}
 	parks := fakeParks{}
-	dispatcher := newDispatcher(temporal, parks, rules...)
+	dispatcher := newDispatcher(temporal, parks, GitHubRules()...)
 
 	for _, step := range []struct {
-		answer error
-		signal string
-		event  Event
+		answer          error
+		signal          string
+		workflowType    string
+		event           Event
+		rejectDuplicate bool
 	}{
-		{nil, "", ordinary},
-		{nil, planOpenSignal, opened},
-		{nil, planEventSignal, closed},
-		{ErrNotFound, planEventSignal, comment},
-		{ErrAlreadyStarted, planOpenSignal, opened},
-		{ErrNotFound, planEventSignal, closed},
+		{nil, "", "", ordinary, false},
+		{nil, planOpenSignal, planIssueType, opened, true},
+		{nil, planEventSignal, "", closed, false},
+		{ErrNotFound, planEventSignal, "", comment, false},
+		{ErrAlreadyStarted, planOpenSignal, planIssueType, opened, true},
+		{ErrNotFound, planEventSignal, "", closed, false},
 	} {
-		temporal.err, temporal.calls = step.answer, nil
-		if decision := dispatcher.Handle(t.Context(), step.event, 1); !decision.Ack || len(parks) != 0 {
+		temporal.err, temporal.calls = step.answer, []Call{}
+
+		decision := dispatcher.Handle(t.Context(), step.event, 1)
+		if !decision.Ack || decision.Delay != 0 || len(parks) != 0 {
 			t.Fatalf("%s with answer %v: decision = %+v, parks = %v", step.event.Name, step.answer, decision, parks)
 		}
 
@@ -514,9 +523,14 @@ func TestPlanReplayWithIssueRouteIdle(t *testing.T) {
 			continue
 		}
 
-		if len(temporal.calls) != 1 || temporal.calls[0].WorkflowID != planWorkflowID ||
-			temporal.calls[0].Signal != step.signal {
+		if len(temporal.calls) != 1 {
 			t.Fatalf("calls = %+v, want %s with answer %v", temporal.calls, step.signal, step.answer)
+		}
+
+		call := temporal.calls[0]
+		if call.WorkflowID != planWorkflowID || call.Signal != step.signal ||
+			call.WorkflowType != step.workflowType || call.RejectDuplicate != step.rejectDuplicate {
+			t.Fatalf("call = %+v, want %s with answer %v", call, step.signal, step.answer)
 		}
 	}
 }

@@ -13,6 +13,7 @@ exports_files([
     "test_cue_runtime.py",
     "test_dependency_allowance.py",
     "test_issue_check.py",
+    "test_issue_check_events.py",
     "test_issue_check_lint.py",
     "test_issue_export.py",
     "test_issue_plan.py",
@@ -294,6 +295,20 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/issue:command",
         "//factory/cli/src/tbhbdev/testing:files",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_check_events",
+    srcs = ["test_issue_check_events.py"],
+    imports = [".."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    deps = [
+        "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev/content:vet",
+        "//factory/cli/src/tbhbdev/issue:command",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

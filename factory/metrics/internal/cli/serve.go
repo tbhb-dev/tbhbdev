@@ -320,13 +320,13 @@ func newRecorder(
 	ledger recorder.Ledger,
 	records recorder.PushRecords,
 	log *slog.Logger,
-	issueEpoch time.Time,
+	options ...recorder.Option,
 ) (worker.Recorder, error) {
 	if !exporting {
 		return noopRecorder{}, nil
 	}
 
-	consumer, err := recorder.New(meter, ledger, records, log, recorder.WithIssueEpoch(issueEpoch))
+	consumer, err := recorder.New(meter, ledger, records, log, options...)
 	if err != nil {
 		return nil, fmt.Errorf("create recorder: %w", err)
 	}

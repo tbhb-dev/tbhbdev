@@ -27,6 +27,7 @@ const (
 	floorResetEnv   = "RECONCILE_FLOOR_RESET"
 	backfillEnv     = "GITHUB_CI_BACKFILL"
 	issueEpochEnv   = "ISSUE_METRICS_EPOCH"
+	planEventsEnv   = "TBHBDEV_PLAN_METRICS_EVENTS"
 	otlpEndpointEnv = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	defaultListen   = ":8080"
 )
@@ -50,6 +51,7 @@ func settingBindings() []setting {
 		{"github_metrics.api_url", apiURLEnv, "", ""},
 		{"github_metrics.ci_backfill", backfillEnv, "", ""},
 		{"github_metrics.issue_epoch", issueEpochEnv, "", ""},
+		{"github_metrics.plan_events", planEventsEnv, "", ""},
 		{"github_metrics.otlp_endpoint", otlpEndpointEnv, "", ""},
 		{"github_metrics.sdk_disabled", "OTEL_SDK_DISABLED", "", ""},
 		{"github_metrics.telemetry_endpoint", "TBHB_TELEMETRY_ENDPOINT", "", ""},
@@ -70,6 +72,7 @@ type Settings struct {
 	Metrics           telemetry.Settings
 	Reconcile         reconcileConfig
 	FloorReset        bool
+	PlanEvents        bool
 }
 
 // LoadSettings reads the registered settings from the environment and the changed flags and checks them.
@@ -178,6 +181,7 @@ func parseSettings(get func(string) string) (Settings, error) {
 		StoreFile:         get(storeFileEnv),
 		FloorReset:        get(floorResetEnv) == "1",
 		IssueEpoch:        epoch,
+		PlanEvents:        get(planEventsEnv) == "1",
 	}, nil
 }
 

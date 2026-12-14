@@ -85,8 +85,7 @@ func cycleStart(start time.Time, body string) (time.Time, string) {
 // import epoch is skipped without a claim, because the import stamped it with the import time.
 func (r *Recorder) recordIssueClosed(ctx context.Context, repository, event string, delivery deliveryBody) error {
 	closed := delivery.Issue
-	// Plan cycle times stay outside the issue metric during staging.
-	if event != eventIssues || delivery.Action != actionClosed || closed.Type.Name == "Plan" {
+	if event != eventIssues || delivery.Action != actionClosed {
 		return nil
 	}
 

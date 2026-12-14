@@ -124,6 +124,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPOSITORY: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+          TBHBDEV_PLAN_ISSUE_CHECK_EVENTS: ${{ vars.TBHBDEV_PLAN_ISSUE_CHECK_EVENTS }}
         run: |
           # Exit 1 is ambiguous: the command exits 1 when the issue failed
           # validation, which it has already reported in the issue comment,

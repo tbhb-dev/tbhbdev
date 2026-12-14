@@ -148,7 +148,8 @@ func newConsumers(
 		repo,
 		repo,
 		log,
-		settings.IssueEpoch,
+		recorder.WithIssueEpoch(settings.IssueEpoch),
+		recorder.WithPlanEvents(settings.PlanEvents),
 	)
 	if err != nil {
 		return nil, nil, nil, err

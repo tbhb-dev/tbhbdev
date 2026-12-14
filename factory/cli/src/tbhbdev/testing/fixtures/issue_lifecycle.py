@@ -62,6 +62,7 @@ def prepare_plan(
 ) -> tuple[list[str], IssueSnapshotStore]:
     """Write a Plan draft and bootstrap an empty snapshot for the repository."""
     draft = Path(args[args.index("--body-file") + 1])
+    monkeypatch.delenv("TBHBDEV_PLAN_SNAPSHOT_EVENTS", raising=False)
     monkeypatch.setenv(
         "TBHBDEV_ISSUE_SNAPSHOT", str(draft.with_name("snapshot.sqlite3"))
     )
