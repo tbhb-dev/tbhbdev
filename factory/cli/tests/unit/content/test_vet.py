@@ -606,33 +606,25 @@ class _EditIssueClient:
 
     def graphql(self, query: str, variables: JSON) -> JSON:
         if "issueFields(" in query:
-            return {
-                "data": {
-                    "organization": {
-                        "issueFields": {
-                            "nodes": [
-                                {
-                                    "id": "F_WS",
-                                    "name": "Work status",
-                                    "dataType": "SINGLE_SELECT",
-                                    "visibility": "RESTRICTED",
-                                    "options": [
-                                        {"id": "O_TODO", "name": "Todo"},
-                                        {"id": "O_DONE", "name": "Done"},
-                                    ],
-                                }
-                            ]
-                        }
-                    }
-                }
+            opts = [{"id": "O_TODO", "name": "Todo"}, {"id": "O_DONE", "name": "Done"}]
+            ws = {
+                "id": "F_WS",
+                "name": "Work status",
+                "dataType": "SINGLE_SELECT",
+                "visibility": "RESTRICTED",
+                "options": opts,
             }
+            return {"data": {"organization": {"issueFields": {"nodes": [ws]}}}}
         if "issueFieldValues(" in query:
             nodes = [
                 {"selected": v, "field": {"name": k}}
                 for k, v in (("Readiness", "Ready"), ("Verification", "Verified"))
             ]
-            issue_fields = {"issueFieldValues": {"nodes": nodes}}
-            return {"data": {"repository": {"issue": issue_fields}}}
+            return {
+                "data": {
+                    "repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}
+                }
+            }
         if "setIssueFieldValue(" in query:
             self.mutations.append(variables)
             return {
