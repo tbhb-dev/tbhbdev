@@ -56,7 +56,6 @@ type rollout struct {
 	Rejected map[string]bool
 	Pending  *deployment
 	Receipts []pendingReceipt
-	Last     string `json:"last,omitempty"`
 }
 
 type pendingReceipt struct {
@@ -186,8 +185,7 @@ func (a *agent) reconcile() error {
 		return fmt.Errorf("invalid lock signature")
 	}
 	lockDigest := files.Digest(signed.Payload)
-	if a.last == lockDigest || state.Last == lockDigest {
-		a.last = lockDigest
+	if a.last == lockDigest {
 		return nil
 	}
 	var lock lockPayload
@@ -220,7 +218,7 @@ func (a *agent) reconcile() error {
 	for _, step := range plan {
 		step.StartedAt = a.clock()
 		// Save the rollback target before Compose can replace the running image.
-		a.last, state.Last, state.Pending = "", "", &step
+		a.last, state.Pending = "", &step
 		if err := a.save(state); err != nil {
 			return err
 		}
@@ -245,8 +243,7 @@ func (a *agent) reconcile() error {
 		}
 	}
 	a.last = lockDigest
-	state.Last = lockDigest
-	return a.save(state)
+	return nil
 }
 
 // rolloutOrder lists every component of the lock: the dqt and prd components in

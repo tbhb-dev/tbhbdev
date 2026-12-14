@@ -122,10 +122,17 @@ func TestReceipts(t *testing.T) {
 	}
 	check(h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img3}}, 503) != nil && len(h.receipts(t)) == 10 && h.receipts(t)[9].Outcome == "failed", "failed restore records receipt")
 	failRestore = false
-	u := newReceiptHarness(t, "prd")
-	u.agent.docker = func(string, ...string) ([]byte, error) { return []byte(img1), nil }
+	u, upCalls := newReceiptHarness(t, "prd"), 0
+	u.agent.docker = func(_ string, args ...string) ([]byte, error) {
+		if len(args) > 3 && args[3] == "up" {
+			upCalls++
+		}
+		return []byte(img1), nil
+	}
 	p.agent.last = ""
-	check(h.agent.reconcile() == nil && len(h.receipts(t)) == 10 && u.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}, 200) == nil && len(u.receipts(t)) == 0 && p.agent.reconcile() == nil && len(p.receipts(t)) == 3, "retry dedup, unchanged, and persisted last")
+	check(h.agent.reconcile() == nil && len(h.receipts(t)) == 10 && u.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}, 200) == nil && upCalls == 1 && len(u.receipts(t)) == 0 && p.agent.reconcile() == nil && len(p.receipts(t)) == 3, "retry dedup, unchanged, and restart")
+	u.agent.last = ""
+	check(u.agent.reconcile() == nil && upCalls == 2 && len(u.receipts(t)) == 0, "restart reapplies compose without duplicate receipt")
 	p.agent.Compose["web"], p.agent.Checks["web"] = "web.yaml", strings.TrimSuffix(p.agent.LockURL, "/lock")+"/fail"
 	check(p.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1, "web": img3}}, 200) != nil, "partial promotion")
 	p.agent.last = ""
