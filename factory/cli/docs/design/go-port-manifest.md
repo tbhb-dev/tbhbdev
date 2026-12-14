@@ -43,7 +43,9 @@ Status values: `delivered` has a binary test, `package` has Go code and package 
 | `issue check` | package | `factory/cli/internal/cmd/issue/check_test.go`. |
 | `pr create`, `edit`, `title` | package | `factory/cli/internal/cmd/pr` tests. |
 | `review reply`, `dismiss` | package | `factory/cli/internal/cmd/review` tests. |
+| `review draft`, `review check` | gap | The Go review package has reply and dismiss only. The review prompt runs both commands, and [Review drafts](../reference/agent-tools/review-drafts.md) describes them. |
 | `merge message` | package | `factory/cli/internal/cmd/merge` tests. |
+| `merge N` | gap | The Go merge package builds a message only. The merge guard directs agents to `tbhbdev merge N`, and [merge](../reference/agent-tools/commands/merge.md) describes it. |
 | `release draft` | package | the HTTP tests under `factory/cli/internal/cmd`. Runs in `tbhbdev-next-release-ci` only. |
 
 ### Wave 2: hooks and guards
