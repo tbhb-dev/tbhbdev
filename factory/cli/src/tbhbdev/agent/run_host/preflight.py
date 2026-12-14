@@ -36,7 +36,7 @@ def announce_access(run: Run) -> None:
 
 
 def resolve_harness(
-    run: Run, paths: RunPaths, *, install_pins: bool = True
+    run: Run, paths: RunPaths, *, install: bool = True
 ) -> tuple[Policy, str]:
     bundle_bin = home.bin_dir()
     shipped = () if bundle_bin is None else (str(bundle_bin),)
@@ -45,7 +45,7 @@ def resolve_harness(
     pinned: dict[str, str] = {}
     # The checkout does not exist yet when the workspace plans its paths.
     if (worktree / "mise.toml").exists():
-        if install_pins:
+        if install:
             agent_host_tools.install_pins(worktree, Path(paths.home))
         _, pinned = agent_host_tools.pinned_check_tools(worktree, Path(paths.home))
     tool_search = ":".join(

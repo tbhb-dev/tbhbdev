@@ -724,17 +724,12 @@ def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
     assert end_row(run)["error_tail"] == ["x" * 300]
 
 
-_SPLIT: dict[str, object] = {
+_P, _B = ("plan", "claude-opus-4-6"), ("build", "claude-sonnet-4-6")
+_SP: dict[str, object] = {
     "harness": "claude",
     "claude_profile": "primary",
     "reason": "split",
-    "plan_model": "claude-opus-4-6",
-    "model": "claude-sonnet-4-6",
 }
-
-
-def _invocations(path: Path) -> list[dict[str, object]]:
-    return [json.loads(line) for line in path.read_text().splitlines()]
 
 
 def _run_split(
@@ -743,10 +738,9 @@ def _run_split(
     plan: tuple[int, int] = (0, 1),
     extra: tuple[str, ...] = ("", ""),
     timeout: int | None = None,
-) -> tuple[int, state.Run, Path]:
-    run = make_run(tmp_path, timeout=timeout, **_SPLIT)
-    prep = preparation(run)
-    rec = tmp_path / "inv.jsonl"
+) -> tuple[int, state.Run, list[dict[str, object]]]:
+    run = make_run(tmp_path, timeout=timeout, plan_model=_P[1], model=_B[1], **_SP)
+    prep, rec = preparation(run), tmp_path / "inv.jsonl"
     fake = runfiles.private_dir(tmp_path / "bin") / "claude"
     script = (
         "import json,os,pathlib,signal,sys,time;a=sys.argv[1:]\n"
@@ -758,26 +752,27 @@ def _run_split(
         f'[(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
         f"{extra[0]} sys.exit({plan[0]})\n{extra[1]}"
     )
-    ver = extra[2] if len(extra) > 2 else ""
+    v = extra[2] if len(extra) > 2 else ""
     fake.write_text(
-        f'#!/bin/sh\n[ "$1" = --version ] && {{ {ver}exit 0; }}\n'
+        f'#!/bin/sh\n[ "$1" = --version ] && {{ {v}exit 0; }}\n'
         f'exec {shlex.quote(sys.executable)} -c {shlex.quote(script)} "$@"\n'
     )
     fake.chmod(0o700)
-    patch = mocker.patch.object
-    ht, orig = host_preflight.host_tools, host_preflight.host_tools.resolve
+    patch, ht = mocker.patch.object, host_preflight.host_tools
+    orig = ht.resolve
 
     def res(k: str, *a: object, **kw: object) -> str:
         return str(fake) if k == "claude" else orig(k, *a, **kw)  # type: ignore[arg-type]
 
-    def _skip(_r: state.Run, _p: state.Prepared, rc: int) -> int:
+    def _ok(_r: object, _p: object, rc: int) -> int:
         return rc
 
     patch(ht, "resolve", autospec=True, side_effect=res)
     patch(process_group, "prepare", autospec=True, return_value=prep)
-    patch(host_execution, "_check", autospec=True, side_effect=_skip)
+    patch(host_execution, "_check", autospec=True, side_effect=_ok)
     with runfiles.locked(run.files.path("run.lock")):
-        return host_execution.execute(run, "build the feature"), run, rec
+        rc = host_execution.execute(run, "build the feature")
+    return rc, run, [json.loads(line) for line in rec.read_text().splitlines()]
 
 
 def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
@@ -785,18 +780,15 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
         host_preflight.agent_host_tools, "install_pins", autospec=True
     )
     (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
-    rc, run, rec = _run_split(tmp_path, mocker)
-    pdir = run.files.path("plans")
-    assert (rc, run.deadline, (pdir / "plan-0.md").is_file()) == (0, float("inf"), True)
-    assert pins.call_count == 1
-    p, b = _invocations(rec)
-    assert (p["mode"], p["model"]) == ("plan", "claude-opus-4-6")
-    assert (b["mode"], b["model"]) == ("bypassPermissions", "claude-sonnet-4-6")
+    rc, run, inv = _run_split(tmp_path, mocker)
+    pdir, (p, b) = run.files.path("plans"), inv
+    assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
+    assert (pdir / "plan-0.md").is_file()
+    assert [(c["mode"], c["model"]) for c in inv] == [_P, ("bypassPermissions", _B[1])]
     assert cast("dict[str, object]", p["settings"])["plansDirectory"] == str(pdir)
     assert str(pdir / "plan-0.md") in cast("str", b["brief"])
-    idx = end_row(run)["runs"]
-    runs = [(r["phase"], r["model"]) for r in cast("list[dict[str, str]]", idx)]
-    assert runs == [("plan", "claude-opus-4-6"), ("build", "claude-sonnet-4-6")]
+    idx = cast("list[dict[str, str]]", end_row(run)["runs"])
+    assert [(r["phase"], r["model"]) for r in idx] == [_P, _B]
 
 
 @pytest.mark.parametrize(
@@ -805,19 +797,18 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
 def test_split_plan_failure(
     tmp_path: Path, mocker: MockerFixture, case: tuple[tuple[int, int], int, str]
 ) -> None:
-    rc, run, rec = _run_split(tmp_path, mocker, plan=case[0])
-    assert (rc, [c["mode"] for c in _invocations(rec)]) == (case[1], ["plan"])
+    rc, run, inv = _run_split(tmp_path, mocker, plan=case[0])
+    assert (rc, [c["mode"] for c in inv]) == (case[1], ["plan"])
     assert case[2] in run.files.path("log").read_text().lower()
 
 
 def _before_stop(mocker: MockerFixture, fn: Callable[[], object]) -> None:
     orig = process_group.stop_owned
 
-    def _wrap(*a: object, **kw: object) -> bool:
-        fn()
-        return orig(*a, **kw)  # type: ignore[arg-type]
+    def _w(*a: object, **kw: object) -> bool:
+        return (fn(), orig(*a, **kw))[1]  # type: ignore[arg-type]
 
-    mocker.patch.object(process_group, "stop_owned", autospec=True, side_effect=_wrap)
+    mocker.patch.object(process_group, "stop_owned", autospec=True, side_effect=_w)
 
 
 @pytest.mark.parametrize("plan_stop", [True, False])
@@ -828,16 +819,14 @@ def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) ->
     else:
         b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
         wanted = ["plan", "bypassPermissions"]
-    prev = {
-        s: signal.signal(s, host_dispatcher.interrupt) for s in process_group.INTERRUPTS
-    }
+    sigs = process_group.INTERRUPTS
+    prev = {s: signal.signal(s, host_dispatcher.interrupt) for s in sigs}
     try:
-        rc, run, rec = _run_split(tmp_path, mocker, extra=("", b_ex))
+        rc, run, inv = _run_split(tmp_path, mocker, extra=("", b_ex))
     finally:
         [signal.signal(num, handler) for num, handler in prev.items()]
     assert (rc, run.files.path("exit_code").read_text()) == (143, "143\n")
-    modes = [c["mode"] for c in _invocations(rec)]
-    assert (modes, process_group.cleaning()) == (wanted, False)
+    assert ([c["mode"] for c in inv], process_group.cleaning()) == (wanted, False)
 
 
 @pytest.mark.parametrize("case", ["build", "stop", "version"])
@@ -848,21 +837,20 @@ def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None
     if case == "stop":
         _before_stop(mocker, lambda: time.sleep(1.1))
     elif case == "version":
-        ver = (
-            f"f={shlex.quote(str(tmp_path / 'v'))}; "
-            '[ -f "$f" ] && exec sleep 5; touch "$f"; '
+        q = shlex.quote(str(tmp_path / "v"))
+        extra = (
+            " time.sleep(0.5)\n",
+            "",
+            f'f={q}; [ -f "$f" ] && exec sleep 5; touch "$f"; ',
         )
-        extra = (" time.sleep(0.5)\n", "", ver)
     else:
         extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
         wanted = ["plan", "bypassPermissions"]
     t0 = time.monotonic()
-    rc, _, rec = _run_split(tmp_path, mocker, extra=extra, timeout=1)
-    assert (rc, [c["mode"] for c in _invocations(rec)]) == (124, wanted)
-    if case == "stop":
-        assert resolve.call_count == 2
-    elif case == "version":
-        assert time.monotonic() - t0 < 3.0
+    rc, _, inv = _run_split(tmp_path, mocker, extra=extra, timeout=1)
+    assert (rc, [c["mode"] for c in inv]) == (124, wanted)
+    assert case != "stop" or resolve.call_count == 2
+    assert case != "version" or time.monotonic() - t0 < 3.0
 
 
 def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
@@ -889,7 +877,6 @@ def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
 
     patch(host_harness, "wait_harness", autospec=True, side_effect=_kill)
     with ThreadPoolExecutor(max_workers=1) as pool:
-        rc, run, rec = _run_split(tmp_path, mocker)
-    assert (futs[0].result(), rc) == (0, 143)
+        rc, run, inv = _run_split(tmp_path, mocker)
+    assert (futs[0].result(), rc, [c["mode"] for c in inv]) == (0, 143, ["plan"])
     assert run.files.path("exit_code").read_text() == "143\n"
-    assert [c["mode"] for c in _invocations(rec)] == ["plan"]

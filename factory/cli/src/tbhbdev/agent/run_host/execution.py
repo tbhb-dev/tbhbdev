@@ -185,10 +185,8 @@ def _run_split_build(
     plan_started = time.monotonic()
     limit = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
     run.timeout_deadline = None if limit is None else plan_started + limit
-    with ExitStack() as plan_stack:
-        plan_rc = harness.run_harness(
-            run, prepared, plan_stack, plan=(plan_model, plans_dir)
-        )
+    with ExitStack() as ps:
+        plan_rc = harness.run_harness(run, prepared, ps, plan=(plan_model, plans_dir))
     plan_entry = _sub_run(run, "plan", plan_model, plan_rc, plan_started)
     run.sub_runs.append(plan_entry)
     if plan_rc:

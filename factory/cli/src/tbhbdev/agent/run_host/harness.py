@@ -42,8 +42,6 @@ from tbhbdev.support.files import open_log
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 if TYPE_CHECKING:
-    from contextlib import AbstractContextManager
-
     from tbhbdev.agent.model import RunRequest
     from tbhbdev.agent.run_host.state import Prepared, Run
 
@@ -56,10 +54,6 @@ def _timeout_expired(run: Run) -> bool:
     with suppress(OSError):
         run.files.write("log", f"harness exited {TIMEOUT_EXIT}\n")
     return True
-
-
-def _cleanup_signal(plan: object) -> AbstractContextManager[None]:
-    return process_group.defer_signals() if plan else process_group.ignore_signals()
 
 
 def _phase_inputs(
@@ -84,9 +78,7 @@ def run_harness(
     if not preflight_only and _timeout_expired(run):
         return TIMEOUT_EXIT
     active_request, paths, stop_start, out_name = _phase_inputs(run, prepared, plan)
-    value, executable = preflight.resolve_harness(
-        run, paths, install_pins=not run.sub_runs
-    )
+    value, executable = preflight.resolve_harness(run, paths, install=not run.sub_runs)
     env = (
         value.env
         | prepared.delivery.env
@@ -118,8 +110,9 @@ def run_harness(
         return 0
     log_argv(run, command)
     if run.steer:
-        socket = app_server.socket_path(run.files.root, run.files.name)
-        command = app_server.launch_command(command, socket)
+        command = app_server.launch_command(
+            command, app_server.socket_path(run.files.root, run.files.name)
+        )
     env[run_stop_hook.ENV] = json.dumps(
         run_stop_hook.run_context(
             active_request, prepared.paths.worktree, run.files, run.tmpdir, stop_start
@@ -156,14 +149,10 @@ def run_harness(
         run.files.write("launched", "\n")
 
     if token := prepared.delivery.gh_token:
-        account = next(
-            c for c in run.settings.credentials if c.account == run.request.account
-        )
-        stack.enter_context(
-            gh_refresh.serve(
-                run.tmpdir / environment.GH_CONFIG_SUBDIR, run.request, account, token
-            )
-        )
+        creds = run.settings.credentials
+        account = next(c for c in creds if c.account == run.request.account)
+        gh = run.tmpdir / environment.GH_CONFIG_SUBDIR
+        stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
     start = time.time_ns()
     try:
         with process_group.defer_signals():
@@ -176,11 +165,12 @@ def run_harness(
         rc = wait_harness(run, child)
         return rc
     finally:
-        stack.enter_context(_cleanup_signal(plan))
+        stack.enter_context(
+            process_group.defer_signals() if plan else process_group.ignore_signals()
+        )
         if child is not None:
-            run.waited = time.monotonic()
+            run.waited, end = time.monotonic(), time.time_ns()
             run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
-            end = time.time_ns()
             _stop_harness(run, prepared, child, handoff=plan is not None)
             if events is not None and child.poll() is not None:
                 agy.finish(
@@ -201,10 +191,8 @@ def launch_version(
     Claude and Antigravity do not export their version to hooks, and the review
     post needs it. Codex does export one.
     """
-    timeout = (
-        15.0 if deadline is None else min(15.0, max(0.0, deadline - time.monotonic()))
-    )
-    if harness is Harness.CODEX or timeout <= 0:
+    wait = 15.0 if deadline is None else min(15.0, deadline - time.monotonic())
+    if harness is Harness.CODEX or wait <= 0:
         return {}
     try:
         out = subprocess.run(  # nosec B603
@@ -212,7 +200,7 @@ def launch_version(
             capture_output=True,
             text=True,
             check=False,
-            timeout=timeout,
+            timeout=wait,
         ).stdout
     except OSError, subprocess.SubprocessError:
         return {}
