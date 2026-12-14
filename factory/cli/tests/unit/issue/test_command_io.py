@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content.issue.close_status import set_closed_done
 from tbhbdev.content.issue.journal import IssueJournal
-from tbhbdev.content.issues import IssueRef, close_issue, set_closed_done
+from tbhbdev.content.issue_client import GitHubClient, IssueRef
+from tbhbdev.content.issues import close_issue
 from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.testing.fakes.native_status import status_reply
 
@@ -327,7 +329,7 @@ def test_set_closed_done_sets_the_status_of_an_issue_closed_elsewhere(
     mocker: MockerFixture,
 ) -> None:
     github = CloseGitHub("")
-    api = mocker.Mock()
+    api = mocker.create_autospec(GitHubClient, instance=True)
     api.rest.side_effect = github.rest
     api.graphql.side_effect = github.graphql
     set_closed_done(api, IssueRef("example", "demo", 2))

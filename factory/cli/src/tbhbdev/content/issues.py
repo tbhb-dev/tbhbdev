@@ -67,7 +67,6 @@ __all__ = [
     "reopen_issue",
     "repair_roll_up",
     "roll_up_ancestors",
-    "set_closed_done",
     "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -475,5 +474,4 @@ def repair_roll_up(
 
 
 check_text = _check_text
-set_closed_done = close_status.set_closed_done
 resolve_client = _client

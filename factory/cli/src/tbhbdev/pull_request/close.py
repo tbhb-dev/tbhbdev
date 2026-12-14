@@ -31,6 +31,8 @@ from tbhbdev import issue_import, issue_link, userconfig
 from tbhbdev.config import loader
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet
+from tbhbdev.content.issue import close_status
+from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -55,8 +57,13 @@ REASONS = {"completed": "completed", "not-planned": "not planned"}
 ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision", "Plan"}
 
 
-def view(kind: str, number: int, repo: str | None = None) -> JSON:
+def view(
+    kind: str, number: int, repo: str | None = None, *, resume: bool = False
+) -> JSON:
     """The ``state``, ``url`` and ``body`` of a pull request or an issue.
+
+    With ``resume``, a closed issue is returned too, so a retry can finish
+    setting its status to Done.
 
     A pull request also reports ``author``, ``headRefName`` and
     ``isCrossRepository``.
@@ -74,7 +81,7 @@ def view(kind: str, number: int, repo: str | None = None) -> JSON:
         why = " ".join((done.stderr or done.stdout).split())
         message = f"cannot read {kind} {number}: {why}"
         raise SystemExit(message)
-    if data.get("state") != "OPEN":
+    if data.get("state") != "OPEN" and not (resume and data.get("state") == "CLOSED"):
         message = f"not closing {kind} {number}: it is {data.get('state')}, not OPEN"
         raise SystemExit(message)
     return data
@@ -237,8 +244,8 @@ def set_done(repo: str, number: int) -> None:
     """Set the closed issue's native status to Done; refuse when it cannot be read."""
     owner, name = repo.split("/", 1)
     try:
-        ref = content.IssueRef(owner, name, number)
-        content.set_closed_done(content.resolve_client(None, repo), ref)
+        ref = IssueRef(owner, name, number)
+        close_status.set_closed_done(content.resolve_client(None, repo), ref)
     except (content.Refused, RuntimeError) as exc:
         message = f"closed {repo}#{number} but could not set its status to Done: {exc}"
         raise SystemExit(message) from exc
@@ -450,13 +457,17 @@ def main(
         words = ["pr", "close", str(args.number), "--repo", f"github.com/{repo}"]
         words += ["--comment", text]
     else:
-        data = view("issue", args.number, repo)
+        data = view("issue", args.number, repo, resume=True)
         text = close_comment(args.comment or "Closed.", "", line, repo)
         reason = REASONS[args.reason]
         words = ["issue", "close", str(args.number), "--repo", f"github.com/{repo}"]
         words += ["--reason", reason]
         words += ["--comment", text]
-    code = run_close(words, dry_run=args.dry_run)
+    if args.kind == "issue" and data["state"] == "CLOSED":
+        print(f"issue {args.number} is already closed; setting its status to Done")
+        code = 0
+    else:
+        code = run_close(words, dry_run=args.dry_run)
     if args.kind == "issue" and code == 0 and not args.dry_run:
         set_done(repo, args.number)
     if args.kind == "pr" and args.delete_branch and code == 0:

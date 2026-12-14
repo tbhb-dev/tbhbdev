@@ -621,13 +621,13 @@ def test_close_issue_accepts_a_hash_number_for_the_named_repo(gh: Gh) -> None:
 def test_close_issue_sets_the_native_status_to_done_after_closing(gh: Gh) -> None:
     argv = ["issue", "close", "3", "--repo", "example/other", "--reason", "completed"]
     assert close.main(argv, env=ENV) == 0
-    done = cast("MockType", close.content.set_closed_done)
+    done = cast("MockType", close.close_status.set_closed_done)
     assert done.call_args.args[1] == cw.IssueRef("example", "other", 3)
     assert gh.calls[-1][:2] == ["issue", "close"]
 
 
 def test_close_issue_reports_a_stale_done_status(gh: Gh) -> None:
-    done = cast("MockType", close.content.set_closed_done)
+    done = cast("MockType", close.close_status.set_closed_done)
     done.side_effect = RuntimeError("read-back failed (retry with request ID r1)")
     argv = ["issue", "close", "3", "--reason", "completed"]
     with pytest.raises(SystemExit, match="could not set its status to Done"):
@@ -636,7 +636,7 @@ def test_close_issue_reports_a_stale_done_status(gh: Gh) -> None:
 
 
 def test_close_issue_dry_run_and_pr_close_leave_the_status_alone(gh: Gh) -> None:
-    done = cast("MockType", close.content.set_closed_done)
+    done = cast("MockType", close.close_status.set_closed_done)
     assert (
         close.main(
             ["issue", "close", "3", "--reason", "completed", "--dry-run"], env=ENV
