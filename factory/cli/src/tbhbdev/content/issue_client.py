@@ -23,13 +23,6 @@ CalledProcessError = subprocess.CalledProcessError
 SubprocessError = subprocess.SubprocessError
 
 
-def rejected(exc: Exception) -> bool:
-    """Say whether GitHub refused a write, as opposed to losing its reply."""
-    if isinstance(exc, subprocess.CalledProcessError):
-        return "(HTTP 4" in str(exc.stderr or "")
-    return isinstance(exc, RuntimeError)
-
-
 @dataclass(frozen=True)
 class IssueRef:
     owner: str

@@ -219,7 +219,7 @@ class IssueJournal:
             self._save(key, state)
 
     def release(self, receipt: IssueReceipt, issue_id: str) -> None:
-        """Drop a reservation whose first write GitHub rejected."""
+        """Drop a reservation and let another request write to the issue."""
         key, req = self._key("issue", issue_id), self._key("req", receipt.request_id)
         self._save(key, {**(self._load(key) or {}), "active_request_id": None})
         (self.root / f"{req}.json").unlink(missing_ok=True)
@@ -315,47 +315,6 @@ def write_request(
             if receipt.pending_steps or journal.receipt(active.request_id) is None:
                 validate(receipt.pending_steps)
         yield journal, receipt
-
-
-def write_relationship(
-    refs: tuple[IssueRef, IssueRef],
-    route: tuple[str, str, str, str],
-    ops: tuple[Client, str, Callable[..., None]],
-    resolve: Callable[[Client, tuple[IssueRef, IssueRef], str], int],
-    *,
-    dry_run: bool,
-) -> Json | None:
-    """Resolve an endpoint and send the pending relationship mutation."""
-    ref, other = refs
-    api, caller, audit = ops
-    operation, method, suffix, field = route
-    steps = ("resolve_endpoint", operation)
-    resolved: dict[str, int] = {}
-
-    def validate(pending: Sequence[str]) -> None:
-        if steps[0] in pending:
-            resolved["github_id"] = resolve(api, refs, operation)
-
-    if dry_run:
-        validate(steps)
-        return {field: resolved["github_id"]}
-    with write_request(
-        refs, operation, {"endpoint": other.issue_id}, steps, validate
-    ) as state:
-        journal, receipt = state or (None, None)
-        if receipt is not None and not receipt.pending_steps:
-            return None
-        if journal is not None and receipt is not None and resolved:
-            receipt = journal.advance(receipt, steps[0], ref.issue_id, data=resolved)
-        github_id = (receipt.data if receipt is not None else resolved)["github_id"]
-        if operation == "unlink_dependency":
-            api.rest(method, f"{ref.path}{suffix}/{github_id}")
-        else:
-            api.rest(method, f"{ref.path}{suffix}", {field: github_id})
-        audit(ref, operation, caller=caller)
-        if journal is not None and receipt is not None:
-            journal.advance(receipt, operation, ref.issue_id)
-    return None
 
 
 def apply_text_writes(
