@@ -4,9 +4,10 @@ The schema package applies the migrations embedded in this module, forward only,
 Migration 0001 creates the `schema_info` table. Migration 0002 creates `users`, unique on (`provider`, `provider_user_id`), and `user_sessions`, whose `user_id` key cascades, for the API's GitHub sign-in sessions.
 Migration 0003 creates `entity_owners`, which assigns at most one existing user to each issue or pull request identified by kind, repository, and number.
 Migration 0004 creates `write_receipts` to associate a scoped UUID v4 key with a request hash for at least 24 hours.
+Migration 0005 adds the response status, safe body, and headers to `write_receipts`, so a retry can replay the saved response.
 A migration that fails midway leaves the schema dirty, and the check fails until someone repairs it.
 
-Run `tbhbdev-db migrate up` to apply the migrations and `tbhbdev-db check` to read the schema version. On success, `check` prints a line such as `current (schema version 4)`. With `check --json`, the numeric `database_schema_version` field reports the database version and `schema_version` identifies the JSON format. The `version` command prints the build version.
+Run `tbhbdev-db migrate up` to apply the migrations and `tbhbdev-db check` to read the schema version. On success, `check` prints a line such as `current (schema version 5)`. With `check --json`, the numeric `database_schema_version` field reports the database version and `schema_version` identifies the JSON format. The `version` command prints the build version.
 Both `migrate up` and `check` read `DATABASE_URL`. They require a direct connection to Postgres as `factory_owner`. A URL with PgBouncer's port 6432 or a `.ts.net` host fails because the private Postgres service forwards to PgBouncer.
 The `release-components` workflow publishes `ghcr.io/tbhb-dev/tbhbdev-db` by digest with a provenance attestation. The release includes `release-image.json` with the hash of `ops/apps/db/compose.yaml`. Compose requires an image digest and runs `migrate up` followed by `check`.
 

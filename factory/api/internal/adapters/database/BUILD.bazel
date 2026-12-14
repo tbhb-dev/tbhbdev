@@ -11,6 +11,7 @@ go_library(
     name = "database",
     srcs = [
         "database.go",
+        "receipts.go",
         "sessions.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/adapters/database",
@@ -22,7 +23,18 @@ go_library(
 
 go_test(
     name = "database_test",
-    srcs = ["database_test.go"],
+    size = "large",
+    timeout = "long",
+    srcs = [
+        "database_test.go",
+        "receipts_test.go",
+    ],
+    data = ["//factory/db/internal/schema:migrations"],
+    tags = ["requires-network"],
     visibility = ["//factory/api:__pkg__"],
-    deps = [":database"],
+    deps = [
+        ":database",
+        "@com_github_fergusstrange_embedded_postgres_v2//eptest",
+        "@com_github_lib_pq//:pq",
+    ],
 )
