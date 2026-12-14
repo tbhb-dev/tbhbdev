@@ -69,3 +69,24 @@ def test_run_accepts_published_titled_change_issue(
     body = prose.replace(f"# {title}", "# Different heading")
     assert issue_check.run("o/r#1", json_output=True) == 0
     assert spy.call_args.args[0] == f"# {title}\n\n{body}"
+
+
+def test_lint_draft_reads_frontmatter_of_a_crlf_issue_body(
+    mocker: MockerFixture,
+) -> None:
+    spy = mocker.patch.object(
+        vet, "lint", autospec=True, return_value=vet.CheckResult()
+    )
+    text = (
+        "---\r\ntype: Change\r\nfields: {reversibility: Irreversible}\r\n---\r\n\r\n"
+        "# Rotate edge certificate on proxy\r\n\r\n"
+        "## Change\r\n\r\nInstall the new certificate.\r\n"
+    )
+    issue_check.lint_draft(
+        text, "change", vet.SCHEMAS, title="Rotate edge certificate on proxy"
+    )
+    assert spy.call_args.kwargs["metadata"] == {
+        "type": "Change",
+        "fields": {"reversibility": "Irreversible"},
+    }
+    assert spy.call_args.args[0].startswith("\n# Rotate edge certificate on proxy\n")

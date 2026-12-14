@@ -41,7 +41,8 @@ def lint_draft(
 ) -> vet.CheckResult:
     """Lint issue text with optional YAML frontmatter."""
     try:
-        metadata, body = parse_frontmatter(text)
+        # GitHub keeps the CRLF line ends of an issue edited on the web.
+        metadata, body = parse_frontmatter(text.replace("\r\n", "\n"))
     except FrontmatterError as exc:
         return vet.CheckResult((vet.Finding("draft", "", str(exc)),))
     if metadata is not None and not isinstance(metadata, dict):
