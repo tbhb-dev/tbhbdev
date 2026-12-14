@@ -217,6 +217,15 @@ def receipt_from_dict(data: JSON) -> TerminalReceipt:
     return TerminalReceipt(raw_id, end, outcome, cause, code)
 
 
+def upgrades_receipt(current: TerminalReceipt, candidate: TerminalReceipt) -> bool:
+    """Whether CANDIDATE replaces CURRENT in receipt reduction and storage."""
+    if current.outcome is not Outcome.UNKNOWN:
+        return False
+    if candidate.outcome is not Outcome.UNKNOWN:
+        return True
+    return current.exit_code is None and candidate.exit_code is not None
+
+
 def reduce_receipts(text: str) -> dict[str, TerminalReceipt]:
     found: dict[str, TerminalReceipt] = {}
     for line in text.splitlines():
@@ -224,9 +233,7 @@ def reduce_receipts(text: str) -> dict[str, TerminalReceipt]:
             continue
         r = receipt_from_dict(json.loads(line))
         cur = found.get(r.run_id)
-        if cur is None or (
-            cur.outcome is Outcome.UNKNOWN and r.outcome is not Outcome.UNKNOWN
-        ):
+        if cur is None or upgrades_receipt(cur, r):
             found[r.run_id] = r
     return found
 

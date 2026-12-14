@@ -10,13 +10,13 @@ from typing import TYPE_CHECKING, NoReturn
 from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.launch.decisions.metadata import (
-    Outcome,
     TerminalReceipt,
     check_name,
     parse_record,
     receipt_fields,
     record_fields,
     reduce_receipts,
+    upgrades_receipt,
 )
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import files as support_files
@@ -77,9 +77,7 @@ def append_receipt(receipt: TerminalReceipt) -> TerminalReceipt:
     folder = runfiles.private_dir(directory())
     with runfiles.locked(folder / RECEIPTS_LOCK):
         current = _read_receipts(folder).get(receipt.run_id)
-        if current is not None and (
-            current.outcome is not Outcome.UNKNOWN or current == receipt
-        ):
+        if current is not None and not upgrades_receipt(current, receipt):
             return current
         runfiles.append_text(
             folder / RECEIPTS, json.dumps(receipt_fields(receipt)) + "\n"

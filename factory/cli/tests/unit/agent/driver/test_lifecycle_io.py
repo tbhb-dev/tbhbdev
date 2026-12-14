@@ -695,6 +695,10 @@ def test_collect_lost_running_unreachable_and_legacy(
     assert not receipts.exists()
 
     remote.configure(session=False)
+    assert command("collect") == 0
+    missing = json.loads(capsys.readouterr().out)
+    assert (missing["outcome"], missing["exit_code"]) == ("unknown", None)
+
     remote.file(".exit_code", "137\n")
     assert command("collect") == 0
     lost = json.loads(capsys.readouterr().out)
@@ -705,8 +709,10 @@ def test_collect_lost_running_unreachable_and_legacy(
     )
     assert (lost["exit_code"], lost["elapsed_seconds"]) == (137, None)
     assert command("collect") == 0
-    capsys.readouterr()
-    assert len(receipts.read_text().splitlines()) == 1
+    assert json.loads(capsys.readouterr().out) == lost
+    assert len(receipts.read_text().splitlines()) == 2
+    assert metadata.load(CONFIG, "sample").receipt is not None
+    assert metadata.load(CONFIG, "sample").receipt.exit_code == 137
 
     mocker.patch.object(
         transport, "read", autospec=True, side_effect=ssh.TransportError("down")

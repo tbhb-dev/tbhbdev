@@ -704,3 +704,20 @@ def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
     run.files.write("log", "x" * 500 + "\n")
     assert host_completion.finish(run, None, None, 101) == 101
     assert end_row(run)["error_tail"] == ["x" * 300]
+
+
+@pytest.mark.parametrize(
+    ("rc", "outcome", "cause"),
+    [(0, "success", "ok"), (7, "failure", "exit 7")],
+)
+def test_finish_writes_terminal_receipt(
+    tmp_path: Path, rc: int, outcome: str, cause: str
+) -> None:
+    run = make_run(tmp_path)
+    assert host_completion.finish(run, None, None, rc) == rc
+    receipt = json.loads(run.files.path("terminal.json").read_text())
+    assert receipt["outcome"] == outcome
+    assert receipt["cause"] == cause
+    assert receipt["exit_code"] == rc
+    assert isinstance(receipt["ended_at"], str)
+    assert receipt["ended_at"]

@@ -6,6 +6,7 @@ import os
 import re
 import time
 from contextlib import ExitStack, suppress
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import subprocess  # nosec B404
@@ -82,6 +83,7 @@ def finish(
                 process_group.unknown(run.files)
             finally:
                 run.files.write("exit_producer", run.exit_producer)
+                _write_terminal(run, rc)
                 run.files.write("exit_code", f"{rc}\n")
     try:
         audit_summary(run, prepared, rc)
@@ -100,6 +102,22 @@ def finish(
     except OSError, ValueError:
         run.files.write("log", "completion index append failed\n")
     return rc
+
+
+def _write_terminal(run: Run, rc: int) -> None:
+    cause = (
+        run.end_reason[1]
+        if run.end_reason is not None and rc == run.end_reason[0]
+        else _RC_REASONS.get(rc, f"exit {rc}")
+    )
+    payload = {
+        "ended_at": datetime.now(UTC).isoformat(),
+        "outcome": "success" if rc == 0 else "failure",
+        "cause": cause,
+        "exit_code": rc,
+    }
+    with suppress(OSError):
+        run.files.write("terminal.json", json.dumps(payload) + "\n")
 
 
 def _rescue(run: Run, prepared: Prepared | None, rc: int) -> None:
