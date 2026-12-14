@@ -67,6 +67,27 @@ def test_the_config_has_compose_and_checks_for_every_component() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("override", "expected"),
+    [
+        ({}, "http://127.0.0.1:18083/bff/macos/v1/version"),
+        (
+            {"check": "http://127.0.0.1:19083/bff/macos/v1/version"},
+            "http://127.0.0.1:19083/bff/macos/v1/version",
+        ),
+    ],
+)
+def test_the_macos_app_defaults_to_its_loopback_version_check(
+    override: dict[str, str], expected: str
+) -> None:
+    components = {"bff-macos": {"app": "bff-macos", **override}}
+    templar = _templar(deploy_agent_components=components)
+    checks = MAIN[0]["ansible.builtin.assert"]["that"]
+    assert all(templar.evaluate_expression(check) for check in checks)
+    config = json.loads(_render("config.json.j2", deploy_agent_components=components))
+    assert config["checks"] == {"bff-macos": expected}
+
+
 def test_the_unit_runs_the_agent_on_the_config() -> None:
     unit = _render("tbhbdev-deploy.service.j2")
     assert (
@@ -76,18 +97,14 @@ def test_the_unit_runs_the_agent_on_the_config() -> None:
     assert "Restart=on-failure" in unit
 
 
-def test_a_component_without_a_check_is_refused_except_the_database() -> None:
-    templar = Templar(
-        loader=LOADER,
-        variables={
-            "deploy_agent_components": {**COMPONENTS, "web": {"app": "web"}},
-        },
+def test_a_component_without_a_default_requires_a_check_except_the_database() -> None:
+    templar = _templar(
+        deploy_agent_components={**COMPONENTS, "web": {"app": "web"}},
     )
     checks = MAIN[0]["ansible.builtin.assert"]["that"]
     assert not all(templar.evaluate_expression(check) for check in checks)
-    templar = Templar(
-        loader=LOADER,
-        variables={"deploy_agent_components": {**COMPONENTS, "db": {"app": "db"}}},
+    templar = _templar(
+        deploy_agent_components={**COMPONENTS, "db": {"app": "db"}},
     )
     assert all(templar.evaluate_expression(check) for check in checks)
 
@@ -120,7 +137,7 @@ def _templar(**variables: object) -> Templar:
         loader=LOADER,
         variables={
             "deploy_agent_components": COMPONENTS,
-            "deploy_agent_dir": ROLE_VARS["deploy_agent_dir"],
+            **ROLE_VARS,
             **variables,
         },
     )

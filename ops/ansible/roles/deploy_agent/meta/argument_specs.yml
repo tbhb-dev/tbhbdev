@@ -43,8 +43,9 @@ argument_specs:
         type: dict
         required: true
         description: >-
-          Every component the lock contains, by name. Each has app, the directory under ops/apps
-          whose compose.yaml it runs, and check, its HTTP version check URL. The db component has no check.
+          Every component the lock contains, by name. Each needs app, the directory under ops/apps
+          whose compose.yaml it runs. The check field sets the HTTP version check URL. It is optional
+          for the bff-macos app, which has a default, and unused by the db component.
       deploy_agent_secrets:
         type: dict
         required: false

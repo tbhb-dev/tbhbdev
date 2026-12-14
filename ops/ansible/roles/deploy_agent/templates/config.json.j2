@@ -4,6 +4,8 @@
 {% set _ = compose.update({name: deploy_agent_dir ~ '/compose/' ~ name ~ '.yaml'}) %}
 {% if component.check is defined %}
 {% set _ = checks.update({name: component.check}) %}
+{% elif component.app in deploy_agent_app_checks %}
+{% set _ = checks.update({name: deploy_agent_app_checks[component.app]}) %}
 {% endif %}
 {% endfor %}
 {{ {
