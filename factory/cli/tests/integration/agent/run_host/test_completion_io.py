@@ -711,6 +711,9 @@ def _run_split(
 ) -> tuple[int, state.Run, list[dict[str, object]]]:
     run = make_run(tmp_path, timeout=timeout, plan_model=_P[1], model=_B[1], **_SP)
     prep, rec = preparation(run), tmp_path / "inv.jsonl"
+    if hasattr(host_harness.gh_refresh.serve, "assert_called"):
+        dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
+        prep = dataclasses.replace(prep, delivery=dlv)
     fake = runfiles.private_dir(tmp_path / "bin") / "claude"
     script = (
         "import json,os,pathlib,signal,sys,time;a=sys.argv[1:]\n"
@@ -797,21 +800,31 @@ def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) ->
     assert ([c["mode"] for c in inv], process_group.cleaning()) == (wanted, False)
 
 
-@pytest.mark.parametrize("case", ["build", "stop", "version"])
+@pytest.mark.parametrize("case", ["build", "stop", "version", "cred", "cred-stop"])
 def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
     resolve, wanted = mocker.spy(host_preflight, "resolve_harness"), ["plan"]
     v = f'f={shlex.quote(str(tmp_path / "v"))};[ -f "$f" ]&&exec sleep 5;touch "$f";'
+    extra: tuple[str, ...] = ("", "")
     if case == "stop":
         _before_stop(mocker, lambda: time.sleep(1.1))
-        extra: tuple[str, ...] = ("", "")
     elif case == "version":
         extra = (" time.sleep(0.5)\n", "", f"{v} ")
+    elif case.startswith("cred"):
+        r, gh = tmp_path / "runs", host_harness.gh_refresh
+        s = r / "example.stop"
+
+        def _s(*_a: object, **_kw: object) -> ExitStack:
+            if (r / "example.plans/plan-0.md").exists():
+                s.write_text("\n") if case == "cred-stop" else time.sleep(1.1)
+            return ExitStack()
+
+        mocker.patch.object(gh, "serve", autospec=True, side_effect=_s)
     else:
         extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
         wanted = ["plan", "bypassPermissions"]
-    t0 = time.monotonic()
-    rc, _, inv = _run_split(tmp_path, mocker, extra=extra, timeout=1)
-    assert (rc, [c["mode"] for c in inv]) == (124, wanted)
+    t0, lim = time.monotonic(), None if case == "cred-stop" else 1
+    rc, _, inv = _run_split(tmp_path, mocker, extra=extra, timeout=lim)
+    assert (rc, [c["mode"] for c in inv]) == (143 if lim is None else 124, wanted)
     assert case != "stop" or resolve.call_count == 2
     assert case != "version" or time.monotonic() - t0 < 3.0
 

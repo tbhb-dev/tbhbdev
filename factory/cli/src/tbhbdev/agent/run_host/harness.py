@@ -46,14 +46,16 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
-def _timeout_expired(run: Run) -> bool:
+def _timeout_expired(run: Run, *, check_deadline: bool = False) -> bool:
     if run.files.path("stop").exists(follow_symlinks=False):
         raise RunInterruptedError
-    if run.timeout_deadline is None or time.monotonic() < run.timeout_deadline:
-        return False
-    with suppress(OSError):
-        run.files.write("log", f"harness exited {TIMEOUT_EXIT}\n")
-    return True
+    if run.timeout_deadline is not None and time.monotonic() >= run.timeout_deadline:
+        with suppress(OSError):
+            run.files.write("log", f"harness exited {TIMEOUT_EXIT}\n")
+        return True
+    if check_deadline and time.monotonic() >= run.deadline:
+        raise TimeoutError
+    return False
 
 
 def _phase_inputs(
@@ -110,9 +112,8 @@ def run_harness(
         return 0
     log_argv(run, command)
     if run.steer:
-        command = app_server.launch_command(
-            command, app_server.socket_path(run.files.root, run.files.name)
-        )
+        socket = app_server.socket_path(run.files.root, run.files.name)
+        command = app_server.launch_command(command, socket)
     env[run_stop_hook.ENV] = json.dumps(
         run_stop_hook.run_context(
             active_request, prepared.paths.worktree, run.files, run.tmpdir, stop_start
@@ -133,10 +134,8 @@ def run_harness(
         events if events is not None else out,
         stack.enter_context(open_log(run.files.path("log"))),
     )
-    if _timeout_expired(run):
+    if _timeout_expired(run, check_deadline=True):
         return TIMEOUT_EXIT
-    if time.monotonic() >= run.deadline:
-        raise TimeoutError
     child, launched, rc = None, 0.0, 143
 
     def started(value: subprocess.Popen[str]) -> None:
@@ -153,6 +152,8 @@ def run_harness(
         account = next(c for c in creds if c.account == run.request.account)
         gh = run.tmpdir / environment.GH_CONFIG_SUBDIR
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
+        if _timeout_expired(run, check_deadline=True):
+            return TIMEOUT_EXIT
     start = time.time_ns()
     try:
         with process_group.defer_signals():
