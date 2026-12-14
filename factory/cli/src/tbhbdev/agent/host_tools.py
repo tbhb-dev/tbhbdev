@@ -95,5 +95,11 @@ def account_tool(name: str) -> str:
     Run-host's own PATH can be reduced, so a tool the account installed in
     /usr/local/bin or under the home directory is found here regardless.
     """
-    search = ":".join((host_tools.search(), *host_tools.account_path(str(Path.home()))))
-    return host_tools.resolve(name, search)
+    home = Path.home()
+    search = ":".join((host_tools.search(), *host_tools.account_path(str(home))))
+    try:
+        return host_tools.resolve(name, search)
+    except Invalid:
+        if installed := tool_pins.installed_tool(name, home):
+            return str(Path(installed).resolve())
+        raise

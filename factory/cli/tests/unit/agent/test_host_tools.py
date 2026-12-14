@@ -76,6 +76,27 @@ def test_account_tool_prefers_host_search_then_falls_back_to_account(
         assert host_tools.account_tool("tool") == str(account_tool.resolve())
 
 
+def test_account_tool_falls_back_to_mise_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("MISE_DATA_DIR", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    mise_tool = tmp_path / ".local/share/mise/installs/gitleaks/8.30.1/gitleaks"
+    mise_tool.parent.mkdir(parents=True)
+    write_fake(mise_tool, "")
+
+    def empty_account_path(_home: str) -> tuple[str, ...]:
+        return (str(empty),)
+
+    monkeypatch.setattr(support_host_tools, "account_path", empty_account_path)
+
+    with support_host_tools.host_search.set(str(empty)):
+        assert host_tools.account_tool("gitleaks") == str(mise_tool.resolve())
+
+
 @pytest.mark.parametrize("config", ['tools = ["node"]', '[tools]\nnode = "latest"'])
 def test_invalid_pin_is_rejected(tmp_path: Path, config: str) -> None:
     (tmp_path / "mise.toml").write_text(config)

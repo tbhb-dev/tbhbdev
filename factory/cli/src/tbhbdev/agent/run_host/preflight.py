@@ -27,6 +27,7 @@ def preflight(run: Run) -> None:
             c for c in run.settings.credentials if c.account == run.request.account
         )
         credentials.require_reviews_app(references)
+        agent_host_tools.account_tool("gitleaks")
 
 
 def announce_access(run: Run) -> None:
@@ -35,7 +36,9 @@ def announce_access(run: Run) -> None:
     run.files.write("log", notice + "\n")
 
 
-def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
+def resolve_harness(
+    run: Run, paths: RunPaths, *, install: bool = True
+) -> tuple[Policy, str]:
     bundle_bin = home.bin_dir()
     shipped = () if bundle_bin is None else (str(bundle_bin),)
     account_path = ":".join(host_tools.account_path(paths.home))
@@ -43,7 +46,8 @@ def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
     pinned: dict[str, str] = {}
     # The checkout does not exist yet when the workspace plans its paths.
     if (worktree / "mise.toml").exists():
-        agent_host_tools.install_pins(worktree, Path(paths.home))
+        if install:
+            agent_host_tools.install_pins(worktree, Path(paths.home))
         _, pinned = agent_host_tools.pinned_check_tools(worktree, Path(paths.home))
     tool_search = ":".join(
         (*shipped, agent_host_tools.check_tool_path(pinned, account_path))

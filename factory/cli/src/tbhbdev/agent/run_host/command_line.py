@@ -99,7 +99,10 @@ def _codex(
 
 
 def _claude(
-    request: RunRequest, detail: ClaudePolicy, stop_hooks: Mapping[str, object]
+    request: RunRequest,
+    detail: ClaudePolicy,
+    stop_hooks: Mapping[str, object],
+    permission_mode: str = "bypassPermissions",
 ) -> tuple[str, ...]:
     own = cast("dict[str, object]", detail.settings.get("hooks", {}))
     # An event both sides name keeps the policy's groups and adds ours.
@@ -120,7 +123,7 @@ def _claude(
         "--effort",
         request.effort,
         "--permission-mode",
-        "bypassPermissions",
+        permission_mode,
         "--settings",
         settings,
         "--setting-sources",
@@ -180,6 +183,7 @@ def harness(  # noqa: PLR0913 -- one value per input to a harness command
     agy_brief: str | None = None,
     schema_file: str | None = None,
     schema_text: str | None = None,
+    permission_mode: str = "bypassPermissions",
 ) -> tuple[str, ...]:
     """The harness command of REQUEST, under POLICY, that runs in WORKTREE.
 
@@ -208,7 +212,7 @@ def harness(  # noqa: PLR0913 -- one value per input to a harness command
             command[-1],
         )
     if isinstance(detail, ClaudePolicy):
-        command = _claude(request, detail, stop_hooks)
+        command = _claude(request, detail, stop_hooks, permission_mode=permission_mode)
         if schema_text is not None:
             return (
                 executable,

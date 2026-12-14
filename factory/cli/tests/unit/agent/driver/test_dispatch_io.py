@@ -138,20 +138,27 @@ def _setup_record() -> runfiles.RunFiles:
     return files
 
 
+@pytest.mark.parametrize(
+    "case", [("shims", False), ("handoff", True), ("running", True)]
+)
 @pytest.mark.usefixtures("remote")
 def test_kill_waits_past_the_setup_record_for_the_harness_group(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
+    case: tuple[str, bool],
 ) -> None:
     files = _setup_record()
+    files.write("phase", case[0])
+    if case[1]:
+        files.write("launched", "\n")
     # The setup worker's group is gone; any use of its record would fail.
 
     identity = mocker.patch.object(
         process_group,
         "identity",
         autospec=True,
-        return_value=Group(4321, "current", "7"),
+        side_effect=[None] * (case[0] == "running") + [Group(4321, "current", "7")],
     )
     stop = mocker.patch.object(
         process_group, "stop_owned", autospec=True, return_value=True
@@ -160,14 +167,17 @@ def test_kill_waits_past_the_setup_record_for_the_harness_group(
 
     def harness_starts(_: float) -> None:
         files.write("pgid", '{"pgid": 4321, "boot": "current", "start": "7"}')
+        files.write("phase", "running")
         files.write("launched", "\n")
 
     with runfiles.locked(files.path("run.lock")):
         set_clock(monkeypatch, lambda: next(ticks) / 10, harness_starts)
         assert command("kill") == 0
     assert capsys.readouterr().err == ""
+    assert files.path("stop").is_file()
     assert stop.call_args.args[1:] == (4321, 0)
-    identity.assert_called_once_with(4321)
+    expected = [1234, 4321] if case[0] == "running" else [4321]
+    assert [c.args[0] for c in identity.call_args_list] == expected
 
 
 @pytest.mark.usefixtures("remote")

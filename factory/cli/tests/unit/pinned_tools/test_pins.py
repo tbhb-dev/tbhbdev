@@ -52,3 +52,22 @@ def test_check_tool_path_deduplicates_and_prepends_directories() -> None:
         == "/mise/node/20/bin:/mise/cspell/1/bin:/usr/bin:/bin"
     )
     assert tool_pins.check_tool_path({}, "/usr/bin:/bin") == "/usr/bin:/bin"
+
+
+def test_installed_tool_skips_incomplete_installs_and_returns_executable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for var in ("MISE_DATA_DIR", "XDG_DATA_HOME"):
+        monkeypatch.delenv(var, raising=False)
+    assert tool_pins.installed_tool("gitleaks", tmp_path) is None
+
+    install_dir = tmp_path / ".local/share/mise/installs/gitleaks"
+    (install_dir / "8.30.0").mkdir(parents=True)
+    (install_dir / "marker").write_text("")
+    assert tool_pins.installed_tool("gitleaks", tmp_path) is None
+
+    executable = install_dir / "8.30.1/gitleaks"
+    executable.parent.mkdir(parents=True)
+    executable.write_text("#!/bin/sh\n")
+    executable.chmod(0o755)
+    assert tool_pins.installed_tool("gitleaks", tmp_path) == str(executable)

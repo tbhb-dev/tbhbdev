@@ -18,6 +18,7 @@
           - agent_reconverge_account | default('agent') == 'agent'
           - codex_cli_account | default('agent') == 'agent'
           - cue_cli_account | default('agent') == 'agent'
+          - gitleaks_cli_account | default('agent') == 'agent'
           - claude_code_account | default('agent') == 'agent'
           - agy_cli_account | default('agent') == 'agent'
           - codex_acp_account | default('agent') == 'agent'
@@ -35,6 +36,7 @@
       vars:
         codex_cli_activate: true
     - cue_cli
+    - gitleaks_cli
     - claude_code
     - role: agy_cli
       vars:

@@ -21,8 +21,8 @@ SETUP_PHASES = frozenset({"check", "workspace", "brief", "shims"})
 
 
 def setup_record(phase: str | None, *, launched: bool) -> bool:
-    """Whether the recorded group is the setup worker's, not the harness's."""
-    return phase in SETUP_PHASES and not launched
+    """Whether the recorded group is stale until the next harness launch."""
+    return phase == "handoff" or (phase in SETUP_PHASES and not launched)
 
 
 def time_limit(timeout: int | None, maximum: int | None) -> int | None:
