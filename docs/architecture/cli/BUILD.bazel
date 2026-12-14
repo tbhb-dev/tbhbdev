@@ -15,5 +15,5 @@ arc42_docs(
         exclude = ["BUILD.bazel"],
     ),
     require_all_sections = False,
-    strip_prefix = "factory/docs/architecture/cli",
+    strip_prefix = "docs/architecture/cli",
 )
