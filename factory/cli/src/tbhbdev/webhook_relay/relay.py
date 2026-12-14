@@ -68,6 +68,11 @@ class RelayLog:
             sorted(self._entries.values(), key=lambda d: (d.delivered_at, d.guid))
         )
 
+    @property
+    def heartbeat_at(self) -> datetime:
+        """When the connection was last known alive."""
+        return self._heartbeat_at
+
     def append(self, delivery: Delivery) -> bool:
         """Log DELIVERY and return whether it was new; a repeat GUID is ignored."""
         if delivery.guid in self._entries:
