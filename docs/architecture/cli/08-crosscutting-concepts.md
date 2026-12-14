@@ -12,7 +12,7 @@ status: stable
 
 Go configuration starts with schema defaults and applies overrides in order of increasing precedence. Each valid override replaces the value and its origin, which records the layer and source that supplied it.
 
-The table follows `cli.github_timeout` through the first eight rows of the [loader golden](../../../config/load/testdata/load.golden). In the fixture, `$root` serves as both home and checkout root, with `$root/common` as the shared Git directory and `$root/git` as the directory for the current worktree. For the system file, the loader uses the first absolute entry in `XDG_CONFIG_DIRS`. A relative `XDG_CONFIG_HOME` sends the user file to the default `.config` directory.
+The table follows `cli.github_timeout` through the first eight rows of the [loader golden](../../../factory/config/load/testdata/load.golden). In the fixture, `$root` serves as both home and checkout root, with `$root/common` as the shared Git directory and `$root/git` as the directory for the current worktree. For the system file, the loader uses the first absolute entry in `XDG_CONFIG_DIRS`. A relative `XDG_CONFIG_HOME` sends the user file to the default `.config` directory.
 
 | Layer | Origin source | Effective seconds |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ The table follows `cli.github_timeout` through the first eight rows of the [load
 
 ## Typed value and validation
 
-File values use `github_timeout` under `[cli]` and must be integers from 1 to 600 seconds. The [generated environment reference](../../../cli/docs/reference/environment.md#settings-and-loader-controls) lists `TBHBDEV_GITHUB_TIMEOUT` as a duration with a `30s` default and all eight layers available. Here, `TBHBDEV_GITHUB_TIMEOUT=6s` becomes `6`. With the flag set, `Config.Get("cli.github_timeout")` returns the Go `int` `7` in `Value`, with layer `flags` and source `--github-timeout` in `Origin`.
+File values use `github_timeout` under `[cli]` and must be integers from 1 to 600 seconds. The [generated environment reference](../../../factory/cli/docs/reference/environment.md) lists `TBHBDEV_GITHUB_TIMEOUT` as a duration with a `30s` default and all eight layers available. Here, `TBHBDEV_GITHUB_TIMEOUT=6s` becomes `6`. With the flag set, `Config.Get("cli.github_timeout")` returns the Go `int` `7` in `Value`, with layer `flags` and source `--github-timeout` in `Origin`.
 
 A repository value of `true` still fails.
 
