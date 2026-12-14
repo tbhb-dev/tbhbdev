@@ -65,6 +65,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":push",
+        ":review_post",
         ":runfiles",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:storage",
@@ -486,9 +487,9 @@ cli_py_library(
     name = "lifecycle",
     srcs = ["lifecycle.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":metadata",
         ":model",
         ":process_group",
         ":runfiles",
@@ -498,6 +499,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/support:polling",
         "//factory/cli/src/tbhbdev/support:ssh",
     ],
@@ -513,6 +515,7 @@ cli_py_library(
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+        "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )

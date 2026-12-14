@@ -332,3 +332,13 @@ def test_read_invalid_utf8_status(monkeypatch: pytest.MonkeyPatch, field: str) -
             LINUX,
             ("sample", "example-owner"),
         )
+
+
+def test_read_terminal_uses_terminal_script(monkeypatch: pytest.MonkeyPatch) -> None:
+    def shell(_c: object, _h: object, script: str, *_a: object, **_kw: object) -> str:
+        assert script == remote_run.terminal("sample", settings().sockets_dir)
+        return '656e646564\n30\n1\n0\n{"outcome":"success"}\n'
+
+    monkeypatch.setattr(transport, "shell", shell)
+    got = transport.read(settings(), LINUX, ("sample", "example-owner"), terminal=True)
+    assert got.text == '{"outcome":"success"}\n'

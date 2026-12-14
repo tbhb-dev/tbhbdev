@@ -75,6 +75,17 @@ def find_draft(workspace: Path) -> tuple[int, str, bool]:
     return number, runfiles.read_owned(path, DRAFT_LIMIT, "review draft"), document
 
 
+def draft_scan_problems(workspace: Path) -> tuple[int, list[tuple[int, str]]] | None:
+    """Scan a workspace's review draft body for secrets, or None if absent/invalid."""
+    try:
+        number, text, document = find_draft(workspace)
+        with contextlib.chdir(workspace):
+            problems = review.scan_draft(text, document=document)
+    except ValueError, OSError:
+        return None
+    return number, problems
+
+
 def validate_document(sub: Submission) -> tuple[JSON, str]:
     """Check a schema 2 draft against the pull request and pinned head."""
     try:
