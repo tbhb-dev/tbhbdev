@@ -17,7 +17,7 @@ Bazel builds one static binary with `cgo` off, and the image is a distroless sta
 
 | Mount or setting | Purpose |
 | --- | --- |
-| `/spool`, read-only | The snapshots that the hooks and probes write on the host. |
+| `/spool`, read-only | The quota snapshots that the hooks and quota probes write on the host. |
 | `/codex/sessions`, read-only | The Codex rollout files. |
 | `OTEL_EXPORTER_OTLP_*` | The collector destination, protocol, and headers. |
 

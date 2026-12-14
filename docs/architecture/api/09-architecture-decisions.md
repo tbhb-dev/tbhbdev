@@ -14,5 +14,5 @@ status: stable
 | Decision | Reason | Evidence |
 | --- | --- | --- |
 | Generate HTTP bindings from OpenAPI. | The contract defines operation signatures, routes, and response types for server and client generation. | [Decision record](decisions/0001-generate-http-bindings-from-openapi.md) |
-| Keep liveness and readiness separate. | An operator can distinguish a process that answers HTTP from a listener that can take traffic. | [Go service standard](../../standards/go-service.md) |
+| Keep service liveness and service readiness separate. | An operator can distinguish a process that answers HTTP from a listener that can take traffic. | [Go service standard](../../standards/go-service.md) |
 | Keep listener lifecycle in the HTTP adapter. | The command passes a context and settings so the adapter can start and stop the listener. | [HTTP adapter](../../../factory/api/internal/adapters/httpin/httpin.go) |

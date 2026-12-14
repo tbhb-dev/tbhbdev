@@ -18,9 +18,9 @@ Wiring, domain, and adapters make up the code today, and a fourth layer for comm
 | Layer | Packages | Holds |
 | --- | --- | --- |
 | Wiring | `cmd/agent-capacity`, `internal/cli` | The process entry point, the commands, and the settings they read. |
-| Domain | `internal/capacity`, `internal/domain/probe`, `internal/spool` | The window model and its aging rules, the probe policy, and the spool snapshot format. |
+| Domain | `internal/capacity`, `internal/domain/probe`, `internal/spool` | The quota window model and its aging rules, the quota probe policy, and the spool quota snapshot format. |
 | Adapters | `internal/source/claude`, `internal/source/agy`, `internal/source/codex`, `internal/session`, `internal/export` | The readers of each vendor's files, the session runner, and the metrics exporter. |
 
 Adding an edge means changing `.go-arch-lint.yml`, so a reviewer sees that change beside the code that needs it.
 
-Packages haven't yet moved into the layer folders that the Go boundaries standard names (`internal/cmd`, `internal/domain`, `internal/adapters`). `internal/capacity`, `internal/spool`, `internal/session`, `internal/export`, and `internal/source/*` keep their directories until later moves, and the contract treats each as its own component. When one moves, only the `in:` path of its component changes.
+Packages haven't yet moved into the layer folders that the Go boundaries standard names (`internal/cmd`, `internal/domain`, `internal/adapters`). `internal/capacity`, `internal/spool`, `internal/session`, `internal/export`, and `internal/source/*` keep their directories until later moves, and the contract treats each as its own architecture component. When one moves, only the `in:` path of its architecture component changes.
