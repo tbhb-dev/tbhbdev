@@ -35,7 +35,6 @@ def test_lint_draft_strips_trailing_receipt_markers_for_change(
 
 def test_run_accepts_published_titled_change_issue(
     mocker: MockerFixture,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     title = "Rotate edge certificate on proxy"
@@ -48,19 +47,21 @@ def test_run_accepts_published_titled_change_issue(
     marker = "<!-- tbhbdev-issue-id:019b1234-5678-7000-8000-000000000001 -->"
     body = f"{prose}\n\n{marker}\n"
 
-    class Client:
-        def rest(self, _method: str, _path: str) -> dict[str, object]:
-            return {
-                "title": title,
-                "body": body,
-                "type": {"name": "Change"},
-                "labels": [{"name": "area:factory"}],
-            }
+    def _rest(_method: str, _path: str) -> dict[str, object]:
+        return {
+            "title": title,
+            "body": body,
+            "type": {"name": "Change"},
+            "labels": [{"name": "area:factory"}],
+        }
 
+    client = mocker.patch.object(
+        issue_check, "GitHubClient", autospec=True
+    ).return_value
+    client.rest.side_effect = _rest
     spy = mocker.patch.object(
         vet, "lint", autospec=True, return_value=vet.CheckResult()
     )
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
     assert issue_check.run("o/r#1", json_output=True) == 0
     assert '"outcome": "pass"' in capsys.readouterr().out
     assert spy.call_args.args[0] == prose
