@@ -24,6 +24,7 @@ go_library(
         "migrations/0001_schema_info.up.sql",
         "migrations/0002_users_and_sessions.up.sql",
         "migrations/0003_entity_owners.up.sql",
+        "migrations/0004_write_receipts.up.sql",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/db/internal/schema",
     visibility = ["//factory/db:__subpackages__"],
