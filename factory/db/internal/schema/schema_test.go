@@ -519,7 +519,7 @@ func TestUpThenCheck(t *testing.T) {
 	}
 
 	state, err = schema.Status(url)
-	if want := (schema.State{Version: 3, Latest: 3, Dirty: false}); err != nil || state != want ||
+	if want := (schema.State{Version: 4, Latest: 4, Dirty: false}); err != nil || state != want ||
 		state.Check() != nil {
 		t.Fatalf(
 			"after up: state %+v, error %v, check %v, want %+v and a passing check",
@@ -745,6 +745,90 @@ func checkEntityOwners(t *testing.T, conn *sql.DB) {
 			timestamps,
 			err,
 		)
+	}
+}
+
+func TestWriteReceiptScope(t *testing.T) {
+	t.Parallel()
+
+	url, conn := newDatabase(t)
+
+	err := schema.Up(url)
+	if err != nil {
+		t.Fatalf("up: %v", err)
+	}
+
+	const (
+		env       = "test"
+		principal = "cli"
+		operation = "update"
+		target    = "task:1"
+		key       = "12345678-1234-4234-8234-123456789abc"
+		insert    = `INSERT INTO write_receipts (env, principal, subject, operation, target, key, request_hash)
+			VALUES ($1, $2, $3, $4, $5, $6, decode(repeat('ab', 32), 'hex'))`
+	)
+
+	for _, test := range []struct {
+		name, env, principal, operation, target, key string
+		subject                                      any
+		want                                         string
+	}{
+		{"original", env, principal, operation, target, key, nil, ""},
+		{"duplicate without subject", env, principal, operation, target, key, nil, "23505"},
+		{"environment", "other", principal, operation, target, key, nil, ""},
+		{"principal", env, "worker", operation, target, key, nil, ""},
+		{"operation", env, principal, "create", target, key, nil, ""},
+		{"target", env, principal, operation, "task:2", key, nil, ""},
+		{"subject", env, principal, operation, target, key, "user:1", ""},
+		{"duplicate with subject", env, principal, operation, target, key, "user:1", "23505"},
+		{"another subject", env, principal, operation, target, key, "user:2", ""},
+		{"another key", env, principal, operation, target, "12345678-1234-4234-8234-123456789abd", nil, ""},
+		{"wrong version", env, principal, operation, target, "12345678-1234-7234-8234-123456789abc", nil, "23514"},
+		{"wrong variant", env, principal, operation, target, "12345678-1234-4234-7234-123456789abc", nil, "23514"},
+	} {
+		_, insertErr := conn.ExecContext(
+			t.Context(), insert, test.env, test.principal, test.subject, test.operation, test.target, test.key,
+		)
+		if test.want == "" {
+			if insertErr != nil {
+				t.Errorf("%s: %v", test.name, insertErr)
+			}
+
+			continue
+		}
+
+		var pgErr *pq.Error
+		if !errors.As(insertErr, &pgErr) || string(pgErr.Code) != test.want {
+			t.Errorf("%s: insert error %v, want SQLSTATE %s", test.name, insertErr, test.want)
+		}
+	}
+}
+
+func TestWriteReceiptRetention(t *testing.T) {
+	t.Parallel()
+
+	url, conn := newDatabase(t)
+
+	err := schema.Up(url)
+	if err != nil {
+		t.Fatalf("up: %v", err)
+	}
+
+	var retained bool
+
+	err = conn.QueryRowContext(t.Context(), `
+		INSERT INTO write_receipts (env, principal, operation, target, key, request_hash)
+		VALUES ('test', 'cli', 'update', 'task:1', gen_random_uuid(), decode(repeat('ab', 32), 'hex'))
+		RETURNING expires_at >= created_at + interval '24 hours'`).Scan(&retained)
+	if err != nil || !retained {
+		t.Fatalf("default retention at least 24 hours = %t, error %v", retained, err)
+	}
+
+	_, err = conn.ExecContext(t.Context(), "UPDATE write_receipts SET expires_at = created_at + interval '23 hours'")
+
+	var pgErr *pq.Error
+	if !errors.As(err, &pgErr) || pgErr.Constraint != "write_receipts_expires_at_created_at_check" {
+		t.Fatalf("shorten retention: error %v, want the minimum retention constraint", err)
 	}
 }
 
