@@ -66,6 +66,11 @@ MAPPINGS = {"dict", "builtins.dict", "typing.Dict"} | {
 }
 
 
+class DependencyGraph(TypedDict):
+    modules: list[str]
+    dependencies: dict[str, list[str]]
+
+
 class Report(TypedDict):
     totals: dict[str, int]
     modules: dict[str, graph.ModuleMetrics]
@@ -75,6 +80,7 @@ class Report(TypedDict):
     layers: NotRequired[dict[str, str]]
     # The direct dependencies of a Go module, from `go mod graph`.
     dependencies: NotRequired[list[str]]
+    graph: NotRequired[DependencyGraph]
 
 
 class Budget(TypedDict, total=False):

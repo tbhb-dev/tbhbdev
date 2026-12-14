@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,34 +34,18 @@ func goOutput(command *exec.Cmd, dir, workspace string) (string, error) {
 	return string(output), nil
 }
 
-// addDependencies records the dependency counts and direct dependencies.
+// addDependencies records the external modules and their dependency counts.
 func addDependencies(report *Report, dir string) error {
-	direct, transitive, err := dependencies(dir)
-	if err != nil {
-		return err
-	}
-
-	report.Dependencies = direct
-	report.Totals["direct_dependencies"] = len(direct)
-	report.Totals["transitive_dependencies"] = transitive
-
-	return nil
-}
-
-// dependencies lists the external modules that the workspace's manifests
-// require directly and counts the external modules that `go mod graph` reaches.
-// Workspace modules and the synthetic go and toolchain entries are not counted.
-func dependencies(dir string) ([]string, int, error) {
 	dir, workspace, err := checkout(dir)
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
 
 	listing, err := goOutput(
 		exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Path}} {{.GoMod}}"), dir, workspace,
 	)
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
 
 	own := map[string]bool{}
@@ -73,31 +58,73 @@ func dependencies(dir string) ([]string, int, error) {
 		manifests = append(manifests, manifest)
 	}
 
-	external := func(name string) bool {
-		path, _, _ := strings.Cut(name, "@")
-
+	external := func(path string) bool {
 		return !own[path] && path != "go" && path != "toolchain"
 	}
 
-	direct := []string{}
+	versions, err := directRequirements(workspace, manifests, external)
+	if err != nil {
+		return err
+	}
+
+	graph, err := goOutput(exec.CommandContext(context.Background(), "go", "mod", "graph"), dir, workspace)
+	if err != nil {
+		return err
+	}
+
+	recordDependencyGraph(report, graphEdges(graph), own, versions, external)
+
+	return nil
+}
+
+// directRequirements groups the versions required by the workspace by module path.
+func directRequirements(workspace string, manifests []string, external func(string) bool) (map[string][]string, error) {
+	versions := map[string][]string{}
 
 	for _, manifest := range manifests {
-		required, editErr := requirements(workspace, manifest)
-		if editErr != nil {
-			return nil, 0, editErr
+		required, err := requirements(workspace, manifest)
+		if err != nil {
+			return nil, err
 		}
 
-		direct = append(direct, slices.DeleteFunc(required, func(path string) bool { return !external(path) })...)
+		for _, version := range required {
+			path, _, _ := strings.Cut(version, "@")
+			if external(path) {
+				versions[path] = append(versions[path], version)
+			}
+		}
 	}
 
-	slices.Sort(direct)
+	return versions, nil
+}
 
-	transitive, err := reachableModules(dir, workspace, own, external)
-	if err != nil {
-		return nil, 0, err
+// recordDependencyGraph measures reach from the workspace and from each direct requirement.
+func recordDependencyGraph(
+	report *Report,
+	edges map[string][]string,
+	own map[string]bool,
+	versions map[string][]string,
+	external func(string) bool,
+) {
+	var roots []string
+
+	for parent := range edges {
+		if path, _, _ := strings.Cut(parent, "@"); own[path] {
+			roots = append(roots, parent)
+		}
 	}
 
-	return slices.Compact(direct), transitive, nil
+	report.Dependencies = slices.AppendSeq(make([]string, 0, len(versions)), maps.Keys(versions))
+	slices.Sort(report.Dependencies)
+	report.Graph.Modules = dependencyPaths(edges, roots, external)
+	report.Graph.Dependencies = make(map[string][]string, len(versions))
+
+	for name, required := range versions {
+		report.Graph.Dependencies[name] = dependencyPaths(edges, required, external)
+	}
+
+	report.Totals["direct_dependencies"] = len(report.Dependencies)
+	report.Totals["transitive_dependencies"] = len(report.Graph.Modules)
 }
 
 // requirements reads the modules that a go.mod requires without "// indirect".
@@ -124,10 +151,11 @@ func requirements(workspace, manifest string) ([]string, error) {
 		for _, item := range required {
 			require, isObject := item.(map[string]any)
 			path, named := require["Path"].(string)
+			version, versioned := require["Version"].(string)
 			_, indirect := require["Indirect"]
 
-			if isObject && named && !indirect {
-				found = append(found, path)
+			if isObject && named && versioned && !indirect {
+				found = append(found, path+"@"+version)
 			}
 		}
 	}
@@ -135,45 +163,23 @@ func requirements(workspace, manifest string) ([]string, error) {
 	return found, nil
 }
 
-// reachableModules counts the external module paths that the workspace
-// modules reach in `go mod graph`.
-func reachableModules(dir, workspace string, own map[string]bool, external func(string) bool) (int, error) {
-	graph, err := goOutput(exec.CommandContext(context.Background(), "go", "mod", "graph"), dir, workspace)
-	if err != nil {
-		return 0, err
-	}
+// dependencyPaths lists external module paths reachable from the given graph vertices.
+func dependencyPaths(edges map[string][]string, roots []string, external func(string) bool) []string {
+	found := map[string]bool{}
 
-	edges := graphEdges(graph)
-
-	seen, found, pending := map[string]bool{}, map[string]bool{}, []string{}
-
-	for parent := range edges {
-		if path, _, _ := strings.Cut(parent, "@"); own[path] {
-			pending = append(pending, parent)
-		}
-	}
-
-	for len(pending) > 0 {
-		last := len(pending) - 1
-		current := pending[last]
-		pending = pending[:last]
-
-		for _, next := range edges[current] {
-			if seen[next] {
-				continue
-			}
-
-			seen[next] = true
-			pending = append(pending, next)
-
-			if external(next) {
-				path, _, _ := strings.Cut(next, "@")
+	for _, root := range roots {
+		for _, next := range reachable(edges, root) {
+			path, _, _ := strings.Cut(next, "@")
+			if external(path) {
 				found[path] = true
 			}
 		}
 	}
 
-	return len(found), nil
+	paths := slices.AppendSeq(make([]string, 0, len(found)), maps.Keys(found))
+	slices.Sort(paths)
+
+	return paths
 }
 
 // graphEdges maps each module of `go mod graph` output to its requirements.
