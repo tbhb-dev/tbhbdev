@@ -15,4 +15,4 @@ This sequence applies when the gateway has a NATS connection configured.
 3. The gateway publishes the envelope to JetStream. A successful publish returns `202`. A delivery ID conflict returns `409`, and a JetStream outage returns `503`.
 4. The archive consumer inserts the row into Postgres before acknowledging the JetStream message. When Postgres is unavailable, the message remains eligible for redelivery within the stream's retention window.
 
-[Server lifecycle](../../../events/internal/adapters/httpserver/httpserver.go) · [Webhook adapter](../../../events/internal/adapters/httpin/httpin.go)
+[Server lifecycle](../../../factory/events/internal/adapters/httpserver/httpserver.go) · [Webhook adapter](../../../factory/events/internal/adapters/httpin/httpin.go)

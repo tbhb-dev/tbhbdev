@@ -21,6 +21,7 @@ type IssueMap = dict[str, dict[str, object]]
 
 ISSUE = "/repos/example/demo/issues/7"
 COMMENT = ["comment", "example/demo#7", "--body", "Read the report."]
+SKIP_WRITES = ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"]
 VIEWER = {"data": {"viewer": {"login": "build-duty[bot]"}}}
 REPO = {"full_name": "example/demo", "visibility": "public"}
 
@@ -850,12 +851,7 @@ def test_skip_other_types_leaves_other_issue_types_alone(
     check = Mock(side_effect=AssertionError("must not check"))
     monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
-    code = issue.main(
-        ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"],
-        "tbhbdev",
-    )
-
-    assert code == 0
+    assert issue.main(SKIP_WRITES, "tbhbdev") == 0
     assert paths == ["/repos/o/r/issues/1"]
     check.assert_not_called()
     assert "skipped" in capsys.readouterr().out
@@ -868,8 +864,7 @@ def test_skip_other_types_checks_the_issues_app_types(
     check = Mock(return_value=0)
     monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
-    argv = ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"]
-    assert issue.main(argv, "tbhbdev") == 0
+    assert issue.main(SKIP_WRITES, "tbhbdev") == 0
     check.assert_called_once_with(
         "o/r#1",
         json_output=False,
@@ -911,18 +906,22 @@ def test_skip_other_types_needs_a_reference(
 def test_forced_api_error_fails_and_leaves_readiness_alone(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    class Client:
-        def rest(self, method: str, path: str) -> dict[str, object]:
-            raise subprocess.CalledProcessError(1, ["gh", "api", method, path])
+    def gh(argv: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+        assert argv == ["gh", "api", "--method", "GET", "/repos/o/r/issues/1"]
+        return subprocess.CompletedProcess(
+            argv, 1, "", "gh: Resource not accessible by integration\nHTTP 403\n"
+        )
 
     writes = Mock()
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
-    monkeypatch.setattr("tbhbdev.issue_check.org_fields.set_org_fields", writes)
-    monkeypatch.setattr("tbhbdev.issue_check.issues.add_comment", writes)
+    monkeypatch.setattr(subprocess, "run", gh)
+    monkeypatch.setattr(issue_check.org_fields, "set_org_fields", writes)
+    monkeypatch.setattr(issue_check.issues, "add_comment", writes)
 
-    argv = ["check", "o/r#1", "--json", "--set-readiness", "--comment"]
-    assert issue.main(argv, "tbhbdev") == 2
-    assert json.loads(capsys.readouterr().out)["outcome"] == "error"
+    assert issue_check.run("o/r#1", set_readiness=True, comment=True) == 2
+    assert (
+        "error api-error [api] gh api --method GET /repos/o/r/issues/1: "
+        "gh: Resource not accessible by integration HTTP 403"
+    ) in capsys.readouterr().out.splitlines()
     writes.assert_not_called()
 
 

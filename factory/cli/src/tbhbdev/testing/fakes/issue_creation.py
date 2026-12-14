@@ -119,6 +119,9 @@ class FakeGitHub:
             name = names[cast("str", sent["fieldId"])]
             value = sent.get("textValue") or sent.get("singleSelectOptionId")
             self.values[name] = cast("str", value).removeprefix("O_")
+        if "Todo" in self.values.values() and "Ready" not in self.values.values():
+            message = "Readiness must be Ready for this Work status"
+            raise RuntimeError(message)
         return {}
 
     def _read_fields(self, _variables: Json) -> Json:
