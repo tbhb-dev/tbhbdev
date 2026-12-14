@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 __all__ = ["IssueEdit", "edit_issue"]
 
 _REQUIRED_PARENT = {"feature": "Epic", "epic": "Initiative", "research": "Epic"}
+_WORKFLOW_FIELDS = frozenset({"Work status", "Readiness", "Verification"})
 
 
 def _item_names(items: object, key: str) -> list[str]:
@@ -174,52 +175,21 @@ def _version(issue: Json, default: int) -> int:
     return raw_ver if type(raw_ver) is int else default
 
 
-def _check_org_fields(
-    api: Client,
-    ref: IssueRef,
-    current: Json,
-    issue_type: str | None,
-    fields: dict[str, str | float],
-) -> Json:
-    readiness = fields.get("Readiness")
-    downgrade = readiness is not None and readiness != "Ready"
-    if "Work status" not in fields and not downgrade:
-        return org_fields.preview_org_fields(ref, fields, client=api)
-    existing = org_fields.read_org_fields(ref, client=api)
-    if (
-        downgrade
-        and "Work status" not in fields
-        and existing.get("Work status") == org_fields.OrgFieldValue("Todo")
-    ):
-        fields["Work status"] = "Backlog"
-    if "Work status" in fields:
-        merged: dict[str, org_fields.OrgFieldValue] = {
-            **existing,
-            **{
-                k: org_fields.OrgFieldValue(v)
-                for k, v in fields.items()
-                if not (k == "Readiness" and v == "Ready")
-            },
-        }
-        target_issue = (
-            {**current, "type": {"name": issue_type}}
-            if issue_type is not None
-            else current
-        )
-        org_fields.check_work_status_gates(
-            api, ref, str(fields["Work status"]), issue=target_issue, current=merged
-        )
-    return org_fields.preview_org_fields(ref, fields, client=api)
-
-
 def _validate_edit(
     api: Client,
     ref: IssueRef,
     patch: IssueEdit,
-    plan: tuple[Json, Json, str, str, dict[str, str | float]],
+    plan: tuple[Json, Json, str, str, Mapping[str, str | float]],
     pending: Sequence[str],
 ) -> Json | None:
     current, payload, eff_title, new_body, fields = plan
+    if blocked := sorted(name for name in fields if name in _WORKFLOW_FIELDS):
+        names = ", ".join(blocked)
+        msg = (
+            f"cannot set workflow field(s) via issue edit: {names}; "
+            "use issue check or issue move"
+        )
+        raise Refused(msg)
     if patch.issue_type is not None:
         _validate_type_change(api, current, patch.issue_type, eff_title, new_body)
     if "edit_issue" in pending:
@@ -227,7 +197,7 @@ def _validate_edit(
             api, f"{ref.owner}/{ref.repo}", payload, prose_edited=bool(patch.sections)
         )
     if "set_org_fields" in pending:
-        return _check_org_fields(api, ref, current, patch.issue_type, fields)
+        return org_fields.preview_org_fields(ref, fields, client=api)
     return None
 
 

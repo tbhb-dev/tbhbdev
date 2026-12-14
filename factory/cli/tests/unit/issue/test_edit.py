@@ -245,58 +245,24 @@ def test_edit_issue_field_sets_org_field_not_body(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-def test_edit_issue_work_status_enforces_entry_gates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: pytest_mock.MockerFixture
-) -> None:
-    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
-    ok = type("L", (), {"refusals": []})()
-    mocker.patch("tbhbdev.content.issue.edit.lint", autospec=True, return_value=ok)
-    ref, r, w, v = (
-        IssueRef("example", "demo", 7),
-        "Readiness",
-        "Work status",
-        "Verification",
-    )
-    cases: list[tuple[dict[str, str], dict[str, str | float], str | None, str]] = [
-        ({r: "Draft"}, {w: "Todo"}, None, "Readiness must be"),
-        ({r: "Draft"}, {r: "Ready", w: "Todo"}, None, "Readiness must be"),
-        (
-            {r: "Ready", v: "Unverified"},
-            {w: "In progress"},
-            None,
-            "Verification must be",
-        ),
-        ({r: "Ready"}, {w: "Todo", r: "Draft"}, None, "Readiness must be"),
-        ({r: "Ready"}, {w: "Todo"}, "Defect", "Verification must be"),
-    ]
-    for cur_fields, patch_fields, issue_type, match in cases:
-        iss = _defect()
-        if issue_type == "Defect":
-            iss["type"] = {"name": "Feature"}
-        client = _EditClient({ref.path: iss}, cur_fields)
-        patch = IssueEdit(issue_type=issue_type, fields=patch_fields)
-        for dry_mode in (True, False):
-            with pytest.raises(Refused, match=match):
-                edit_issue(ref, patch, client=client, dry_run=dry_mode)
-            assert client.mutations == []
-
-
-def test_edit_issue_work_status_allows_ready_and_backlog(
+def test_edit_issue_rejects_workflow_fields(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
-    ref, rec = (
-        IssueRef("example", "demo", 7),
-        {IssueRef("example", "demo", 7).path: _defect()},
-    )
-    c1 = _EditClient(rec, {"Readiness": "Draft"})
-    edit_issue(ref, IssueEdit(fields={"Work status": "Backlog"}), client=c1)
-    c2 = _EditClient(rec, {"Readiness": "Ready", "Verification": "Verified"})
-    edit_issue(ref, IssueEdit(fields={"Work status": "Todo"}), client=c2)
-    c3 = _EditClient(rec, {"Readiness": "Ready", "Work status": "Todo"})
-    res = edit_issue(ref, IssueEdit(fields={"Readiness": "Draft"}), client=c3)
-    assert res["org_fields"] == {"Readiness": "Draft", "Work status": "Backlog"}
-    assert (len(c1.mutations), len(c2.mutations)) == (1, 1)
-    assert c3.mutations == [
-        _mut("ISSUE_7", ("F_READY", "O_DRAFT"), ("F_WS", "O_BACKLOG"))
+    ref = IssueRef("example", "demo", 7)
+    patches = [
+        IssueEdit(fields={"Work status": "Todo"}),
+        IssueEdit(fields={"Readiness": "Ready"}),
+        IssueEdit(fields={"Verification": "Verified"}),
+        IssueEdit(
+            sections={"Outcome": "Done."},
+            fields={"Work type": "Planned", "Work status": "Todo"},
+        ),
+        IssueEdit(title="Renamed", fields={"Readiness": "Ready"}),
     ]
+    for patch in patches:
+        client = _EditClient({ref.path: _defect()}, {"Readiness": "Draft"})
+        for dry_mode in (True, False):
+            with pytest.raises(Refused, match="cannot set workflow field"):
+                edit_issue(ref, patch, client=client, dry_run=dry_mode)
+            assert (client.patched, client.mutations) == (False, [])

@@ -299,32 +299,6 @@ def read_vault_status(
     raise Refused(message)
 
 
-_GATED_WORK_STATUSES = frozenset({"Todo", "In progress", "In review"})
-
-
-def check_work_status_gates(
-    api: Client,
-    ref: IssueRef,
-    status: str,
-    *,
-    issue: Json | None = None,
-    current: Mapping[str, _OrgFieldValue] | None = None,
-) -> None:
-    """Enforce Readiness and Defect Verification for active Work statuses."""
-    if status not in _GATED_WORK_STATUSES:
-        return
-    values = current if current is not None else read_org_fields(ref, client=api)
-    if _field_value(values, "Readiness") != "Ready":
-        message = f"Readiness must be Ready to move to {status}"
-        raise Refused(message)
-    issue_obj = issue if issue is not None else api.rest("GET", ref.path)
-    if _issue_type(issue_obj) != "Defect":
-        return
-    if _field_value(values, "Verification") != "Verified":
-        message = f"Verification must be Verified to move a Defect to {status}"
-        raise Refused(message)
-
-
 def set_work_field(
     ref: IssueRef,
     field: str,
@@ -336,11 +310,17 @@ def set_work_field(
     """Write a workflow field through the adapter with readiness checks."""
     api = client if client is not None else GitHubClient()
     updates: dict[str, str | float] = {field: value}
-    if field == "Work status":
-        if value in _GATED_WORK_STATUSES:
-            check_work_status_gates(
-                api, ref, value, current=adapter.read_org_fields(ref, client=api)
-            )
+    if field == "Work status" and value in {"Todo", "In progress", "In review"}:
+        current = adapter.read_org_fields(ref, client=api)
+        if _field_value(current, "Readiness") != "Ready":
+            message = f"Readiness must be Ready to move to {value}"
+            raise Refused(message)
+        if (
+            _issue_type(api.rest("GET", ref.path)) == "Defect"
+            and _field_value(current, "Verification") != "Verified"
+        ):
+            message = f"Verification must be Verified to move a Defect to {value}"
+            raise Refused(message)
     elif field == "Readiness" and value != "Ready":
         current = adapter.read_org_fields(ref, client=api)
         if _field_value(current, "Work status") == "Todo":

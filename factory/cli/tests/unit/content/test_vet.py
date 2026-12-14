@@ -606,20 +606,18 @@ class _EditIssueClient:
 
     def graphql(self, query: str, variables: JSON) -> JSON:
         if "issueFields(" in query:
-            opts = [{"id": "O_TODO", "name": "Todo"}, {"id": "O_DONE", "name": "Done"}]
-            ws = {
-                "id": "F_WS",
-                "name": "Work status",
+            opts = [
+                {"id": "O_PLANNED", "name": "Planned"},
+                {"id": "O_UNPLANNED", "name": "Unplanned"},
+            ]
+            wt = {
+                "id": "F_WORK",
+                "name": "Work type",
                 "dataType": "SINGLE_SELECT",
                 "visibility": "RESTRICTED",
                 "options": opts,
             }
-            return {"data": {"organization": {"issueFields": {"nodes": [ws]}}}}
-        if "issueFieldValues(" in query:
-            pairs = (("Readiness", "Ready"), ("Verification", "Verified"))
-            n = [{"selected": v, "field": {"name": k}} for k, v in pairs]
-            iv = {"issueFieldValues": {"nodes": n}}
-            return {"data": {"repository": {"issue": iv}}}
+            return {"data": {"organization": {"issueFields": {"nodes": [wt]}}}}
         if "setIssueFieldValue(" in query:
             self.mutations.append(variables)
             iid = variables["issue"]
@@ -656,13 +654,13 @@ def test_edit_issue_field_only_skips_prose_check(
         return_value=[(1, "project.Rule: Avoid it.")],
     )
     dry = edit_issue(
-        ref, IssueEdit(fields={"Work status": "Todo"}), client=client, dry_run=True
+        ref, IssueEdit(fields={"Work type": "Planned"}), client=client, dry_run=True
     )
     assert dry["changed_keys"] == ["org_fields"]
     assert dry["payload"] == {}
     vale.assert_not_called()
 
-    res = edit_issue(ref, IssueEdit(fields={"Work status": "Todo"}), client=client)
+    res = edit_issue(ref, IssueEdit(fields={"Work type": "Planned"}), client=client)
     assert res["changed_keys"] == ["org_fields"]
     assert not client.patched
     assert len(client.mutations) == 1
@@ -676,7 +674,7 @@ def test_edit_issue_field_only_skips_prose_check(
 
     vale.side_effect = FileNotFoundError
     outside_repo = edit_issue(
-        ref, IssueEdit(fields={"Work status": "Done"}), client=client, dry_run=True
+        ref, IssueEdit(fields={"Work type": "Unplanned"}), client=client, dry_run=True
     )
     assert outside_repo["changed_keys"] == ["org_fields"]
     vale.assert_not_called()
@@ -709,7 +707,7 @@ def test_edit_issue_body_edit_runs_prose_check(
         edit_issue(
             ref,
             IssueEdit(
-                sections={"Outcome": "Bad; prose."}, fields={"Work status": "Todo"}
+                sections={"Outcome": "Bad; prose."}, fields={"Work type": "Planned"}
             ),
             client=client,
         )
