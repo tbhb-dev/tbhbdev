@@ -24,7 +24,10 @@ repo_files(visibility = ["//factory:__pkg__"])
 
 go_library(
     name = "release",
-    srcs = ["record.go"],
+    srcs = [
+        "record.go",
+        "verify.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/release",
     visibility = ["//factory:__subpackages__"],
     deps = ["//factory/support/files"],
@@ -32,7 +35,11 @@ go_library(
 
 go_test(
     name = "release_test",
-    srcs = ["record_test.go"],
+    srcs = [
+        "record_test.go",
+        "verify_test.go",
+    ],
+    data = glob(["testdata/**"]),
     deps = [":release"],
 )
 

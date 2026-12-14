@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+js_binary(
+    name = "srt_probe",
+    testonly = True,
+    entry_point = "srt_probe.mjs",
+)
+
+cli_py_test(
+    name = "test_stubs_live",
+    srcs = ["test_stubs_live.py"],
+    data = [
+        ":srt_probe",
+        "//ops/ansible:roles/sandbox_runtime/files/package.json",
+        "//ops/ansible:roles/sandbox_runtime/files/package-lock.json",
+        "@srt_test_tool//:files",
+        "@srt_test_tool//:node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js",
+        "@srt_test_tool//:node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/linux-sandbox-utils.js",
+    ],
+    env = {
+        "SRT_CLI": "$(rootpath @srt_test_tool//:node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js)",
+        "SRT_LINUX_UTILS": "$(rootpath @srt_test_tool//:node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/linux-sandbox-utils.js)",
+        "SRT_PACKAGE_JSON": "$(rootpath //ops/ansible:roles/sandbox_runtime/files/package.json)",
+        "SRT_PROBE": "$(rootpath :srt_probe)",
+    },
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent/worktree:clone",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//pytest",
+    ],
+)

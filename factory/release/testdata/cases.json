@@ -1,0 +1,515 @@
+[
+  {
+    "name": "reconcile_both_ways",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["image"],
+    "receipts": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.2",
+          "proxyVersion": "v0.1.1",
+          "store": {"submitted": false, "available": false}
+        }
+      },
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:missing"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:missing",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      },
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:unclaimed"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:unclaimed",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:missing"},
+        "direction": "receipt_to_destination",
+        "field": "destination",
+        "expected": "present",
+        "actual": "missing"
+      },
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:unclaimed"},
+        "direction": "destination_to_receipt",
+        "field": "destination",
+        "expected": "absent",
+        "actual": "present"
+      }
+    ]
+  },
+  {
+    "name": "fetched_version",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["image"],
+    "receipts": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.1",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "direction": "receipt_to_destination",
+        "field": "version",
+        "expected": "v0.1.0",
+        "actual": "v0.1.1"
+      }
+    ]
+  },
+  {
+    "name": "fetched_tag",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["image"],
+    "receipts": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.1",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "direction": "receipt_to_destination",
+        "field": "tag",
+        "expected": "factory/api/v0.1.0",
+        "actual": "factory/api/v0.1.1"
+      }
+    ]
+  },
+  {
+    "name": "fetched_digest",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["image"],
+    "receipts": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:bbb",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "direction": "receipt_to_destination",
+        "field": "attestation_subject_digest",
+        "expected": "sha256:aaa",
+        "actual": "sha256:bbb"
+      }
+    ]
+  },
+  {
+    "name": "fetched_signer",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["image"],
+    "receipts": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "release-components.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "state": {
+          "version": "v0.1.0",
+          "tag": "factory/api/v0.1.0",
+          "attestationSubjectDigest": "sha256:aaa",
+          "trustedSigner": "untrusted.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "image",
+        "key": {"target": "ghcr.io/tbhb-dev/tbhbdev-api", "id": "sha256:aaa"},
+        "direction": "receipt_to_destination",
+        "field": "trusted_signer",
+        "expected": "release-components.yml",
+        "actual": "untrusted.yml"
+      }
+    ]
+  },
+  {
+    "name": "module_match",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["module"],
+    "receipts": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.2",
+          "proxyVersion": "v0.1.2",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.2",
+          "proxyVersion": "v0.1.2",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "module_tag_and_proxy_mismatch",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["module"],
+    "receipts": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.2",
+          "proxyVersion": "v0.1.2",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.3",
+          "proxyVersion": "v0.1.3",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "direction": "receipt_to_destination",
+        "field": "module_tag",
+        "expected": "factory/support/v0.1.2",
+        "actual": "factory/support/v0.1.3"
+      },
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "direction": "receipt_to_destination",
+        "field": "proxy_version",
+        "expected": "v0.1.2",
+        "actual": "v0.1.3"
+      }
+    ]
+  },
+  {
+    "name": "module_tag_proxy_divergence",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["module"],
+    "receipts": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.2",
+          "proxyVersion": "v0.1.1",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.2",
+          "proxyVersion": "v0.1.1",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "direction": "receipt_to_destination",
+        "field": "module_tag_proxy",
+        "expected": "v0.1.2",
+        "actual": "v0.1.1"
+      }
+    ]
+  },
+  {
+    "name": "store_submitted_not_available",
+    "now": "2026-12-13T10:00:00-05:00",
+    "kinds": ["store_app"],
+    "receipts": [
+      {
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "state": {
+          "version": "1.0.0",
+          "tag": "app/v1.0.0",
+          "attestationSubjectDigest": "sha256:app",
+          "trustedSigner": "release.yml",
+          "store": {"submitted": true, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "state": {
+          "version": "1.0.0",
+          "tag": "app/v1.0.0",
+          "attestationSubjectDigest": "sha256:app",
+          "trustedSigner": "release.yml",
+          "store": {"submitted": true, "available": false}
+        }
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "store_false_availability_and_prior_retained",
+    "now": "2026-12-13T12:00:00-05:00",
+    "kinds": ["store_app"],
+    "prior": [
+      {
+        "detectedAt": "2026-12-13T15:00:00Z",
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "direction": "receipt_to_destination",
+        "field": "store_availability",
+        "expected": "true",
+        "actual": "false"
+      }
+    ],
+    "receipts": [
+      {
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "state": {
+          "version": "1.0.0",
+          "tag": "app/v1.0.0",
+          "attestationSubjectDigest": "sha256:app",
+          "trustedSigner": "release.yml",
+          "store": {"submitted": true, "available": true}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "state": {
+          "version": "1.0.0",
+          "tag": "app/v1.0.0",
+          "attestationSubjectDigest": "sha256:app",
+          "trustedSigner": "release.yml",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T15:00:00Z",
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "direction": "receipt_to_destination",
+        "field": "store_availability",
+        "expected": "true",
+        "actual": "false"
+      },
+      {
+        "detectedAt": "2026-12-13T17:00:00Z",
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "direction": "receipt_to_destination",
+        "field": "store_submission",
+        "expected": "true",
+        "actual": "false"
+      },
+      {
+        "detectedAt": "2026-12-13T17:00:00Z",
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "direction": "receipt_to_destination",
+        "field": "store_availability",
+        "expected": "true",
+        "actual": "false"
+      }
+    ]
+  },
+  {
+    "name": "error_empty_kinds",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": [],
+    "wantErr": true
+  },
+  {
+    "name": "error_zero_time",
+    "now": "0001-01-01T00:00:00Z",
+    "kinds": ["binary"],
+    "wantErr": true
+  },
+  {
+    "name": "error_duplicate_receipt",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["binary"],
+    "receipts": [
+      {
+        "kind": "binary",
+        "key": {"target": "bin", "id": "1"},
+        "state": {"version": "v0.1.0", "tag": "t", "attestationSubjectDigest": "d", "trustedSigner": "s", "store": {"submitted": false, "available": false}}
+      },
+      {
+        "kind": "binary",
+        "key": {"target": "bin", "id": "1"},
+        "state": {"version": "v0.1.0", "tag": "t", "attestationSubjectDigest": "d", "trustedSigner": "s", "store": {"submitted": false, "available": false}}
+      }
+    ],
+    "wantErr": true
+  }
+]
