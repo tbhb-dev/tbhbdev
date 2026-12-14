@@ -126,8 +126,11 @@ func TestSessionRejectsLinksAndOnlyInspectsOwnSnapshot(t *testing.T) {
 
 func restrictMode(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
 	require.NoError(t, os.Chmod(path, mode))
-	t.Cleanup(func() { require.NoError(t, os.Chmod(path, sessionDirectoryMode)) })
+	t.Cleanup(func() { require.NoError(t, os.Chmod(path, info.Mode().Perm())) })
 }
 
 func validStatus() SessionStatus {
