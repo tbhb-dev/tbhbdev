@@ -166,9 +166,8 @@ def run_harness(
         rc = wait_harness(run, child)
         return rc
     finally:
-        stack.enter_context(
-            process_group.defer_signals() if plan else process_group.ignore_signals()
-        )
+        sig = process_group.defer_signals if plan else process_group.ignore_signals
+        stack.enter_context(sig())
         if child is not None:
             run.waited, end = time.monotonic(), time.time_ns()
             run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
@@ -288,13 +287,11 @@ def log_argv(run: Run, command: tuple[str, ...]) -> None:
 
 
 def wait_harness(run: Run, child: subprocess.Popen[str]) -> int:
-    limit = (
-        run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
-        if run.timeout_deadline is None
-        else max(0.0, run.timeout_deadline - time.monotonic())
-    )
+    limit = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
+    dl = run.timeout_deadline
+    wait = limit if dl is None else max(0.0, dl - time.monotonic())
     try:
-        rc = run_state.exit_status(child.wait(timeout=limit))
+        rc = run_state.exit_status(child.wait(timeout=wait))
     except subprocess.TimeoutExpired:
         rc = TIMEOUT_EXIT
     if rc:

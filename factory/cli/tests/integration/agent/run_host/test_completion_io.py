@@ -706,7 +706,7 @@ def _run_split(
     tmp_path: Path,
     mocker: MockerFixture,
     plan: tuple[int, int] = (0, 1),
-    extra: tuple[str, ...] = ("", ""),
+    extra: tuple[str, str, str] = ("", "", ""),
     timeout: int | None = None,
 ) -> tuple[int, state.Run, list[dict[str, object]]]:
     run = make_run(tmp_path, timeout=timeout, plan_model=_P[1], model=_B[1], **_SP)
@@ -725,9 +725,8 @@ def _run_split(
         f'[(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
         f"{extra[0]} sys.exit({plan[0]})\n{extra[1]}"
     )
-    v = extra[2] if len(extra) > 2 else ""
     fake.write_text(
-        f'#!/bin/sh\n[ "$1" = --version ] && {{ {v}exit 0; }}\n'
+        f'#!/bin/sh\n[ "$1" = --version ] && {{ {extra[2]}exit 0; }}\n'
         f'exec {shlex.quote(sys.executable)} -c {shlex.quote(script)} "$@"\n'
     )
     fake.chmod(0o700)
@@ -784,16 +783,15 @@ def _before_stop(mocker: MockerFixture, fn: Callable[[], object]) -> None:
 
 @pytest.mark.parametrize("plan_stop", [True, False])
 def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) -> None:
+    b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
+    wanted = ["plan", "bypassPermissions"]
     if plan_stop:
         _before_stop(mocker, lambda: os.kill(os.getpid(), signal.SIGHUP))
         b_ex, wanted = "", ["plan"]
-    else:
-        b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
-        wanted = ["plan", "bypassPermissions"]
     sigs = process_group.INTERRUPTS
     prev = {s: signal.signal(s, host_dispatcher.interrupt) for s in sigs}
     try:
-        rc, run, inv = _run_split(tmp_path, mocker, extra=("", b_ex))
+        rc, run, inv = _run_split(tmp_path, mocker, extra=("", b_ex, ""))
     finally:
         [signal.signal(num, handler) for num, handler in prev.items()]
     assert (rc, run.files.path("exit_code").read_text()) == (143, "143\n")
@@ -804,7 +802,7 @@ def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) ->
 def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
     resolve, wanted = mocker.spy(host_preflight, "resolve_harness"), ["plan"]
     v = f'f={shlex.quote(str(tmp_path / "v"))};[ -f "$f" ]&&exec sleep 5;touch "$f";'
-    extra: tuple[str, ...] = ("", "")
+    extra, t0, lim = ("", "", ""), time.monotonic(), None if case == "cred-stop" else 1
     if case == "stop":
         _before_stop(mocker, lambda: time.sleep(1.1))
     elif case == "version":
@@ -820,9 +818,8 @@ def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None
 
         mocker.patch.object(gh, "serve", autospec=True, side_effect=_s)
     else:
-        extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
+        extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n', "")
         wanted = ["plan", "bypassPermissions"]
-    t0, lim = time.monotonic(), None if case == "cred-stop" else 1
     rc, _, inv = _run_split(tmp_path, mocker, extra=extra, timeout=lim)
     assert (rc, [c["mode"] for c in inv]) == (143 if lim is None else 124, wanted)
     assert case != "stop" or resolve.call_count == 2
