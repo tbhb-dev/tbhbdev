@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue import journal
-from tbhbdev.content.issue_client import rejected
+from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.pull_request import repository as pr_repository
 
 if TYPE_CHECKING:
@@ -26,11 +26,11 @@ RELATIONSHIP_WRITES = {
 }
 
 
-def issue_ref(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
+def issue_ref(ref: tuple[str, int], default_repo: str) -> IssueRef:
     """Resolve a parsed reference against the command's default repository."""
     repo, number = ref
     owner, name = (repo or default_repo).split("/")
-    return content.IssueRef(owner, name, number)
+    return IssueRef(owner, name, number)
 
 
 def relationship_edges(
@@ -52,25 +52,22 @@ def relationship_edges(
 
 
 def write_relationship(args: argparse.Namespace) -> int:
-    """Send each relationship write to content, journaling link and block adds."""
+    """Send each relationship write to content under a durable request ID."""
     edges = relationship_edges(args)
-    journaled_verbs = {"link-sub", "block"}
-    if args.request_id and any(verb not in journaled_verbs for verb, _, _ in edges):
-        print(
-            "--request-id does not apply to a removal or duplicate link yet; "
-            "see the removal-receipts slice of tbhb-dev/tbhbdev#3154",
-            file=sys.stderr,
-        )
-        return 1
     request_id = None if args.dry_run else args.request_id or uuid4().hex
     for index, (verb, first, second) in enumerate(edges):
-        repo = pr_repository.origin_repository() if "" in (first[0], second[0]) else ""
-        refs = issue_ref(first, repo), issue_ref(second, repo)
+        if verb == "duplicate" and args.request_id:
+            print(
+                "duplicate links do not yet support --request-id; "
+                "see tbhb-dev/tbhbdev#3154",
+                file=sys.stderr,
+            )
+            return 1
         key = request_id and (
             request_id if len(edges) == 1 else f"{request_id}:{index}"
         )
-        keys = (key, request_id) if verb in journaled_verbs else (None, None)
-        if status := write_edge(args, verb, refs, keys):
+        keys = (None, None) if verb == "duplicate" else (key, request_id)
+        if status := write_edge(args, verb, (first, second), keys):
             return status
     return 0
 
@@ -78,43 +75,49 @@ def write_relationship(args: argparse.Namespace) -> int:
 def write_edge(
     args: argparse.Namespace,
     verb: str,
-    refs: tuple[content.IssueRef, content.IssueRef],
-    keys: tuple[str | None, str | None] = (None, None),
+    endpoints: tuple[tuple[str, int], tuple[str, int]],
+    keys: tuple[str | None, str | None],
 ) -> int:
-    """Send one relationship write to content and print its receipt.
-
-    ``keys`` holds the edge's journal key and the batch ID a retry passes back.
-    """
-    first_ref = refs[0]
+    """Send one relationship write to content and print its receipt."""
     request_id, batch_id = keys
-    ledger = journal.IssueJournal() if request_id else None
-    # A retry keeps its receipt: an earlier lost reply may hide an applied write.
-    replay = _reserved(ledger, request_id)
-    fresh = None if replay else ledger
+    first, second = endpoints
     try:
-        with ledger.request(request_id) if ledger and request_id else nullcontext():
+        repo = pr_repository.origin_repository() if "" in (first[0], second[0]) else ""
+        refs = issue_ref(first, repo), issue_ref(second, repo)
+        ledger = journal.IssueJournal() if request_id else None
+        with (
+            ledger.request(request_id, release_rejected=True)
+            if ledger and request_id
+            else nullcontext()
+        ):
             edge, result = _send(args, verb, refs)
-    except subprocess.CalledProcessError as exc:
-        print(exc.stderr, end="", file=sys.stderr)
-        _release_rejected(fresh, request_id, first_ref, exc)
+        receipt = ledger.receipt(request_id) if ledger and request_id else None
+        _print_result(args, (edge, result), receipt)
+    except (
+        KeyError,
+        OSError,
+        RuntimeError,
+        SystemExit,
+        TypeError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as exc:
+        status, stderr = (
+            (exc.returncode, exc.stderr)
+            if isinstance(exc, subprocess.CalledProcessError)
+            else (1, None)
+        )
+        print(stderr.rstrip() if stderr else exc, file=sys.stderr)
         if batch_id:
             print(f"request ID {batch_id}", file=sys.stderr)
-        return exc.returncode
-    except (content.Refused, RuntimeError) as exc:
-        print(exc, file=sys.stderr)
-        _release_rejected(fresh, request_id, first_ref, exc)
-        if batch_id and (batch_id != request_id or _reserved(ledger, request_id)):
-            print(f"request ID {batch_id}", file=sys.stderr)
-        return 1
-    receipt = ledger.receipt(request_id) if ledger and request_id else None
-    _print_result(args, (edge, result), receipt)
+        return status
     return 0
 
 
 def _send(
     args: argparse.Namespace,
     verb: str,
-    refs: tuple[content.IssueRef, content.IssueRef],
+    refs: tuple[IssueRef, IssueRef],
 ) -> tuple[content.Edge, object | None]:
     """Write one edge through content and return it with any result to print."""
     first_ref, second_ref = refs
@@ -131,37 +134,6 @@ def _send(
         return parent, result
     blocker = content.Edge.between(content.EdgeKind.BLOCKER, first_ref, second_ref)
     return blocker, result
-
-
-def _reserved(ledger: journal.IssueJournal | None, request_id: str | None) -> bool:
-    """Say whether the write reserved its journal entry, so a retry can resume."""
-    return bool(ledger and request_id and ledger.receipt(request_id))
-
-
-def _release_rejected(
-    ledger: journal.IssueJournal | None,
-    request_id: str | None,
-    ref: content.IssueRef,
-    exc: Exception,
-) -> None:
-    """Free the reservation when GitHub rejected the first write of a request.
-
-    A write that already completed must stay in the receipt so a retry resumes
-    after it instead of repeating it; resolving an endpoint is only a read. A
-    refusal, such as an App token the vault will not mint, comes before GitHub
-    receives any write, so it frees the reservation too. A journal conflict,
-    such as the pending ID reused with a corrected target, rejects the new
-    input and leaves the earlier receipt for its own retry.
-    """
-    if ledger is None or request_id is None or isinstance(exc, journal.JournalConflict):
-        return
-    receipt = ledger.receipt(request_id)
-    if (
-        receipt
-        and set(receipt.completed_steps) <= {"resolve_endpoint"}
-        and (isinstance(exc, content.Refused) or rejected(exc))
-    ):
-        ledger.release(receipt, ref.issue_id)
 
 
 def _print_result(

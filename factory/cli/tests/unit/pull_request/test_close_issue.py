@@ -64,7 +64,7 @@ def test_issue_relationship_reports_refusal(
 
     monkeypatch.setitem(relationship.RELATIONSHIP_WRITES, "link-sub", refuse)
     assert close.main(["issue", "link-sub", "example/parent#7", "example/child#9"]) == 1
-    assert capsys.readouterr() == ("", f"{message}\n")
+    assert capsys.readouterr().err.startswith(f"{message}\nrequest ID ")
 
 
 @pytest.mark.usefixtures("scans")
@@ -80,7 +80,7 @@ def test_issue_relationship_reports_api_error(
     monkeypatch.setattr(cw.subprocess, "run", fail)
     args = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
     assert close.main(args, prog="tbhbdev issue") == 4
-    assert capsys.readouterr() == ("", "issue missing\n")
+    assert capsys.readouterr().err.startswith("issue missing\nrequest ID ")
     assert not (tmp_path / "audit.jsonl").exists()
 
 
