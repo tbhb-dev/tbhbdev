@@ -115,6 +115,28 @@ def test_rejected_sub_issue_removal_lets_the_operator_correct_the_parent(
     assert run([*argv[:3], "example/other#8", "--request-id", "fix"]) == 0
 
 
+def test_replayed_sub_issue_removal_rejected_with_404_frees_the_parent(
+    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
+    argv += ["--request-id", "lost"]
+    boundary.failing = {"DELETE": DOWN}
+    assert run(argv) == 4
+    assert IssueJournal().receipt("lost") is not None
+
+    boundary.failing = {
+        "DELETE": subprocess.CalledProcessError(
+            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
+        )
+    }
+    assert run(argv) == 1
+    capsys.readouterr()
+    assert IssueJournal().receipt("lost") is None
+
+    boundary.failing = {}
+    assert run([*argv[:3], "example/other#8", "--request-id", "next"]) == 0
+
+
 def test_duplicate_link_refuses_a_request_id(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:

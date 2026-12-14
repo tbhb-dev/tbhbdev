@@ -85,7 +85,11 @@ def write_edge(
     request_id, batch_id = keys
     ledger = journal.IssueJournal() if request_id else None
     # A retry keeps its receipt: an earlier lost reply may hide an applied write.
-    fresh = None if _reserved(ledger, request_id) else ledger
+    # A removal is the exception: repeating it is harmless, and a replay that
+    # GitHub rejects, such as a 404 for a link the lost reply already removed,
+    # must free the parent instead of reserving it for every later write.
+    replay = _reserved(ledger, request_id) and not verb.startswith("unlink")
+    fresh = None if replay else ledger
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
             edge, result = _send(args, verb, refs)
