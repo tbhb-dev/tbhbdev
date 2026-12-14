@@ -553,6 +553,7 @@ class TreeClient:
     )
     moves: list[tuple[int, str]] = field(default_factory=list)
     comments: list[int] = field(default_factory=list)
+    project_status: dict[int, str] = field(default_factory=dict)
 
     def _issue(self, number: int) -> Json:
         kind, parent, state, _, _ = self.tree[number]
@@ -595,7 +596,26 @@ class TreeClient:
             ]
             issue = {"issueFieldValues": {"nodes": nodes}}
             return {"data": {"repository": {"issue": issue}}}
+        if "updateProjectV2ItemFieldValue" in query:
+            number = int(cast("str", variables["item"])[1:])
+            self.project_status[number] = cast(
+                "str", cast("Json", variables["value"])["singleSelectOptionId"]
+            )
+            return {}
         number = int(cast("str", variables["issue"])[1:])
+        if "projectItems(" in query:
+            project = {
+                "id": "P",
+                "title": "Work",
+                "owner": {"login": "example"},
+                "field": WORK_STATUS,
+            }
+            item = {
+                "id": f"P{number}",
+                "project": project,
+                "fieldValueByName": {"name": self.project_status.get(number)},
+            }
+            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
         entry = cast("list[Json]", variables["fields"])[0]
         status = cast("str", entry["singleSelectOptionId"])
         self.moves.append((number, status))
@@ -623,6 +643,7 @@ def test_starting_or_closing_a_sub_issue_rolls_up_ready_ancestors(how: str) -> N
     _start_task(client, how)
     expected = [(4, "In progress")] if how == "move" else []
     assert client.moves == [*expected, (2, "In progress"), (1, "In progress")]
+    assert client.project_status == dict(client.moves)
     assert client.comments[-2:] == [2, 1]
 
 

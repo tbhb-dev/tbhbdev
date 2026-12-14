@@ -7,6 +7,7 @@ import subprocess  # nosec B404
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html import unescape
+from http import HTTPStatus
 from pathlib import Path
 from typing import Protocol, cast
 from urllib.parse import unquote
@@ -23,11 +24,21 @@ CalledProcessError = subprocess.CalledProcessError
 SubprocessError = subprocess.SubprocessError
 
 
-def rejected(exc: Exception) -> bool:
+def http_status(exc: subprocess.CalledProcessError) -> int | None:
+    """Extract the HTTP status reported by gh."""
+    match = re.search(r"\(HTTP (\d{3})\)", exc.stderr or "")
+    return int(match[1]) if match else None
+
+
+def rejected(exc: subprocess.CalledProcessError) -> bool:
     """Say whether GitHub refused a write, as opposed to losing its reply."""
-    if isinstance(exc, subprocess.CalledProcessError):
-        return "(HTTP 4" in str(exc.stderr or "")
-    return isinstance(exc, RuntimeError)
+    status = http_status(exc)
+    if status is not None:
+        return (
+            HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR
+            and status != HTTPStatus.REQUEST_TIMEOUT
+        )
+    return False
 
 
 @dataclass(frozen=True)

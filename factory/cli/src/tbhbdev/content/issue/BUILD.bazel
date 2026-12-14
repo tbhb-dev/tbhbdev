@@ -39,13 +39,11 @@ cli_py_library(
     name = "journal",
     srcs = ["journal.py"],
     imports = ["../../.."],
-    pyi_deps = [
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/support:json",
-    ],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/support:locks",
     ],

@@ -14,7 +14,7 @@ from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
 OPEN_WORK_STATUSES = ("Backlog", "Todo", "In progress", "In review")
 _ORG_WORK_FIELDS_QUERY = (
@@ -33,6 +33,25 @@ _SET_ORG_FIELDS_MUTATION = (
     "setIssueFieldValue(input: {issueId: $issue, issueFields: $fields}) "
     "{ issue { id } } }"
 )
+_WORK_ITEM_QUERY = """query($issue: ID!, $cursor: String) {
+  node(id: $issue) { ... on Issue {
+    projectItems(first: 100, after: $cursor, includeArchived: true) {
+      nodes {
+        id
+        project {
+          id title owner { ... on Organization { login } }
+          field(name: "Status") { ... on ProjectV2SingleSelectField {
+            id options { id name }
+          } }
+        }
+        fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue {
+          name
+        } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  } }
+}"""
 
 
 @dataclass(frozen=True)
@@ -44,6 +63,14 @@ class TransitionContext:
     client: Client | None = None
     caller: str = "tbhbdev"
     dry_run: bool = False
+
+
+@dataclass(frozen=True)
+class _StatusWrite:
+    org: Json
+    project: Json
+    current_org: str | None
+    current_project: object
 
 
 def _refuse(msg: str) -> NoReturn:
@@ -72,8 +99,7 @@ def _read_field_values(api: Client, ref: IssueRef) -> dict[str, str]:
     }
 
 
-def _check_entry_gates(api: Client, ref: IssueRef, issue: Json, status: str) -> None:
-    values = _read_field_values(api, ref)
+def _check_entry_gates(values: dict[str, str], issue: Json, status: str) -> None:
     if values.get("Readiness") != "Ready":
         _refuse(f"Readiness must be Ready to move to {status}")
     issue_type = issue.get("type")
@@ -82,9 +108,48 @@ def _check_entry_gates(api: Client, ref: IssueRef, issue: Json, status: str) -> 
         _refuse(f"Verification must be Verified to move a Defect to {status}")
 
 
+def _is_work_project(project: Json, owner: str) -> bool:
+    login = cast("Json", project["owner"]).get("login")
+    return (
+        project["title"] == "Work"
+        and isinstance(login, str)
+        and login.casefold() == owner.casefold()
+    )
+
+
+def _work_item(api: Client, ref: IssueRef, issue_id: object) -> Json:
+    cursor: object = None
+    while True:
+        response = api.graphql(_WORK_ITEM_QUERY, {"issue": issue_id, "cursor": cursor})
+        data = cast("Json", response.get("data") or {})
+        node = cast("Json", data.get("node") or {})
+        items = cast("Json", node.get("projectItems") or {})
+        for item in cast("list[Json | None]", items.get("nodes") or []):
+            if item is not None and _is_work_project(
+                cast("Json", item["project"]), ref.owner
+            ):
+                return item
+        page = cast("Json", items.get("pageInfo") or {})
+        cursor = page.get("endCursor")
+        if not (page.get("hasNextPage") and cursor):
+            _refuse(f"issue {ref.issue_id} is not on its organization's Work project")
+
+
+def _status_option(field: Json, name: str, status: str) -> object:
+    options = cast("list[Json]", field.get("options") or [])
+    opt = next((o for o in options if o.get("name") == status), None)
+    if opt is None:
+        _refuse(f"{name} has no option {status!r}")
+    return opt["id"]
+
+
+def _project_value(item: Json) -> object:
+    return cast("Json", item.get("fieldValueByName") or {}).get("name")
+
+
 def _validate_work_status(
     api: Client, ref: IssueRef, issue: Json, status: str
-) -> tuple[str, str]:
+) -> _StatusWrite:
     if status not in OPEN_WORK_STATUSES:
         _refuse(f"invalid Work status: {status!r}")
     resp = api.graphql(_ORG_WORK_FIELDS_QUERY, {"owner": ref.owner})
@@ -92,24 +157,45 @@ def _validate_work_status(
     field = next((n for n in nodes if n.get("name") == "Work status"), None)
     if field is None:
         _refuse(f"organization {ref.owner} has no Work status field")
-    options = cast("list[Json]", field.get("options") or [])
-    opt = next((o for o in options if o.get("name") == status), None)
-    if opt is None:
-        _refuse(f"Work status has no option {status!r}")
+    option = _status_option(field, "Work status", status)
+    values = _read_field_values(api, ref)
     if status != "Backlog":
-        _check_entry_gates(api, ref, issue, status)
-    return cast("str", field["id"]), cast("str", opt["id"])
+        _check_entry_gates(values, issue, status)
+    item = _work_item(api, ref, issue["node_id"])
+    project = cast("Json", item["project"])
+    project_field = cast("Json", project.get("field") or {})
+    project_option = _status_option(project_field, "Work project Status", status)
+    return _StatusWrite(
+        org={
+            "issue": issue["node_id"],
+            "fields": [{"fieldId": field["id"], "singleSelectOptionId": option}],
+        },
+        project={
+            "project": project["id"],
+            "item": item["id"],
+            "field": project_field["id"],
+            "value": {"singleSelectOptionId": project_option},
+        },
+        current_org=values.get("Work status"),
+        current_project=_project_value(item),
+    )
 
 
 def _apply_work_status(
-    api: Client, ref: IssueRef, issue: Json, status: str, caller: str
+    api: Client, ref: IssueRef, plan: _StatusWrite, status: str, caller: str
 ) -> None:
-    fid, oid = _validate_work_status(api, ref, issue, status)
-    entry: Json = {"fieldId": fid, "singleSelectOptionId": oid}
-    api.graphql(
-        _SET_ORG_FIELDS_MUTATION, {"issue": issue["node_id"], "fields": [entry]}
-    )
-    _audit(ref, "set_work_status", "not-needed", caller=caller)
+    if plan.current_org != status:
+        api.graphql(_SET_ORG_FIELDS_MUTATION, plan.org)
+        _audit(ref, "set_work_status", caller=caller)
+    if plan.current_project != status:
+        api.graphql(issue_journal.SET_FIELD, plan.project)
+        _audit(ref, "set_project_field", caller=caller)
+    if _read_field_values(api, ref).get("Work status") != status:
+        msg = "GitHub issue read-back failed for Work status"
+        raise RuntimeError(msg)
+    if _project_value(_work_item(api, ref, plan.org["issue"])) != status:
+        msg = "GitHub issue read-back failed for Work project Status"
+        raise RuntimeError(msg)
 
 
 def _check_note(api: Client, ref: IssueRef, text: str, check_text: CheckText) -> None:
@@ -149,35 +235,44 @@ def _validate_transition(
     issue: Json,
     state: tuple[str, bool, str],
     pending: Sequence[str],
-) -> None:
+    *,
+    existing: bool,
+) -> _StatusWrite | None:
     api, ref, check_text = target
     status, reopen, note = state
-    if reopen and "reopen_issue" in pending and issue.get("state") == "open":
+    if reopen and not existing and issue.get("state") == "open":
         _refuse(f"issue {ref.issue_id} is already open")
+    plan = None
     if "set_work_status" in pending:
         if not reopen and issue.get("state") == "closed":
             _refuse(f"cannot move closed issue {ref.issue_id}; reopen it first")
-        _validate_work_status(api, ref, issue, status)
+        plan = _validate_work_status(api, ref, issue, status)
     _check_note(api, ref, note, check_text)
+    return plan
 
 
 def _execute_step(
     step: str,
     target: tuple[Client, IssueRef, CheckText],
-    issue: Json,
+    issue_and_plan: tuple[Json, _StatusWrite | None],
     opts: TransitionContext,
     info: tuple[str, str | None, bool, str, str, bool],
 ) -> Mapping[str, str | int]:
     api, ref, _ = target
+    issue, plan = issue_and_plan
     status, reason, reopen, note, marker, existing = info
     if step == "add_comment":
         cid = _post_note(target, note, (marker, existing), opts.caller)
         return {"comment_id": cid}
     if step == "reopen_issue":
-        api.rest("PATCH", ref.path, {"state": "open", "state_reason": "reopened"})
-        _audit(ref, "reopen_issue", caller=opts.caller)
+        if issue.get("state") != "open":
+            api.rest("PATCH", ref.path, {"state": "open", "state_reason": "reopened"})
+            if api.rest("GET", ref.path).get("state") != "open":
+                msg = "GitHub issue read-back failed for reopened state"
+                raise RuntimeError(msg)
+            _audit(ref, "reopen_issue", caller=opts.caller)
         return {"state": "open"}
-    _apply_work_status(api, ref, issue, status, opts.caller)
+    _apply_work_status(api, ref, cast("_StatusWrite", plan), status, opts.caller)
     return (
         {"work_status": status}
         if reopen
@@ -187,12 +282,10 @@ def _execute_step(
 
 def _run_journaled(
     target: tuple[Client, IssueRef, CheckText],
-    issue: Json,
     opts: TransitionContext,
     info: tuple[str, str | None, bool, str, tuple[str, ...]],
-    validate: Callable[[Sequence[str]], None],
 ) -> None:
-    _, ref, _ = target
+    api, ref, _ = target
     status, reason, reopen, note, steps = info
     operation = "reopen_issue" if reopen else "move_issue"
     inputs: Json = {"status": status, "reason": reason, "actor": opts.actor}
@@ -205,13 +298,18 @@ def _run_journaled(
     with scope:
         cur = issue_journal.current_request.get()
         existing = False
+        issue: Json = {}
+        plan = None
 
         def check(pending: Sequence[str]) -> None:
-            nonlocal existing
+            nonlocal existing, issue, plan
             existing = (
                 cur is not None and cur.journal.receipt(cur.request_id) is not None
             )
-            validate(pending)
+            issue = api.rest("GET", ref.path)
+            plan = _validate_transition(
+                target, issue, (status, reopen, note), pending, existing=existing
+            )
 
         with issue_journal.write_request((ref,), operation, inputs, steps, check) as st:
             journal, receipt = st or (None, None)
@@ -219,7 +317,7 @@ def _run_journaled(
             marker = receipt.opaque_marker if receipt is not None else uuid4().hex
             step_info = (status, reason, reopen, note, marker, existing)
             for step in pending:
-                data = _execute_step(step, target, issue, opts, step_info)
+                data = _execute_step(step, target, (issue, plan), opts, step_info)
                 if journal is not None and receipt is not None:
                     receipt = journal.advance(receipt, step, ref.issue_id, data=data)
 
@@ -232,7 +330,6 @@ def _transition(
 ) -> Json:
     status, reason, reopen = params
     api, check_text = ops
-    issue = api.rest("GET", ref.path)
     lines = (
         (
             "Reopened issue.",
@@ -250,18 +347,18 @@ def _transition(
     )
     target = (api, ref, check_text)
 
-    def validate(pending: Sequence[str]) -> None:
-        _validate_transition(target, issue, (status, reopen, note), pending)
-
     res: Json = {
         "issue": ref.issue_id,
         "work_status": status,
         **({"state": "open"} if reopen else {}),
     }
     if opts.dry_run:
-        validate(steps)
+        issue = api.rest("GET", ref.path)
+        _validate_transition(
+            target, issue, (status, reopen, note), steps, existing=False
+        )
         return {"dry_run": True, **res}
-    _run_journaled(target, issue, opts, (status, reason, reopen, note, steps), validate)
+    _run_journaled(target, opts, (status, reason, reopen, note, steps))
     return {"dry_run": False, **res}
 
 
