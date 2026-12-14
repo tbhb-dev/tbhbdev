@@ -488,6 +488,7 @@ pathspecs
 PDEATHSIG
 percentunit
 perfsprint
+pendingstore
 permitrootlogin
 pflag
 pgbackrest

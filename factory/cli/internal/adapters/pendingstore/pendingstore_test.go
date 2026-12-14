@@ -32,7 +32,7 @@ func TestStoreWritesOneFilePerRecord(t *testing.T) {
 		t.Fatalf("Store: %v", err)
 	}
 
-	got, err := os.ReadFile(filepath.Join(dir, "abc.json"))
+	got, err := os.ReadFile(filepath.Clean(filepath.Join(dir, "abc.json")))
 	if err != nil || string(got) != `{"id":"abc"}` {
 		t.Errorf("record = %q, %v; want the stored data", got, err)
 	}

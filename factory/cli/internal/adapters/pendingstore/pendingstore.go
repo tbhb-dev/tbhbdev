@@ -27,10 +27,10 @@ func Dir() (string, error) {
 	return filepath.Join(home, ".tbhbdev", "memory", "pending"), nil
 }
 
-// Store returns a function that writes each record as <id>.json in dir. The file is written under a
+// Store returns a function that writes each record as <recordID>.json in dir. The file is written under a
 // temporary name and renamed, so a failed write leaves no partial record behind.
-func Store(dir string) func(id string, data []byte) error {
-	return func(id string, data []byte) error {
+func Store(dir string) func(recordID string, data []byte) error {
+	return func(recordID string, data []byte) error {
 		err := os.MkdirAll(dir, dirMode)
 		if err != nil {
 			return fmt.Errorf("create pending folder: %w", err)
@@ -41,7 +41,7 @@ func Store(dir string) func(id string, data []byte) error {
 			return fmt.Errorf("create temporary file: %w", err)
 		}
 
-		err = publish(temp, data, filepath.Join(dir, id+".json"))
+		err = publish(temp, data, filepath.Join(dir, recordID+".json"))
 		if err != nil {
 			removeErr := os.Remove(temp.Name())
 			if removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
