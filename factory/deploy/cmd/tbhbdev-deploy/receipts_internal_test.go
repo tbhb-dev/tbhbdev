@@ -75,7 +75,6 @@ func TestReceipts(t *testing.T) {
 	r := h.receipts(t)[0]
 	info, err := os.Stat(filepath.Join(h.agent.rejectedDir, "receipts.jsonl"))
 	check(err == nil && info.Mode().Perm() == 0o600 && r.V == 1 && r.ID != "" && r.Service == "api" && r.Digest == "sha256:"+strings.Repeat("a", 64) && r.Attempt == 1 && slices.Equal(r.IncludedCommits, []string{"c1", "c2", "c3"}) && strings.HasSuffix(r.StartedAt, "Z") && r.RolloutTime == r.FinishedAt && r.Outcome == "succeeded" && r.Purpose == "rollout" && r.VerifiedRestoreTime == "", "unexpected receipt")
-	h.agent.last = ""
 	check(errors.Join(h.agent.reconcile(), recordReceipt(h.agent.rejectedDir, deployment{Name: "api", Image: img1, Environment: "prd", Meta: meta["api"]}, "succeeded", r.FinishedAt)) == nil && len(h.receipts(t)) == 1, "rerun dedup")
 	rem := map[string]rolloutMeta{"api": {Purpose: "remedial", Intervention: "rollback", Incident: "inc-42", Commits: []string{"c9"}}}
 	check(h.apply(lockPayload{Environment: "prd", Attempt: 1, Images: map[string]string{"api": img1}, Rollouts: rem}, 503) != nil && h.apply(lockPayload{Environment: "prd", Attempt: 2, Images: map[string]string{"api": img1}, Rollouts: rem}, 200) == nil, "remedial apply")
@@ -99,8 +98,7 @@ func TestReceipts(t *testing.T) {
 	}
 	h.agent.Compose["web"], h.agent.Checks["web"] = "web.yaml", h.agent.Checks["api"]
 	check(errors.Join(h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1, "web": img3}}, 200), h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}}, 200), h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}, 200)) == nil && len(h.receipts(t)) == 7 && h.receipts(t)[6].ID != h.receipts(t)[3].ID, "break-glass reapply")
-	_ = h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2, "web": img3}}, 503)
-	_ = h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2, "web": "test/web@sha256:" + strings.Repeat("d", 64)}}, 503)
+	check(h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2, "web": img3}}, 503) != nil && h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2, "web": "test/web@sha256:" + strings.Repeat("d", 64)}}, 503) != nil, "fail web")
 	got = h.receipts(t)
 	check(len(got) == 9 && got[8].Outcome == "failed" && got[8].ID != got[7].ID && recordReceipt(h.agent.rejectedDir, deployment{Name: "api", Image: img2, Environment: "prd", StartedAt: got[8].StartedAt}, "failed", got[8].FinishedAt) == nil && len(h.receipts(t)) == 9, "retry failing digest")
 	receiptsPath := filepath.Join(p.agent.rejectedDir, "receipts.jsonl")
