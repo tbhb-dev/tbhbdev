@@ -1,6 +1,6 @@
 """Validate project visibility and attach issues to GitHub projects."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
@@ -16,6 +16,62 @@ type ProjectFields = Mapping[str, Json]
 _PROJECT_VISIBILITY = """query($project: ID!) {
   node(id: $project) { ... on ProjectV2 { id public } }
 }"""
+_WORK_QUERY = (
+    "query($owner: String!) { organization(login: $owner) { projectsV2(first: 20, "
+    'query: "Work") { nodes { id title fields(first: 50) { nodes { ... on '
+    "ProjectV2SingleSelectField { id name options { id name } } } } } } } }"
+)
+_WORK_STATUS_QUERY = """query($issue: ID!, $cursor: String) {
+  node(id: $issue) { ... on Issue {
+    projectItems(first: 100, after: $cursor) {
+      nodes {
+        project { title owner { ... on Organization { login } } }
+        fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue {
+          name
+        } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  } }
+}"""
+
+
+def work_status_target(api: Client, owner: str, status: str) -> tuple[str, ProjectFields]:
+    """Find the Work project and its matching Status option."""
+    data = cast("Json", api.graphql(_WORK_QUERY, {"owner": owner})["data"])
+    found = cast("Json", cast("Json", data["organization"])["projectsV2"])
+    project = next(
+        (n for n in cast("list[Json]", found["nodes"]) if n["title"] == "Work"), None
+    )
+    if project is None:
+        msg = f"{owner} has no Work project"
+        raise Refused(msg)
+    for field in cast("list[Json]", cast("Json", project["fields"])["nodes"]):
+        if field.get("name") == "Status":
+            for option in cast("list[Json]", field.get("options") or []):
+                if option["name"] == status:
+                    value: Json = {"singleSelectOptionId": option["id"]}
+                    return cast("str", project["id"]), {cast("str", field["id"]): value}
+    msg = f"the Work project has no Status option {status}"
+    raise Refused(msg)
+
+
+def read_work_status(api: Client, owner: str, issue: object) -> str | None:
+    """Read Status on the issue's item in its organization's Work project."""
+    variables: Json = {"issue": issue, "cursor": None}
+    while True:
+        data = cast("Json", api.graphql(_WORK_STATUS_QUERY, variables)["data"])
+        items = cast("Json", cast("Json", data["node"])["projectItems"])
+        for item in cast("list[Json]", items["nodes"]):
+            project = cast("Json", item["project"])
+            login = cast("Json", project["owner"]).get("login")
+            if project["title"] == "Work" and login == owner:
+                value = cast("Json", item["fieldValueByName"] or {})
+                return cast("str | None", value.get("name"))
+        page_info = cast("Json", items["pageInfo"])
+        if not page_info["hasNextPage"]:
+            return None
+        variables["cursor"] = page_info["endCursor"]
 
 
 def check_project_fields(
