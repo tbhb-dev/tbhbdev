@@ -649,6 +649,27 @@ def test_create_dry_run_checks_a_markdown_plan_draft(
     assert "POST /issues" not in github.calls
 
 
+def test_create_dry_run_warns_for_a_markdown_decision_without_a_schema(
+    create_args: list[str],
+    github: FakeGitHub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github.repo = "tbhb-dev/work-private"
+    github.visibility = "private"
+    (tmp_path / "body.md").write_text("# Keep weekly reports\n", encoding="utf-8")
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    args = [*create_args[2:-3], f"--repo={github.repo}", "--type=Decision", "--dry-run"]
+
+    assert issue_creation.main(args, _PROG) == 0
+    captured = capsys.readouterr()
+    assert "no schema check for type Decision" in captured.err
+    assert json.loads(captured.out)["type"] == "Decision"
+    lint.assert_not_called()
+    assert github.calls == ["GET "]
+    assert not (tmp_path / "journal").exists()
+
+
 def test_create_change_validates_prose_with_vet(
     create_args: list[str],
     github: FakeGitHub,
