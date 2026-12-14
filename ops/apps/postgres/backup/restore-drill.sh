@@ -14,7 +14,7 @@ key_ref="op://${vault}/postgres-dump-key/private_key"
 image=shared-postgres:19
 : "${AWS_ACCESS_KEY_ID:?Set the access key}" "${AWS_SECRET_ACCESS_KEY:?Set the secret key}"
 
-work=$(mktemp -d)
+work=$(mktemp -d "${TMPDIR:-/tmp}/restore-drill.XXXXXX")
 container=""
 
 cleanup() {
@@ -41,14 +41,33 @@ if [[ -z "${latest}" ]]; then
 fi
 
 mkdir -p "${work}/encrypted" "${work}/plain"
+if ! aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
+  "s3://${bucket}/dumps/${latest}/COMPLETE" "${work}/COMPLETE" 2>/dev/null; then
+  printf 'Backup %s is incomplete (missing COMPLETE marker)\n' "${latest}" >&2
+  exit 1
+fi
+
 aws s3 cp --endpoint-url "${endpoint}" --recursive --only-show-errors \
   "s3://${bucket}/dumps/${latest}/" "${work}/encrypted/"
+
+while IFS= read -r expected; do
+  [[ -z "${expected}" ]] && continue
+  if [[ ! -f "${work}/encrypted/${expected}" ]]; then
+    printf 'Backup %s is incomplete (missing %s)\n' "${latest}" "${expected}" >&2
+    exit 1
+  fi
+done <"${work}/COMPLETE"
 
 shopt -s nullglob
 for enc in "${work}/encrypted/"*.age; do
   base=$(basename "${enc}" .age)
   age --decrypt --identity "${key_file}" --output "${work}/plain/${base}" "${enc}"
 done
+
+if [[ ! -f "${work}/plain/roles.sql" ]]; then
+  printf 'No roles dump found in backup %s\n' "${latest}" >&2
+  exit 1
+fi
 
 dump_count=0
 for _ in "${work}/plain/"*.dump; do
@@ -82,10 +101,8 @@ if ((ready != 1)); then
   exit 1
 fi
 
-if [[ -f "${work}/plain/roles.sql" ]]; then
-  { grep -Ev '^CREATE ROLE postgres;$' "${work}/plain/roles.sql" || true; } |
-    docker exec -i "${container}" psql -U postgres -v ON_ERROR_STOP=1 >/dev/null
-fi
+{ grep -Ev '^CREATE ROLE postgres;$' "${work}/plain/roles.sql" || true; } |
+  docker exec -i "${container}" psql -U postgres -v ON_ERROR_STOP=1 >/dev/null
 
 row_sql="SELECT COALESCE(sum((xpath('/row/cnt/text()', query_to_xml(format('SELECT count(*) AS cnt FROM %I.%I', schemaname, tablename), false, true, '')))[1]::text::bigint), 0) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema');"
 

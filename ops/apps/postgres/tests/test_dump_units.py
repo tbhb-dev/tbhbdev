@@ -44,6 +44,7 @@ def test_script_uploads_to_dumps_prefix_and_fails_on_error() -> None:
     script = (BACKUP / "postgres-dump.sh").read_text(encoding="utf-8")
     assert "set -euo pipefail" in script
     assert "s3://${bucket}/dumps/" in script
+    assert "s3://${bucket}/dumps/${stamp}/COMPLETE" in script
     assert "pg_dumpall" in script
     assert "--roles-only" in script
     assert '"exit_code":%d' in script

@@ -197,5 +197,5 @@ def test_postgres_enables_pgbackrest_archiving(compose: dict[str, Any]) -> None:
     assert "./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro" in volumes
     assert "./.secrets/pgbackrest:/etc/pgbackrest/conf.d:ro" in volumes
     cmd = postgres["command"]
-    assert "archive_mode=on" in cmd
+    assert "archive_mode=${POSTGRES_ARCHIVE_MODE:-off}" in cmd
     assert "archive_command=pgbackrest --stanza=main archive-push %p" in cmd

@@ -46,18 +46,26 @@ def _setup_stubs(
     secret_body: str = "echo 'AGE-SECRET-KEY-TEST'\n",
     aws_ls: str = "                           PRE 20261211T023000Z/\n                           PRE 20261212T023000Z/\n",
     fail_query: str = "",
+    has_complete: bool = True,
+    complete_entries: str = "roles.sql.age\\nfactory.dump.age\\n",
 ) -> tuple[dict[str, str], Path, Path]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "calls.log"
     log.touch()
     roles_capture = tmp_path / "roles_restored.sql"
+    complete_clause = (
+        f'  printf "{complete_entries}" > "$dst"\n' if has_complete else "  exit 1\n"
+    )
     stubs = {
         "tbhbdev": f'printf "tbhbdev %s\\n" "$*" >> "{log}"\n' + secret_body,
         "aws": (
             f'printf "aws %s\\n" "$*" >> "{log}"\n'
             'if [[ "$2" == "ls" ]]; then\n'
             f'  printf "%s" "{aws_ls}"\n'
+            'elif [[ "$*" == *"/COMPLETE "* ]]; then\n'
+            '  dst="${@: -1}"\n'
+            f"{complete_clause}"
             "else\n"
             '  dst="${@: -1}"\n'
             '  mkdir -p "$dst"\n'
@@ -146,6 +154,32 @@ def test_restore_drill_removes_container_when_query_fails(tmp_path: Path) -> Non
     done = _run(env)
     assert done.returncode != 0
     assert "rm -fv postgres-restore-drill-" in log.read_text(encoding="utf-8")
+
+
+def test_restore_drill_fails_when_complete_marker_missing(tmp_path: Path) -> None:
+    env, log, _ = _setup_stubs(tmp_path, has_complete=False)
+    done = _run(env)
+    assert done.returncode != 0
+    assert "incomplete" in done.stderr
+    calls = log.read_text(encoding="utf-8")
+    assert "run -d" not in calls
+
+
+def test_restore_drill_fails_when_manifest_entry_missing(tmp_path: Path) -> None:
+    env, log, _ = _setup_stubs(
+        tmp_path,
+        complete_entries="roles.sql.age\\nfactory.dump.age\\ntemporal.dump.age\\n",
+    )
+    done = _run(env)
+    assert done.returncode != 0
+    assert "temporal.dump.age" in done.stderr
+    calls = log.read_text(encoding="utf-8")
+    assert "run -d" not in calls
+
+
+def test_restore_drill_uses_tmpdir_template() -> None:
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert 'mktemp -d "${TMPDIR:-/tmp}/' in text
 
 
 def test_restore_drill_has_no_hardcoded_secrets_or_endpoints() -> None:

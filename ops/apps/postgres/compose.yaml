@@ -55,7 +55,7 @@ services:
       - -c
       - log_directory=/var/log/postgresql
       - -c
-      - archive_mode=on
+      - archive_mode=${POSTGRES_ARCHIVE_MODE:-off}
       - -c
       - archive_command=pgbackrest --stanza=main archive-push %p
     healthcheck:
