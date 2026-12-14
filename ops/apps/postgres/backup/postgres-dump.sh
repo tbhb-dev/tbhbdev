@@ -43,12 +43,8 @@ upload() {
     "${file}.age" "s3://${bucket}/dumps/${stamp}/${name}.age"
 }
 
-manifest="${work}/COMPLETE"
-: >"${manifest}"
-
 docker exec "${container}" pg_dumpall -U postgres --roles-only >"${work}/roles.sql"
 upload roles.sql
-printf 'roles.sql.age\n' >>"${manifest}"
 
 databases=$(docker exec "${container}" psql -U postgres -At \
   -c "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'")
@@ -56,8 +52,4 @@ for database in ${databases}; do
   docker exec "${container}" pg_dump -U postgres --format=custom "${database}" \
     >"${work}/${database}.dump"
   upload "${database}.dump"
-  printf '%s.dump.age\n' "${database}" >>"${manifest}"
 done
-
-aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
-  "${manifest}" "s3://${bucket}/dumps/${stamp}/COMPLETE"
