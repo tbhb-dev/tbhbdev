@@ -164,3 +164,66 @@ func TestRehearsalsAndReceiptSchemaVersions(t *testing.T) {
 		t.Fatalf("readReceipts(v=2) = %v", err)
 	}
 }
+
+func TestRestartReconcilePendingClearAndPromotionFailureReceipts(t *testing.T) {
+	img1 := "test/api@sha256:" + strings.Repeat("a", 64)
+	img2 := "test/web@sha256:" + strings.Repeat("b", 64)
+	img3 := "test/web@sha256:" + strings.Repeat("c", 64)
+
+	// F1: Restarting under an unchanged lock still brings up services (e.g. restart: "no") without duplicating receipts.
+	h := newReceiptHarness(t, "prd")
+	h.agent.Compose["web"] = "web.yaml"
+	h.agent.Checks["web"] = h.agent.Checks["api"]
+	upCalls, checkedWebState := 0, false
+	baseDocker := h.agent.docker
+	h.agent.docker = func(image string, args ...string) ([]byte, error) {
+		if len(args) > 3 && args[3] == "up" {
+			upCalls++
+			if args[len(args)-1] == "web" {
+				st, err := h.agent.load()
+				if err != nil || st.Pending == nil || st.Pending.Name != "web" || st.Results["api"].Check != "passed" {
+					t.Fatalf("unexpected state before web step: %+v, err=%v", st, err)
+				}
+				checkedWebState = true
+			}
+		}
+		return baseDocker(image, args...)
+	}
+	if err := h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1, "web": img2}}); err != nil {
+		t.Fatal(err)
+	}
+	restarted := agent{config: h.agent.config, docker: h.agent.docker, rejectedDir: h.agent.rejectedDir, now: h.agent.now}
+	if err := restarted.reconcile(); err != nil || !checkedWebState || upCalls != 4 || len(h.receipts(t)) != 2 {
+		t.Fatalf("restart reconcile: err=%v checkedWebState=%v upCalls=%d receipts=%+v", err, checkedWebState, upCalls, h.receipts(t))
+	}
+
+	// F3: An unchanged prd service failing its check during a subsequent promotion records a failure receipt.
+	h.checkStatus = 503
+	if err := h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1, "web": img3}}); err == nil {
+		t.Fatal("expected check failure on promotion")
+	}
+	got := h.receipts(t)
+	if len(got) != 3 || got[0].Outcome != "succeeded" || got[1].Outcome != "succeeded" || got[2].Service != "api" || got[2].Outcome != "failed" || got[2].ID == got[0].ID {
+		t.Fatalf("promotion failure receipts = %+v", got)
+	}
+
+	// F2: Pending state is cleared on disk before receipt persistence, so a receipt write failure does not trigger rollback on restart.
+	f2 := newReceiptHarness(t, "prd")
+	receiptsDir := filepath.Join(f2.agent.rejectedDir, "receipts.jsonl")
+	if err := os.Mkdir(receiptsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := f2.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}); err == nil {
+		t.Fatal("expected recordReceipt error")
+	}
+	if err := os.Remove(receiptsDir); err != nil {
+		t.Fatal(err)
+	}
+	f2Restarted := agent{config: f2.agent.config, docker: f2.agent.docker, rejectedDir: f2.agent.rejectedDir, now: f2.agent.now}
+	if err := f2Restarted.reconcile(); err != nil {
+		t.Fatalf("f2 restart reconcile: %v", err)
+	}
+	if recs := f2.receipts(t); len(recs) != 1 || recs[0].Outcome != "succeeded" {
+		t.Fatalf("f2 receipts = %+v", recs)
+	}
+}

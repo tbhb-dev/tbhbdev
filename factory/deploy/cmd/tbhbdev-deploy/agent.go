@@ -55,7 +55,6 @@ type rollout struct {
 	Results  map[string]result
 	Rejected map[string]bool
 	Pending  *deployment
-	Last     string `json:"last,omitempty"`
 }
 
 type deployment struct {
@@ -164,7 +163,7 @@ func (a *agent) reconcile() error {
 		return fmt.Errorf("invalid lock signature")
 	}
 	lockDigest := files.Digest(signed.Payload)
-	if a.last == lockDigest || state.Last == lockDigest {
+	if a.last == lockDigest {
 		return nil
 	}
 	var lock lockPayload
@@ -207,14 +206,16 @@ func (a *agent) reconcile() error {
 			saveErr := a.save(state)
 			return fmt.Errorf("apply %s: %w", step.Name, errors.Join(err, saveErr, a.rollback(state)))
 		}
+		state.Results[step.Name] = result{Image: step.Image, Check: "passed"}
+		state.Pending = nil
+		if err := a.save(state); err != nil {
+			return err
+		}
 		if err := recordReceipt(a.rejectedDir, step, "succeeded", a.clock()); err != nil {
 			return fmt.Errorf("record receipt %s: %w", step.Name, err)
 		}
-		state.Results[step.Name] = result{Image: step.Image, Check: "passed"}
-		state.Pending = nil
 	}
 	a.last = lockDigest
-	state.Last = lockDigest
 	return a.save(state)
 }
 

@@ -99,7 +99,7 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	if _, d, ok := strings.Cut(step.Image, "@"); ok {
 		digest = d
 	}
-	keyRaw, _ := json.Marshal([]any{receiptSchemaVersion, step.Environment, step.Name, digest, attempt, meta.Commits, meta.Purpose, meta.Intervention, meta.Incident})
+	keyRaw, _ := json.Marshal([]any{receiptSchemaVersion, step.Environment, step.Name, digest, attempt, meta.Commits, meta.Purpose, meta.Intervention, meta.Incident, outcome})
 	if step.StartedAt == "" {
 		step.StartedAt = finishedAt
 	}
