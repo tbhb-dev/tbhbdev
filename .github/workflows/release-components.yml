@@ -326,17 +326,27 @@ jobs:
             echo "digest=$digest"
           } >>"$GITHUB_OUTPUT"
 
-      - name: Check the Apple backend version
-        if: steps.release.outputs.tag != '' && (matrix.service == 'bff-ios' || matrix.service == 'bff-macos')
+      - name: Check the macOS backend version
+        if: steps.release.outputs.tag != '' && matrix.service == 'bff-macos'
         shell: bash
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
-          SERVICE: ${{ matrix.service }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           git show "$GITHUB_SHA:factory/bff/container/check_apple_release.py" |
-            python3 - "$REPOSITORY@$DIGEST" "$VERSION" "${SERVICE#bff-}"
+            python3 - "$REPOSITORY@$DIGEST" "$VERSION" macos
+
+      - name: Check the iOS backend version
+        if: steps.release.outputs.tag != '' && matrix.service == 'bff-ios'
+        shell: bash
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:factory/bff/container/check_apple_release.py" |
+            python3 - "$REPOSITORY@$DIGEST" "$VERSION" ios
 
       # The attest action runs from its own checkout, the same commit that
       # actions/attest-build-provenance v4.2.2 uses, so a transparency-log 5xx
