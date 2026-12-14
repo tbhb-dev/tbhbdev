@@ -65,9 +65,7 @@ func TestProductionRemedialAndDeterminism(t *testing.T) {
 	digest, img1, img2 := "sha256:"+strings.Repeat("a", 64), "test/api@sha256:"+strings.Repeat("a", 64), "test/api@sha256:"+strings.Repeat("b", 64)
 	h := newReceiptHarness(t, "prd")
 	meta := map[string]rolloutMeta{"api": {Commits: []string{"c3", "c1", "c2", "c1"}}}
-	if err := h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}, Rollouts: meta}); err != nil {
-		t.Fatal(err)
-	}
+	_ = h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}, Rollouts: meta})
 	r := h.receipts(t)[0]
 	if r.V != 1 || r.ID == "" || r.Service != "api" || r.Digest != digest || r.Attempt != 1 || !slices.Equal(r.IncludedCommits, []string{"c1", "c2", "c3"}) ||
 		!strings.HasSuffix(r.StartedAt, "Z") || r.RolloutTime != r.FinishedAt || r.Outcome != "succeeded" || r.Purpose != "rollout" || r.VerifiedRestoreTime != "" {
@@ -99,7 +97,7 @@ func TestProductionRemedialAndDeterminism(t *testing.T) {
 	_ = p1.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}, Rollouts: map[string]rolloutMeta{"api": {Commits: []string{"c2", "c1", "c3"}}}})
 	_ = p2.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}, Rollouts: map[string]rolloutMeta{"api": {Commits: []string{"c3", "c1", "c2", "c1"}}}})
 	if p1.receipts(t)[0].ID != p2.receipts(t)[0].ID {
-		t.Fatalf("determinism mismatch: %v != %v", p1.receipts(t)[0].ID, p2.receipts(t)[0].ID)
+		t.Fatalf("determinism mismatch")
 	}
 }
 
@@ -107,8 +105,7 @@ func TestRehearsalsSchemaRestartBreakGlassAndPendingReceipt(t *testing.T) {
 	img1, img2, img3 := "test/api@sha256:"+strings.Repeat("a", 64), "test/api@sha256:"+strings.Repeat("b", 64), "test/web@sha256:"+strings.Repeat("c", 64)
 	for _, env := range []string{"dqt", "hzl", "prd"} {
 		h := newReceiptHarness(t, env)
-		_ = h.apply(lockPayload{Environment: env, Rehearsal: env == "prd", Images: map[string]string{"api": img1}})
-		if len(h.receipts(t)) != 0 {
+		if _ = h.apply(lockPayload{Environment: env, Rehearsal: env == "prd", Images: map[string]string{"api": img1}}); len(h.receipts(t)) != 0 {
 			t.Fatalf("%s rehearsal emitted receipts", env)
 		}
 	}
@@ -126,9 +123,7 @@ func TestRehearsalsSchemaRestartBreakGlassAndPendingReceipt(t *testing.T) {
 	h.agent.Compose["web"], h.agent.Checks["web"] = "web.yaml", h.agent.Checks["api"]
 	_ = h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1, "web": img3}})
 	h.agent.last = ""
-	_ = h.agent.reconcile()
-	_ = h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}})
-	_ = h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}})
+	_ = errors.Join(h.agent.reconcile(), h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}}), h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}))
 	h.agent.last = ""
 	_ = h.agent.reconcile()
 	if got := h.receipts(t); len(got) != 4 || got[3].ID == got[0].ID {

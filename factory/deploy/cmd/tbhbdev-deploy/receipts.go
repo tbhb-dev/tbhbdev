@@ -93,12 +93,11 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	if step.Environment != "prd" || step.Rehearsal {
 		return nil
 	}
-	attempt, err := normalizeAttempt(step.Attempt)
-	if err != nil {
+	var err error
+	if step.Attempt, err = normalizeAttempt(step.Attempt); err != nil {
 		return err
 	}
-	meta, err := validateRolloutMeta(step.Meta)
-	if err != nil {
+	if step.Meta, err = validateRolloutMeta(step.Meta); err != nil {
 		return err
 	}
 	digest := step.Image
@@ -108,10 +107,10 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	if step.StartedAt == "" {
 		step.StartedAt = finishedAt
 	}
-	rec := rolloutReceipt{V: receiptSchemaVersion, Service: step.Name, Digest: digest, Attempt: attempt, IncludedCommits: meta.Commits, StartedAt: step.StartedAt, FinishedAt: finishedAt, Outcome: outcome, Purpose: meta.Purpose, Intervention: meta.Intervention, Incident: meta.Incident}
+	rec := rolloutReceipt{V: receiptSchemaVersion, Service: step.Name, Digest: digest, Attempt: step.Attempt, IncludedCommits: step.Meta.Commits, StartedAt: step.StartedAt, FinishedAt: finishedAt, Outcome: outcome, Purpose: step.Meta.Purpose, Intervention: step.Meta.Intervention, Incident: step.Meta.Incident}
 	if outcome == "succeeded" {
 		rec.RolloutTime = finishedAt
-		if meta.Purpose == "remedial" {
+		if step.Meta.Purpose == "remedial" {
 			rec.VerifiedRestoreTime = finishedAt
 		}
 	}
