@@ -24,6 +24,7 @@ RELATIONSHIP_WRITES = {
     "block": content.link_dependency,
     "unblock": content.unlink_dependency,
 }
+REMOVALS = frozenset({"unlink-sub", "unblock"})
 
 
 def issue_ref(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
@@ -88,7 +89,7 @@ def write_edge(
     # A removal is the exception: repeating it is harmless, and a replay that
     # GitHub rejects, such as a 404 for a link the lost reply already removed,
     # must free the parent instead of reserving it for every later write.
-    replay = _reserved(ledger, request_id) and not verb.startswith("unlink")
+    replay = _reserved(ledger, request_id) and verb not in REMOVALS
     fresh = None if replay else ledger
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
@@ -148,9 +149,11 @@ def _release_rejected(
     A write that already completed must stay in the receipt so a retry resumes
     after it instead of repeating it; resolving an endpoint is only a read. A
     refusal, such as an App token the vault will not mint, comes before GitHub
-    receives any write, so it frees the reservation too.
+    receives any write, so it frees the reservation too. A journal conflict,
+    such as the pending ID reused with a corrected target, rejects the new
+    input and leaves the earlier receipt for its own retry.
     """
-    if ledger is None or request_id is None:
+    if ledger is None or request_id is None or isinstance(exc, journal.JournalConflict):
         return
     receipt = ledger.receipt(request_id)
     if (

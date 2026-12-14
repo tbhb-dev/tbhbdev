@@ -137,6 +137,44 @@ def test_replayed_sub_issue_removal_rejected_with_404_frees_the_parent(
     assert run([*argv[:3], "example/other#8", "--request-id", "next"]) == 0
 
 
+def test_replayed_blocker_removal_rejected_with_404_frees_the_issue(
+    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["issue", "unblock", "example/demo#7", "--by", "example/other#9"]
+    argv += ["--request-id", "lost"]
+    boundary.failing = {"DELETE": DOWN}
+    assert run(argv) == 4
+    assert IssueJournal().receipt("lost") is not None
+
+    boundary.failing = {
+        "DELETE": subprocess.CalledProcessError(
+            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
+        )
+    }
+    assert run(argv) == 1
+    capsys.readouterr()
+    assert IssueJournal().receipt("lost") is None
+
+    boundary.failing = {}
+    assert run([*argv[:4], "example/other#8", "--request-id", "next"]) == 0
+
+
+def test_pending_removal_receipt_survives_a_corrected_target_with_its_id(
+    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
+    argv += ["--request-id", "pending"]
+    boundary.failing = {"DELETE": DOWN}
+    assert run(argv) == 4
+    pending = IssueJournal().receipt("pending")
+    assert pending is not None
+    capsys.readouterr()
+
+    assert run([*argv[:3], "example/other#8", "--request-id", "pending"]) == 1
+    assert "reused with different input" in capsys.readouterr().err
+    assert IssueJournal().receipt("pending") == pending
+
+
 def test_duplicate_link_refuses_a_request_id(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
