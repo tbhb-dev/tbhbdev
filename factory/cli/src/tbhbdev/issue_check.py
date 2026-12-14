@@ -51,7 +51,8 @@ def lint_draft(
     as `issue create` checks only the body.
     """
     try:
-        metadata, body = parse_frontmatter(text)
+        # GitHub keeps the CRLF line ends of an issue edited on the web.
+        metadata, body = parse_frontmatter(text.replace("\r\n", "\n"))
     except FrontmatterError as exc:
         return vet.CheckResult((vet.Finding("draft", "", str(exc)),))
     if metadata is not None and not isinstance(metadata, dict):
@@ -71,7 +72,9 @@ def lint_draft(
         # which a retitle leaves stale, so the body keeps exactly one H1.
         heading = _LEADING_H1.match(body)
         body = f"{title_line}\n\n{body[heading.end() :] if heading else body}"
-    return vet.lint(body, kind, schemas, metadata=metadata if check_metadata else None)
+    return vet.lint(
+        body, kind, schemas, metadata=metadata, check_metadata=check_metadata
+    )
 
 
 @dataclass(frozen=True)
