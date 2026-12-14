@@ -12,6 +12,7 @@ filegroup(
     name = "migrations",
     srcs = glob(["migrations/*.sql"]),
     visibility = [
+        "//factory/api/internal/adapters/database:__pkg__",
         "//factory/api/internal/cli/servetest:__pkg__",
         "//factory/db:__pkg__",
     ],
@@ -25,6 +26,7 @@ go_library(
         "migrations/0002_users_and_sessions.up.sql",
         "migrations/0003_entity_owners.up.sql",
         "migrations/0004_write_receipts.up.sql",
+        "migrations/0005_write_receipt_responses.up.sql",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/db/internal/schema",
     visibility = ["//factory/db:__subpackages__"],

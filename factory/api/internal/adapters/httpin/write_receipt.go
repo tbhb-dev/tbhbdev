@@ -6,10 +6,13 @@ package httpin
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/database"
 )
 
 var writeKeyPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
@@ -49,4 +52,20 @@ func identifyWrite(w http.ResponseWriter, r *http.Request, input any) (string, [
 	}
 
 	return strings.ToLower(keys[0]), sha256.Sum256(encoded), true
+}
+
+// writeReceiptConflict answers a claim that another request holds or an input that reuses a key.
+// It reports false for any other error.
+func writeReceiptConflict(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, database.ErrInProgress):
+		w.Header().Set("Retry-After", "1")
+		sessionError(w, http.StatusConflict, "request-in-progress")
+	case errors.Is(err, database.ErrKeyReused):
+		sessionError(w, http.StatusConflict, "key-reused")
+	default:
+		return false
+	}
+
+	return true
 }

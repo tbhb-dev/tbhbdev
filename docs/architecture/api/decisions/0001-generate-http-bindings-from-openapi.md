@@ -30,4 +30,4 @@ Define the endpoints in OpenAPI. Generate a Go router and a typed server interfa
 
 After a contract change, regenerate the bindings and update the affected callers. Bazel tests that the new server bindings match the checked-in file.
 
-[OpenAPI contract](../../../../api/openapi/api.yaml) · [Server generation check](../../../../api/internal/gen/BUILD.bazel) · [Client generation](../../../../api-clients/go/BUILD.bazel)
+[OpenAPI contract](../../../../factory/api/openapi/api.yaml) · [Server generation check](../../../../factory/api/internal/gen/BUILD.bazel) · [Client generation](../../../../factory/api-clients/go/BUILD.bazel)

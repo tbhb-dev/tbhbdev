@@ -482,6 +482,7 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     assert coverage["needs"] == "affected-targets"
     assert coverage["if"] == (
         "${{ !cancelled() && (github.event_name == 'push' || "
+        "github.event_name == 'merge_group' || "
         "needs.affected-targets.outputs.cli == 'true') }}"
     )
     assert mapping(jobs["affected-targets"])["outputs"] == {
@@ -507,11 +508,13 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     assert cache == bazel_steps["Use the remote cache"]
     assert download == {
         **bazel_steps["Download the affected targets"],
-        "if": "${{ github.event_name != 'push' }}",
+        "if": (
+            "${{ github.event_name != 'push' && github.event_name != 'merge_group' }}"
+        ),
     }
     assert mapping(check["env"]) == {
         "COVERAGE_TARGETS": (
-            "${{ github.event_name != 'push'"
+            "${{ github.event_name != 'push' && github.event_name != 'merge_group'"
             " && format('{0}/affected-targets.txt', runner.temp) || '' }}"
         ),
         "BASE_SHA": (
@@ -550,7 +553,7 @@ def test_cli_coverage_uploads_a_commit_baseline(workflow: str) -> None:
 
 @pytest.mark.parametrize(
     ("event", "cli"),
-    [("pull_request", "true"), ("pull_request", "false"), ("merge_group", "false")],
+    [("pull_request", "true"), ("pull_request", "false")],
 )
 def test_ci_conclusion_accepts_a_skipped_cli_coverage_only_when_unselected(
     event: str, cli: str
@@ -573,6 +576,24 @@ def test_ci_conclusion_accepts_a_skipped_cli_coverage_only_when_unselected(
     if cli == "true":
         needs["cli-coverage"]["result"] = "skipped"
         assert conclude(needs) != 0
+
+
+@pytest.mark.parametrize("cli", ["true", "false"])
+def test_ci_conclusion_rejects_a_skipped_cli_coverage_in_the_merge_queue(
+    cli: str,
+) -> None:
+    conclusion = mapping(workflow_jobs()["conclusion"])
+    needs: dict[object, dict[str, object]] = {
+        job: {"result": "success"} for job in as_list(conclusion["needs"])
+    }
+    digest = hashlib.sha256(b"//:tests\n").hexdigest()
+    needs["affected-targets"]["outputs"] = {"digest": digest, "cli": cli}
+    needs["cli-coverage"]["result"] = "skipped"
+    step = next(step for step in workflow_steps(conclusion) if "run" in step)
+    result = run_shell(
+        step, SHA256SUM, check=False, EVENT="merge_group", NEEDS=json.dumps(needs)
+    )
+    assert result.returncode != 0
 
 
 @pytest.mark.parametrize(
