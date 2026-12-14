@@ -747,13 +747,13 @@ def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     lint = cast("MockType", issue_creation.close.vet.lint)
-    args = argparse.Namespace(type="Decision", parent=None, title="Pick a queue")
+    args = argparse.Namespace(type="Request", parent=None, title="Pick a queue")
     issue_creation.close.validate_issue(args, "# Pick a queue\n")
-    assert capsys.readouterr().err == "no schema check for type Decision\n"
+    assert capsys.readouterr().err == "no schema check for type Request\n"
     lint.assert_not_called()
 
 
-def test_create_dry_run_accepts_markdown_without_a_work_schema(
+def test_create_dry_run_lints_a_markdown_decision(
     create_args: list[str],
     github: FakeGitHub,
     capsys: pytest.CaptureFixture[str],
@@ -768,15 +768,17 @@ def test_create_dry_run_accepts_markdown_without_a_work_schema(
 
     assert issue_creation.main(args, _PROG) == 0
     captured = capsys.readouterr()
-    assert captured.err == "no schema check for type Decision\n"
+    assert captured.err == ""
     preview = json.loads(captured.out)
     assert preview["type"] == "Decision"
     assert preview["body"].startswith(text)
-    cast("MockType", issue_creation.close.vet.lint).assert_not_called()
+    cast("MockType", issue_creation.close.vet.lint).assert_called_once_with(
+        text, "decision"
+    )
     assert "POST /issues" not in github.calls
 
 
-def test_create_dry_run_warns_for_a_markdown_decision_without_a_schema(
+def test_create_dry_run_lints_a_markdown_decision_in_a_private_repository(
     create_args: list[str],
     github: FakeGitHub,
     tmp_path: Path,
@@ -790,9 +792,9 @@ def test_create_dry_run_warns_for_a_markdown_decision_without_a_schema(
 
     assert issue_creation.main(args, _PROG) == 0
     captured = capsys.readouterr()
-    assert "no schema check for type Decision" in captured.err
+    assert captured.err == ""
     assert json.loads(captured.out)["type"] == "Decision"
-    lint.assert_not_called()
+    lint.assert_called_once_with("# Keep weekly reports\n", "decision")
     assert github.calls == ["GET "]
     assert not (tmp_path / "journal").exists()
 

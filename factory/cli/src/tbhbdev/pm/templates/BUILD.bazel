@@ -77,6 +77,30 @@ CASES = {
             "first_verification": "",
         },
     },
+    "decision.md.tmpl": {
+        "object": "issue",
+        "variant": "decision",
+        "metadata": {
+            "type": "Decision",
+            "area": "area:factory",
+            "fields": {"authority": "Operator"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Choose the export queue backend",
+            "outcome": "One queue backend is chosen for the export service.",
+            "first_option": "Keep the database table as the queue",
+            "second_option": "Move the queue to a managed broker",
+            "first_verification": "A decision record names the chosen backend",
+        },
+        "bad": {
+            "title": "Choose the export queue backend",
+            "outcome": "One queue backend is chosen for the export service.",
+            "first_option": "Keep the database table as the queue",
+            "second_option": "",
+            "first_verification": "A decision record names the chosen backend",
+        },
+    },
     "defect.md.tmpl": {
         "object": "issue",
         "variant": "defect",

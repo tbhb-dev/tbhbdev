@@ -25,6 +25,7 @@ func Issue(variant string, hasMetadata bool) (Selection, error) {
 	switch name {
 	case "change",
 		"chore",
+		"decision",
 		"defect",
 		"epic",
 		"feature",
