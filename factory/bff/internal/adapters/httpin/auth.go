@@ -44,7 +44,7 @@ type auth struct {
 func newAuth(cfg Config) *auth {
 	redirect := cfg.Origin + "/auth/callback/github"
 
-	return &auth{cfg: cfg, github: githubapp.New(nil, cfg.GitHubClientID, "", redirect), api: &http.Client{Timeout: 10 * time.Second}}
+	return &auth{cfg: cfg, github: githubapp.New(nil, cfg.GitHubClientID, "", redirect), api: &http.Client{Timeout: upstreamTimeout}}
 }
 
 // call sends one request to the API with the service token and returns the status and body.
@@ -65,7 +65,10 @@ func (a *auth) call(ctx context.Context, method, path string, payload any) (int,
 		return http.StatusBadGateway, nil
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return http.StatusBadGateway, nil
+	}
 
 	return resp.StatusCode, data
 }
@@ -143,7 +146,6 @@ func (a *auth) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(struct {
 		ID    string `json:"id"`
 		Login string `json:"login"`

@@ -27,8 +27,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/lib/pq"
 	"github.com/rogpeppe/go-internal/testscript"
+
+	_ "github.com/golang-migrate/migrate/v4/source/file"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres/v2"
 
@@ -516,7 +519,7 @@ func TestUpThenCheck(t *testing.T) {
 	}
 
 	state, err = schema.Status(url)
-	if want := (schema.State{Version: 3, Latest: 3, Dirty: false}); err != nil || state != want ||
+	if want := (schema.State{Version: 4, Latest: 4, Dirty: false}); err != nil || state != want ||
 		state.Check() != nil {
 		t.Fatalf(
 			"after up: state %+v, error %v, check %v, want %+v and a passing check",
@@ -588,10 +591,6 @@ func TestSessionTables(t *testing.T) {
 		t.Fatalf("duplicate user: error %v, want constraint users_provider_provider_user_id_key", err)
 	}
 
-	const insertSession = `INSERT INTO user_sessions (id, user_id, expires_at, access_token_sealed, access_expires_at,
-		refresh_token_sealed, refresh_expires_at, key_id)
-		VALUES ('11111111-1111-4111-8111-111111111111', $1, now(), '\x00', now(), '\x00', now(), 'k1')`
-
 	_, err = conn.ExecContext(t.Context(), insertSession, "00000000-0000-4000-8000-000000000000")
 	if !errors.As(err, &pqErr) || pqErr.Constraint != "user_sessions_user_id_fkey" {
 		t.Fatalf("session without user: error %v, want constraint user_sessions_user_id_fkey", err)
@@ -612,6 +611,140 @@ func TestSessionTables(t *testing.T) {
 	err = conn.QueryRowContext(t.Context(), "SELECT count(*) FROM user_sessions").Scan(&sessions)
 	if err != nil || sessions != 0 {
 		t.Fatalf("sessions after deleting the user: %d, error %v, want 0", sessions, err)
+	}
+}
+
+const insertSession = `INSERT INTO user_sessions (id, user_id, expires_at, access_token_sealed, access_expires_at,
+	refresh_token_sealed, refresh_expires_at, key_id)
+	VALUES ('11111111-1111-4111-8111-111111111111', $1, now(), '\x00', now(), '\x00', now(), 'k1')`
+
+func TestEntityOwners(t *testing.T) {
+	t.Parallel()
+
+	url, conn := newDatabase(t)
+
+	err := schema.Up(url)
+	if err != nil {
+		t.Fatalf("migrate a fresh database: %v", err)
+	}
+
+	checkEntityOwners(t, conn)
+}
+
+func TestEntityOwnersUpgrade(t *testing.T) {
+	t.Parallel()
+
+	url, conn := newDatabase(t)
+
+	migrator, err := migrate.New("file://migrations", url)
+	if err != nil {
+		t.Fatalf("open version 2 migrations: %v", err)
+	}
+
+	err = migrator.Migrate(2)
+	sourceErr, databaseErr := migrator.Close()
+
+	err = errors.Join(err, sourceErr, databaseErr)
+	if err != nil {
+		t.Fatalf("migrate to version 2: %v", err)
+	}
+
+	const existingUser = "22222222-2222-4222-8222-222222222222"
+
+	_, err = conn.ExecContext(t.Context(), `INSERT INTO users (id, provider, provider_user_id, login)
+		VALUES ($1, 'github', '2', 'existing')`, existingUser)
+	if err != nil {
+		t.Fatalf("insert existing user: %v", err)
+	}
+
+	_, err = conn.ExecContext(t.Context(), insertSession, existingUser)
+	if err != nil {
+		t.Fatalf("insert existing session: %v", err)
+	}
+
+	err = schema.Up(url)
+	if err != nil {
+		t.Fatalf("upgrade a version 2 database: %v", err)
+	}
+
+	var user, key string
+
+	err = conn.QueryRowContext(t.Context(), `SELECT user_id, key_id FROM user_sessions
+		WHERE id = '11111111-1111-4111-8111-111111111111'`).Scan(&user, &key)
+	if err != nil || user != existingUser || key != "k1" {
+		t.Fatalf("existing session after upgrade: user %q, key %q, error %v", user, key, err)
+	}
+
+	checkEntityOwners(t, conn)
+}
+
+func checkEntityOwners(t *testing.T, conn *sql.DB) {
+	t.Helper()
+
+	const (
+		first  = "33333333-3333-4333-8333-333333333333"
+		second = "44444444-4444-4444-8444-444444444444"
+		issue  = "issue"
+		repo   = "example/project"
+	)
+
+	_, err := conn.ExecContext(t.Context(), `INSERT INTO users (id, provider, provider_user_id, login)
+		VALUES ($1, 'github', '3', 'first'), ($2, 'github', '4', 'second')`, first, second)
+	if err != nil {
+		t.Fatalf("insert prospective owners: %v", err)
+	}
+
+	const insertOwner = `INSERT INTO entity_owners (entity_kind, repo, number, user_id) VALUES ($1, $2, $3, $4)`
+
+	for _, test := range []struct {
+		name, kind, repo, owner, constraint string
+		number                              int
+	}{
+		{"first owner", issue, repo, first, "", 1},
+		{"second owner for same issue", issue, repo, second, "entity_owners_entity_kind_repo_number_key", 1},
+		{"same number in another kind", "pull_request", repo, second, "", 1},
+		{"same number in another repo", issue, "example/other", second, "", 1},
+		{"another number in same repo", issue, repo, second, "", 2},
+		{"unknown owner", issue, repo, "00000000-0000-4000-8000-000000000000", "entity_owners_user_id_fkey", 3},
+		{"unknown kind", "comment", repo, first, "entity_owners_entity_kind_check", 3},
+		{"empty repo", issue, "", first, "entity_owners_repo_check", 3},
+		{"nonpositive number", issue, repo, first, "entity_owners_number_check", 0},
+	} {
+		_, err = conn.ExecContext(t.Context(), insertOwner, test.kind, test.repo, test.number, test.owner)
+		if test.constraint == "" {
+			if err != nil {
+				t.Fatalf("%s: insert owner: %v", test.name, err)
+			}
+
+			continue
+		}
+
+		var pqErr *pq.Error
+		if !errors.As(err, &pqErr) || pqErr.Constraint != test.constraint {
+			t.Errorf("%s: insert owner: error %v, want constraint %s", test.name, err, test.constraint)
+		}
+	}
+
+	_, err = conn.ExecContext(t.Context(), insertOwner, issue, repo, 3, nil)
+
+	var pqErr *pq.Error
+	if !errors.As(err, &pqErr) || pqErr.Code != "23502" || pqErr.Column != "user_id" {
+		t.Errorf("missing owner: error %v, want a not-null violation on user_id", err)
+	}
+
+	var timestamps int
+
+	err = conn.QueryRowContext(t.Context(), `SELECT count(*) FROM pg_attribute a
+		JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+		WHERE a.attrelid = 'entity_owners'::regclass AND a.attname IN ('created_at', 'updated_at')
+		AND a.atttypid = 'timestamptz'::regtype AND a.attnotnull AND pg_get_expr(d.adbin, d.adrelid) = 'now()'`,
+	).Scan(&timestamps)
+	if err != nil || timestamps != 2 {
+		t.Errorf(
+			"owner timestamps: %d matching columns, error %v, want 2 timestamptz NOT NULL DEFAULT now()",
+			timestamps,
+			err,
+		)
 	}
 }
 
