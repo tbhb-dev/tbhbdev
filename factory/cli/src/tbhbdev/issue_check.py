@@ -32,6 +32,16 @@ _HELD_READINESS = frozenset({"Parked", "Needs info"})
 _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 
 
+def titled_draft(title: str, body: str) -> str:
+    """Return the issue text with one title, as `issue create` checks it.
+
+    A body that keeps the draft's own heading already has its title.
+    """
+    if body.lstrip().startswith("# "):
+        return body
+    return f"# {title}\n\n{body}"
+
+
 def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
     """Lint issue text with optional YAML frontmatter."""
     try:
@@ -283,7 +293,7 @@ def _evaluate(
     if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     body = (raw_body or "").rstrip()
-    lint = lint_draft(f"# {issue['title']}\n\n{body}", kind, schemas)
+    lint = lint_draft(titled_draft(issue["title"], body), kind, schemas)
     findings = [
         CheckFinding(f.code, vet.section(f), "error", f.message) for f in lint.refusals
     ]

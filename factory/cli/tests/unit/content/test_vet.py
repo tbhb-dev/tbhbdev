@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import cue_runtime
+from tbhbdev import cue_runtime, issue_check
 from tbhbdev.content import issue_client, vet
 from tbhbdev.content.issue.edit import IssueEdit, _patch_sections, edit_issue
 from tbhbdev.content.issue_client import IssueRef
@@ -410,6 +410,16 @@ def test_lint_draft_per_type(kind: str) -> None:
     ).refusals
     assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
     assert vet.section(finding) == "metadata"
+
+
+def test_a_posted_plan_body_passes_the_live_check_with_or_without_its_heading() -> None:
+    _, body = parse_frontmatter(
+        (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
+    )
+    title = "Sequence the report rollout"
+    for posted in (body, body.split("\n", 2)[2]):
+        draft = issue_check.titled_draft(title, posted)
+        assert issue_check.lint_draft(draft, "plan", SCHEMAS).refusals == ()
 
 
 def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:

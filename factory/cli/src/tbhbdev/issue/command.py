@@ -266,7 +266,7 @@ def _read(source: str) -> tuple[str, str | None]:
     if (ref := read.qualified_ref(source)) is None:
         return Path(source).read_text(encoding="utf-8"), None
     issue = GitHubClient().rest("GET", ref.path)
-    text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
+    text = issue_check.titled_draft(issue["title"], issue.get("body") or "")
     return text, issue_check.issue_type_name(issue)
 
 
