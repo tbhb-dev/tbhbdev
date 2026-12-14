@@ -210,10 +210,11 @@ class IssueJournal:
             secrets.token_hex(16),
             revisions,
             pending_steps=tuple(steps),
+            status="pending" if steps else "completed",
         )
         yield rec
         self._save_receipt(rec)
-        if key is not None:
+        if key is not None and steps:
             state.update(active_request_id=spec.request_id, pending_steps=list(steps))
             self._save(key, state)
 
@@ -305,7 +306,7 @@ def write_request(
     issue_ids = sorted(endpoint.issue_id for endpoint in refs)
     with journal.lock_ids([f"request:{active.request_id}", *issue_ids]):
         with journal.reservation(digest, steps, ref.issue_id) as receipt:
-            if receipt.pending_steps:
+            if receipt.pending_steps or journal.receipt(active.request_id) is None:
                 validate(receipt.pending_steps)
         yield journal, receipt
 

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content.issue.journal import IssueJournal
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -72,3 +73,102 @@ def test_github_title_update_lints_scans_and_patches(
     audit.assert_called_once()
     ref, verb, result = audit.call_args.args
     assert (ref.path, verb, result) == (path, "update", "pass")
+
+
+def test_reopen_resumes_after_github_applies_the_patch(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
+    api.rest.side_effect = [
+        {"state": "closed", "version": 1},
+        TimeoutError("lost reply"),
+    ]
+    argv = [
+        "issue",
+        "reopen",
+        "example/demo#2",
+        "--request-id",
+        "retry",
+        "--if-version",
+        "1",
+    ]
+    assert cli.main(argv) == 2
+    assert "request ID retry" in capsys.readouterr().err
+    pending = IssueJournal().receipt("retry")
+    assert pending is not None
+    assert pending.pending_steps == ("reopen_issue",)
+
+    updated = {"state": "open", "version": 2}
+    api.rest.reset_mock(side_effect=True)
+    api.rest.return_value = updated
+    assert cli.main(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    receipt = result["receipt"]
+    assert (receipt["completed_steps"], receipt["pending_steps"]) == (
+        ["reopen_issue"],
+        [],
+    )
+    assert (result["issue"], receipt["opaque_marker"]) == (
+        updated,
+        pending.opaque_marker,
+    )
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out) == result
+    assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_transition_previews_and_returns_a_durable_receipt(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.rest.return_value = {
+        "state": "open",
+        "node_id": "I1",
+        "visibility": "private",
+        "full_name": "example/demo",
+        "id": 3,
+    }
+    field = {
+        "id": "F1",
+        "name": "Work status",
+        "options": [{"name": "Backlog", "id": "B"}],
+    }
+    api.graphql.return_value = {
+        "data": {"organization": {"issueFields": {"nodes": [field]}}}
+    }
+    argv = [
+        "issue",
+        "transition",
+        "example/demo#2",
+        "--reason",
+        "Plan later",
+        "--request-id",
+        "req",
+    ]
+    assert cli.main([*argv, "--status", "Done"]) == 64
+    capsys.readouterr()
+    argv += ["--status", "Backlog"]
+    assert cli.main([*argv, "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["dry_run"] is True
+    assert IssueJournal().receipt("req") is None
+    assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
+
+    assert cli.main(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    receipt = result["receipt"]
+    stored = IssueJournal().receipt("req")
+    assert stored is not None
+    assert (receipt["opaque_marker"], stored.completed_steps) == (
+        stored.opaque_marker,
+        ("set_work_status", "add_comment"),
+    )
+    assert receipt["data"]["comment_id"] == 3
+    api.rest.reset_mock()
+    api.graphql.reset_mock()
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out) == result
+    api.graphql.assert_not_called()
+    assert all(call.args[0] == "GET" for call in api.rest.call_args_list)

@@ -68,6 +68,7 @@ def test_issue_edit_calls_edit_issue(
         ["edit", "not-a-ref"],
         ["edit", "o/r#7", "--bogus"],
         ["edit", "o/r#7", "--section", "no-separator"],
+        ["edit", "o/r#7", "--request-id", " "],
     ],
 )
 def test_issue_edit_usage_errors(
@@ -261,6 +262,81 @@ def test_edit_issue_sections_fields_and_journal(
     with issue_journal.IssueJournal().request(req_id):
         assert edit_issue(ref, p3, client=replay)["version"] == 3
     assert (replay.patched, replay.mutations) == (False, [])
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize("checkpoint_lost", [False, True])
+def test_edit_cli_resumes_fields_after_the_title_patch(
+    capsys: pytest.CaptureFixture[str],
+    mocker: pytest_mock.MockerFixture,
+    checkpoint_lost: bool,
+) -> None:
+    ref = IssueRef("example", "demo", 7)
+    client = _EditClient({ref.path: _defect()})
+    mocker.patch(
+        "tbhbdev.content.issues.resolve_client", autospec=True, return_value=client
+    )
+    error = TimeoutError("lost reply")
+    interrupted = (
+        mocker.patch.object(
+            issue_journal.IssueJournal, "advance", autospec=True, side_effect=error
+        )
+        if checkpoint_lost
+        else mocker.patch.object(of, "set_org_fields", autospec=True, side_effect=error)
+    )
+    argv = [
+        "issue",
+        "edit",
+        ref.issue_id,
+        "--title",
+        "Export again",
+        "--if-version",
+        "1",
+    ]
+    argv += ["--request-id", "retry", "--field", "Work type=Planned"]
+    assert cli.main(argv) == 2
+    assert "request ID retry" in capsys.readouterr().err
+    journal = issue_journal.IssueJournal()
+    first = journal.receipt("retry")
+    assert first is not None
+    assert first.completed_steps == (() if checkpoint_lost else ("edit_issue",))
+    expected_pending = (
+        ("edit_issue", "set_org_fields") if checkpoint_lost else ("set_org_fields",)
+    )
+    assert first.pending_steps == expected_pending
+
+    mocker.stop(interrupted)
+    client.patched = False
+    assert cli.main(argv) == 0
+    receipt = json.loads(capsys.readouterr().out)["receipt"]
+    assert (receipt["status"], receipt["opaque_marker"]) == (
+        "completed",
+        first.opaque_marker,
+    )
+    assert receipt["completed_steps"] == ["edit_issue", "set_org_fields"]
+    assert not client.patched
+    assert len(client.mutations) == 1
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["receipt"] == receipt
+    assert len(client.mutations) == 1
+    assert cli.main([*argv, "--title", "Different"]) == 1
+    assert "reused with different input" in capsys.readouterr().err
+
+    argv = [
+        "issue",
+        "edit",
+        ref.issue_id,
+        "--title",
+        "Export again",
+        "--request-id",
+        "noop",
+    ]
+    assert cli.main(argv) == 0
+    noop = journal.receipt("noop")
+    assert noop is not None
+    assert (noop.status, noop.completed_steps) == ("completed", ())
+    assert cli.main([*argv[:-1], "blank", "--title", " "]) == 1
+    assert journal.receipt("blank") is None
 
 
 @pytest.mark.usefixtures("private_issue_scans")
