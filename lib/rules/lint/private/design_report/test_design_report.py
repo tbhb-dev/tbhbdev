@@ -9,6 +9,7 @@ from contextlib import chdir, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 from unittest import TestCase, main  # noqa: TID251
 
 from api import api_section
@@ -17,6 +18,9 @@ from metrics import measure, median_test_reach
 
 from design_report import main as run_report
 from design_report import read_tree, snapshot
+
+if TYPE_CHECKING:
+    from metrics import Report
 
 FIXTURES = Path(__file__).with_name("testdata")
 
@@ -312,6 +316,79 @@ class DesignReportTest(TestCase):
                 ("unlisted", "no reason", -1, ""),
                 ("unlisted", "none", 1, "21 "),
             ]
+
+    def test_go_dependency_allowance_covers_growth_of_an_existing_module(self) -> None:
+        base_modules = ["cedar", "old", "other", "shared"]
+        base_report: Report = {
+            "totals": {"direct_dependencies": 20, "transitive_dependencies": 448},
+            "dependencies": ["cedar", "other", "shared"],
+            "graph": {
+                "modules": base_modules,
+                "dependencies": {"cedar": ["old"]},
+            },
+            "modules": {},
+        }
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            (root / "dependency_allowance.json").write_text(
+                json.dumps(
+                    {
+                        "cedar": {"direct": 1, "transitive": 2, "reason": "policy"},
+                        "shared": {"direct": 1, "transitive": 1, "reason": "storage"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            base, head = root / "go-base.json", root / "go-head.json"
+            base.write_text(json.dumps(base_report), encoding="utf-8")
+            cases: tuple[tuple[list[str], list[str], list[str], str], ...] = (
+                (["json"], [], [], ""),
+                (["json", "codec"], [], [], ""),
+                (
+                    ["json", "codec", "types"],
+                    [],
+                    [],
+                    "451 transitive dependencies (ceiling 450)",
+                ),
+                (
+                    ["json"],
+                    ["json"],
+                    ["codec"],
+                    "450 transitive dependencies (ceiling 449)",
+                ),
+                (["other"], [], ["json"], "449 transitive dependencies (ceiling 448)"),
+                (["json", "codec", "types"], ["codec"], [], ""),
+            )
+            for cedar, shared, other, message in cases:
+                with self.subTest(cedar=cedar, shared=shared, other=other):
+                    added = set(cedar + shared + other).difference(base_modules)
+                    report: Report = {
+                        **base_report,
+                        "totals": {
+                            **base_report["totals"],
+                            "transitive_dependencies": 448 + len(added),
+                        },
+                        "graph": {
+                            "modules": [*base_modules, *sorted(added)],
+                            "dependencies": {
+                                "cedar": ["old", *cedar],
+                                "other": other,
+                                "shared": shared,
+                            },
+                        },
+                    }
+                    head.write_text(json.dumps(report), encoding="utf-8")
+                    errors = StringIO()
+                    with (
+                        chdir(root),
+                        redirect_stdout(StringIO()),
+                        redirect_stderr(errors),
+                    ):
+                        status = run_report([tmp, tmp, "--go", str(base), str(head)])
+                    assert status == bool(message)
+                    assert errors.getvalue().strip() == message
 
     def test_go_major_version_bump_needs_no_justification(self) -> None:
         template = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))

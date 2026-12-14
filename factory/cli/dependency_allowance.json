@@ -1,8 +1,8 @@
 {
   "github.com/cedar-policy/cedar-go": {
     "direct": 1,
-    "transitive": 1,
-    "reason": "Standalone PR admission asks a Cedar policy decision point instead of hand-written approval logic; the module brings 1 direct and 1 transitive dependency (golang.org/x/exp) over the base, measured with gometrics."
+    "transitive": 2,
+    "reason": "Standalone PR admission asks a Cedar policy decision point instead of hand-written approval logic; the module brings 1 direct and 1 transitive dependency (golang.org/x/exp) over the base, measured with gometrics. v1.9.4 adds github.com/go-json-experiment/json, used by Cedar's production code."
   },
   "github.com/golang-migrate/migrate/v4": {
     "direct": 3,

@@ -86,8 +86,9 @@ def require_dependencies(report: Report, path: str) -> None:
 def read_allowance(path: Path) -> Allowance:
     """Read the reviewed config of per-module dependency allowances.
 
-    It maps a module to the `direct` and `transitive` dependencies that adding
-    the module may bring, and the `reason` it is worth them.
+    It maps a module to the `direct` and `transitive` dependencies it may bring,
+    and the `reason` it is worth them. An existing module can use its transitive
+    allowance for modules newly reachable from it and new to the workspace.
     """
     allowance: Allowance = json.loads(path.read_text(encoding="utf-8"))
     for name, entry in allowance.items():
@@ -97,32 +98,64 @@ def read_allowance(path: Path) -> Allowance:
     return allowance
 
 
+def transitive_growth_allowance(
+    base: Report, head: Report, existing: set[str], allowance: Allowance
+) -> int:
+    base_graph, head_graph = base.get("graph"), head.get("graph")
+    if base_graph is None or head_graph is None:
+        return 0
+    new = set(head_graph["modules"]).difference(base_graph["modules"])
+    dependencies = head_graph["dependencies"]
+    claims: list[list[str]] = []
+    for name in sorted(existing & allowance.keys()):
+        candidates = sorted(new.intersection(dependencies.get(name, ())))
+        limit = int(allowance[name]["transitive"])
+        claims.extend([candidates] * min(limit, len(candidates)))
+
+    # Match each allowance slot to a distinct new module. Reassign a shared
+    # module when its current slot can cover another candidate instead.
+    assigned: dict[str, int] = {}
+
+    def assign(slot: int, seen: set[str]) -> bool:
+        for name in claims[slot]:
+            if name in seen:
+                continue
+            seen.add(name)
+            if name not in assigned or assign(assigned[name], seen):
+                assigned[name] = slot
+                return True
+        return False
+
+    return sum(assign(slot, set()) for slot in range(len(claims)))
+
+
 def dependency_failures(
     base: Report,
     head: Report,
     body: str | None,
     allowance: Allowance,
 ) -> list[str]:
-    added = sorted(
-        set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
-    )
+    previous = set(base.get("dependencies", ()))
+    current = set(head.get("dependencies", ()))
+    added = current - previous
     failures = []
     for metric, unit, target, key in DEPENDENCY_BUDGETS:
-        # A listed module that the head adds may bring its counts on top of
-        # the base; any other growth keeps the target or the base count.
-        extra = sum(int(allowance[name][key]) for name in added if name in allowance)
+        extra = sum(int(allowance[name][key]) for name in added & allowance.keys())
+        if key == "transitive":
+            extra += transitive_growth_allowance(
+                base, head, current & previous, allowance
+            )
         ceiling = max(target, base["totals"][metric] + extra)
         if (count := head["totals"][metric]) > ceiling:
             failures.append(f"{count} {unit} (ceiling {ceiling})")
     if body is not None:
         # A new major-version path of a module already in the base is a bump,
         # which Renovate makes without a body to hold a justification line.
-        known = {MAJOR_VERSION.sub("", name) for name in base.get("dependencies", ())}
-        new = set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
-        added = sorted(n for n in new if MAJOR_VERSION.sub("", n) not in known)
+        known = {MAJOR_VERSION.sub("", name) for name in previous}
+        unrecognized = sorted(n for n in added if MAJOR_VERSION.sub("", n) not in known)
         failures.extend(
             f"{name} is a new dependency without a justification line"
-            for name in unjustified(added, body)
+            for name in unjustified(unrecognized, body)
         )
     return failures
 
