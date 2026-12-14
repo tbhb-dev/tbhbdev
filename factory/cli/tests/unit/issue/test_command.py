@@ -8,6 +8,8 @@ import pytest
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cli, issue_import
+from tbhbdev.content.issue import link_edges
+from tbhbdev.content.issue_client import Client, IssueRef
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -267,6 +269,22 @@ blocked-by: change
         ("change", "blocked-by cycle"),
         ("problem", "blocked-by cycle"),
     ]
+
+
+@pytest.mark.parametrize("type_", ["Change", "Problem", "Decision"])
+def test_issue_blocker_is_satisfied_only_when_closed(
+    type_: str, mocker: MockerFixture
+) -> None:
+    blocker = IssueRef("example", "demo", 7)
+    client = mocker.create_autospec(Client, instance=True)
+    client.rest.side_effect = [
+        {"type": {"name": type_}, "state": "open"},
+        {"type": {"name": type_}, "state": "closed"},
+    ]
+
+    assert link_edges.satisfied(client, blocker) is False
+    assert link_edges.satisfied(client, blocker) is True
+    assert client.rest.call_args_list == [mocker.call("GET", blocker.path)] * 2
 
 
 @pytest.mark.parametrize("type_", ["Change", "Problem", "Decision"])
