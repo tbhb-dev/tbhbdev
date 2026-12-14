@@ -9,10 +9,10 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import link_git, write_fake
 
 from tbhbdev.install import go_asset, next_binary
 from tbhbdev.testing.builders.install_world import World, make_repo
+from tbhbdev.testing.fixtures.fake_tool import link_git, write_fake
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

@@ -14,7 +14,6 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import preparation
 
 from tbhbdev.agent import process_group, push, rescue, runfiles
@@ -31,6 +30,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
     run_request,
 )
+from tbhbdev.testing.fixtures.fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 
 BRANCH = "agent/example"
 REF = f"refs/heads/{BRANCH}"

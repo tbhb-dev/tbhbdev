@@ -24,11 +24,11 @@ from pathlib import Path
 from typing import NoReturn, cast
 
 import pytest
-from fake_tool import pythonpath, write_fake
 
 from tbhbdev import userconfig
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures.fake_tool import pythonpath, write_fake
 
 EXECVE = os.execve
 SRC = Path(gh_shim.__file__).parents[2]

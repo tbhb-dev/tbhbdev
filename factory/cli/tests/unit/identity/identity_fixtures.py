@@ -17,7 +17,6 @@ lazy from collections.abc import Callable
 
 import pytest
 import yaml
-from fake_tool import pythonpath
 
 from tbhbdev.identity import (
     dispatcher,
@@ -41,6 +40,7 @@ from tbhbdev.testing.builders.identity import (
     document,
     make_receipt,
 )
+from tbhbdev.testing.fixtures.fake_tool import pythonpath
 lazy from tbhbdev.support.json import JSON
 
 SRC = Path(dispatcher.__file__).parents[2]

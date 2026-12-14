@@ -65,7 +65,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
-        "//factory/cli/tests:fake_tool",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
     ],

@@ -7,7 +7,6 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 # gazelle:resolve py host_launch_fixtures //factory/cli/tests:host_launch_fixtures
 # gazelle:resolve py agent_host_example //factory/cli/src/tbhbdev/testing/builders:agent_host_example
-# gazelle:resolve py fake_tool //factory/cli/tests:fake_tool
 # gazelle:resolve py host_fixtures //factory/cli/tests:host_fixtures
 # gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
 
@@ -184,8 +183,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",

@@ -13,15 +13,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from fake_tool import PR_ORIGIN as ORIGIN
-from fake_tool import (
-    PRIVATE_CONFIG,
-    RULES_BEYOND_ONE,
-    link_git,
-    write_fake,
-    write_private_config,
-    write_test_hooks,
-)
 
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import ancestry
@@ -34,6 +25,15 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.testing.builders.pr_draft_samples import BASE
 from tbhbdev.testing.cue import CUE, use_cue
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
+from tbhbdev.testing.fixtures.fake_tool import (
+    PRIVATE_CONFIG,
+    RULES_BEYOND_ONE,
+    link_git,
+    write_fake,
+    write_private_config,
+    write_test_hooks,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

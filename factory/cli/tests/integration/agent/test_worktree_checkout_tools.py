@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 
 import pytest
-from fake_tool import write_fake
 
 from tbhbdev.agent import worktree_checkout
 from tbhbdev.testing.builders.agent_host_example import (
@@ -14,6 +13,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
     run_request,
 )
+from tbhbdev.testing.fixtures.fake_tool import write_fake
 
 
 def pinned_ruff_checkout(

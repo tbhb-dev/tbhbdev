@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 
 import pytest
-from fake_tool import pr_git_baseline as pr_git_baseline  # noqa: PLC0414
 
 from tbhbdev import plugins
+from tbhbdev.testing.fixtures.fake_tool import pr_git_baseline as pr_git_baseline  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

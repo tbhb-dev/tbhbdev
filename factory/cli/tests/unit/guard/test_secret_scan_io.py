@@ -10,10 +10,14 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from fake_tool import PRIVATE_CONFIG, write_fake, write_private_config
 
 import tbhbdev
 from tbhbdev.guard import scan_config_path, secret_scan
+from tbhbdev.testing.fixtures.fake_tool import (
+    PRIVATE_CONFIG,
+    write_fake,
+    write_private_config,
+)
 
 # A committed config with one rule of its own and none of gitleaks' defaults,
 # so each finding below comes from exactly one of the two configs.

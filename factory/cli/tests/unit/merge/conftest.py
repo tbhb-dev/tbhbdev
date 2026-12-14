@@ -11,16 +11,16 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import (
+from unit.merge.fake_github import COG, GH, GITLEAKS, Tools, amend, queue_data
+
+from tbhbdev.testing.builders.merge_examples import SECTIONS
+from tbhbdev.testing.fixtures.fake_tool import (
     PRIVATE_CONFIG,
     RULES_BEYOND_ONE,
     link_git,
     write_private_config,
     write_test_hooks,
 )
-from unit.merge.fake_github import COG, GH, GITLEAKS, Tools, amend, queue_data
-
-from tbhbdev.testing.builders.merge_examples import SECTIONS
 
 if TYPE_CHECKING:
     from pathlib import Path
