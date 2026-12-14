@@ -7,7 +7,7 @@ import pytest
 
 from tbhbdev import cli
 from tbhbdev.content.issue.journal import IssueJournal
-from tbhbdev.content.issues import IssueRef, close_issue
+from tbhbdev.content.issues import IssueRef, close_issue, set_closed_done
 from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.testing.fakes.native_status import status_reply
 
@@ -321,6 +321,17 @@ def test_close_sets_done_and_reads_back_org_and_project_status(
         2 if failure == "stale read-back" else 1,
         2 if failure == "lost reply" else 1,
     )
+
+
+def test_set_closed_done_sets_the_status_of_an_issue_closed_elsewhere(
+    mocker: MockerFixture,
+) -> None:
+    github = CloseGitHub("")
+    api = mocker.Mock()
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    set_closed_done(api, IssueRef("example", "demo", 2))
+    assert (github.status, github.status_writes) == ("Done", 1)
 
 
 @pytest.mark.usefixtures("private_issue_scans")
