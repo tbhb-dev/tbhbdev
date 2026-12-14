@@ -39,8 +39,7 @@ def test_launch_version_is_read_from_the_harness_binary(
 
 
 def test_launch_version_ignores_a_missing_binary(tmp_path: Path) -> None:
-    missing = str(tmp_path / "absent")
-    assert host_harness.launch_version(missing) == {}
+    assert host_harness.launch_version(str(tmp_path / "absent")) == {}
 
 
 @pytest.mark.parametrize(
@@ -71,6 +70,7 @@ def test_review_without_session_or_version_refuses_to_post(
 ) -> None:
     harness, model, slug = configuration
     commit = "a" * 40
+    claude = "primary" if harness is Harness.CLAUDE else None
     run = make_run(
         tmp_path,
         profile="review",
@@ -79,48 +79,33 @@ def test_review_without_session_or_version_refuses_to_post(
         harness=harness.value,
         model=model,
         timeout=60,
-        claude_profile="primary" if harness is Harness.CLAUDE else None,
+        claude_profile=claude,
     )
-    worktree = runfiles.private_dir(run.home / "worktree")
-    prepared = state.Prepared(
-        RunPaths(
-            str(run.home),
-            str(worktree),
-            str(run.tmpdir),
-            str(runfiles.private_dir(run.tmpdir.parent / "codex")),
-            str(run.tmpdir / "audit"),
-        ),
-        credentials.Delivery({}, None, claude_profile=None),
-        None,
-    )
-    workspace = Path(prepared.paths.worktree)
-    records = workspace / ".git" / "tbhbdev-state"
+    h, t = str(run.home), str(run.tmpdir)
+    w = str(runfiles.private_dir(run.home / "worktree"))
+    c = str(runfiles.private_dir(run.tmpdir.parent / "codex"))
+    paths = RunPaths(h, w, t, c, str(run.tmpdir / "audit"))
+    delivery = credentials.Delivery({}, None, claude_profile=None)
+    prepared = state.Prepared(paths, delivery, None)
+    records = Path(prepared.paths.worktree) / ".git" / "tbhbdev-state"
     sessions = records / "sessions"
     sessions.mkdir(parents=True)
-    run_hash = sha256_64(run.files.name)
-    root = sha256_64("session")
+    run_hash, root = sha256_64(run.files.name), sha256_64("session")
     if changes is not None:
-        record = {
-            "run": run_hash,
-            "root": root,
-            "harness": f"{slug}:1.2.3",
-        }
+        record = {"run": run_hash, "root": root, "harness": f"{slug}:1.2.3"}
         record.update({key: value.format(slug=slug) for key, value in changes.items()})
         (sessions / f"{hx(root)}.json").write_text(json.dumps(record))
     (records / "review-7.md").write_text(
         f"---\npr: 7\ncommit_id: '{commit}'\nevent: COMMENT\n---\n\n"
-        "## Summary\n\nThe tests cover the change.\n\n"
-        "## Verification\n\n- Read the diff.\n"
+        "## Summary\n\nOk.\n\n## Verification\n\n- Read.\n"
     )
     run.files.write("out.final", f"Review complete.\nVERDICT: GO {commit}\n")
 
     def unexpected_call(*_args: object, **_kwargs: object) -> None:
         pytest.fail("review posting tried to request a token or call GitHub")
 
-    mocker.patch.object(
-        credentials, "review_post_token", side_effect=unexpected_call, autospec=True
-    )
-    mocker.patch.object(httpx2, "request", side_effect=unexpected_call, autospec=True)
+    for target, name in ((credentials, "review_post_token"), (httpx2, "request")):
+        mocker.patch.object(target, name, side_effect=unexpected_call, autospec=True)
     expected = f"{reason.format(slug=slug)} for run {run.files.name} ({run_hash})"
     assert not review_post.posted(run, prepared)
     assert run.files.path("log").read_text() == f"review not posted: {expected}\n"
