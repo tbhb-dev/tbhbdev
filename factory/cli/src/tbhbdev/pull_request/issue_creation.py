@@ -256,6 +256,35 @@ def _check_payload(
     return parent, values, status
 
 
+def _link_blockers(
+    ref: IssueRef,
+    args: argparse.Namespace,
+    context: tuple[GitHubClient, str, issue_journal.IssueJournal | None],
+    receipt: Json | None,
+) -> None:
+    journal = context[2]
+    request_id = receipt["request_id"] if receipt is not None else None
+    blockers = [close.issue_ref(raw, args.repo) for raw in args.blocked_by]
+    legacy = f"{request_id}:blocker"
+    # The issue admits one pending journal request at a time, so an old receipt
+    # for the last blocker must finish before any other blocker is written.
+    legacy_first = (
+        journal is not None and journal.receipt(legacy) is not None and bool(blockers)
+    )
+    if legacy_first:
+        blockers.insert(0, blockers.pop())
+    for index, blocker in enumerate(blockers):
+        _link_created_issue(
+            (ref, blocker),
+            "blocker",
+            context,
+            receipt,
+            legacy_candidate=legacy_first and index == 0,
+        )
+    if args.blocked_by:
+        _finish(receipt, "link_blocker")
+
+
 def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     caller = "tbhbdev issue create"
     if args.reason is not None:
@@ -294,25 +323,7 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
         _finish(receipt, "set_fields")
         _verify_fields(api, ref, values, (project, current["node_id"]), status)
         _finish(receipt, "read_back")
-    blockers = [close.issue_ref(blocked_by, repo) for blocked_by in args.blocked_by]
-    legacy = f"{request_id}:blocker"
-    # The issue admits one pending journal request at a time, so an old receipt
-    # for the last blocker must finish before any other blocker is written.
-    if journal is not None and journal.receipt(legacy) is not None and blockers:
-        blockers.insert(0, blockers.pop())
-        legacy_first = True
-    else:
-        legacy_first = False
-    for index, blocker in enumerate(blockers):
-        _link_created_issue(
-            (ref, blocker),
-            "blocker",
-            link_context,
-            receipt,
-            legacy_candidate=legacy_first and index == 0,
-        )
-    if args.blocked_by:
-        _finish(receipt, "link_blocker")
+    _link_blockers(ref, args, link_context, receipt)
 
 
 def _field(raw: str) -> tuple[str, str]:
