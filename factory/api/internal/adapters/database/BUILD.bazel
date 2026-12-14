@@ -23,12 +23,16 @@ go_library(
 
 go_test(
     name = "database_test",
+    srcs = ["database_test.go"],
+    visibility = ["//factory/api:__pkg__"],
+    deps = [":database"],
+)
+
+go_test(
+    name = "receipts_test",
     size = "large",
     timeout = "long",
-    srcs = [
-        "database_test.go",
-        "receipts_test.go",
-    ],
+    srcs = ["receipts_test.go"],
     data = ["//factory/db/internal/schema:migrations"],
     tags = ["requires-network"],
     visibility = ["//factory/api:__pkg__"],
