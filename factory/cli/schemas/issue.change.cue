@@ -30,9 +30,12 @@ package content
 			"work-type"?: #WorkType
 			priority?:    #Priority
 			source?:      #Source
+			// Who approved the change, and whether it can be undone.
+			authority?:    #Authority
+			reversibility: *"Reversible" | #Reversibility
 		})
-		assignees: [...string]
-		parent?: #IssueRef
+		assignees:   [...string]
+		parent?:     #IssueRef
 		blocked_by?: [...#BlockerRef]
 		relates_to?: [...#IssueRef]
 	})
@@ -42,7 +45,7 @@ package content
 		source: characters: <=2200
 	}
 
-	_order: ["title", "context", "class", "risk", "change", "plan", "rollback", "verification", "approver", "related"]
+	_order:     ["title", "context", "class", "risk", "change", "plan", "rollback", "verification", "approver", "related"]
 	blockOrder: [for k in _order if blocks[k] != _|_ {k}]
 	blocks: close({
 		title: #IssueTitle
@@ -86,7 +89,7 @@ package content
 				codeLines: <=10
 			}
 		}
-		rollback: #IssueTextSection & {
+		rollback?: #IssueTextSection & {
 			heading: "Rollback"
 			metrics: {
 				visible: words:     >=3 & <=80
@@ -112,4 +115,12 @@ package content
 		}
 		related?: #RelatedSection
 	})
+
+	// Reversible changes require rollback steps.
+	if metadata.fields.reversibility == "Reversible" {
+		blocks: rollback!: _
+	}
+	if metadata.fields.reversibility == "Irreversible" {
+		blocks: rollback?: error("Omit the Rollback section for an Irreversible Change.")
+	}
 }
