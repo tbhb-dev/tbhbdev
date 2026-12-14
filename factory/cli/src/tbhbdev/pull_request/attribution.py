@@ -210,15 +210,8 @@ def description(
     env: Mapping[str, str],
     found: Sequence[tuple[str, str]],
     opened_by: str | None = None,
-    note: str | None = None,
 ) -> str:
-    """Render the description using the posting session's attribution.
-
-    ``note``, when the description lacks it, is added as a paragraph of its own
-    before the trailers.
-    """
-    if note and note not in checked.rendered:
-        checked = replace(checked, rendered=[*checked.rendered, "", note])
+    """Render the description using the posting session's attribution."""
     posting = posting_value(env)
     values = [value for _, value in found] + ([posting] if posting else [])
     runs = recorded_runs(values)
