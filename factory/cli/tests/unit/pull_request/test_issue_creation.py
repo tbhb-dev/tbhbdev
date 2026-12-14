@@ -712,7 +712,7 @@ def test_create_dry_run_checks_a_markdown_plan_draft(
     args = [*create_args[:-1], "--dry-run"]
     args[1] = "--type=Plan"
     assert issue_creation.main(args, _PROG) == 0
-    lint.assert_called_once_with("# Sequence the rollout\n", "plan")
+    lint.assert_called_once_with("# Sequence the rollout\n", "plan", metadata=None)
     assert "POST /issues" not in github.calls
 
 

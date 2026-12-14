@@ -72,7 +72,9 @@ def lint_draft(
         # which a retitle leaves stale, so the body keeps exactly one H1.
         heading = _LEADING_H1.match(body)
         body = f"{title_line}\n\n{body[heading.end() :] if heading else body}"
-    return vet.lint(body, kind, schemas, metadata=metadata if check_metadata else None)
+    return vet.lint(
+        body, kind, schemas, metadata=metadata, check_metadata=check_metadata
+    )
 
 
 @dataclass(frozen=True)

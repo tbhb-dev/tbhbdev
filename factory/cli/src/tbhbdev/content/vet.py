@@ -273,19 +273,26 @@ def section(finding: Finding) -> str:
     return rest.partition(".")[0] if top == "blocks" else top or "draft"
 
 
+def _reversibility(metadata: JSON | None) -> object:
+    fields = metadata.get("fields") if isinstance(metadata, dict) else None
+    return fields.get("reversibility") if isinstance(fields, dict) else None
+
+
 def lint(
     body: str,
     kind: str,
     schemas: Path = SCHEMAS,
     *,
     metadata: JSON | None = None,
+    check_metadata: bool = True,
 ) -> CheckResult:
     """Check a rendered issue body and optional metadata against its type's schema.
 
-    Metadata gets the full type check. Without it only the title, sections
-    and size limits are checked. The parent's type is not known here, so that
-    rule is left to the writer. Nothing outside the inputs and the schema
-    files is read.
+    Metadata gets the full type check. Without it, or with `check_metadata`
+    off, only the title, sections and size limits are checked; the metadata
+    still tells a Change's rollback rule whether the change is reversible. The
+    parent's type is not known here, so that rule is left to the writer. Nothing
+    outside the inputs and the schema files is read.
     """
     try:
         draft = normalize(
@@ -293,11 +300,16 @@ def lint(
         )
     except (Refused, ValueError) as exc:
         return CheckResult((Finding("draft", "", str(exc)),))
-    if metadata:
+    if metadata and check_metadata:
         result = check(draft, schemas)
     else:
         variant = SCHEMAS / f"issue.{kind}.cue"
         body_schema = "_IncidentBody" if kind == "incident" else _BODY
+        if kind == "change" and _reversibility(metadata) == "Irreversible":
+            variant_type = (
+                '#Variant & {metadata: fields: reversibility: "Irreversible"}'
+            )
+            body_schema = _BODY.replace("#Variant", f"({variant_type})")
         result = check(draft, schemas, variant_schema=variant, definition=body_schema)
     return CheckResult(
         tuple(f for f in result.refusals if f.code != "parent-type"), result.warnings

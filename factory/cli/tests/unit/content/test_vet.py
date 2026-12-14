@@ -469,6 +469,16 @@ def test_a_plan_with_only_relates_to_frontmatter_passes_the_live_check() -> None
     assert live.refusals == ()
 
 
+def test_a_filed_irreversible_change_passes_the_live_check_without_rollback() -> None:
+    text = (TESTDATA / "change" / "irreversible.valid.md").read_text(encoding="utf-8")
+    title = "Rotate the edge certificate on the proxy"
+    for posted in (text, text.replace("\n", "\r\n")):
+        result = issue_check.lint_draft(
+            posted, "change", SCHEMAS, title=title, check_metadata=False
+        )
+        assert [(f.path, f.message) for f in result.refusals] == []
+
+
 def test_a_retitled_chore_fails_on_its_title_not_its_retained_heading() -> None:
     posted = "# Retire the legacy report exporter\n\nRemove the exporter."
     result = issue_check.lint_draft(posted, "chore", SCHEMAS, title="Retire it")

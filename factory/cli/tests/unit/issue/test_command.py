@@ -256,7 +256,12 @@ def fake_lint(
     calls: list[tuple[str, str, object, object]] = []
 
     def lint(
-        body: str, kind: str, schemas: object, *, metadata: object = None
+        body: str,
+        kind: str,
+        schemas: object,
+        *,
+        metadata: object = None,
+        **_: object,
     ) -> SimpleNamespace:
         calls.append((body, kind, schemas, metadata))
         return SimpleNamespace(refusals=refusals, warnings=warnings)
@@ -376,7 +381,7 @@ def test_lint_checks_a_filed_issue_without_its_metadata(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert cli.main(["issue", "lint", "o/r#7"]) == 0
-    assert calls[0][3] is None
+    assert calls[0][3] == {"relates_to": ["o/r#3"]}
     draft = tmp_path / "draft.md"
     draft.write_text(body, encoding="utf-8")
     assert cli.main(["issue", "lint", str(draft), "--type", "plan"]) == 0
