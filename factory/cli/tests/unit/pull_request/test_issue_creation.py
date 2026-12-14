@@ -267,10 +267,9 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
     args += ["--field", "Priority=High", "--status", "Parked"]
     assert issue_creation.main(args, _PROG) == 0
     receipt = _receipt(capsys)
-    assert receipt["status"] == "completed"
+    assert (receipt["status"], receipt["pending_steps"]) == ("completed", [])
     assert receipt["id"] == receipt["request_id"] == _REQUEST
     assert receipt["issue_id"] == f"{_REPO}#7"
-    assert receipt["pending_steps"] == []
     assert " ".join(cast("list[str]", receipt["completed_steps"])) == (
         "create_issue add_to_work verify_issue link_parent set_fields read_back "
         "link_blocker"
@@ -327,8 +326,7 @@ def test_feature_create_links_the_parent_and_sets_fields_without_work_status(
     assert result == 0, output.err
 
     receipt = json.loads(output.out)
-    assert receipt["status"] == "completed"
-    assert receipt["pending_steps"] == []
+    assert (receipt["status"], receipt["pending_steps"]) == ("completed", [])
     assert github.issue["parent_issue_url"] == (
         f"https://api.github.com/repos/{_REPO}/issues/2645"
     )
@@ -365,8 +363,7 @@ def test_create_refuses_an_issue_with_a_mismatched_title(
     captured = capsys.readouterr()
     receipt = json.loads(captured.out)
     assert captured.err == "GitHub issue verification failed for title\n"
-    assert receipt["status"] == "pending"
-    assert receipt["issue_id"] == f"{_REPO}#7"
+    assert (receipt["issue_id"], receipt["status"]) == (f"{_REPO}#7", "pending")
     assert receipt["completed_steps"] == ["create_issue", "add_to_work"]
     assert receipt["pending_steps"] == ["verify_issue", "set_fields", "read_back"]
     assert not github.values
@@ -402,8 +399,7 @@ def test_create_stays_pending_when_issue_verification_fails(
     assert issue_creation.main(create_args, _PROG) == 1
     captured = capsys.readouterr()
     receipt = json.loads(captured.out)
-    assert receipt["issue_id"] == f"{_REPO}#7"
-    assert receipt["status"] == "pending"
+    assert (receipt["issue_id"], receipt["status"]) == (f"{_REPO}#7", "pending")
     assert receipt["completed_steps"] == ["create_issue", "add_to_work"]
     assert receipt["pending_steps"] == ["verify_issue", "set_fields", "read_back"]
     assert f"GitHub issue verification failed for {mismatch}" in captured.err
@@ -465,8 +461,7 @@ def test_create_stays_pending_when_the_read_back_differs(
     assert issue_creation.main(create_args, _PROG) == 1
     captured = capsys.readouterr()
     receipt = json.loads(captured.out)
-    assert receipt["status"] == "pending"
-    assert receipt["pending_steps"] == ["read_back"]
+    assert (receipt["status"], receipt["pending_steps"]) == ("pending", ["read_back"])
     assert f"read-back failed for {mismatch}" in captured.err
 
 
@@ -539,13 +534,17 @@ def test_resumed_create_finishes_a_link_journaled_under_the_old_key(
     assert keys == [f"{_REQUEST}:parent"]
 
 
-@pytest.mark.usefixtures("github")
 def test_resumed_create_binds_the_old_blocker_key_to_the_last_blocker(
     create_args: list[str],
+    github: FakeGitHub,
     mocker: MockerFixture,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    # An earlier CLI left a pending blocker receipt before any status write.
+    github.fail_set = True
+    assert issue_creation.main(create_args, _PROG) == 1
+    capsys.readouterr()
     journal = issue_journal.IssueJournal(root=tmp_path / "journal")
     steps = ("resolve_endpoint", "link_dependency")
     with journal.request(f"{_REQUEST}:blocker"):
@@ -569,34 +568,6 @@ def test_resumed_create_binds_the_old_blocker_key_to_the_last_blocker(
     assert issue_creation.main([*args, "--json"], _PROG) == 0
     assert _receipt(capsys)["pending_steps"] == []
     assert keys == [f"{_REQUEST}:blocker", f"{_REQUEST}:blocker:example/demo#5"]
-
-
-def test_resumed_create_finishes_a_pending_old_blocker_before_the_status(
-    create_args: list[str],
-    github: FakeGitHub,
-    mocker: MockerFixture,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    github.fail_set = True
-    assert issue_creation.main(create_args, _PROG) == 1
-    capsys.readouterr()
-    journal = issue_journal.IssueJournal(root=tmp_path / "journal")
-    steps = ("resolve_endpoint", "link_dependency")
-    with journal.request(f"{_REQUEST}:blocker"):
-        old = journal.reserve("digest", steps, f"{_REPO}#7")
-
-    def write(*_args: object, **_kwargs: object) -> None:
-        receipt = old
-        for step in steps:
-            receipt = journal.advance(receipt, step, f"{_REPO}#7")
-
-    mocker.patch(
-        "tbhbdev.content.issues.link_dependency", autospec=True, side_effect=write
-    )
-    args = [*create_args, "--blocked-by", "example/demo#5", "--json"]
-    assert issue_creation.main(args, _PROG) == 0
-    assert _receipt(capsys)["pending_steps"] == []
     assert github.issue_status == "Backlog"
 
 
