@@ -534,3 +534,42 @@ func TestPlanReplayWithIssueRouteIdle(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanReceiptsAfterCloseAreDroppedOnce(t *testing.T) {
+	t.Parallel()
+
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	parks := fakeParks{}
+	dispatcher := newDispatcher(temporal, parks, GitHubRules()...)
+
+	// The close reaches the live Plan workflow, which then ends.
+	closed := event(issuesEvent, issuePayload("closed", planIssueType, "I_plan99", 99))
+	if decision := dispatcher.Handle(t.Context(), closed, 1); !decision.Ack || len(temporal.calls) != 1 {
+		t.Fatalf("close: decision = %+v, calls = %+v", decision, temporal.calls)
+	}
+
+	// Later receipts find no workflow. Each is recorded once as a signal, dropped without a
+	// retry or a park, and never starts a second Plan workflow, as for a closed Issue.
+	for _, late := range []Event{
+		event(issuesEvent, issuePayload("closed", planIssueType, "I_plan99", 99)),
+		event(issuesEvent, issuePayload("reopened", planIssueType, "I_plan99", 99)),
+		event("issue_comment", issuePayload("created", planIssueType, "I_plan99", 99)),
+	} {
+		temporal.err, temporal.calls = ErrNotFound, []Call{}
+
+		decision := dispatcher.Handle(t.Context(), late, 1)
+		if !decision.Ack || decision.Delay != 0 || len(parks) != 0 {
+			t.Fatalf("%s: decision = %+v, parks = %v", late.Name, decision, parks)
+		}
+
+		if len(temporal.calls) != 1 {
+			t.Fatalf("%s: calls = %+v, want 1 call", late.Name, temporal.calls)
+		}
+
+		call := temporal.calls[0]
+		if call.WorkflowID != planWorkflowID || call.Signal != planEventSignal ||
+			call.WorkflowType != "" || call.RejectDuplicate {
+			t.Fatalf("%s: call = %+v, want one plan_event signal and no start", late.Name, call)
+		}
+	}
+}

@@ -742,6 +742,55 @@ func TestRecordIssueCycleTime(t *testing.T) {
 	}
 }
 
+// A Plan issue that closes, reopens and closes again records one cycle time, as a closed Task does.
+func TestRecordPlanIssueClosedAfterReopen(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	ledger := newLedger(nil)
+
+	consumer, err := recorder.New(provider.Meter("test"), ledger, ledger,
+		slog.New(slog.DiscardHandler), recorder.WithPlanEvents(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, action := range []string{closedState, "reopened", closedState} {
+		body, marshalErr := json.Marshal(map[string]any{
+			repositoryKey: map[string]string{fullNameKey: repositoryName},
+			actionKey:     action,
+			"issue": map[string]any{
+				"node_id":    "I_plan",
+				"created_at": "2026-12-12T10:00:00Z",
+				"closed_at":  "2026-12-21T10:00:00Z",
+				"type":       map[string]string{"name": "Plan"},
+			},
+		})
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+
+		err = consumer.Record(t.Context(), "issues", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got := issueCycleCount(t, reader); got != 1 {
+		t.Fatalf("issue cycle times recorded = %d, want 1", got)
+	}
+
+	byDelivery := collectCounters(t, reader)[eventsName]
+	if got := byDelivery["action=closed,event=issues,repository=example/widgets"]; got != 2 {
+		t.Errorf("close deliveries counted = %d, want 2", got)
+	}
+
+	if got := byDelivery["action=reopened,event=issues,repository=example/widgets"]; got != 1 {
+		t.Errorf("reopen deliveries counted = %d, want 1", got)
+	}
+}
+
 // recordIssueClose delivers the same issue close twice, which must count once.
 func recordIssueClose(
 	t *testing.T,
