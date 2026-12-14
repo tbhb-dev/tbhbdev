@@ -587,6 +587,25 @@ def test_create_checks_the_frontmatter_against_the_type_schema(
     assert "POST /issues" not in github.calls
 
 
+def test_create_skips_the_schema_metadata_check_for_relationship_only_frontmatter(
+    create_args: list[str], github: FakeGitHub
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    body = tmp_path / "relationship.md"
+    body.write_text(
+        "---\nrelates_to: []\nblocked_by: []\n---\n"
+        "# Report\n\n## Outcome\n\nReaders get reports.\n\n- AC1: Reports send.\n",
+        encoding="utf-8",
+    )
+    args = [*create_args[:-1], "--dry-run"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = "--type=Chore"
+    assert issue_creation.main(args, _PROG) == 0
+    assert lint.call_args.kwargs["metadata"] is None
+    assert "POST /issues" not in github.calls
+
+
 def test_create_refuses_unterminated_frontmatter(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:

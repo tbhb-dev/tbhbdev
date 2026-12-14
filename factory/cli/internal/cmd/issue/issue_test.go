@@ -254,7 +254,8 @@ const (
 func decisionFlags(reason string) []string {
 	return []string{
 		flagType, typeDecision, flagTitle, "Pick the cache for builds",
-		"--outcome", "One cache is chosen for every build host.", "--verification", "A decision record names the cache.",
+		"--outcome", "One cache is chosen for every build host.",
+		"--verification", "A decision record names the cache.",
 		flagOption, "Use the shared cache", flagOption, "Keep per-host caches",
 		"--recommend", "Use the shared cache", "--reason", reason,
 		"--undo", "Point the hosts back at their own caches.", "--checked", "o/r#9",

@@ -68,7 +68,11 @@ func (t typed) draft() ([]byte, error) {
 
 func (t typed) decisionFailures() []string {
 	failures := missing(map[string]string{
-		"--title": t.title, "--outcome": t.outcome, "--verification": t.verification, "--reason": t.reason, "--undo": t.undo,
+		"--title":        t.title,
+		"--outcome":      t.outcome,
+		"--verification": t.verification,
+		"--reason":       t.reason,
+		"--undo":         t.undo,
 	})
 
 	if len(t.options) < minOptions || len(t.options) > maxOptions {

@@ -30,6 +30,9 @@ package content
 			"work-type"?: #WorkType
 			priority?:    #Priority
 			source?:      #Source
+			// Who approved the change, and whether it can be undone.
+			authority?:     #Authority
+			reversibility:  *"Reversible" | #Reversibility
 		})
 		assignees: [...string]
 		parent?: #IssueRef
@@ -86,7 +89,7 @@ package content
 				codeLines: <=10
 			}
 		}
-		rollback: #IssueTextSection & {
+		rollback?: #IssueTextSection & {
 			heading: "Rollback"
 			metrics: {
 				visible: words:     >=3 & <=80
@@ -112,4 +115,12 @@ package content
 		}
 		related?: #RelatedSection
 	})
+
+	// A Reversible change, the default, says how to undo it. An Irreversible one has no steps.
+	if metadata.fields.reversibility == "Reversible" {
+		blocks: rollback: _
+	}
+	if metadata.fields.reversibility == "Irreversible" {
+		blocks: rollback?: _|_
+	}
 }

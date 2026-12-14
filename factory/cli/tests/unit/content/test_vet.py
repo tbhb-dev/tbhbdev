@@ -278,6 +278,8 @@ def test_incident_body_order_without_metadata(
 @pytest.mark.parametrize(
     ("kind", "name", "refused_path"),
     [
+        ("change", "irreversible", None),
+        ("change", "irreversible-rollback", "blockOrder"),
         ("problem", "recurring", None),
         ("problem", "recurrence-missing", "blocks.recurrence.visible"),
         ("problem", "recurrence", "metadata.fields.recurrence"),
