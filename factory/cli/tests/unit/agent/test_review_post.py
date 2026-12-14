@@ -112,7 +112,10 @@ def make(
     prepared = SimpleNamespace(
         paths=SimpleNamespace(worktree=str(workspace)), start=None
     )
-    return cast("state.Run", run), cast("state.Prepared", prepared)
+    return (
+        cast("state.Run", run),
+        cast("state.Prepared", prepared),
+    )
 
 
 def reply(status: int, data: object) -> httpx2.Response:
@@ -123,11 +126,6 @@ def reply(status: int, data: object) -> httpx2.Response:
 
 def mint_token(_request: object, _settings: object, **_kwargs: object) -> str | None:
     return MINTED
-
-
-def forbid_posting(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(credentials, "review_post_token", forbidden)
-    monkeypatch.setattr(httpx2, "request", forbidden)
 
 
 def forbidden(*_args: object, **_options: object) -> httpx2.Response:
@@ -179,39 +177,29 @@ def cited_draft() -> str:
     )
 
 
-@pytest.mark.parametrize("reason", ["compare-503", "no-read-token"])
-def test_inline_comment_failure_still_posts_the_verdict(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
+def test_a_failed_comparison_still_posts_the_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run, prepared = make(tmp_path, cited_draft())
+    monkeypatch.setattr(credentials, "review_post_token", mint_token)
+    monkeypatch.setattr(credentials, "fetch_token", Mock(return_value="reader"))
     api = Api(monkeypatch)
-    if reason == "compare-503":
-        monkeypatch.setattr(credentials, "review_post_token", mint_token)
-        monkeypatch.setattr(credentials, "fetch_token", Mock(return_value="reader"))
-        api.comparison = reply(503, {})
-        expected_calls = [("GET", BASE), ("GET", COMPARE), ("POST", f"{BASE}/reviews")]
-        expected_notice = ("inline comments skipped", "status 503")
-    else:
-        run.settings = settings_for_account()
-        monkeypatch.setattr(
-            credentials,
-            "installation_token",
-            Mock(side_effect=[MINTED, Invalid("refused")]),
-        )
-        expected_calls = [("GET", BASE), ("POST", f"{BASE}/reviews")]
-        expected_notice = (
-            "inline comments skipped: read-only reviews App token unavailable",
-        )
+    api.comparison = reply(503, {})
     assert review_post.posted(run, prepared)
-    assert [(m, u) for m, u, _ in api.calls] == expected_calls
+    assert [(method, url) for method, url, _ in api.calls] == [
+        ("GET", BASE),
+        ("GET", COMPARE),
+        ("POST", f"{BASE}/reviews"),
+    ]
     payload = api.calls[-1][2]
     assert payload is not None
     assert payload["event"] == "REQUEST_CHANGES"
+    assert "The saved record disappears" in payload["body"]
     assert "(not anchored: line not in the diff)" in payload["body"]
     assert "comments" not in payload
     notice = run.files.path("log").read_text()
-    for part in expected_notice:
-        assert part in notice
+    assert "inline comments skipped" in notice
+    assert "status 503" in notice
 
 
 @pytest.mark.parametrize("cited", [False, True])
@@ -240,11 +228,39 @@ def test_review_mints_only_the_permissions_needed_to_post(
     assert ("comments" in payload) == cited
     assert payload["event"] == "REQUEST_CHANGES"
     if cited:
-        body = payload["body"].split("\n## Verification", 1)[0]
-        assert body.endswith(
-            "## Findings\n\nInline findings: 1 (P1 correctness 1).\nF1.\n"
+        assert (
+            payload["body"]
+            .split("\n## Verification", 1)[0]
+            .endswith("## Findings\n\nInline findings: 1 (P1 correctness 1).\nF1.\n")
         )
         assert not check_review(payload["body"], event="REQUEST_CHANGES", posted=True)
+
+
+def test_an_unavailable_read_token_still_posts_the_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, prepared = make(tmp_path, cited_draft())
+    run.settings = settings_for_account()
+    monkeypatch.setattr(
+        credentials,
+        "installation_token",
+        Mock(side_effect=[MINTED, Invalid("refused")]),
+    )
+    api = Api(monkeypatch)
+    assert review_post.posted(run, prepared)
+    assert [(method, url) for method, url, _ in api.calls] == [
+        ("GET", BASE),
+        ("POST", f"{BASE}/reviews"),
+    ]
+    payload = api.calls[-1][2]
+    assert payload is not None
+    assert payload["event"] == "REQUEST_CHANGES"
+    assert "(not anchored: line not in the diff)" in payload["body"]
+    assert "comments" not in payload
+    assert (
+        "inline comments skipped: read-only reviews App token unavailable"
+        in run.files.path("log").read_text()
+    )
 
 
 @pytest.mark.parametrize(
@@ -312,7 +328,9 @@ OTHER_HEAD = "b" * 40
         None,
         "Review complete.",
         f"VERDICT: GO {HEAD}\nExtra text.",
-        *(f"VERDICT: {v} {OTHER_HEAD}" for v in ("GO", "BLOCK", "NO-GO")),
+        f"VERDICT: GO {OTHER_HEAD}",
+        f"VERDICT: BLOCK {OTHER_HEAD}",
+        f"VERDICT: NO-GO {OTHER_HEAD}",
         f"VERDICT: HOLD {HEAD}",
         f"VERDICT: GO {HEAD} extra",
         "VERDICT:GO",
@@ -334,8 +352,12 @@ def test_a_review_without_a_final_verdict_does_not_post(
 @pytest.mark.parametrize(
     "line",
     [
-        *(f"VERDICT: {v}" for v in ("GO", "BLOCK", "NO-GO")),
-        *(f"VERDICT: {v} {HEAD}" for v in ("GO", "BLOCK", "NO-GO")),
+        "VERDICT: GO",
+        "VERDICT: BLOCK",
+        "VERDICT: NO-GO",
+        f"VERDICT: GO {HEAD}",
+        f"VERDICT: BLOCK {HEAD}",
+        f"VERDICT: NO-GO {HEAD}",
     ],
 )
 def test_a_review_accepts_each_verdict_line_form(
@@ -368,65 +390,62 @@ def test_review_post_without_a_codex_final_file(
 APPROVE_THEN_COMMENT = draft("APPROVE").replace(
     "event: APPROVE", "event: APPROVE\nevent: COMMENT"
 )
-BAD_DRAFTS = [
-    (None, "found 0"),
-    (draft("REQUEST_CHANGES"), "REQUEST_CHANGES requires a P0 or P1 finding"),
-    (draft("PENDING"), "not one of"),
-    (APPROVE_THEN_COMMENT, "duplicate key"),
-    ("---\npr: [\n---\n", "invalid YAML"),
-    (draft(head="b" * 40), "isn't the commit"),
-    ("---\npr: 7\n---\n", "fails its checks"),
-    (
-        draft("APPROVE").replace("## Summary", "## Verdict"),
-        "Rename Verdict to Summary and give the reasons for the review",
-    ),
-    (
-        draft("APPROVE") + f"\nVERDICT: GO {HEAD}\n",
-        "Remove the standalone verdict line from Verification",
-    ),
-    (
-        draft() + f"\n<!-- tbhb-review v2 {'e' * 64} -->\n",
-        "Write Verification as one to six unnumbered bullets",
-    ),
-]
 
 
-@pytest.mark.parametrize(("text", "message"), BAD_DRAFTS)
+@pytest.mark.parametrize(
+    ("text", "name", "message"),
+    [
+        (None, "review-7.md", "found 0"),
+        (draft(), "notes.md", "found 0"),
+        (
+            draft("REQUEST_CHANGES"),
+            "review-7.md",
+            "REQUEST_CHANGES requires a P0 or P1 finding",
+        ),
+        (draft("PENDING"), "review-7.md", "not one of"),
+        (APPROVE_THEN_COMMENT, "review-7.md", "duplicate key"),
+        ("---\npr: [\n---\n", "review-7.md", "invalid YAML"),
+        (draft(head="b" * 40), "review-7.md", "isn't the commit"),
+        ("---\npr: 7\n---\n", "review-7.md", "fails its checks"),
+        (
+            draft("APPROVE").replace("## Summary", "## Verdict"),
+            "review-7.md",
+            "Rename Verdict to Summary and give the reasons for the review",
+        ),
+        (
+            draft("APPROVE") + f"\nVERDICT: GO {HEAD}\n",
+            "review-7.md",
+            "Remove the standalone verdict line from Verification",
+        ),
+        (
+            draft() + f"\n<!-- tbhb-review v2 {'e' * 64} -->\n",
+            "review-7.md",
+            "Write Verification as one to six unnumbered bullets",
+        ),
+    ],
+)
 def test_a_bad_draft_posts_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None, message: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    text: str | None,
+    name: str,
+    message: str,
 ) -> None:
-    run, prepared = make(tmp_path, text)
+    run, prepared = make(tmp_path, text, name)
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     monkeypatch.setattr(httpx2, "request", forbidden)
     assert not review_post.posted(run, prepared)
     assert message in run.files.path("log").read_text()
 
 
-def test_ignores_non_review_draft_filename(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run, prepared = make(tmp_path, draft(), "notes.md")
-    monkeypatch.setattr(credentials, "review_post_token", mint_token)
-    monkeypatch.setattr(httpx2, "request", forbidden)
-    assert not review_post.posted(run, prepared)
-    assert "found 0" in run.files.path("log").read_text()
-
-
-def submission(
-    tmp_path: Path, text: str, *, document: bool = False, stamp: str = STAMP
-) -> review_post.Submission:
-    return review_post.Submission(
-        "github.com/o/r", 7, text, HEAD, stamp, tmp_path, document=document
-    )
-
-
 def test_host_refuses_a_standalone_verdict_line(tmp_path: Path) -> None:
     text = draft("APPROVE").replace("The tests cover the changed path.", "VERDICT: GO")
+    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, tmp_path)
     with pytest.raises(
         review_post.PostRefusedError,
         match="Remove the standalone verdict line from Summary",
     ):
-        review_post.validate(submission(tmp_path, text))
+        review_post.validate(sub)
 
 
 @pytest.mark.parametrize(
@@ -441,7 +460,8 @@ def test_host_refuses_a_standalone_verdict_line(tmp_path: Path) -> None:
 )
 def test_host_accepts_ordinary_prose_in_summary(summary: str, tmp_path: Path) -> None:
     text = draft("APPROVE").replace("The tests cover the changed path.", summary)
-    fields, body = review_post.validate(submission(tmp_path, text))
+    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, tmp_path)
+    fields, body = review_post.validate(sub)
     assert fields["event"] == "APPROVE"
     assert f"## Summary\n\n{summary}\n" in body
 
@@ -552,23 +572,26 @@ def test_host_refuses_invalid_schema_two_drafts(
     original: str, replacement: str, message: str, tmp_path: Path
 ) -> None:
     text = document().replace(original, replacement)
+    sub = review_post.Submission(
+        "github.com/o/r", 7, text, HEAD, STAMP, tmp_path, document=True
+    )
     with pytest.raises(review_post.PostRefusedError, match=message):
-        review_post.validate(submission(tmp_path, text, document=True))
+        review_post.validate(sub)
 
 
 def test_host_refuses_an_invalid_rendered_review(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     text = document()
     assert review.check_document(text, 7, lint=False) == []
+    sub = review_post.Submission(
+        "github.com/o/r", 7, text, HEAD, f"{STAMP} text", tmp_path, document=True
+    )
     api = Api(monkeypatch)
     run, _ = make(tmp_path, None)
     with pytest.raises(review_doc.ReviewError, match="Write Verification"):
-        review_post.create(
-            submission(tmp_path, text, document=True, stamp=f"{STAMP} text"),
-            MINTED,
-            run,
-        )
+        review_post.create(sub, MINTED, run)
     assert [(method, url) for method, url, _ in api.calls] == [("GET", BASE)]
 
 
@@ -611,6 +634,17 @@ def test_a_missing_token_blocks_the_post(
 MINT_ERROR_MARKER = "distinctive-posting-token-error"
 
 
+def fail_token_mint(run: state.Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    run.settings = settings_for_account()
+    monkeypatch.setattr(credentials.secrets, "read", Mock(return_value="fake-value"))
+    monkeypatch.setattr(
+        credentials.gh_app_api,
+        "mint_token",
+        Mock(side_effect=credentials.gh_app_runtime.GitHubAppError(MINT_ERROR_MARKER)),
+    )
+    monkeypatch.setattr(httpx2, "request", forbidden)
+
+
 @pytest.mark.parametrize(
     ("variant", "detail"),
     [
@@ -625,17 +659,10 @@ def test_a_failed_token_mint_logs_step_and_error_class(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variant: str | None, detail: str
 ) -> None:
     run, prepared = make(tmp_path, draft() if variant is None else None)
-    run.settings = settings_for_account()
     if variant is not None:
         run.request = replace(run.request, variant=variant)
         run.files.write("out.final", f"VERDICT: OVERRIDE {HEAD}\n")
-    monkeypatch.setattr(credentials.secrets, "read", Mock(return_value="fake-value"))
-    monkeypatch.setattr(
-        credentials.gh_app_api,
-        "mint_token",
-        Mock(side_effect=credentials.gh_app_runtime.GitHubAppError(MINT_ERROR_MARKER)),
-    )
-    monkeypatch.setattr(httpx2, "request", forbidden)
+    fail_token_mint(run, monkeypatch)
     assert not review_post.posted(run, prepared)
     log = run.files.path("log").read_text()
     assert log == f"review not posted: {detail} (step: mint; error: GitHubAppError)\n"
@@ -719,49 +746,57 @@ def test_post_failures_are_logged(
 
 
 @pytest.mark.parametrize(
-    ("outcome", "expected_id"),
+    "outcome",
     [
-        (reply(202, {"id": 8}), "8"),
-        (httpx2.Response(204), "unknown"),
-        (reply(201, {}), "unknown"),
-        (reply(202, {}), "unknown"),
-        (reply(200, []), "unknown"),
-        (reply(201, {"id": "x"}), "unknown"),
-        (httpx2.Response(200, text="OK"), "unknown"),
-        (httpx2.Response(200, text="not json"), "unknown"),
+        httpx2.Response(204),
+        reply(201, {}),
+        reply(202, {}),
+        reply(200, []),
+        reply(201, {"id": "x"}),
+        httpx2.Response(200, text="OK"),
+        httpx2.Response(200, text="not json"),
     ],
 )
-def test_any_2xx_post_is_a_success(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    outcome: httpx2.Response,
-    expected_id: str,
+def test_a_2xx_post_without_an_integer_id_counts_as_posted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: httpx2.Response
 ) -> None:
     run, prepared = make(tmp_path, draft())
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     Api(monkeypatch).created = outcome
     assert review_post.posted(run, prepared)
-    assert run.files.path("review").read_text() == f"github.com/o/r#7 {expected_id}"
+    assert run.files.path("review").read_text() == "github.com/o/r#7 unknown"
+
+
+def request_for(profile: Profile) -> RunRequest:
+    request = SimpleNamespace(profile=profile, account="a", repo="github.com/o/r")
+    return cast("RunRequest", request)
 
 
 def settings_for_account() -> Settings:
-    cred = SimpleNamespace(
-        account="a",
-        reviews_app_client_id="example/app/client",
-        reviews_app_pem="example/app/key",
+    return cast(
+        "Settings",
+        SimpleNamespace(
+            credentials=[
+                SimpleNamespace(
+                    account="a",
+                    reviews_app_client_id="example/app/client",
+                    reviews_app_pem="example/app/key",
+                )
+            ]
+        ),
     )
-    return cast("Settings", SimpleNamespace(credentials=[cred]))
 
 
 def test_a_build_cannot_mint_a_review_post_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(credentials, "installation_token", forbidden)
-    request = cast(
-        "RunRequest",
-        SimpleNamespace(profile=Profile.BUILD, account="a", repo="github.com/o/r"),
+    assert (
+        credentials.review_post_token(
+            request_for(Profile.BUILD), settings_for_account()
+        )
+        is None
     )
-    assert credentials.review_post_token(request, settings_for_account()) is None
 
 
 def test_review_trailer_names_session_and_versioned_harness(tmp_path: Path) -> None:
@@ -771,48 +806,33 @@ def test_review_trailer_names_session_and_versioned_harness(tmp_path: Path) -> N
     assert f";session={identity_records.sha256_64('session-codex')};" in trailer
 
 
-@pytest.mark.parametrize(
-    ("flaw", "expected_reason"),
-    [
-        ("no-record", "missing root session record"),
-        ("other-launch", "missing run hash in session records"),
-        ("child", "missing root session hash"),
-        ("no-version", "missing codex harness version"),
-        ("empty-version", "missing codex harness version"),
-        ("wrong-harness", "missing codex harness version"),
-    ],
-)
-def test_review_without_session_or_version_refuses_to_post(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flaw: str, expected_reason: str
-) -> None:
-    run, prepared = make(tmp_path, draft(), flaw=flaw)
-    forbid_posting(monkeypatch)
-    run_hash = identity_records.sha256_64(run.files.name)
-    with pytest.raises(review_post.PostRefusedError) as exc_info:
-        review_post.stamp(run, tmp_path / "ws")
-    assert not review_post.posted(run, prepared)
-    for text in (str(exc_info.value), run.files.path("log").read_text()):
-        assert all(part in text for part in (expected_reason, run.files.name, run_hash))
-
-
 CODEX = (Harness.CODEX, "gpt-6.2-sol")
 CLAUDE = (Harness.CLAUDE, "claude-opus-5-5")
 AGY = (Harness.AGY, "gemini-3.8-flash-low")
 
 
 @pytest.mark.parametrize(
-    "case",
+    ("flaw", "case", "expected_reason"),
     [
-        (CODEX[0], "codex", CODEX[1]),
-        (CLAUDE[0], "claude-code", CLAUDE[1]),
-        (AGY[0], "antigravity", AGY[1]),
+        ("no-record", CODEX, "missing root session record"),
+        ("other-launch", CODEX, "missing run hash in session records"),
+        ("child", CODEX, "missing root session hash"),
+        ("no-version", CODEX, "missing codex harness version"),
+        ("empty-version", CODEX, "missing codex harness version"),
+        ("wrong-harness", CODEX, "missing codex harness version"),
+        ("no-version", CLAUDE, "missing claude-code harness version"),
+        ("no-version", AGY, "missing antigravity harness version"),
     ],
 )
-def test_review_requires_versioned_attribution_for_every_harness(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: tuple[Harness, str, str]
+def test_review_without_session_or_version_refuses_to_post(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    flaw: str,
+    case: tuple[Harness, str],
+    expected_reason: str,
 ) -> None:
-    harness, slug, model = case
-    run, prepared = make(tmp_path, draft(), flaw="no-version")
+    harness, model = case
+    run, prepared = make(tmp_path, draft(), flaw=flaw)
     run.request = replace(
         run.request,
         harness=harness,
@@ -821,14 +841,14 @@ def test_review_requires_versioned_attribution_for_every_harness(
         reason="review",
         timeout=60,
     )
-    forbid_posting(monkeypatch)
+    monkeypatch.setattr(credentials, "review_post_token", forbidden)
+    monkeypatch.setattr(httpx2, "request", forbidden)
     run_hash = identity_records.sha256_64(run.files.name)
+    with pytest.raises(review_post.PostRefusedError) as exc_info:
+        review_post.stamp(run, tmp_path / "ws")
     assert not review_post.posted(run, prepared)
-    log = run.files.path("log").read_text()
-    assert all(
-        part in log
-        for part in (f"missing {slug} harness version", run.files.name, run_hash)
-    )
+    for text in (str(exc_info.value), run.files.path("log").read_text()):
+        assert all(part in text for part in (expected_reason, run.files.name, run_hash))
 
 
 def test_review_attribution(tmp_path: Path) -> None:
