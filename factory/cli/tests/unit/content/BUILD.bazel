@@ -160,26 +160,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_vet_decision",
-    srcs = ["test_vet_decision.py"],
-    data = [
-        "//factory/cli:schemas",
-        "//factory/cli/src/tbhbdev/pm:schema_testdata",
-    ],
-    imports = ["../.."],
-    tags = ["io"],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/content:vet",
-        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
-        "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
     name = "test_vet",
     srcs = ["test_vet.py"],
     data = [
@@ -189,6 +169,7 @@ cli_py_test(
     imports = ["../.."],
     tags = ["io"],
     deps = [
+        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/src/tbhbdev:issue_check",
         "//factory/cli/src/tbhbdev/content:issue_client",
