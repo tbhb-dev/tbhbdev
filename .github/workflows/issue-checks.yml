@@ -6,7 +6,7 @@
 # keeps one validation comment on a failed check. Actions cannot read the vault, so the job
 # mints a short-lived issues app token from repository secrets
 # and passes it to the command in GH_TOKEN. The command's own writes are an
-# issue comment and a project field; neither raises an `issues` event, so
+# issue comment and a native issue field; neither raises an `issues` event, so
 # they start no further run. Every comment goes through the command's
 # fail-closed secret scan, which reads a private config; the job stages it
 # from the repository's `ISSUE_CHECKS_SCAN_CONFIG` secret and removes it
@@ -84,8 +84,8 @@ jobs:
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
 
-      # The check reads native issue fields, writes issue comments, and sets
-      # Readiness in the organization's project.
+      # Issue Fields read lets the check look up organization field definitions.
+      # Issues write lets it set the issue's Readiness value and post comments.
       - name: Mint the issues app token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0

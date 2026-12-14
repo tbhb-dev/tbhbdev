@@ -82,12 +82,15 @@ def test_the_workflow_does_not_run_on_closed_issues() -> None:
     assert "closed" not in types
 
 
-def test_the_check_uses_an_app_token_with_read_only_issue_fields() -> None:
+def test_the_check_can_read_field_definitions_and_write_issue_values() -> None:
     steps = _steps()
     token = steps["Mint the issues app token"]["with"]
     assert isinstance(token, dict)
     assert token["permission-issue-fields"] == "read"
-    env = steps["Check the issue"]["env"]
+    assert token["permission-issues"] == "write"
+    check = steps["Check the issue"]
+    assert "--set-readiness" in str(check["run"])
+    env = check["env"]
     assert isinstance(env, dict)
     app_output = "${{ steps.app.outputs.token }}"
     assert env["GH_TOKEN"] == app_output
