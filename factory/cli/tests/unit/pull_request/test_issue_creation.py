@@ -497,6 +497,16 @@ def test_resumed_create_finishes_the_pending_steps(
     assert github.values["ID"] == _REQUEST
 
 
+def test_resumed_create_keeps_a_later_status(
+    create_args: list[str], github: FakeGitHub
+) -> None:
+    github.stale_status = "Done"
+    assert issue_creation.main(create_args, _PROG) == 1
+    github.issue_status, github.stale_status = "In progress", None
+    assert issue_creation.main(create_args, _PROG) == 0
+    assert github.issue_status == "In progress"
+
+
 def _record_link_keys(keys: list[str]) -> Callable[..., None]:
     def record(*_args: object, **_kwargs: object) -> None:
         active = issue_journal.current_request.get()
@@ -628,31 +638,25 @@ def test_create_dry_run_accepts_a_markdown_body_with_frontmatter(
     assert "POST /issues" not in github.calls
 
 
-def test_create_refuses_unterminated_frontmatter(
-    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("---\nrelates_to: []\n# Report\n", "unterminated frontmatter"),
+        ("---\n- one\n---\n# Report\n", "must be a mapping"),
+    ],
+)
+def test_create_refuses_invalid_frontmatter(
+    create_args: list[str],
+    github: FakeGitHub,
+    capsys: pytest.CaptureFixture[str],
+    text: str,
+    message: str,
 ) -> None:
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "unterminated.md"
-    body.write_text("---\nrelates_to: []\n# Report\n", encoding="utf-8")
-    args = [*create_args[:-1], "--dry-run"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = "--type=Chore"
+    body = Path(create_args[create_args.index("--body-file") + 1])
+    body.write_text(text, encoding="utf-8")
+    args = [create_args[0], "--type=Chore", *create_args[2:-1], "--dry-run"]
     assert issue_creation.main(args, _PROG) == 1
-    assert "unterminated frontmatter" in capsys.readouterr().err
-    assert github.calls == []
-
-
-def test_create_refuses_frontmatter_that_is_not_a_mapping(
-    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "listmeta.md"
-    body.write_text("---\n- one\n---\n# Report\n", encoding="utf-8")
-    args = [*create_args[:-1], "--dry-run"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = "--type=Chore"
-    assert issue_creation.main(args, _PROG) == 1
-    assert "must be a mapping" in capsys.readouterr().err
+    assert message in capsys.readouterr().err
     assert github.calls == []
 
 

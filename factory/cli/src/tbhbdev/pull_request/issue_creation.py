@@ -187,6 +187,29 @@ def _link_created_issue(
         link(*refs, client=api if journal else None, caller=caller)
 
 
+def _set_native_status(
+    issue: tuple[IssueRef, str, str],
+    context: tuple[GitHubClient, str, issue_journal.IssueJournal | None],
+    receipt: Json | None,
+) -> None:
+    ref, node_id, status = issue
+    api, _, journal = context
+    request_id = receipt["request_id"] if receipt is not None else None
+    # Journal the write so a retry keeps a status the operator set after it.
+    scope = journal.request(f"{request_id}:status") if journal else nullcontext()
+    write = issue_journal.write_request(
+        (ref,), "set_status", {"status": status}, ("set_status",), lambda _: None
+    )
+    with scope, write as state:
+        journal_state, entry = state or (None, None)
+        if entry is not None and not entry.pending_steps:
+            return
+        status_id = native_status.status_option_id(api, ref.owner, status)
+        native_status.set_status(api, node_id, status_id)
+        if journal_state is not None and entry is not None:
+            journal_state.advance(entry, "set_status", ref.issue_id)
+
+
 def _preview(
     payload: Json,
     parent: IssueRef | None,
@@ -322,8 +345,9 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
         _finish(receipt, "link_parent")
     if project is not None:
         org_fields.set_org_fields(ref, values, client=api, caller=caller)
-        status_id = native_status.status_option_id(api, ref.owner, status)
-        native_status.set_status(api, cast("str", current["node_id"]), status_id)
+        _set_native_status(
+            (ref, cast("str", current["node_id"]), status), link_context, receipt
+        )
         _finish(receipt, "set_fields")
         _verify_fields(api, ref, values, (project, current["node_id"]), status)
         _finish(receipt, "read_back")
