@@ -24,8 +24,8 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 
 ### Designs
 
-- [Break-glass deploy](designs/break-glass-deploy.md) — Releasing a fix when the normal PR workflow is blocked.
-- [Factory database schema](designs/factory-database-schema.md) — Tables of the factory database.
+- [Break-glass deploy](designs/break-glass-deploy.md) — Manual hotfix deployment during a pull request workflow outage.
+- [Factory database schema](designs/factory-database-schema.md) — PostgreSQL schema and backfill plan for factory records.
 
 ### Practices
 
