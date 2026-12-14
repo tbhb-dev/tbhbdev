@@ -18,10 +18,10 @@ name: release-components
 # publishes only when that tag's GitHub release has no `release-image.json`. A
 # rerun reuses the recorded tag, so a newer tag never takes its place. It builds and
 # hashes at `refs/tags/$tag`, so a rerun never builds newer code than the
-# release. It builds the image, pushes it by digest, checks the macOS backend
-# version from that image, and attests the digest (up to three attempts on a
-# transparency-log 5xx; `release-components-rerun` reruns a
-# run whose only failed step is the attestation), adds
+# release. It builds the image, pushes it by digest, checks the iOS and macOS
+# backend versions from their images, and attests the digest (up to three
+# attempts on a transparency-log 5xx; `release-components-rerun` reruns a run
+# whose only failed step is the attestation), adds
 # the version tags and uploads release-image.json (the digest and Compose hash)
 # to the release. The last step pulls the image without credentials and fails
 # if the package is private, except on the first release of the component. An
@@ -326,16 +326,17 @@ jobs:
             echo "digest=$digest"
           } >>"$GITHUB_OUTPUT"
 
-      - name: Check the macOS backend version
-        if: steps.release.outputs.tag != '' && matrix.service == 'bff-macos'
+      - name: Check the Apple backend version
+        if: steps.release.outputs.tag != '' && (matrix.service == 'bff-ios' || matrix.service == 'bff-macos')
         shell: bash
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
+          SERVICE: ${{ matrix.service }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
-          git show "$GITHUB_SHA:factory/bff/container/check_macos_release.py" |
-            python3 - "$REPOSITORY@$DIGEST" "$VERSION"
+          git show "$GITHUB_SHA:factory/bff/container/check_apple_release.py" |
+            python3 - "$REPOSITORY@$DIGEST" "$VERSION" "${SERVICE#bff-}"
 
       # The attest action runs from its own checkout, the same commit that
       # actions/attest-build-provenance v4.2.2 uses, so a transparency-log 5xx
