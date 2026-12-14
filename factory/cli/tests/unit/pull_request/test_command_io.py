@@ -22,7 +22,8 @@ from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support import tools as support_tools
 from tbhbdev.support.git import git
 from tbhbdev.testing.builders.pr_draft_samples import replace_once
-from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN, PRIVATE_CONFIG
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN
+from tbhbdev.testing.fixtures.guard_policy import PRIVATE_CONFIG
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

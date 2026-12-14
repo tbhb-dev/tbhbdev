@@ -175,7 +175,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
-        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
+        "//factory/cli/src/tbhbdev/testing/fixtures:guard_policy",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
         "@cli_pip//httpx2",

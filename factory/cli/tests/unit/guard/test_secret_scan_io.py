@@ -13,9 +13,9 @@ import pytest
 
 import tbhbdev
 from tbhbdev.guard import scan_config_path, secret_scan
-from tbhbdev.testing.fixtures.fake_tool import (
+from tbhbdev.testing.fixtures.fake_tool import write_fake
+from tbhbdev.testing.fixtures.guard_policy import (
     PRIVATE_CONFIG,
-    write_fake,
     write_private_config,
 )
 

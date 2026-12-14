@@ -19,7 +19,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
-from tbhbdev.testing.fixtures.fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
+from tbhbdev.testing.fixtures.guard_policy import PRIVATE_CONFIG, RULES_BEYOND_ONE
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

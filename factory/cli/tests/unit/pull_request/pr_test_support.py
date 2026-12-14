@@ -27,12 +27,14 @@ from tbhbdev.testing.cue import CUE, use_cue
 from tbhbdev.testing.files import read_jsonl
 from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
 from tbhbdev.testing.fixtures.fake_tool import (
-    PRIVATE_CONFIG,
-    RULES_BEYOND_ONE,
     link_git,
     write_fake,
-    write_private_config,
     write_test_hooks,
+)
+from tbhbdev.testing.fixtures.guard_policy import (
+    PRIVATE_CONFIG,
+    RULES_BEYOND_ONE,
+    write_private_config,
 )
 
 if TYPE_CHECKING:

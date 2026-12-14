@@ -15,11 +15,13 @@ from unit.merge.fake_github import COG, GH, GITLEAKS, Tools, amend, queue_data
 
 from tbhbdev.testing.builders.merge_examples import SECTIONS
 from tbhbdev.testing.fixtures.fake_tool import (
+    link_git,
+    write_test_hooks,
+)
+from tbhbdev.testing.fixtures.guard_policy import (
     PRIVATE_CONFIG,
     RULES_BEYOND_ONE,
-    link_git,
     write_private_config,
-    write_test_hooks,
 )
 
 if TYPE_CHECKING:

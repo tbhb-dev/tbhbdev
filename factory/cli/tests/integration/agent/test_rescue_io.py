@@ -30,7 +30,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
     run_request,
 )
-from tbhbdev.testing.fixtures.fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
+from tbhbdev.testing.fixtures.guard_policy import PRIVATE_CONFIG, RULES_BEYOND_ONE
 
 BRANCH = "agent/example"
 REF = f"refs/heads/{BRANCH}"
