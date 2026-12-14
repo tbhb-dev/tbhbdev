@@ -21,7 +21,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
     run_request,
 )
-from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
+from tbhbdev.testing.cue import use_cue
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -286,7 +286,6 @@ def _github_poster(
     return fake_request
 
 
-@pytest.mark.usefixtures("review_cue")
 def test_review_stop_blocks_a_flagged_draft_and_rewrite_keeps_its_verdict(
     stop: Callable[[str, Mapping[str, object]], str],
     tmp_path: Path,
@@ -294,6 +293,7 @@ def test_review_stop_blocks_a_flagged_draft_and_rewrite_keeps_its_verdict(
     capsys: pytest.CaptureFixture[str],
     mocker: MockerFixture,
 ) -> None:
+    use_cue(mocker)
     _, clone = repository(tmp_path)
     head = "a" * 40
     flagged = "example-flagged-text"
