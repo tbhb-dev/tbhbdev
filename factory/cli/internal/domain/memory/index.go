@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/pendingnote"
 )
 
 // Harness names a harness whose native memory files the commands print.
@@ -89,7 +91,7 @@ func (t Target) layers() []string {
 
 // claude returns MEMORY.md, a list of store paths and pending lines, and PENDING.md when the
 // pending lines do not fit under the cap.
-func claude(entries []Entry, pending []Pending, target Target) map[string]string {
+func claude(entries []Entry, pending []pendingnote.Pending, target Target) map[string]string {
 	prefixes := append(target.layers(), "project/"+target.Project+"/")
 
 	var memory strings.Builder

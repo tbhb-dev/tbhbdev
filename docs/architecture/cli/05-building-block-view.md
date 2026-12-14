@@ -29,6 +29,7 @@ The components below are the ones in `factory/cli/.go-arch-lint.yml`. Each is a 
 | `repo` | Domain | `internal/domain/repo` | Repository use cases. |
 | `githubrepo` | Adapter | `internal/adapters/githubrepo` | Reads one repository through the GitHub API client. |
 | `credential` | Adapter | `internal/adapters/credential` | Resolves the real `gh` executable and reads session GitHub tokens. |
+| `pendingstore` | Adapter | `internal/adapters/pendingstore` | Writes pending memory records as JSON files in the user's home. |
 | `worktree` | Adapter | `internal/adapters/worktree` | Discovers Git worktrees from filesystem metadata. |
 | `e2e` | Test | `internal/e2e` | The end-to-end tests that run the commands with `testscript`. |
 
@@ -40,6 +41,7 @@ Every component may import its own package tree. The edges below are the other i
 flowchart TD
     main --> cli
     e2e_main --> cli
+    cli --> pendingstore
     cli --> worktree
     githubrepo --> repo
 ```

@@ -508,8 +508,11 @@ def test_edit_places_the_issue_after_the_preserved_note(
     assert body.count(note) == 1
 
 
-def test_edit_keeps_one_issue_line_with_the_new_value(world: World) -> None:
-    write_draft(world, "---\nbase: main\n---\n" + BASE + "\nIssue: o/r#1\n")
+@pytest.mark.parametrize("separator", [" ", "\t", ""])
+def test_edit_keeps_one_issue_line_with_the_new_value(
+    world: World, separator: str
+) -> None:
+    write_draft(world, "---\nbase: main\n---\n" + BASE + f"\nIssue:{separator}o/r#1\n")
     edit = ("edit", str(DRAFT), "--pr", "7", "--issue")
     assert run_main(*edit, "o/r#2") == 0
     _, _, call = world.calls("gh")
@@ -525,8 +528,11 @@ def test_edit_keeps_one_issue_line_with_the_new_value(world: World) -> None:
     ]
 
 
-def test_edit_keeps_the_live_issue_line_without_the_flag(world: World) -> None:
-    live = "## Why\n\nw\n\nIssue: o/r#9\n\nAssisted-by: x\n"
+@pytest.mark.parametrize("separator", [" ", "\t", ""])
+def test_edit_keeps_the_live_issue_line_without_the_flag(
+    world: World, separator: str
+) -> None:
+    live = f"## Why\n\nw\n\nIssue:{separator}o/r#9\n\nAssisted-by: x\n"
     answer = pr_test_support.view_case(
         pr_test_support.pr_page(pr_test_support.TARGET), live
     )

@@ -732,7 +732,8 @@ def _run_split(
         's=json.loads(g("--settings"))\n'
         f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':g('--model'),"
         "'settings':s,'brief':sys.stdin.read()})+'\\n')\n"
-        'if m=="plan":\n p=pathlib.Path(s["plansDirectory"]);(p/"ignored").mkdir();'
+        'if m=="plan":\n p=pathlib.Path(s["plansDirectory"]);(p/"ignored.md").mkdir();'
+        '(p/"notes.txt").write_text("planning notes");'
         f'[(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
         f"{extra[0]} sys.exit({plan[0]})\n{extra[1]}"
     )
@@ -762,8 +763,8 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     pins = mocker.patch.object(at, "install_pins", autospec=True)
     (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
     rc, run, inv = _run_split(tmp_path, mocker)
-    pdir, (p, b) = run.files.path("plans"), inv
     assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
+    pdir, (p, b) = run.files.path("plans"), inv
     assert (pdir / "plan-0.md").is_file()
     assert [(c["mode"], c["model"]) for c in inv] == [_P, ("bypassPermissions", _B[1])]
     assert cast("dict[str, object]", p["settings"])["plansDirectory"] == str(pdir)
@@ -775,6 +776,7 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     assert "Open the draft pull request" in build_brief
     idx = cast("list[dict[str, str]]", end_row(run)["runs"])
     assert [(r["phase"], r["model"]) for r in idx] == [_P, _B]
+    assert idx[0]["plan_file"] == str(pdir / "plan-0.md")
 
 
 @pytest.mark.parametrize(
@@ -834,7 +836,8 @@ def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None
 
         mocker.patch.object(gh, "serve", autospec=True, side_effect=_s)
     else:
-        extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n', "")
+        lim = 6
+        extra = (" time.sleep(3)\n", 'if m != "plan": time.sleep(4)\n', "")
         wanted = ["plan", "bypassPermissions"]
     rc, _, inv = _run_split(tmp_path, mocker, extra=extra, timeout=lim)
     assert (rc, [c["mode"] for c in inv]) == (143 if lim is None else 124, wanted)
