@@ -42,7 +42,12 @@ def _build_parser(prog: str) -> _Parser:
     parser.add_argument("--label", action="append", help="Replace all labels.")
     parser.add_argument("--assignee", action="append", help="Replace all assignees.")
     parser.add_argument(
-        "--section", action="append", type=_pair, default=[], metavar="NAME=TEXT"
+        "--section",
+        action="append",
+        type=_pair,
+        default=[],
+        metavar="NAME=TEXT",
+        help="Use preamble as the name to replace text before the first section.",
     )
     parser.add_argument(
         "--clear-preamble",

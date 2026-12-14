@@ -1,7 +1,8 @@
 """Patch selected fields and sections of an existing GitHub issue."""
 
 from dataclasses import asdict, dataclass
-from itertools import pairwise
+from io import StringIO
+from itertools import islice, pairwise
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
@@ -35,9 +36,32 @@ def _item_names(items: object, key: str) -> list[str]:
     ]
 
 
+def _replace_preamble(prose: str, text: str) -> str:
+    tokens = MarkdownIt("commonmark").parse(prose)
+    first_section = next(
+        (
+            cast("list[int]", token.map)[0]
+            for token in tokens
+            if (token.type, token.tag, token.level) == ("heading_open", "h2", 0)
+        ),
+        None,
+    )
+    suffix = ""
+    if first_section is not None:
+        suffix = "".join(islice(StringIO(prose, newline=""), first_section, None))
+    text = text.strip("\r\n")
+    if not text.strip():
+        return suffix
+    return f"{text}\n\n{suffix}" if suffix else f"{text}\n"
+
+
 def _patch_sections(
     prose: str, sections: Mapping[str, str], *, clear_preamble: bool = False
 ) -> str:
+    if clear_preamble:
+        prose = _replace_preamble(prose, "")
+    if not sections:
+        return prose
     lines = prose.splitlines()
     tokens = MarkdownIt("commonmark").parse(prose)
     headings = [
@@ -46,8 +70,6 @@ def _patch_sections(
         if (token.type, token.markup, token.level) == ("heading_open", "##", 0)
     ]
     headings.append((len(lines), ""))
-    if not sections and headings[0][0] == 0:
-        return prose
     by_key = {
         name.strip().casefold(): (name.strip(), text) for name, text in sections.items()
     }
@@ -61,8 +83,6 @@ def _patch_sections(
             del lines[start:end]
             continue
         lines[start + 1 : end] = ["", text, ""]
-    if clear_preamble:
-        del lines[: headings[0][0]]
     blocks = ["\n".join(lines).rstrip("\r\n")]
     blocks.extend(
         f"## {name}\n\n{text.strip()}"
@@ -129,13 +149,16 @@ def _edited_body(raw_body: str, patch: IssueEdit) -> str:
     for key in patch.clear_fields:
         record.pop(key, None)
     record_changed = record != (existing or {})
-    new_prose = (
-        _patch_sections(
-            prose, patch.sections or {}, clear_preamble=patch.clear_preamble
-        )
-        if patch.sections or patch.clear_preamble
-        else prose
+    sections = dict(patch.sections or {})
+    preamble = None
+    for name in tuple(sections):
+        if name.strip().casefold() == "preamble":
+            preamble = sections.pop(name)
+    new_prose = _patch_sections(
+        prose, sections, clear_preamble=patch.clear_preamble and preamble is None
     )
+    if preamble is not None:
+        new_prose = _replace_preamble(new_prose, preamble)
     if not record_changed and new_prose == prose:
         return raw_body
     return render_issue_body(new_prose, record) if existing is not None else new_prose

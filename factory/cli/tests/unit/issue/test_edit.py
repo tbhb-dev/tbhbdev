@@ -175,6 +175,54 @@ def _defect() -> Json:
     }
 
 
+@pytest.mark.parametrize(
+    ("preamble", "sections"),
+    [
+        (
+            "Old introduction.\u2028More text.\n\n```md\n## Example\n```\n\n",
+            "## Outcome\n\nKeep two spaces.  \n\n## Verification\n\nKeep this too.",
+        ),
+        ("", "Outcome\r\n-------\r\n\r\nKeep this too.\r\n"),
+        ("Old introduction.\n", ""),
+    ],
+)
+@pytest.mark.usefixtures("private_issue_scans")
+def test_issue_edit_replaces_preamble_in_dry_run(
+    preamble: str,
+    sections: str,
+    mocker: pytest_mock.MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = IssueRef("example", "demo", 7).path
+    body = preamble + sections
+    client = _EditClient({path: {**_defect(), "body": body}})
+    mocker.patch(
+        "tbhbdev.content.issues.resolve_client", autospec=True, return_value=client
+    )
+    vale = mocker.patch(
+        "tbhbdev.content.issue_client.vale_errors", autospec=True, return_value=[]
+    )
+
+    code = cli.main(
+        [
+            "issue",
+            "edit",
+            "example/demo#7",
+            "--section",
+            "Preamble=New introduction.",
+            "--dry-run",
+        ]
+    )
+
+    assert code == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["changed_keys"] == ["body"]
+    expected = f"New introduction.\n\n{sections}" if sections else "New introduction.\n"
+    assert result["payload"] == {"body": expected}
+    vale.assert_called_once_with(expected)
+    assert (client.patched, client.issues[path]["body"]) == (False, body)
+
+
 @pytest.mark.usefixtures("private_issue_scans")
 def test_edit_issue_sections_fields_and_journal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
