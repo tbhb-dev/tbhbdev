@@ -1,0 +1,1 @@
+Checked the export retention job and it keeps files for 30 days, see `exports/retention.py`.

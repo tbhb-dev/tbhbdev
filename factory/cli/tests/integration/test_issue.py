@@ -238,6 +238,7 @@ def test_issue_lint_rejects_an_invalid_problem_severity() -> None:
     [
         ("issue", "request", "#TypedIssue & #Variant"),
         ("issue-comment", "transition", "#Variant"),
+        ("issue-comment", "work-note", "#Variant"),
     ],
 )
 @pytest.mark.parametrize(("outcome", "expected"), [("valid", 0), ("invalid", 1)])
