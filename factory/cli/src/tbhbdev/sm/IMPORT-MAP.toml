@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The schemas derive from the CLI's writers. The examples are new fixtures.
+repo = "tbhb-dev/tbhbdev"
+commit = "a7c19d88a468d4afe532a1aeb9a76047bbd18bea"
+dest = "factory/cli"
+
+[derived]
+"factory/cli/schemas/issue.request.cue" = [
+  "factory/cli/internal/cmd/issue/typed.go",
+  "factory/cli/schemas/taxonomy.cue",
+]
+"factory/cli/schemas/issue-comment.transition.cue" = [
+  "factory/cli/src/tbhbdev/content/issue/transitions.py",
+]
