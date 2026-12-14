@@ -4,6 +4,7 @@ import importlib.metadata
 import json
 import os
 import re
+import shlex
 import subprocess  # nosec B404
 import sys
 from dataclasses import asdict, dataclass
@@ -51,7 +52,8 @@ def lint_draft(
     as `issue create` checks only the body.
     """
     try:
-        metadata, body = parse_frontmatter(text)
+        # GitHub keeps the CRLF line ends of an issue edited on the web.
+        metadata, body = parse_frontmatter(text.replace("\r\n", "\n"))
     except FrontmatterError as exc:
         return vet.CheckResult((vet.Finding("draft", "", str(exc)),))
     if metadata is not None and not isinstance(metadata, dict):
@@ -71,7 +73,9 @@ def lint_draft(
         # which a retitle leaves stale, so the body keeps exactly one H1.
         heading = _LEADING_H1.match(body)
         body = f"{title_line}\n\n{body[heading.end() :] if heading else body}"
-    return vet.lint(body, kind, schemas, metadata=metadata if check_metadata else None)
+    return vet.lint(
+        body, kind, schemas, metadata=metadata, check_metadata=check_metadata
+    )
 
 
 @dataclass(frozen=True)
@@ -92,6 +96,14 @@ class _CheckError(Exception):
 
 def _fail(rule: str, section: str, message: str) -> NoReturn:
     raise _CheckError(CheckFinding(rule, section, "error", message))
+
+
+def _api_error_message(exc: Exception) -> str:
+    if isinstance(exc, subprocess.CalledProcessError):
+        command = shlex.join(exc.cmd)
+        detail = " ".join((exc.stderr or "").split()) or f"exit {exc.returncode}"
+        return f"{command}: {detail}"
+    return str(exc)
 
 
 def _emit(
@@ -360,7 +372,7 @@ def run(
     ) as exc:
         return _emit(
             "error",
-            [CheckFinding("api-error", "api", "error", str(exc))],
+            [CheckFinding("api-error", "api", "error", _api_error_message(exc))],
             json_output=json_output,
             schemas=schemas,
         )
@@ -376,7 +388,8 @@ def skip_other_type(source: str, prog: str) -> int | None:
     try:
         found = GitHubClient().rest("GET", ref.path)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
+        detail = _api_error_message(exc)
+        print(f"{prog}: cannot read the issue type: {detail}", file=sys.stderr)
         return 2
     type_name = issue_type_name(found)
     if type_name in APP_TYPES:

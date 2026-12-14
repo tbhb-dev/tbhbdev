@@ -5,6 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+PM = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm"
+
 
 def test_comment_posts_from_an_installed_build(tmp_path: Path) -> None:
     source = Path(__file__).absolute().parents[2]
@@ -163,3 +167,64 @@ with (
         check=False,
     )
     assert done.returncode == 0, done.stderr
+
+
+def lint_change(text: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from tbhbdev import cli; raise SystemExit(cli.main())",
+            "issue",
+            "lint",
+            "-",
+            "--type",
+            "change",
+        ],
+        input=text,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("fixture", "expected"),
+    [
+        ("irreversible.valid", None),
+        ("irreversible-rollback.invalid", "[rollback] Omit the Rollback section"),
+        ("missing-rollback.invalid", "[rollback] field is required"),
+    ],
+)
+def test_change_lint_reads_stdin(fixture: str, expected: str | None) -> None:
+    text = (PM / "schemas/testdata/change" / f"{fixture}.md").read_text(
+        encoding="utf-8"
+    )
+    done = lint_change(text)
+    assert done.returncode == int(expected is not None), done.stderr
+    assert (expected or "0 errors, 0 warnings.") in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("reversibility", "rollback_section"),
+    [
+        ("Reversible", "## Rollback\n\nRestore the previous proxy certificate."),
+        ("Irreversible", ""),
+    ],
+)
+def test_filled_change_template(reversibility: str, rollback_section: str) -> None:
+    text = (PM / "templates/change.md.tmpl").read_text(encoding="utf-8")
+    values = {
+        "area": "area:factory",
+        "authority": "Policy",
+        "reversibility": reversibility,
+        "title": "Rotate the edge certificate on the proxy",
+        "change": "Install the new certificate and reload the proxy service.",
+        "rollback_section": rollback_section,
+        "approver": "The operations lead approved this rotation.",
+    }
+    for key, value in values.items():
+        text = text.replace("{{" + key + "}}", value)
+    assert "{{" not in text
+    done = lint_change(text)
+    assert done.returncode == 0, done.stdout + done.stderr

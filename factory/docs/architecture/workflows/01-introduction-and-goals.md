@@ -30,4 +30,4 @@ The `serve` command of `tbhbdev-workflows` in `factory/workflows` runs the Tempo
 - Contributors start workflows and read their results through a Temporal client.
 - Maintainers add workflows and activities to the worker and review those changes.
 
-The [workspace](workspace.dsl) extends the [root workspace](../factory/workspace.dsl). It adds the `workflows` system and the Temporal server the system depends on.
+The [workspace](workspace.dsl) extends the [root workspace](../../../../docs/architecture/factory/workspace.dsl). It adds the `workflows` system and the Temporal server the system depends on.

@@ -21,7 +21,7 @@ structurizr_workspace(
     data = glob([
         "*.md",
         "decisions/*.md",
-    ]) + ["//factory/docs/architecture/factory:workspace.dsl"],
+    ]) + ["//docs/architecture/factory:workspace.dsl"],
     diagrams_dir = "diagrams",
     dsl = "workspace.dsl",
     tags = ["manual"],

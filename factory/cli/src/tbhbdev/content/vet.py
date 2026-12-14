@@ -271,32 +271,53 @@ def section(finding: Finding) -> str:
     return rest.partition(".")[0] if top == "blocks" else top or "draft"
 
 
+def _body_schema(kind: str, metadata: JSON | None) -> str:
+    if kind == "incident":
+        return "_IncidentBody"
+    fields = metadata.get("fields") if metadata else None
+    if (
+        kind == "change"
+        and isinstance(fields, dict)
+        and fields.get("reversibility") == "Irreversible"
+    ):
+        variant = '(#Variant & {metadata: fields: reversibility: "Irreversible"})'
+        return _BODY.replace("#Variant", variant)
+    return _BODY
+
+
 def lint(
     body: str,
     kind: str,
     schemas: Path = SCHEMAS,
     *,
     metadata: JSON | None = None,
+    check_metadata: bool = True,
 ) -> CheckResult:
     """Check a rendered issue body and optional metadata against its type's schema.
 
-    Metadata gets the full type check. Without it only the title, sections
-    and size limits are checked. The parent's type is not known here, so that
-    rule is left to the writer. Nothing outside the inputs and the schema
-    files is read.
+    Metadata gets the full type check when supplied and `check_metadata` is
+    enabled. Body checks still use a Change's reversibility to check rollback.
+    The writer checks the parent's type.
     """
     try:
         draft = normalize(
-            body.lstrip("\n"), object="issue", variant=kind, metadata=metadata or {}
+            body.lstrip("\n"),
+            object="issue",
+            variant=kind,
+            metadata=(metadata or {}) if check_metadata else {},
         )
     except (Refused, ValueError) as exc:
         return CheckResult((Finding("draft", "", str(exc)),))
-    if metadata:
+    if metadata and check_metadata:
         result = check(draft, schemas)
     else:
         variant = SCHEMAS / f"issue.{kind}.cue"
-        body_schema = "_IncidentBody" if kind == "incident" else _BODY
-        result = check(draft, schemas, variant_schema=variant, definition=body_schema)
+        result = check(
+            draft,
+            schemas,
+            variant_schema=variant,
+            definition=_body_schema(kind, metadata),
+        )
     return CheckResult(
         tuple(f for f in result.refusals if f.code != "parent-type"), result.warnings
     )
