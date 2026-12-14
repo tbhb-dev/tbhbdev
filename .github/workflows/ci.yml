@@ -905,8 +905,13 @@ jobs:
           persist-credentials: false
 
       - name: Reject GitHub closing references
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         shell: bash
-        run: python3 lib/rules/lint/private/check_closing_references.py
+        run: |
+          # Use the checker from the base commit to judge the proposed changes.
+          git cat-file blob "$BASE_SHA:lib/rules/lint/private/check_closing_references.py" |
+            python3 -I -
 
   pr-size:
     name: pr-size

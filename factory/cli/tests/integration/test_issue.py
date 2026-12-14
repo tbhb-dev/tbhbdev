@@ -4,10 +4,17 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
 import pytest
 
-PM = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm"
+from tbhbdev import cue_runtime
+from tbhbdev.content.model import normalize
+from tbhbdev.pull_request.frontmatter import parse_frontmatter
+
+CLI = Path(__file__).resolve().parents[2]
+PM = CLI / "src/tbhbdev/pm"
+SM_TESTDATA = CLI / "src/tbhbdev/sm/schemas/testdata"
 
 
 def test_comment_posts_from_an_installed_build(tmp_path: Path) -> None:
@@ -224,6 +231,42 @@ def test_issue_lint_rejects_an_invalid_problem_severity() -> None:
     done = lint_stdin(text.replace("severity: SEV3", "severity: SEV9"), "problem")
     assert done.returncode == 1, done.stderr
     assert 'error cue [metadata] conflicting values "SEV3" and "SEV9"' in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("kind", "variant", "definition"),
+    [
+        ("issue", "request", "#TypedIssue & #Variant"),
+        ("issue-comment", "transition", "#Variant"),
+    ],
+)
+@pytest.mark.parametrize(("outcome", "expected"), [("valid", 0), ("invalid", 1)])
+def test_service_schema_fixtures(
+    kind: str, variant: str, definition: str, outcome: str, expected: int
+) -> None:
+    paths = sorted((SM_TESTDATA / variant).glob(f"*.{outcome}.*"))
+    assert paths, f"Missing {outcome} {variant} fixtures"
+
+    schemas = ("core.cue", "taxonomy.cue", f"{kind}.{variant}.cue")
+    command = [str(cue_runtime.resolve()), "vet", "-c", "-d", definition]
+    command.extend(str(CLI / "schemas" / name) for name in schemas)
+    command.extend(("json:", "-"))
+    for path in paths:
+        metadata, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+        draft = normalize(
+            body.lstrip("\n"),
+            object=kind,
+            variant=variant,
+            metadata=cast("dict[str, object]", metadata or {}),
+        )
+        result = subprocess.run(
+            command,
+            input=json.dumps(draft),
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert result.returncode == expected, f"{path}: {result.stderr}"
 
 
 @pytest.mark.parametrize(

@@ -18,7 +18,6 @@ from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.issue import command as issue
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support.gh_command import GHCommandError
-from tbhbdev.testing.fakes.planning_status import PlanningStatusFake
 from tbhbdev.testing.fixtures import issue_lifecycle as issue_fixtures
 from tbhbdev.testing.fixtures.issue_lifecycle import REPO as _REPO
 from tbhbdev.testing.fixtures.issue_lifecycle import REQUEST as _REQUEST
@@ -40,7 +39,7 @@ _FIELDS: dict[str, tuple[str, str, list[str]]] = {
 }
 
 
-class FakeGitHub(PlanningStatusFake):
+class FakeGitHub:
     """Answer the REST and GraphQL calls of an issue create in memory."""
 
     def __init__(self) -> None:
@@ -54,6 +53,7 @@ class FakeGitHub(PlanningStatusFake):
         self.fields = _FIELDS.copy()
         self.values: dict[str, str] = {}
         self.work_status: str | None = None
+        self.issue_status: str | None = None
         self.fail_set = False
         self.stale_id: str | None = None
         self.stale_status: str | None = None
@@ -110,6 +110,15 @@ class FakeGitHub(PlanningStatusFake):
             'fieldValueByName(name: "Status")': self._read_status,
         }
         return next(h for marker, h in handlers.items() if marker in query)(variables)
+
+    def _planning_statuses(self, _variables: Json) -> Json:
+        names = ("Draft", "Backlog", "Todo", "In progress", "In review")
+        nodes = [{"id": f"PS_{name}", "name": name} for name in names]
+        return {"data": {"organization": {"planningStatuses": {"nodes": nodes}}}}
+
+    def _set_issue_status(self, variables: Json) -> Json:
+        self.issue_status = cast("str", variables["status"]).removeprefix("PS_")
+        return {}
 
     def _read_status(self, _variables: Json) -> Json:
         item = {

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue.link_checks import _issue_type
 from tbhbdev.content.issue_client import Client, GitHubClient
 from tbhbdev.content.issue_client import audit as _audit
@@ -328,10 +329,16 @@ def set_work_field(
         ):
             message = f"Verification must be Verified to move a Defect to {value}"
             raise Refused(message)
-    elif field == "Readiness" and value != "Ready":
-        current = adapter.read_org_fields(ref, client=api)
-        if _field_value(current, "Work status") == "Todo":
-            updates["Work status"] = "Backlog"
+    elif (
+        field == "Readiness"
+        and value != "Ready"
+        and native_status.read_status(api, ref) == "Todo"
+    ):
+        # Move the status first: a failed Readiness write then leaves Backlog
+        # with the old Readiness, never Todo with a held Readiness.
+        backlog = native_status.status_option_id(api, ref.owner, "Backlog")
+        issue = api.rest("GET", ref.path)
+        native_status.set_status(api, cast("str", issue["node_id"]), backlog)
     adapter.set_org_fields(ref, updates, client=api)
 
 

@@ -7,15 +7,18 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 
 - [Project glossary](glossary.md) — Definitions of core terms used across the repository.
 - [Agent models](agent-models/README.md) — Model roster and observations.
+- [Constitution](constitution/README.md) — Full draft text of the factory constitution.
+- [Decision records](decisions/index.md). Choices and their consequences.
+- [Models](models/README.md) — Formal and semi-formal system models.
+
+### Architecture
+
 - [Agent capacity architecture](architecture/agent-capacity/index.md) — The arc42 architecture of the agent-capacity service.
+- [CLI architecture](architecture/cli/index.md) — The architecture of the `tbhbdev-next` command-line tool.
 - [Events architecture](architecture/events/README.md) — The arc42 architecture of the events service.
 - [Factory API architecture](architecture/api/index.md) — API design, decisions, and diagrams.
-- [Constitution](constitution/README.md) — Full draft text of the factory constitution.
-- [CLI architecture](architecture/cli/index.md) — The architecture of the `tbhbdev-next` command-line tool.
-- [Decision records](decisions/index.md). Choices and their consequences.
 - [Factory architecture](architecture/factory/index.md) — Scope and shared workspace.
 - [GitHub metrics architecture](architecture/metrics/README.md). Service design, diagrams, and decisions.
-- [Models](models/README.md) — Formal and semi-formal system models.
 - [Web architecture](architecture/web/index.md) — The web app's architecture and design decisions.
 - [Workflows architecture](architecture/workflows/README.md) — The arc42 architecture of the workflow engine.
 
@@ -39,4 +42,5 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 
 ### Runbooks
 
+- [Read one agent run in Grafana](runbooks/read-an-agent-run.md). Review all 15 panels and record any defects.
 - [Read agent account usage from Mimir](runbooks/agent-account-usage-from-mimir.md) — Query plan window usage with Grafana Explore or its HTTP API.

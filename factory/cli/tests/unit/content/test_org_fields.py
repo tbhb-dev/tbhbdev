@@ -62,6 +62,8 @@ class OrgClient:
     declared: list[Json] = field(default_factory=lambda: list(ORG_FIELDS))
     issue_type: str = "Task"
     mutations: list[Json] = field(default_factory=list)
+    native: str | None = None
+    status_writes: list[Json] = field(default_factory=list)
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         assert payload is None
@@ -76,6 +78,15 @@ class OrgClient:
         if query == of.ISSUE_FIELD_VALUES:
             issue = {"issueFieldValues": {"nodes": self.nodes}}
             return {"data": {"repository": {"issue": issue}}}
+        if "{ status { id name } }" in query:
+            status = {"id": "PS", "name": self.native} if self.native else None
+            return {"data": {"repository": {"issue": {"status": status}}}}
+        if "planningStatuses" in query:
+            nodes = [{"id": f"PS_{n}", "name": n} for n in ("Backlog", "Todo")]
+            return {"data": {"organization": {"planningStatuses": {"nodes": nodes}}}}
+        if "setIssueStatus" in query:
+            self.status_writes.append(variables)
+            return {"data": {}}
         assert query == of.SET_ORG_FIELDS
         self.mutations.append(variables)
         return {"data": {}}
@@ -466,28 +477,24 @@ def test_defect_status_requires_verified(status: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("current", "readiness", "expected"),
+    ("current", "readiness", "moved"),
     [
-        ("Todo", "Parked", "Backlog"),
-        ("Todo", "Ready", "Todo"),
-        ("In progress", "Parked", "In progress"),
+        ("Todo", "Parked", True),
+        ("Todo", "Ready", False),
+        ("In progress", "Parked", False),
+        (None, "Parked", False),
     ],
 )
-def test_readiness_updates_work_status(
-    current: str, readiness: str, expected: str
+def test_readiness_moves_todo_status_to_backlog(
+    current: str | None, readiness: str, moved: bool
 ) -> None:
-    client = OrgClient()
+    client = OrgClient(native=current)
     fields = WorkFields({"Readiness": FieldValue("Ready")})
-    of.set_work_field(REF, "Work status", current, fields, client=client)
     of.set_work_field(REF, "Readiness", readiness, fields, client=client)
-    assert fields.read_org_fields(REF, client=client) == {
-        "Readiness": FieldValue(readiness),
-        "Work status": FieldValue(expected),
-    }
-    update = {"Readiness": readiness}
-    if current != expected:
-        update["Work status"] = expected
-    assert fields.writes == [{"Work status": current}, update]
+    assert fields.writes == [{"Readiness": readiness}]
+    assert client.status_writes == (
+        [{"issue": "ISSUE", "status": "PS_Backlog"}] if moved else []
+    )
 
 
 def test_backlog_move_needs_no_readiness() -> None:

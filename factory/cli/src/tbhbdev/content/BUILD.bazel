@@ -72,6 +72,7 @@ cli_py_library(
         ":issues",
         ":model",
         "//factory/cli/src/tbhbdev/content/issue:link_checks",
+        "//factory/cli/src/tbhbdev/content/issue:native_status",
         "//factory/cli/src/tbhbdev/support:json",
     ],
 )
