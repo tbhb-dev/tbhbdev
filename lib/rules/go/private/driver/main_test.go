@@ -56,6 +56,7 @@ func fixture(t *testing.T) (root string, cfg *config) {
 	root = t.TempDir()
 	write(t, root, "a/a.go", "package a\n\nimport \"fmt\"\n\nvar _ = fmt.Sprint\n")
 	write(t, root, "a/a_linux.go", "package a\n")
+	write(t, root, "a/a_exp.go", "//go:build !goexperiment.jsonv2\n\npackage a\n")
 	write(t, root, "a/a_test.go", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
 	write(t, root, "a/x_test.go", "package a_test\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n")
 	write(t, root, "b/b.go", "package b\n\nimport _ \"example.com/a\"\n")
@@ -63,7 +64,7 @@ func fixture(t *testing.T) (root string, cfg *config) {
 	write(t, root, "stdlib.pkg.json", `{"ID":"@std//:fmt","Name":"fmt","PkgPath":"fmt","Standard":true,"GoFiles":["__BAZEL_OUTPUT_BASE__/sdk/src/fmt/print.go"]}
 {"ID":"@std//:testing","Name":"testing","PkgPath":"testing","Standard":true}
 `)
-	write(t, root, "a.pkg.json", `{"ID":"//a:a","PkgPath":"example.com/a","ExportFile":"__BAZEL_EXECROOT__/out/a.x","GoFiles":["__BAZEL_WORKSPACE__/a/a.go","__BAZEL_WORKSPACE__/a/a_linux.go"]}`)
+	write(t, root, "a.pkg.json", `{"ID":"//a:a","PkgPath":"example.com/a","ExportFile":"__BAZEL_EXECROOT__/out/a.x","GoFiles":["__BAZEL_WORKSPACE__/a/a.go","__BAZEL_WORKSPACE__/a/a_linux.go","__BAZEL_WORKSPACE__/a/a_exp.go"]}`)
 	write(t, root, "a_test.pkg.json", `{"ID":"//a:a_test","PkgPath":"example.com/a","GoFiles":["__BAZEL_WORKSPACE__/a/a.go","__BAZEL_WORKSPACE__/a/a_test.go","__BAZEL_WORKSPACE__/a/x_test.go"]}`)
 	write(t, root, "a_test~testmain.pkg.json", `{"ID":"//a:a_test","PkgPath":"testmain","GoFiles":["__BAZEL_EXECROOT__/out/a_test/testmain.go"],"Imports":{"example.com/a":"//a:a_test","example.com/a_test":"//a:a_test"}}`)
 	write(t, root, "b.pkg.json", `{"ID":"//b:b","PkgPath":"example.com/b","GoFiles":["__BAZEL_WORKSPACE__/b/b.go"],"Imports":{"example.com/a":"//a:a"}}`)
@@ -100,8 +101,9 @@ func TestRespondLibrary(t *testing.T) {
 	if !ok {
 		t.Fatalf("dependency //a:a missing: %v", pkgs)
 	}
-	// The linux-only file does not match darwin.
-	if want := []string{filepath.Join(root, "a/a.go")}; !slices.Equal(a.GoFiles, want) {
+	// The linux-only file does not match darwin; a file gated on a
+	// GOEXPERIMENT being off is compiled, as rules_go does.
+	if want := []string{filepath.Join(root, "a/a.go"), filepath.Join(root, "a/a_exp.go")}; !slices.Equal(a.GoFiles, want) {
 		t.Errorf("a.GoFiles = %v, want %v", a.GoFiles, want)
 	}
 	if a.ExportFile != filepath.Join(root, "out/a.x") || a.Name != "a" {
