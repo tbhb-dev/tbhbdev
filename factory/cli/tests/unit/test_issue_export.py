@@ -153,8 +153,11 @@ def _pages(
     return seen
 
 
-def _issue_event(seq: int, repo: str, number: int) -> dict[str, object]:
-    payload = {"issue": {"number": number}, "repository": {"full_name": repo}}
+def _issue_event(
+    seq: int, repo: str, number: int, issue_type: str | None = None
+) -> dict[str, object]:
+    issue = {"number": number, "type": {"name": issue_type} if issue_type else None}
+    payload = {"issue": issue, "repository": {"full_name": repo}}
     return {"seq": seq, "payload": payload}
 
 
@@ -241,16 +244,23 @@ def test_v7_gap_refuses_and_keeps_the_snapshot(
     keeps(empty, lambda: _list(ops))
 
 
+@pytest.mark.parametrize("issue_type", [None, "Plan"], ids=["untyped", "enabled-plan"])
 def test_issue_refresh_applies_gateway_events_and_reports_cursor(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    issue_type: str | None,
 ) -> None:
     path = tmp_path / "s.sqlite3"
     store = _work_store(path, _world({1: "original"}, []))
     _gateway_env(monkeypatch, path)
+    if issue_type == "Plan":
+        monkeypatch.setenv("TBHBDEV_PLAN_SNAPSHOT_EVENTS", "1")
     monkeypatch.setattr(reads, "GitHubClient", lambda: _world({1: "edited"}, []))
+    event = _issue_event(1, "tbhb-dev/alpha", 1, issue_type)
     seen = _pages(
         monkeypatch,
-        {0: {"events": [_issue_event(1, "tbhb-dev/alpha", 1)], "last_seq": 1}},
+        {0: {"events": [event], "last_seq": 1}},
     )
     argv = ["issue", "refresh", "--repo", "tbhb-dev/alpha"]
     assert cli.main(argv) == 0

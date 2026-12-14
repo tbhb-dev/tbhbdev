@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from tbhbdev.support.json import Json
 
 BACKLOG_SECONDS = 60
+CURRENT_REVISION = "current"
 _GITHUB_REMOTE = re.compile(
     r"(?:[a-z][a-z0-9+.-]*://(?:[^/@\s]+@)?(?:ssh\.)?github\.com(?::\d+)?/"
     r"|(?:[^@/:\s]+@)?github\.com:)",
@@ -91,7 +92,7 @@ def refresh_events(
     store.apply_refresh(upserts, deletes, max(cursor, store.event_cursor()))
 
 
-def _delivery(event: Json) -> Delivery | None:
+def _delivery(event: Json, *, plan_events: bool) -> Delivery | None:
     payload = event.get("payload")
     payload = payload if isinstance(payload, dict) else {}
     item, issue = payload.get("projects_v2_item"), payload.get("issue")
@@ -100,6 +101,12 @@ def _delivery(event: Json) -> Delivery | None:
     if isinstance(item, dict) and isinstance(item.get("node_id"), str):
         return Delivery(delivery_id, "work_item", item["node_id"])
     if isinstance(issue, dict) and isinstance(repo, dict):
+        if (
+            not plan_events
+            and isinstance(issue_type := issue.get("type"), dict)
+            and issue_type.get("name") == "Plan"
+        ):
+            return None
         return Delivery(delivery_id, "issue", f"{repo['full_name']}#{issue['number']}")
     return None
 
@@ -126,6 +133,7 @@ def read_gateway_page(url: str, after: int) -> tuple[Json, list[Json], int]:
 def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
     """Apply gateway events after the stored cursor, one page at a time."""
     api, after = GitHubClient(), store.event_cursor()
+    plan_events = os.environ.get("TBHBDEV_PLAN_SNAPSHOT_EVENTS") == "1"
     while True:
         page, events, last = read_gateway_page(url, after)
         if gap := cast("Json | None", page.get("gap")):
@@ -141,7 +149,7 @@ def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
         found = [
             d
             for event in events
-            if (d := _delivery(event))
+            if (d := _delivery(event, plan_events=plan_events))
             and (d.kind != "issue" or d.key.casefold().rpartition("#")[0] in access)
         ]
         refresh_events(store, api, found, last)
@@ -240,19 +248,28 @@ def _snapshot_list(
     ops: SnapshotReadOps,
 ) -> tuple[list[Json], int | str | None]:
     cursor_val = getattr(args, "cursor", 0)
-    if isinstance(cursor_val, str) or (
-        args.limit is not None and not filters and cursor_val == 0
-    ):
+    first_page = args.limit is not None and not filters and cursor_val == 0
+    use_pin = isinstance(cursor_val, str) or first_page
+    if use_pin and getattr(args, "revision", None) is None:
         reader = os.environ.get("TBHBDEV_SNAPSHOT_READER") or "default"
         limit = args.limit or max(len(rows), 1)
         cursor_arg = cursor_val if isinstance(cursor_val, str) else None
         return store.page("issue", reader, limit=limit, cursor=cursor_arg)
+    return _filter_page(rows, filters, ops, cast("int", cursor_val), args.limit)
+
+
+def _filter_page(
+    rows: list[Json],
+    filters: Mapping[str, str],
+    ops: SnapshotReadOps,
+    offset: int,
+    limit: int | None,
+) -> tuple[list[Json], int | None]:
     if "type" in filters and any("type" not in row for row in rows):
         msg = "snapshot rows are missing issue type; refresh the snapshot"
         raise Refused(msg)
     filtered = [row for row in rows if ops.matches(row, filters)] if filters else rows
-    offset = cast("int", cursor_val)
-    end = offset + args.limit if args.limit is not None else len(filtered)
+    end = offset + limit if limit is not None else len(filtered)
     return filtered[offset:end], end if end < len(filtered) else None
 
 
@@ -269,13 +286,19 @@ def run_snapshot_read(
     sections = args.include or []
     repos = _snapshot_repos(args, ref, ops)
     store = snapshot_store(repos)
-    gateway = os.environ.get("TBHBDEV_EVENT_GATEWAY")
-    if ref is None and gateway and not getattr(args, "offline", False):
-        _refresh_from_gateway(store, gateway)
-    rows = store.run_snapshot(offline=True).rows["issue"]
+    result: Json = {"schema_version": 1, "complete": True, "problems": []}
+    if (revision := getattr(args, "revision", None)) is not None:
+        reader = os.environ.get("TBHBDEV_SNAPSHOT_READER") or "default"
+        rows, result["revision"] = store.issue_revision(
+            reader, revision if revision != CURRENT_REVISION else ""
+        )
+    else:
+        gateway = os.environ.get("TBHBDEV_EVENT_GATEWAY")
+        if ref is None and gateway and not getattr(args, "offline", False):
+            _refresh_from_gateway(store, gateway)
+        rows = store.run_snapshot(offline=True).rows["issue"]
     repo_set = {repo.casefold() for repo in repos}
     rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
-    result: Json = {"schema_version": 1, "complete": True, "problems": []}
     if ref is not None:
         matched, issue = _snapshot_view(rows, ref, ops)
         result["issue"] = issue

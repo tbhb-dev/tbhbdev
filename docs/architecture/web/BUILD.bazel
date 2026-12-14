@@ -14,7 +14,7 @@ arc42_docs(
 structurizr_workspace(
     name = "workspace",
     data = [
-        "//factory/docs/architecture/factory:workspace.dsl",
+        "//docs/architecture/factory:workspace.dsl",
     ] + glob([
         "*.md",
         "decisions/*.md",

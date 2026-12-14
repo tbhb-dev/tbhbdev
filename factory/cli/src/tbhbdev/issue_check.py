@@ -4,6 +4,7 @@ import importlib.metadata
 import json
 import os
 import re
+import shlex
 import subprocess  # nosec B404
 import sys
 from dataclasses import asdict, dataclass
@@ -26,7 +27,7 @@ LINT_PATH = Path(".github") / "ISSUE_CHECK_COMMENT.md"
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
-# The issues app writes Initiative through Task issues only.
+# Types enabled by default for the issues app.
 APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 _HELD_READINESS = frozenset({"Parked", "Needs info"})
 _LEADING_H1 = re.compile(r"\s*# [^\n]*(?:\n\s*|$)")
@@ -35,6 +36,12 @@ _RECEIPT_MARKER_LINES = re.compile(
     r"^<!-- tbhbdev-[a-z]+(?:-[a-z]+)*:[0-9A-Za-z_-]+ -->[ \t]*\n?",
     re.MULTILINE,
 )
+
+
+def _app_checks(type_name: str | None) -> bool:
+    return type_name in APP_TYPES or (
+        type_name == "Plan" and os.environ.get("TBHBDEV_PLAN_ISSUE_CHECK_EVENTS") == "1"
+    )
 
 
 def lint_draft(
@@ -51,7 +58,8 @@ def lint_draft(
     as `issue create` checks only the body.
     """
     try:
-        metadata, body = parse_frontmatter(text)
+        # GitHub keeps the CRLF line ends of an issue edited on the web.
+        metadata, body = parse_frontmatter(text.replace("\r\n", "\n"))
     except FrontmatterError as exc:
         return vet.CheckResult((vet.Finding("draft", "", str(exc)),))
     if metadata is not None and not isinstance(metadata, dict):
@@ -71,7 +79,9 @@ def lint_draft(
         # which a retitle leaves stale, so the body keeps exactly one H1.
         heading = _LEADING_H1.match(body)
         body = f"{title_line}\n\n{body[heading.end() :] if heading else body}"
-    return vet.lint(body, kind, schemas, metadata=metadata if check_metadata else None)
+    return vet.lint(
+        body, kind, schemas, metadata=metadata, check_metadata=check_metadata
+    )
 
 
 @dataclass(frozen=True)
@@ -92,6 +102,14 @@ class _CheckError(Exception):
 
 def _fail(rule: str, section: str, message: str) -> NoReturn:
     raise _CheckError(CheckFinding(rule, section, "error", message))
+
+
+def _api_error_message(exc: Exception) -> str:
+    if isinstance(exc, subprocess.CalledProcessError):
+        command = shlex.join(exc.cmd)
+        detail = " ".join((exc.stderr or "").split()) or f"exit {exc.returncode}"
+        return f"{command}: {detail}"
+    return str(exc)
 
 
 def _emit(
@@ -303,7 +321,7 @@ def _evaluate(
     kind = (type_name or "").casefold()
     if kind not in vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
-    if (set_readiness or comment) and type_name not in APP_TYPES:
+    if (set_readiness or comment) and not _app_checks(type_name):
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     body = (raw_body or "").rstrip()
     lint = lint_draft(body, kind, schemas, title=issue["title"], check_metadata=False)
@@ -360,7 +378,7 @@ def run(
     ) as exc:
         return _emit(
             "error",
-            [CheckFinding("api-error", "api", "error", str(exc))],
+            [CheckFinding("api-error", "api", "error", _api_error_message(exc))],
             json_output=json_output,
             schemas=schemas,
         )
@@ -376,10 +394,11 @@ def skip_other_type(source: str, prog: str) -> int | None:
     try:
         found = GitHubClient().rest("GET", ref.path)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
+        detail = _api_error_message(exc)
+        print(f"{prog}: cannot read the issue type: {detail}", file=sys.stderr)
         return 2
     type_name = issue_type_name(found)
-    if type_name in APP_TYPES:
+    if _app_checks(type_name):
         return None
     print(f"skipped: {type_name or 'untyped'} issues are not checked")
     return 0

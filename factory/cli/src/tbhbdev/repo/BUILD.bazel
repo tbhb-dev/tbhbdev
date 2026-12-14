@@ -49,6 +49,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "settings_plugin",
+    srcs = ["settings_plugin.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "token",
     srcs = ["token.py"],
     imports = ["../.."],

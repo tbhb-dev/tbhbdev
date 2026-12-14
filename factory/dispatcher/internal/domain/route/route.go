@@ -138,6 +138,8 @@ type Dispatcher struct {
 	Log      *slog.Logger
 	Rules    []Rule
 	Live     bool
+	// PlanEvents permits routing GitHub Plan issues. It defaults to false.
+	PlanEvents bool
 }
 
 // Backoff returns the redelivery delay for the given delivery count: one
@@ -150,6 +152,10 @@ func Backoff(delivered int) time.Duration {
 // rule is done or parked, and a pending rule sends the whole event back.
 func (d *Dispatcher) Handle(ctx context.Context, event Event, delivered int) Decision {
 	body := decode(event.Payload)
+	if !d.PlanEvents && event.Provider == githubProvider && issueTypeName(body) == planIssueType {
+		return Decision{Ack: true, Delay: 0}
+	}
+
 	settled := true
 
 	for _, rule := range d.Rules {
@@ -234,7 +240,7 @@ func (r Rule) matchesPayload(body map[string]any) bool {
 		return false
 	}
 
-	issueType := text(child(child(body, "issue"), "type")["name"])
+	issueType := issueTypeName(body)
 
 	if r.IssueType != "" && issueType != r.IssueType {
 		return false
@@ -249,6 +255,10 @@ func (r Rule) matchesPayload(body map[string]any) bool {
 	}
 
 	return true
+}
+
+func issueTypeName(body map[string]any) string {
+	return text(child(child(body, "issue"), "type")["name"])
 }
 
 func (r Rule) call(event Event, body map[string]any) (Call, error) {

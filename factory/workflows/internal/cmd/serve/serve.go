@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -24,6 +25,7 @@ import (
 	sdk "go.temporal.io/sdk/client"
 
 	"go.tbhb.dev/tbhbdev/factory/workflows/internal/mode"
+	"go.tbhb.dev/tbhbdev/factory/workflows/internal/policy/engine"
 )
 
 const (
@@ -61,9 +63,17 @@ type Options struct {
 	TLSServerName string
 }
 
-// Register adds the workflows and activities of the service to the registry. It registers nothing yet: later
-// packages add their registrations here.
-func Register(worker.Registry) {}
+// Register loads the admission policies before adding activities to the worker.
+func Register(registerActivity func(any), files fs.FS) error {
+	policies, err := engine.Load(files)
+	if err != nil {
+		return fmt.Errorf("initialize admission: %w", err)
+	}
+
+	registerActivity(policies.Decide)
+
+	return nil
+}
 
 // retry calls dial until it succeeds, the attempts run out, or ctx ends. It returns the last dial error.
 func retry(ctx context.Context, dial func(context.Context) error, delay time.Duration) error {
@@ -248,7 +258,11 @@ func poll(ctx context.Context, options Options, running *atomic.Bool, served <-c
 	}
 
 	poller := worker.New(rpc, taskQueue, workerOptions)
-	Register(poller)
+
+	err = Register(poller.RegisterActivity, engine.Embedded)
+	if err != nil {
+		return err
+	}
 
 	err = poller.Start()
 	if err != nil {

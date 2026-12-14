@@ -688,12 +688,14 @@ func checkMainRedPoint(t *testing.T, measurement metricdata.Metrics, wantValue i
 	}
 }
 
-func TestRecordIssueCycleTimeSkipsIssuesBeforeTheEpoch(t *testing.T) {
+func TestRecordIssueCycleTime(t *testing.T) {
 	t.Parallel()
 
 	const (
 		closedAt = "2026-12-21T10:00:00Z"
 		earlier  = "2026-12-12T10:00:00Z"
+		taskType = "Task"
+		planType = "Plan"
 	)
 
 	epoch := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
@@ -701,28 +703,51 @@ func TestRecordIssueCycleTimeSkipsIssuesBeforeTheEpoch(t *testing.T) {
 	for _, test := range []struct {
 		epoch                     time.Time
 		name, createdAt, closedAt string
+		issueType                 string
 		want                      uint64
+		planEvents                bool
 	}{
-		{epoch, "created before the epoch", earlier, closedAt, 0},
-		{epoch, "created after the epoch", "2026-12-20T10:00:00Z", closedAt, 1},
-		{epoch, "created at the epoch", "2026-12-20T00:00:00Z", closedAt, 1},
-		{time.Time{}, "no epoch set", earlier, closedAt, 1},
-		{time.Time{}, "closed before created", closedAt, earlier, 0},
+		{epoch, "created before the epoch", earlier, closedAt, taskType, 0, false},
+		{epoch, "created after the epoch", "2026-12-20T10:00:00Z", closedAt, taskType, 1, false},
+		{epoch, "created at the epoch", "2026-12-20T00:00:00Z", closedAt, taskType, 1, false},
+		{time.Time{}, "no epoch set", earlier, closedAt, "", 1, false},
+		{time.Time{}, "closed before created", closedAt, earlier, taskType, 0, false},
+		{time.Time{}, "staged Plan issue", earlier, closedAt, planType, 0, false},
+		{time.Time{}, "enabled Plan issue", earlier, closedAt, planType, 1, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			reader := recordIssueClose(t, test.epoch, test.createdAt, test.closedAt)
+			options := []recorder.Option{recorder.WithIssueEpoch(test.epoch)}
+			if test.planEvents {
+				options = append(options, recorder.WithPlanEvents(true))
+			}
+
+			reader := recordIssueClose(t, test.createdAt, test.closedAt, test.issueType, options...)
 
 			if got := issueCycleCount(t, reader); got != test.want {
 				t.Fatalf("issue cycle times recorded = %d, want %d", got, test.want)
+			}
+
+			wantEvents := int64(2)
+			if test.issueType == planType && !test.planEvents {
+				wantEvents = 0
+			}
+
+			byDelivery := collectCounters(t, reader)[eventsName]
+			if got := byDelivery["action=closed,event=issues,repository=example/widgets"]; got != wantEvents {
+				t.Errorf("issue deliveries counted = %d, want %d", got, wantEvents)
 			}
 		})
 	}
 }
 
 // recordIssueClose delivers the same issue close twice, which must count once.
-func recordIssueClose(t *testing.T, epoch time.Time, createdAt, closedAt string) *sdkmetric.ManualReader {
+func recordIssueClose(
+	t *testing.T,
+	createdAt, closedAt, issueType string,
+	options ...recorder.Option,
+) *sdkmetric.ManualReader {
 	t.Helper()
 
 	reader := sdkmetric.NewManualReader()
@@ -730,7 +755,7 @@ func recordIssueClose(t *testing.T, epoch time.Time, createdAt, closedAt string)
 	ledger := newLedger(nil)
 
 	consumer, err := recorder.New(provider.Meter("test"), ledger, ledger,
-		slog.New(slog.DiscardHandler), recorder.WithIssueEpoch(epoch))
+		slog.New(slog.DiscardHandler), options...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -742,6 +767,7 @@ func recordIssueClose(t *testing.T, epoch time.Time, createdAt, closedAt string)
 			"node_id":    "I_1",
 			"created_at": createdAt,
 			"closed_at":  closedAt,
+			"type":       map[string]string{"name": issueType},
 		},
 	})
 	if err != nil {

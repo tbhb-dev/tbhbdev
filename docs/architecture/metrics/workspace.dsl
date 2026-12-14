@@ -1,4 +1,4 @@
-workspace extends "../../../factory/docs/architecture/factory/workspace.dsl" {
+workspace extends "../factory/workspace.dsl" {
     name "metrics"
     description "Turns GitHub pull request activity into OpenTelemetry traces, metrics, and logs. Today only the receiver, request budget, and GitHub client exist. The rest is design."
 

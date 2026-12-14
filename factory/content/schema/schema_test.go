@@ -29,6 +29,7 @@ func TestIssueSelection(t *testing.T) {
 	}{
 		{"Change", "issue.change.cue", body},
 		{"Chore", "issue.chore.cue", body},
+		{"Decision", "issue.decision.cue", body},
 		{"Defect", "issue.defect.cue", body},
 		{"Epic", "issue.epic.cue", body},
 		{"Feature", "issue.feature.cue", body},
@@ -36,6 +37,7 @@ func TestIssueSelection(t *testing.T) {
 		{"Incident", "issue.incident.cue", incident},
 		{"Initiative", "issue.initiative.cue", body},
 		{"Plan", "issue.plan.cue", body},
+		{"Problem", "issue.problem.cue", "#Draft & (_ProblemBody)"},
 		{"Research", "issue.research.cue", body},
 		{"Spike", "issue.spike.cue", body},
 		{"Task", "issue.task.cue", body},

@@ -443,6 +443,53 @@ def test_a_plan_with_only_relates_to_frontmatter_passes_the_live_check() -> None
     assert live.refusals == ()
 
 
+def test_a_filed_irreversible_change_passes_the_live_check_without_rollback() -> None:
+    text = (TESTDATA / "change" / "irreversible.valid.md").read_text(encoding="utf-8")
+    title = "Rotate the edge certificate on the proxy"
+    for posted in (text, text.replace("\n", "\r\n")):
+        result = issue_check.lint_draft(
+            posted, "change", SCHEMAS, title=title, check_metadata=False
+        )
+        assert [(f.path, f.message) for f in result.refusals] == []
+
+
+@pytest.mark.parametrize(
+    ("field", "valid", "invalid"),
+    [
+        ("authority", "Operator", "Unknown"),
+        ("reversibility", "Irreversible", '["Reversible"]'),
+    ],
+)
+def test_change_metadata_rejects_invalid_fields(
+    field: str, valid: str, invalid: str
+) -> None:
+    text = (TESTDATA / "change" / "irreversible.valid.md").read_text(encoding="utf-8")
+    result = issue_check.lint_draft(
+        text.replace(f"{field}: {valid}", f"{field}: {invalid}"), "change", SCHEMAS
+    )
+    assert f"metadata.fields.{field}" in [f.path for f in result.refusals]
+
+
+@pytest.mark.parametrize(
+    ("fixture", "recurrence", "message"),
+    [
+        ("recurrence-missing.invalid", "Recurring", "field is required"),
+        ("recurring.valid", "One-off", "Omit the Recurrence section"),
+        ("recurrence-missing.invalid", "Often", ""),
+        ("recurrence-missing.invalid", None, ""),
+    ],
+)
+def test_live_recurrence(fixture: str, recurrence: str | None, message: str) -> None:
+    text = (TESTDATA / "problem" / f"{fixture}.md").read_text(encoding="utf-8")
+    if recurrence is None:
+        _, text = parse_frontmatter(text)
+    else:
+        text = text.replace("recurrence: Recurring", f"recurrence: {recurrence}")
+    result = issue_check.lint_draft(text, "problem", SCHEMAS, check_metadata=False)
+    assert bool(result.refusals) == bool(message)
+    assert message in " ".join(f.message for f in result.refusals)
+
+
 def test_a_retitled_chore_fails_on_its_title_not_its_retained_heading() -> None:
     posted = "# Retire the legacy report exporter\n\nRemove the exporter."
     result = issue_check.lint_draft(posted, "chore", SCHEMAS, title="Retire it")
@@ -521,16 +568,17 @@ def test_unverified_defect_still_needs_the_failure() -> None:
 
 
 @pytest.mark.parametrize(
-    ("reproduction", "check", "path"),
+    ("status", "reproduction", "check", "path"),
     [
-        ("", REGRESSION, "blocks.reproduction"),
-        (STEPS, OPEN_CHECK, "blocks.verification"),
+        ("Ready", "", REGRESSION, "blocks.reproduction"),
+        ("Draft", "", REGRESSION, "blocks.reproduction"),
+        ("Ready", STEPS, OPEN_CHECK, "blocks.verification"),
     ],
 )
-def test_ready_defect_needs_steps_and_a_regression_test(
-    reproduction: str, check: str, path: str
+def test_verified_defect_needs_steps_and_a_regression_test(
+    status: str, reproduction: str, check: str, path: str
 ) -> None:
-    draft = defect("Ready", reproduction=reproduction, check=check)
+    draft = defect(status, reproduction=reproduction, check=check)
     result = vet.check(draft, SCHEMAS)
     assert any(item.path.startswith(path) for item in result.refusals)
 
