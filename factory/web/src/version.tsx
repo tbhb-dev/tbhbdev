@@ -2,24 +2,24 @@
 // Copyright Tony Burns
 
 import { Root as Separator } from "@radix-ui/react-separator";
-import { createBffClient } from "@tbhb-dev/bff-client";
+import { getVersion } from "@tbhb-dev/bff-client";
 import { createElement } from "react";
 
-const client = createBffClient({});
-
-export async function loadVersions() {
-  const [web, backend] = await Promise.allSettled([
-    fetch("/version.json", { cache: "no-store" }).then(async (response) => {
-      if (!response.ok) return;
-      const body: unknown = await response.json();
-      if (!body || typeof body !== "object" || !("version" in body)) return;
-      return typeof body.version === "string" ? body.version : undefined;
-    }),
-    client.GET("/api/v1/version"),
+export async function loadVersions(signal: AbortSignal) {
+  const [web, backend] = await Promise.all([
+    fetch("/version.json", { cache: "no-store", signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body: unknown = await response.json();
+        if (!body || typeof body !== "object" || !("version" in body)) return;
+        return typeof body.version === "string" ? body.version : undefined;
+      })
+      .catch(() => undefined),
+    getVersion(signal),
   ]);
   return {
-    web: web.status === "fulfilled" ? web.value : undefined,
-    backend: backend.status === "fulfilled" ? backend.value.data : undefined,
+    web,
+    backend: backend.kind === "ok" ? backend.data : undefined,
   };
 }
 
