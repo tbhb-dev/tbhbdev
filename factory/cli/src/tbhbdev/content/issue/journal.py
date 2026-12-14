@@ -410,11 +410,14 @@ def project_preview(
 
 
 def _adopt_project_item(
-    api: Client, project: str, content: object, error: CalledProcessError
+    api: Client, project: str, content: object, error: CalledProcessError | RuntimeError
 ) -> str:
+    # The client wraps a GraphQL rejection in RuntimeError and chains the gh
+    # failure that holds the reply body.
+    source = error.__cause__ if isinstance(error, RuntimeError) else error
     errors: list[Json] = []
     with suppress(json.JSONDecodeError):
-        payload: object = json.loads(error.stdout or "{}")
+        payload: object = json.loads(getattr(source, "stdout", None) or "{}")
         if isinstance(payload, dict):
             errors = cast("list[Json]", payload.get("errors", []))
     if not any(entry.get("type") == "UNPROCESSABLE" for entry in errors):
@@ -450,7 +453,7 @@ def write_project(
         content = api.rest("GET", ref.path)["node_id"]
         try:
             response = api.graphql(ADD_ITEM, {"project": project, "content": content})
-        except CalledProcessError as exc:
+        except (CalledProcessError, RuntimeError) as exc:
             item_id = _adopt_project_item(api, project, content, exc)
         else:
             data = cast("Json", response["data"])

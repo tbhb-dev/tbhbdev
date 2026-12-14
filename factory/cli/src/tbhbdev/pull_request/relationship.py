@@ -91,7 +91,7 @@ def write_edge(
         return exc.returncode
     except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)
-        if batch_id and batch_id != request_id:
+        if batch_id and (batch_id != request_id or _reserved(ledger, request_id)):
             print(f"request ID {batch_id}", file=sys.stderr)
         return 1
     receipt = ledger.receipt(request_id) if ledger and request_id else None
@@ -119,6 +119,11 @@ def _send(
         return parent, result
     blocker = content.Edge.between(content.EdgeKind.BLOCKER, first_ref, second_ref)
     return blocker, result
+
+
+def _reserved(ledger: journal.IssueJournal | None, request_id: str | None) -> bool:
+    """Say whether the write reserved its journal entry, so a retry can resume."""
+    return bool(ledger and request_id and ledger.receipt(request_id))
 
 
 def _release_rejected(

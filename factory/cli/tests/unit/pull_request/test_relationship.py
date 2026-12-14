@@ -238,3 +238,12 @@ def test_graphql_errors_sent_with_http_200_are_a_rejection(
     with pytest.raises(RuntimeError, match="GraphQL write failed") as caught:
         client.graphql("mutation { closeIssue(input: {}) { clientMutationId } }", {})
     assert issue_client.rejected(caught.value)
+
+
+def test_single_blocker_refusal_reports_the_generated_request_id(
+    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+) -> None:
+    boundary.failing = {"POST": cw.Refused("no App token")}
+    argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
+    assert run([*argv, "--request-id", "single"]) == 1
+    assert capsys.readouterr().err == "no App token\nrequest ID single\n"
