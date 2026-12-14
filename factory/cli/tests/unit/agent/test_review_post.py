@@ -494,8 +494,7 @@ def test_validate_finds_the_pinned_cue_outside_a_checkout(
 
 def test_two_drafts_are_refused(tmp_path: Path) -> None:
     run, prepared = make(tmp_path, draft())
-    directory = tmp_path / "ws" / ".git" / "tbhbdev-state"
-    (directory / "review-8.md").write_text(draft())
+    (tmp_path / "ws" / ".git" / "tbhbdev-state" / "review-8.md").write_text(draft())
     assert not review_post.posted(run, prepared)
     assert "found 2" in run.files.path("log").read_text()
 
@@ -767,36 +766,24 @@ def test_a_2xx_post_without_an_integer_id_counts_as_posted(
     assert run.files.path("review").read_text() == "github.com/o/r#7 unknown"
 
 
-def request_for(profile: Profile) -> RunRequest:
-    request = SimpleNamespace(profile=profile, account="a", repo="github.com/o/r")
-    return cast("RunRequest", request)
-
-
 def settings_for_account() -> Settings:
-    return cast(
-        "Settings",
-        SimpleNamespace(
-            credentials=[
-                SimpleNamespace(
-                    account="a",
-                    reviews_app_client_id="example/app/client",
-                    reviews_app_pem="example/app/key",
-                )
-            ]
-        ),
+    cred = SimpleNamespace(
+        account="a",
+        reviews_app_client_id="example/app/client",
+        reviews_app_pem="example/app/key",
     )
+    return cast("Settings", SimpleNamespace(credentials=[cred]))
 
 
 def test_a_build_cannot_mint_a_review_post_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(credentials, "installation_token", forbidden)
-    assert (
-        credentials.review_post_token(
-            request_for(Profile.BUILD), settings_for_account()
-        )
-        is None
+    request = cast(
+        "RunRequest",
+        SimpleNamespace(profile=Profile.BUILD, account="a", repo="github.com/o/r"),
     )
+    assert credentials.review_post_token(request, settings_for_account()) is None
 
 
 def test_review_trailer_names_session_and_versioned_harness(tmp_path: Path) -> None:
@@ -838,8 +825,6 @@ def test_review_without_session_or_version_refuses_to_post(
         harness=harness,
         model=model,
         claude_profile="primary" if harness is Harness.CLAUDE else None,
-        reason="review",
-        timeout=60,
     )
     monkeypatch.setattr(credentials, "review_post_token", forbidden)
     monkeypatch.setattr(httpx2, "request", forbidden)
@@ -886,7 +871,7 @@ def test_review_launch_and_post_share_the_effort_rule(
 ) -> None:
     harness, model, effort = case
     run, prepared = make(tmp_path, draft())
-    request = replace(
+    run.request = replace(
         run.request,
         harness=harness,
         model=model,
@@ -895,7 +880,6 @@ def test_review_launch_and_post_share_the_effort_rule(
         claude_profile="primary" if harness is Harness.CLAUDE else None,
         timeout=60,
     )
-    monkeypatch.setattr(run, "request", request)
     if expected is None:
         message = f"request effort {effort!r} is unsupported for {harness.value}"
         with pytest.raises(Invalid, match=message):
