@@ -44,6 +44,7 @@ def test_script_uploads_to_dumps_prefix_and_fails_on_error() -> None:
     script = (BACKUP / "postgres-dump.sh").read_text(encoding="utf-8")
     assert "set -euo pipefail" in script
     assert "s3://${bucket}/dumps/" in script
+    assert "s3://${bucket}/dumps/${stamp}/COMPLETE" in script
     assert "pg_dumpall" in script
     assert "--roles-only" in script
     assert '"exit_code":%d' in script
@@ -219,7 +220,7 @@ def test_script_encrypts_each_dump_before_upload(tmp_path: Path) -> None:
     done, uploaded = _run_dump(tmp_path, AGE_STUB)
     assert done.returncode == 0, done.stderr
     names = sorted(path.name for path in uploaded.iterdir())
-    assert names == ["appdb.dump.age", "roles.sql.age"]
+    assert names == ["COMPLETE", "appdb.dump.age", "roles.sql.age"]
     for path in uploaded.iterdir():
         assert "SECRET" not in path.read_text(encoding="utf-8")
 
