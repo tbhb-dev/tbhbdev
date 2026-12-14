@@ -1,5 +1,6 @@
 """Coordinate the stages of a host run and its completion."""
 
+import math
 import os
 import shutil
 import subprocess  # nosec B404
@@ -16,10 +17,12 @@ from tbhbdev.agent import (
     process_group,
     push,
     render,
+    runfiles,
     shims,
 )
+from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.runfiles_names import DESIGNS
-from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import (
     completion,
     design_report,
@@ -27,6 +30,7 @@ from tbhbdev.agent.run_host import (
     harness,
     preflight,
     publication,
+    run_usage,
     sweep_first,
     trace,
     workspace,
@@ -141,6 +145,11 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
         exits: list[int] = []
 
         def launch(run: Run, prepared: Prepared, stack: ExitStack) -> int:
+            if (pm := run.request.plan_model) is not None:
+                rc, from_h = _run_split_build(run, prepared, stack, pm)
+                if from_h:
+                    exits.append(rc)
+                return rc
             exits.append(harness.run_harness(run, prepared, stack))
             return exits[0]
 
@@ -155,6 +164,54 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
     finally:
         if run.waited is not None:
             run.publication_seconds = time.monotonic() - run.waited
+
+
+def _sub_run(run: Run, p: str, m: str, rc: int, t0: float) -> dict[str, object]:
+    out = run.files.path("plan.out" if p == "plan" else "out")
+    text = out.read_text(errors="replace") if out.is_file() else ""
+    return {
+        "phase": p,
+        "model": m,
+        "exit_code": rc,
+        "duration_seconds": time.monotonic() - t0,
+        "usage": run_usage.parse(Harness.CLAUDE, "", text),
+    }
+
+
+def _run_split_build(
+    run: Run, prepared: Prepared, stack: ExitStack, plan_model: str
+) -> tuple[int, bool]:
+    plans_dir = runfiles.private_dir(run.files.path("plans"))
+    plan_started = time.monotonic()
+    limit = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
+    run.timeout_deadline = None if limit is None else plan_started + limit
+    with ExitStack() as ps:
+        plan_rc = harness.run_harness(run, prepared, ps, plan=(plan_model, plans_dir))
+    plan_entry = _sub_run(run, "plan", plan_model, plan_rc, plan_started)
+    run.sub_runs.append(plan_entry)
+    if plan_rc:
+        return plan_rc, True
+    plan_files = sorted(
+        p for p in plans_dir.iterdir() if not p.is_symlink() and p.is_file()
+    )
+    if len(plan_files) != 1:
+        run.files.write("log", f"split build: {len(plan_files)} plan files\n")
+        run.end_reason = (1, "multiple plan files" if plan_files else "no plan file")
+        return 1, False
+    plan_entry["plan_file"] = str(plan_files[0])
+    run.files.write(
+        "prompt",
+        f"Carry out the plan in {plan_files[0]}. "
+        "Read that plan file first and follow it to complete the build.\n\n"
+        + run.files.path("prompt").read_text(),
+    )
+    # The startup deadline only bounds initial launch, not the build phase.
+    run.bazel_shutdown = None
+    run.deadline = math.inf if run.timeout_deadline is None else run.timeout_deadline
+    t0 = time.monotonic()
+    build_rc = harness.run_harness(run, prepared, stack)
+    run.sub_runs.append(_sub_run(run, "build", run.request.model, build_rc, t0))
+    return build_rc, True
 
 
 def _check(run: Run, prepared: Prepared, rc: int) -> int:

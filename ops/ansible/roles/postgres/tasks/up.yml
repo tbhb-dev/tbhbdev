@@ -128,3 +128,18 @@
     argv: [docker, compose, exec, -T, postgres, pg_isready, -U, postgres, -d, postgres]
     chdir: "{{ postgres_root }}"
   changed_when: false
+
+- name: up | Create the pgBackRest stanza
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, postgres, pgbackrest, --stanza=main, stanza-create]
+    chdir: "{{ postgres_root }}"
+  changed_when: true
+  when: (postgres_archive_mode | default('off')) == 'on'
+
+- name: up | Enable and start the pgBackRest backup timer
+  ansible.builtin.systemd_service:
+    name: postgres-pgbackrest.timer
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: (postgres_archive_mode | default('off')) == 'on'

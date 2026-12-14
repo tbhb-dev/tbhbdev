@@ -31,28 +31,6 @@ SHARED = Path("factory/cli/schemas")
 TEMPLATES_DIR = Path("factory/cli/src/tbhbdev/pm/templates")
 
 CASES = {
-    "change.md.tmpl": {
-        "object": "issue",
-        "variant": "change",
-        "metadata": {
-            "type": "Change",
-            "area": "area:factory",
-            "fields": {"work-type": "Planned", "authority": "Operator", "rollback": "Reversible"},
-            "assignees": [],
-        },
-        "good": {
-            "title": "Raise the export queue limit",
-            "outcome": "The export queue accepts one hundred jobs at a time.",
-            "rollback": "Restore the previous limit in the queue configuration.",
-            "first_verification": "The queue accepts one hundred jobs in staging",
-        },
-        "bad": {
-            "title": "Raise the export queue limit",
-            "outcome": "The export queue accepts one hundred jobs at a time.",
-            "rollback": "",
-            "first_verification": "The queue accepts one hundred jobs in staging",
-        },
-    },
     "problem.md.tmpl": {
         "object": "issue",
         "variant": "problem",

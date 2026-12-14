@@ -1,0 +1,15 @@
+---
+# gitleaks, installed for the agent account only. Each version unpacks into
+# <home>/.local/share/tbhbdev/gitleaks/<version>/, and <home>/.local/bin/gitleaks links to it.
+# The version and checksums are read from the repository's mise.toml and mise.lock.
+gitleaks_cli_account: agent
+gitleaks_cli_platform: >-
+  {{ 'darwin_arm64'
+  if ansible_facts['system'] == 'Darwin' and ansible_facts['architecture'] in ['arm64', 'aarch64']
+  else 'linux_x64' if ansible_facts['system'] == 'Linux' and ansible_facts['architecture'] == 'x86_64'
+  else 'linux_arm64' if ansible_facts['system'] == 'Linux' and ansible_facts['architecture'] == 'aarch64'
+  else 'unsupported' }}
+# The account's home, which the role reads from the host's account database.
+gitleaks_cli_home: "{{ gitleaks_cli_passwd.stdout | trim }}"
+gitleaks_cli_dir: "{{ gitleaks_cli_home }}/.local/share/tbhbdev/gitleaks/{{ gitleaks_cli_version }}"
+gitleaks_cli_archive_name: "gitleaks_{{ gitleaks_cli_version }}_{{ gitleaks_cli_platform }}.tar.gz"

@@ -1,17 +1,21 @@
 package content
 
-// Change issue. Template: templates/change.md (starting text only).
+// Change issue. Alters a running host, service, or account.
 // Load with tools' core.cue, taxonomy.cue and issue.cue, plus issue-sections.cue.
 
 #Hints: change: {
-	title:          "Start with an imperative verb that names the change."
-	outcome:        "State in one sentence what will be true once the change is made."
-	context:        "Why the change is needed and what to know first. Link, don't paste."
-	rollback:       "Give the steps that undo the change. Omit Rollback when the rollback metadata is Irreversible."
-	verification:   "State 1 to 3 observable results of the change." + #VerificationItemHint
-	"out-of-scope": #OutOfScopeHint
-	blocked_by:     #BlockedByHint
-	relates_to:     #RelatedIssueHint
+	title:        "Name the system change and target, in 3 or more words."
+	context:      "Why the change is needed and what to know first. Link, don't paste."
+	class:        "State the change class, such as Standard, Normal, or Emergency."
+	risk:         "Describe the risk and blast radius of the change."
+	change:       "Describe what changes and how the change is applied."
+	plan:         "List the execution steps when separate from Change."
+	rollback:     "Describe how to reverse the change if verification fails."
+	verification: "Describe how to confirm the change succeeded."
+	approver:     "Name who approved or must approve the change."
+	blocked_by:   #BlockedByHint
+	relates_to:   #RelatedIssueHint
+	related:      #RelatedHint
 }
 
 #Variant: #Draft & {
@@ -23,12 +27,9 @@ package content
 		area:  #AreaLabel
 		role?: #RoleLabel
 		fields: close({
-			"work-type": #WorkType
-			priority?:   #Priority
-			source?:     #Source
-			// Who approved the change, and whether it can be undone.
-			authority:  #Authority
-			rollback:   #Reversibility
+			"work-type"?: #WorkType
+			priority?:    #Priority
+			source?:      #Source
 		})
 		assignees: [...string]
 		parent?: #IssueRef
@@ -37,47 +38,78 @@ package content
 	})
 
 	metrics: {
-		visible: words:     <=170
-		source: characters: <=1500
+		visible: words:     <=260
+		source: characters: <=2200
 	}
 
-	_order: ["title", "outcome", "context", "rollback", "verification", "out-of-scope"]
+	_order: ["title", "context", "class", "risk", "change", "plan", "rollback", "verification", "approver", "related"]
 	blockOrder: [for k in _order if blocks[k] != _|_ {k}]
 	blocks: close({
-		title: #ChangeTitle
-		outcome: #IssueBodySection & {
-			heading: "Outcome"
-			metrics: {
-				visible: words:     >=4 & <=40
-				source: characters: <=320
-				codeLines: <=0
-			}
-		}
+		title: #IssueTitle
 		context?: #IssueBodySection & {
 			heading: "Context"
 			metrics: {
-				visible: words:     <=60
-				source: characters: <=480
+				visible: words:     <=80
+				source: characters: <=640
 				codeLines: <=10
 			}
 		}
-		rollback?: #IssueBodySection & {
+		class?: #IssueBodySection & {
+			heading: "Class"
+			metrics: {
+				visible: words:     >=1 & <=20
+				source: characters: <=160
+				codeLines: <=0
+			}
+		}
+		risk?: #IssueBodySection & {
+			heading: "Risk"
+			metrics: {
+				visible: words:     >=1 & <=60
+				source: characters: <=480
+				codeLines: <=0
+			}
+		}
+		change: #IssueTextSection & {
+			heading: "Change"
+			metrics: {
+				visible: words:     >=3 & <=120
+				source: characters: <=1000
+				codeLines: <=10
+			}
+		}
+		plan?: #IssueTextSection & {
+			heading: "Plan"
+			metrics: {
+				visible: words:     >=3 & <=120
+				source: characters: <=1000
+				codeLines: <=10
+			}
+		}
+		rollback: #IssueTextSection & {
 			heading: "Rollback"
 			metrics: {
-				visible: words:     >=3 & <=40
+				visible: words:     >=3 & <=80
+				source: characters: <=640
+				codeLines: <=10
+			}
+		}
+		verification?: #IssueTextSection & {
+			heading: "Verification"
+			metrics: {
+				visible: words:     >=3 & <=80
+				source: characters: <=640
+				codeLines: <=10
+			}
+		}
+		approver: #IssueBodySection & {
+			heading: "Approver"
+			metrics: {
+				visible: words:     >=1 & <=40
 				source: characters: <=320
 				codeLines: <=0
 			}
 		}
-		verification:    #VerificationSection
-		"out-of-scope"?: #OutOfScopeSection
+		related?: #RelatedSection
 	})
-
-	// A Reversible change says how to undo it. An Irreversible one has no steps.
-	if metadata.fields.rollback == "Reversible" {
-		blocks: rollback: _
-	}
-	if metadata.fields.rollback == "Irreversible" {
-		blocks: rollback?: _|_
-	}
 }

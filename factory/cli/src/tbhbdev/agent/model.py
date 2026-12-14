@@ -56,6 +56,7 @@ class RunPaths:
     audit_dir: str
     signing_socket: str | None = None
     run_log: str | None = None
+    plans_dir: str | None = None
 
 
 @dataclass(frozen=True)
@@ -124,3 +125,4 @@ class RunRequest:
     no_commit: bool = False
     attributes: tuple[tuple[str, str], ...] = ()
     job_kind: str | None = None
+    plan_model: str | None = None

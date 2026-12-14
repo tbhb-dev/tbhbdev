@@ -1,21 +1,22 @@
 ---
 type: Change
-area: area:factory
-fields: {work-type: Planned, authority: Operator, rollback: Reversible}
+area: area:reports
+fields: {}
 assignees: []
-depends_on: [tbhb-dev/tbhbdev#1]
+depends_on:
+  - owner/repo#12
 ---
 
-# Raise the export queue limit
+# Rotate the edge certificate on the proxy
 
-## Outcome
+## Change
 
-The export queue accepts one hundred jobs at a time.
+Install the new certificate and reload the proxy service.
 
 ## Rollback
 
-Restore the previous limit in the queue configuration.
+Restore the previous certificate and reload the proxy service.
 
-## Verification
+## Approver
 
-- V1: The queue accepts one hundred jobs in a staging run
+The operations lead approved this rotation.

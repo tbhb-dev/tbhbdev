@@ -153,7 +153,7 @@ def test_keep(remote: Remote) -> None:
 
 def finish_run_files(remote: Remote) -> None:
     for suffix in runfiles_names.SUFFIXES:
-        if suffix == runfiles_names.CLI:
+        if suffix in {runfiles_names.CLI, runfiles_names.PLANS}:
             (remote.state / f"sample{suffix}").mkdir()
         elif suffix not in {".owner", ".exit_code.fallback"}:
             remote.file(suffix, "finished" if suffix == ".phase" else "0")
@@ -186,6 +186,7 @@ def test_clean_moves_every_run_file_with_one_utc_stamp(remote: Remote) -> None:
     trash = remote.state / "trash" / f"{stamp}-sample"
     assert (trash / "worktree").is_dir()
     assert (trash / "sample.cli").is_dir()
+    assert (trash / "sample.plans").is_dir()
     assert sorted(p.name for p in trash.iterdir() if p.name != "worktree") == sorted(
         "sample" + suffix
         for suffix in runfiles_names.SUFFIXES

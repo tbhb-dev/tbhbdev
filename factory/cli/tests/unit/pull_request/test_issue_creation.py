@@ -9,7 +9,7 @@ from uuid import UUID
 lazy from pathlib import Path
 
 import pytest
-lazy from pytest_mock import MockerFixture
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support.gh_command import GHCommandError
@@ -562,20 +562,15 @@ def test_create_dry_run_accepts_a_markdown_body_with_frontmatter(
 
 
 def test_create_checks_the_frontmatter_against_the_type_schema(
-    create_args: list[str], mocker: MockerFixture
+    create_args: list[str], github: FakeGitHub
 ) -> None:
-    lint = mocker.patch.object(
-        issue_creation.close.vet,
-        "lint",
-        autospec=True,
-        return_value=issue_creation.close.vet.CheckResult(),
-    )
+    lint = cast("MockType", issue_creation.close.vet.lint)
     tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "irreversible.md"
+    body = tmp_path / "frontmatter.md"
     body.write_text(
         "---\ntype: Change\narea: area:factory\n"
-        "fields: {work-type: Planned, authority: Operator, rollback: Irreversible}\n"
-        "assignees: []\n---\n# Raise the export queue limit\n\n## Outcome\n\n"
+        "fields: {work-type: Planned}\n"
+        "assignees: []\n---\n# Raise the export queue limit\n\n## Change\n\n"
         "The export queue accepts one hundred jobs.\n",
         encoding="utf-8",
     )
@@ -586,13 +581,10 @@ def test_create_checks_the_frontmatter_against_the_type_schema(
     assert lint.call_args.kwargs["metadata"] == {
         "type": "Change",
         "area": "area:factory",
-        "fields": {
-            "work-type": "Planned",
-            "authority": "Operator",
-            "rollback": "Irreversible",
-        },
+        "fields": {"work-type": "Planned"},
         "assignees": [],
     }
+    assert "POST /issues" not in github.calls
 
 
 def test_create_refuses_unterminated_frontmatter(
@@ -665,6 +657,42 @@ def test_create_refuses_invalid_options(
     with pytest.raises(SystemExit, match=r"^2$"):
         issue_creation.main([*create_args, *flags], _PROG)
     assert message in capsys.readouterr().err
+
+
+def test_create_change_validates_prose_with_vet(
+    create_args: list[str],
+    github: FakeGitHub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    prose = (
+        "## Change\n\nInstall the new certificate and reload the proxy service.\n\n"
+        "## Rollback\n\nRestore the previous certificate and reload the proxy.\n\n"
+        "## Approver\n\nThe operations lead approved this rotation.\n"
+    )
+    body = tmp_path / "body.md"
+    body.write_text(prose, encoding="utf-8")
+    args = [arg.replace("Chore", "Change") for arg in create_args]
+    assert issue_creation.main([*args, "--dry-run"], _PROG) == 0
+    preview = cast("Json", _receipt(capsys)["preview"])
+    assert preview["type"] == "Change"
+    assert cast("str", preview["body"]).partition("\n\n<!--")[0] == prose
+    lint.assert_called_once_with(
+        f"# Send reports to readers\n\n{prose}", "change", metadata=None
+    )
+
+    lint.return_value = issue_creation.close.vet.CheckResult(
+        (
+            issue_creation.close.vet.Finding(
+                "cue", "blocks.approver", "field is required but not present"
+            ),
+        )
+    )
+    body.write_text("Plain text without headings.\n", encoding="utf-8")
+    assert issue_creation.main([*args, "--dry-run"], _PROG) == 1
+    assert "blocks.approver" in capsys.readouterr().err
+    assert not any(call.startswith("POST ") for call in github.calls)
 
 
 def test_private_repository_create_files_the_issue_and_reads_work_status_back(

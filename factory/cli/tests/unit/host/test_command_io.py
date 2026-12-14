@@ -229,6 +229,50 @@ def test_account_and_tool_drift_are_reported(
     assert hc.expected_tools_check(tmp_path).ok
 
 
+def test_expected_tools_check_requires_provisioned_gitleaks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_bin = tmp_path / ".local/bin"
+    account_bin.mkdir(parents=True)
+    monkeypatch.setattr(
+        host_tools, "account_path", Mock(return_value=(str(account_bin),))
+    )
+    for name in ("git", "gh", "jq", "ssh"):
+        write_fake(account_bin / name, "")
+    missing = hc.expected_tools_check(tmp_path)
+    assert (missing.ok, missing.value, missing.repair) == (
+        False,
+        "missing gitleaks",
+        "install-tools",
+    )
+
+    installed = tmp_path / ".local/share/tbhbdev/gitleaks/8.30.1/gitleaks"
+    installed.parent.mkdir(parents=True)
+    write_fake(installed, "")
+    (account_bin / "gitleaks").symlink_to(installed)
+    present = hc.expected_tools_check(tmp_path)
+    assert (present.ok, present.value) == (True, "all present")
+
+
+def test_expected_tools_check_accepts_mise_installed_gitleaks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_bin = tmp_path / ".local/bin"
+    account_bin.mkdir(parents=True)
+    monkeypatch.delenv("MISE_DATA_DIR", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setattr(
+        host_tools, "account_path", Mock(return_value=(str(account_bin),))
+    )
+    for name in ("git", "gh", "jq", "ssh"):
+        write_fake(account_bin / name, "")
+    mise_gitleaks = tmp_path / ".local/share/mise/installs/gitleaks/8.30.1/gitleaks"
+    mise_gitleaks.parent.mkdir(parents=True)
+    write_fake(mise_gitleaks, "")
+    present = hc.expected_tools_check(tmp_path)
+    assert (present.ok, present.value) == (True, "all present")
+
+
 def test_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hc.version, "line", lambda: "tbhbdev 0.1.0 (abc123)")
     assert hc.cli_check().value == "abc123"

@@ -210,6 +210,7 @@ def launch_request(
         else expect_commit,
         no_commit=expect_commit is False,
         job_kind=getattr(args, "job_kind", None),
+        plan_model=getattr(args, "plan_model", None),
     )
     request.check_start_ref(run)
     return run

@@ -16,6 +16,8 @@ LAUNCHED = ".launched"
 PHASE = ".phase"
 OUT = ".out"
 FINAL = ".out.final"
+PLAN_OUT = ".plan.out"
+PLANS = ".plans"
 LOG = ".log"
 BUILD = ".build"
 CLI = ".cli"
@@ -33,6 +35,7 @@ HEAD = ".head"
 EXIT_CODE = ".exit_code"
 LEGACY_EXIT_CODE = ".rc"
 KEEP = ".keep"
+STOP = ".stop"
 EXIT_CODE_PENDING = ".exit_code.pending"
 RUN_LOCK = ".run.lock"
 FALLBACK = ".exit_code.fallback"
@@ -53,6 +56,8 @@ SUFFIXES = (
     PHASE,
     OUT,
     FINAL,
+    PLAN_OUT,
+    PLANS,
     LOG,
     BUILD,
     CLI_ARCHIVE,
@@ -68,6 +73,7 @@ SUFFIXES = (
     FETCHED_BASES,
     HEAD,
     KEEP,
+    STOP,
     EXIT_CODE_PENDING,
     ".rc.pending",
     FALLBACK,

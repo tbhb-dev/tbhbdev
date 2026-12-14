@@ -61,3 +61,105 @@ with (
     )
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout) == {"id": 42}
+
+
+def test_create_change_dry_run_from_an_installed_build(tmp_path: Path) -> None:
+    source = Path(__file__).absolute().parents[2]
+    package = tmp_path / "venv/lib/python3.15/site-packages/tbhbdev"
+    shutil.copytree(
+        source / "src/tbhbdev",
+        package,
+        ignore=shutil.ignore_patterns("__pycache__", "BUILD.bazel"),
+        ignore_dangling_symlinks=True,
+    )
+
+    script = r"""
+import contextlib
+import io
+import json
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+from tbhbdev import cli
+
+sections = {
+    "change": "## Change\n\nInstall the new certificate and reload the proxy service.",
+    "rollback": "## Rollback\n\nRestore the previous certificate and reload the proxy.",
+    "approver": "## Approver\n\nThe operations lead approved this rotation.",
+}
+prose = "\n\n".join(sections.values()) + "\n"
+body = Path("change-body.md")
+body.write_text(prose, encoding="utf-8")
+
+with (
+    patch("tbhbdev.pull_request.issue_creation.GitHubClient") as github,
+    patch("tbhbdev.content.issues._scan"),
+    patch("tbhbdev.content.issue_client.vale_errors", return_value=[]),
+    patch("tbhbdev.pull_request.close.trailer"),
+):
+    client = github.return_value
+    client.rest.return_value = {
+        "full_name": "example/work-private",
+        "visibility": "private",
+    }
+    base_args = [
+        "issue",
+        "create",
+        "--repo",
+        "example/work-private",
+        "--type",
+        "Change",
+        "--title",
+        "Rotate edge certificate on proxy",
+        "--body-file",
+        str(body),
+        "--dry-run",
+    ]
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        status = cli.main(base_args)
+    assert status == 0, status
+    payload = json.loads(stdout.getvalue())
+    assert payload["type"] == "Change"
+    assert payload["body"] == prose
+    assert [c.args[:2] for c in client.rest.call_args_list] == [
+        ("GET", "/repos/example/work-private")
+    ]
+
+    for missing in sections:
+        partial = "\n\n".join(
+            text for key, text in sections.items() if key != missing
+        )
+        body.write_text(f"{partial}\n", encoding="utf-8")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            status = cli.main(base_args)
+        assert status == 1, (missing, status, stderr.getvalue())
+        assert f"blocks.{missing}" in stderr.getvalue(), (missing, stderr.getvalue())
+
+    body.write_text("", encoding="utf-8")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        status = cli.main(base_args)
+    assert status == 1, (status, stderr.getvalue())
+    for key in sections:
+        assert f"blocks.{key}" in stderr.getvalue(), (key, stderr.getvalue())
+"""
+    env = os.environ | {
+        "HOME": str(tmp_path),
+        "PYTHONPATH": os.pathsep.join(
+            [str(package.parent), os.environ.get("PYTHONPATH", "")]
+        ),
+        "XDG_CONFIG_HOME": str(tmp_path),
+        "XDG_DATA_HOME": str(tmp_path),
+    }
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr

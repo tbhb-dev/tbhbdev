@@ -93,10 +93,14 @@ def read_record(files: RunFiles) -> Group:
     return group
 
 
+class StaleGroupError(Invalid):
+    """The recorded process group no longer matches a live leader."""
+
+
 def kill_recorded(files: RunFiles, recorded: Group) -> int:
     if not owns(recorded, identity(recorded.pgid)):
         message = "run group identity no longer matches"
-        raise Invalid(message)
+        raise StaleGroupError(message)
     # Signal the owned group so the supervisor can record completion.
     if not stop_owned(files, recorded.pgid, 0):
         message = "cannot signal run group"

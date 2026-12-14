@@ -38,6 +38,8 @@ services:
         target: /var/log/postgresql
         bind: {create_host_path: false}
       - ./.secrets/postgres_password:/run/secrets/postgres_password:ro
+      - ./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./.secrets/pgbackrest:/etc/pgbackrest/conf.d:ro
     command:
       - postgres
       - -c
@@ -52,6 +54,10 @@ services:
       - log_destination=jsonlog
       - -c
       - log_directory=/var/log/postgresql
+      - -c
+      - archive_mode=${POSTGRES_ARCHIVE_MODE:-off}
+      - -c
+      - archive_command=pgbackrest --stanza=main archive-push %p
     healthcheck:
       # The temporary server used during initialization listens only on a socket.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]

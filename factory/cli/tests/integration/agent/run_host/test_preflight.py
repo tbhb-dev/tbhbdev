@@ -7,6 +7,7 @@ import stat
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import httpx2
 import pytest
 from run_host_fixtures import (
     HOST_FIXTURES,
@@ -15,6 +16,7 @@ from run_host_fixtures import (
     shipped_bundle,
 )
 
+from tbhbdev.agent import review_post
 from tbhbdev.agent.model import (
     Harness,
     Invalid,
@@ -394,3 +396,83 @@ def test_full_access_is_available_behind_the_existing_gate(tmp_path: Path) -> No
     command = host_harness.harness_command(run, prepared, value, executable)
     assert command[command.index("-s") + 1] == "danger-full-access"
     assert not any(arg.startswith("permissions.") for arg in command)
+
+
+@pytest.mark.parametrize("mise_only", [False, True])
+def test_review_host_without_gitleaks_fails_readiness_and_provisioned_host_posts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    *,
+    mise_only: bool,
+) -> None:
+    home = tmp_path / "account-home"
+    account_bin = home / ".local/bin"
+    account_bin.mkdir(parents=True)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    for var in ("MISE_DATA_DIR", "XDG_DATA_HOME"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", str(empty))
+    mocker.patch.object(host_tools, "resolve", autospec=True, side_effect=RESOLVE)
+    mocker.patch.object(host_tools, "search", autospec=True, return_value=str(empty))
+    mocker.patch.object(
+        host_tools, "account_path", autospec=True, return_value=(str(account_bin),)
+    )
+    codex = account_bin / "codex"
+    codex.write_bytes(b"binary")
+    codex.chmod(0o755)
+    run = make_run(tmp_path, profile="review", commit="0" * 40)
+
+    with pytest.raises(Invalid, match="gitleaks was not found"):
+        host_preflight.preflight(run)
+
+    if mise_only:
+        installed = home / ".local/share/mise/installs/gitleaks/8.30.1/gitleaks"
+        installed.parent.mkdir(parents=True)
+        installed.write_text("#!/bin/sh\nexit 0\n")
+        installed.chmod(0o755)
+    else:
+        installed = home / ".local/share/tbhbdev/gitleaks/8.30.1/gitleaks"
+        installed.parent.mkdir(parents=True)
+        installed.write_text("#!/bin/sh\nexit 0\n")
+        installed.chmod(0o755)
+        (account_bin / "gitleaks").symlink_to(installed)
+
+    host_preflight.preflight(run)
+
+    scan = mocker.patch.object(
+        review_post.review_doc.pr_prose.publish.secret_scan, "scan", autospec=True
+    )
+    body = (
+        "## Summary\n\nThe change preserves existing behavior.\n\n"
+        "## Verification\n\n- Read the diff.\n\n"
+        f"<!-- tbhb-review v2 {'0' * 64} -->\n"
+    )
+    mocker.patch.object(
+        review_post,
+        "validate",
+        autospec=True,
+        return_value=({"event": "COMMENT"}, body),
+    )
+    mocker.patch.object(
+        review_post.review_doc, "check_review", autospec=True, return_value=[]
+    )
+    request = mocker.patch.object(
+        httpx2,
+        "request",
+        autospec=True,
+        return_value=httpx2.Response(
+            201,
+            json={"id": 99},
+            request=httpx2.Request(
+                "POST", "https://api.github.com/repos/o/r/pulls/7/reviews"
+            ),
+        ),
+    )
+    sub = review_post.Submission("github.com/o/r", 7, "", "0" * 40, "stamp", tmp_path)
+
+    assert review_post.create(sub, "minted", run) == 99
+    assert scan.call_args.kwargs["gitleaks"] == str(installed.resolve())
+    request.assert_called_once()

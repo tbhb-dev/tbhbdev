@@ -222,9 +222,12 @@ def accounts_check() -> Check:
 
 
 def expected_tools_check(home: Path) -> Check:
-    """Every expected tool resolves on the account's path."""
+    """Every expected tool resolves on the account's path or in mise."""
     search = ":".join(host_tools.account_path(str(home)))
-    found = {name: _resolve(name, search) for name in setup.EXPECTED_TOOLS}
+    found = {
+        name: _resolve(name, search) or tool_pins.installed_tool(name, home)
+        for name in setup.EXPECTED_TOOLS
+    }
     missing = setup.missing_tools(found)
     value = f"missing {', '.join(missing)}" if missing else "all present"
     return _verdict(

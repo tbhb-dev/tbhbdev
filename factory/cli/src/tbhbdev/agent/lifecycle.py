@@ -66,6 +66,19 @@ def status_local(files: runfiles.RunFiles, *, as_json: bool = False) -> int:
     return 0
 
 
+def _kill_recorded(files: runfiles.RunFiles, *, unlocked: bool) -> int | None:
+    if run_state.setup_record(_phase(files), launched=files.path("launched").exists()):
+        return None
+    with suppress(FileNotFoundError):
+        recorded = process_group.read_record(files)
+        try:
+            return process_group.kill_recorded(files, recorded)
+        except process_group.StaleGroupError:
+            if unlocked:
+                raise
+    return None
+
+
 def kill_local(files: runfiles.RunFiles, wait_seconds: int) -> int:
     results: list[int] = []
 
@@ -75,13 +88,11 @@ def kill_local(files: runfiles.RunFiles, wait_seconds: int) -> int:
                 print("already finished")
                 results.append(0)
                 return True
-            if not run_state.setup_record(
-                _phase(files), launched=files.path("launched").exists()
-            ):
-                with suppress(FileNotFoundError):
-                    recorded = process_group.read_record(files)
-                    results.append(process_group.kill_recorded(files, recorded))
-                    return True
+            if not unlocked and not files.path("stop").exists(follow_symlinks=False):
+                files.write("stop", "\n")
+            if (rc := _kill_recorded(files, unlocked=unlocked)) is not None:
+                results.append(rc)
+                return True
             if unlocked:
                 message = f"{files.name}: no process group recorded, lock not held"
                 raise Invalid(message)

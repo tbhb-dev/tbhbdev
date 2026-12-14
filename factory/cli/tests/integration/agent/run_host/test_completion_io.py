@@ -3,10 +3,17 @@
 import dataclasses
 import hashlib
 import json
+import os
+import shlex
+import signal
+import sys
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 lazy import subprocess
 lazy from collections.abc import Callable
@@ -21,11 +28,19 @@ from run_host_fixtures import (
     preparation,
 )
 
-from tbhbdev.agent import credentials, process_group, push, rescue, runfiles
+from tbhbdev.agent import (
+    credentials,
+    lifecycle,
+    process_group,
+    push,
+    rescue,
+    runfiles,
+)
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import completion as host_completion
+from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import preflight as host_preflight
@@ -37,6 +52,9 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
 )
 lazy from tbhbdev.agent.run_host import state
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
@@ -689,3 +707,160 @@ def test_finish_writes_terminal_receipt(tmp_path: Path) -> None:
         receipt = json.loads(run.files.path("terminal.json").read_text())
         assert isinstance(receipt.pop("ended_at"), str)
         assert receipt == {"outcome": outcome, "cause": cause, "exit_code": rc}
+
+
+_P, _B = ("plan", "claude-opus-4-6"), ("build", "claude-sonnet-4-6")
+_SP = {"harness": "claude", "claude_profile": "primary", "reason": "split"}
+
+
+def _run_split(
+    tmp_path: Path,
+    mocker: MockerFixture,
+    plan: tuple[int, int] = (0, 1),
+    extra: tuple[str, str, str] = ("", "", ""),
+    timeout: int | None = None,
+) -> tuple[int, state.Run, list[dict[str, object]]]:
+    run = make_run(tmp_path, timeout=timeout, plan_model=_P[1], model=_B[1], **_SP)
+    prep, rec = preparation(run), tmp_path / "inv.jsonl"
+    if hasattr(host_harness.gh_refresh.serve, "assert_called"):
+        dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
+        prep = dataclasses.replace(prep, delivery=dlv)
+    fake = runfiles.private_dir(tmp_path / "bin") / "claude"
+    script = (
+        "import json,os,pathlib,signal,sys,time;a=sys.argv[1:]\n"
+        'g=lambda k:a[a.index(k)+1];m=g("--permission-mode")\n'
+        's=json.loads(g("--settings"))\n'
+        f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':g('--model'),"
+        "'settings':s,'brief':sys.stdin.read()})+'\\n')\n"
+        'if m=="plan":\n p=pathlib.Path(s["plansDirectory"]);(p/"ignored").mkdir();'
+        f'[(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
+        f"{extra[0]} sys.exit({plan[0]})\n{extra[1]}"
+    )
+    fake.write_text(
+        f'#!/bin/sh\n[ "$1" = --version ] && {{ {extra[2]}exit 0; }}\n'
+        f'exec {shlex.quote(sys.executable)} -c {shlex.quote(script)} "$@"\n'
+    )
+    fake.chmod(0o700)
+    patch, orig = mocker.patch.object, host_preflight.host_tools.resolve
+
+    def res(k: str, *a: object, **kw: object) -> str:
+        return str(fake) if k == "claude" else orig(k, *a, **kw)  # type: ignore[arg-type]
+
+    def _ok(_r: object, _p: object, rc: int) -> int:
+        return rc
+
+    patch(host_preflight.host_tools, "resolve", autospec=True, side_effect=res)
+    patch(process_group, "prepare", autospec=True, return_value=prep)
+    patch(host_execution, "_check", autospec=True, side_effect=_ok)
+    with runfiles.locked(run.files.path("run.lock")):
+        rc = host_execution.execute(run, "build the feature")
+    return rc, run, [json.loads(line) for line in rec.read_text().splitlines()]
+
+
+def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
+    at = host_preflight.agent_host_tools
+    pins = mocker.patch.object(at, "install_pins", autospec=True)
+    (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
+    rc, run, inv = _run_split(tmp_path, mocker)
+    pdir, (p, b) = run.files.path("plans"), inv
+    assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
+    assert (pdir / "plan-0.md").is_file()
+    assert [(c["mode"], c["model"]) for c in inv] == [_P, ("bypassPermissions", _B[1])]
+    assert cast("dict[str, object]", p["settings"])["plansDirectory"] == str(pdir)
+    assert str(pdir / "plan-0.md") in cast("str", b["brief"])
+    idx = cast("list[dict[str, str]]", end_row(run)["runs"])
+    assert [(r["phase"], r["model"]) for r in idx] == [_P, _B]
+
+
+@pytest.mark.parametrize(
+    "case", [((0, 0), 1, "0 plan"), ((0, 2), 1, "2 plan"), ((7, 0), 7, "exited 7")]
+)
+def test_split_plan_failure(
+    tmp_path: Path, mocker: MockerFixture, case: tuple[tuple[int, int], int, str]
+) -> None:
+    rc, run, inv = _run_split(tmp_path, mocker, plan=case[0])
+    assert (rc, [c["mode"] for c in inv]) == (case[1], ["plan"])
+    assert case[2] in run.files.path("log").read_text().lower()
+
+
+def _before_stop(mocker: MockerFixture, fn: Callable[[], object]) -> None:
+    orig = process_group.stop_owned
+
+    def _w(*a: object, **kw: object) -> bool:
+        return (fn(), orig(*a, **kw))[1]  # type: ignore[arg-type]
+
+    mocker.patch.object(process_group, "stop_owned", autospec=True, side_effect=_w)
+
+
+@pytest.mark.parametrize("plan_stop", [True, False])
+def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) -> None:
+    b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
+    wanted = ["plan", "bypassPermissions"]
+    if plan_stop:
+        _before_stop(mocker, lambda: os.kill(os.getpid(), signal.SIGHUP))
+        b_ex, wanted = "", ["plan"]
+    sigs = process_group.INTERRUPTS
+    prev = {s: signal.signal(s, host_dispatcher.interrupt) for s in sigs}
+    try:
+        rc, run, inv = _run_split(tmp_path, mocker, extra=("", b_ex, ""))
+    finally:
+        [signal.signal(num, handler) for num, handler in prev.items()]
+    assert (rc, run.files.path("exit_code").read_text()) == (143, "143\n")
+    assert ([c["mode"] for c in inv], process_group.cleaning()) == (wanted, False)
+
+
+@pytest.mark.parametrize("case", ["build", "stop", "version", "cred", "cred-stop"])
+def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
+    resolve, wanted = mocker.spy(host_preflight, "resolve_harness"), ["plan"]
+    v = f'f={shlex.quote(str(tmp_path / "v"))};[ -f "$f" ]&&exec sleep 5;touch "$f";'
+    extra, t0, lim = ("", "", ""), time.monotonic(), None if case == "cred-stop" else 1
+    if case == "stop":
+        _before_stop(mocker, lambda: time.sleep(1.1))
+    elif case == "version":
+        assert not host_harness.launch_version("x", deadline=-1.0)
+        extra = (" time.sleep(0.5)\n", "", f"{v} ")
+    elif case.startswith("cred"):
+        gh, s = host_harness.gh_refresh, (r := tmp_path / "runs") / "example.stop"
+
+        def _s(*_a: object, **_kw: object) -> ExitStack:
+            if (r / "example.plans/plan-0.md").exists():
+                s.write_text("\n") if case == "cred-stop" else time.sleep(1.1)
+            return ExitStack()
+
+        mocker.patch.object(gh, "serve", autospec=True, side_effect=_s)
+    else:
+        extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n', "")
+        wanted = ["plan", "bypassPermissions"]
+    rc, _, inv = _run_split(tmp_path, mocker, extra=extra, timeout=lim)
+    assert (rc, [c["mode"] for c in inv]) == (143 if lim is None else 124, wanted)
+    assert case != "stop" or resolve.call_count == 2
+    assert case != "version" or time.monotonic() - t0 < 3.0
+
+
+def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
+    seen, patch = threading.Event(), mocker.patch.object
+    orig_k, orig_w = process_group.kill_recorded, host_harness.wait_harness
+
+    def _track(*a: object, **kw: object) -> int:
+        try:
+            return orig_k(*a, **kw)  # type: ignore[arg-type]
+        except process_group.StaleGroupError:
+            seen.set()
+            raise
+
+    patch(process_group, "kill_recorded", autospec=True, side_effect=_track)
+    futs: list[Future[int]] = []
+
+    def _kill(r: state.Run, child: object) -> int:
+        rc = orig_w(r, child)  # type: ignore[arg-type]
+        assert r.files.path("phase").read_text() == "running"
+        assert process_group.identity(process_group.read_record(r.files).pgid) is None
+        futs.append(pool.submit(lifecycle.kill_local, r.files, 5))
+        assert seen.wait(timeout=5)
+        return rc
+
+    patch(host_harness, "wait_harness", autospec=True, side_effect=_kill)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        rc, run, inv = _run_split(tmp_path, mocker)
+    assert (futs[0].result(), rc, [c["mode"] for c in inv]) == (0, 143, ["plan"])
+    assert run.files.path("exit_code").read_text() == "143\n"
