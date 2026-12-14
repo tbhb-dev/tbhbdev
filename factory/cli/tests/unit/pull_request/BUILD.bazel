@@ -589,6 +589,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/pull_request:relationship",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/tests:conftest",
@@ -654,6 +655,21 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity/claude:ancestry",
         "//factory/cli/src/tbhbdev/pull_request:opened",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_test(
+    name = "test_relationship",
+    srcs = ["test_relationship.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
