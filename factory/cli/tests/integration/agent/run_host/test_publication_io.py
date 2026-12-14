@@ -54,22 +54,21 @@ pytestmark = HOST_FIXTURES
 
 @pytest.mark.parametrize("from_launch", [False, True])
 @pytest.mark.parametrize(
-    ("harness", "model", "versioned_harness"),
+    "configuration",
     [
         (Harness.CODEX, "gpt-6.2-sol", "codex:0.171.0"),
         (Harness.CLAUDE, "claude-opus-5-5", "claude-code:2.1.316"),
         (Harness.AGY, "gemini-3.8-flash-low", "antigravity:1.4.12"),
     ],
 )
-def test_review_posts_the_identity_recorded_at_session_start(  # noqa: PLR0913
+def test_review_posts_the_identity_recorded_at_session_start(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    harness: Harness,
-    model: str,
-    versioned_harness: str,
+    configuration: tuple[Harness, str, str],
     *,
     from_launch: bool,
 ) -> None:
+    harness, model, versioned_harness = configuration
     run = make_run(
         tmp_path,
         profile="review",
@@ -83,36 +82,28 @@ def test_review_posts_the_identity_recorded_at_session_start(  # noqa: PLR0913
     prepared = preparation(run)
     workspace = Path(prepared.paths.worktree)
     git(workspace, "init")
-    git(
-        workspace,
-        "remote",
-        "add",
-        "origin",
-        "https://github.com/tbhb-dev/example-repo.git",
-    )
+    origin = "https://github.com/tbhb-dev/example-repo.git"
+    git(workspace, "remote", "add", "origin", origin)
     directory = workspace / ".git" / "tbhbdev-state"
     directory.mkdir()
     launch = identity_records.sha256_64(run.files.name)
     session = "01a19ebf-adec-7210-8ba8-550921c2b924"
-    launch_record: dict[str, object] = {
-        "run": launch,
-        "started_at": "2026-12-06T05:02:52Z",
-    }
+    record: dict[str, object] = {"run": launch, "started_at": "2026-12-06T05:02:52Z"}
     if from_launch:
-        launch_record["harness_version"] = versioned_harness.split(":", 1)[1]
-    (directory / "launch.json").write_text(json.dumps(launch_record))
+        record["harness_version"] = versioned_harness.split(":", 1)[1]
+    (directory / "launch.json").write_text(json.dumps(record))
 
-    transcript = tmp_path / "transcript.jsonl"
     event: dict[str, object] = {
         "hook_event_name": "SessionStart",
         "source": "startup",
         "model": model,
         "cwd": str(workspace),
         "session_id": session,
-        **({} if from_launch else {"transcript_path": str(transcript)}),
     }
     env: dict[str, str] = {}
     if harness is Harness.CODEX and not from_launch:
+        transcript = tmp_path / "transcript.jsonl"
+        event["transcript_path"] = str(transcript)
         transcript.write_text(
             json.dumps(
                 {

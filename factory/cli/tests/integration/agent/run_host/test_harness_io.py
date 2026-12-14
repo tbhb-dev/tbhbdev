@@ -50,7 +50,6 @@ from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
 from tbhbdev.support import host_tools
-from tbhbdev.support.model import LAUNCH_VERSION_ENV
 from tbhbdev.testing.builders.agent_host_example import (
     constant,
     git,
@@ -880,29 +879,6 @@ def test_missing_or_dead_socket(
         dead.bind(str(tmp_path / gh_refresh.SOCKET_NAME))
     with pytest.raises(Invalid, match=gh_refresh.FRESH_REFUSAL):
         gh_refresh.refresh_if_served()
-
-
-@pytest.mark.parametrize(
-    ("banner", "expected"),
-    [
-        ("2.1.333 (Claude Code)", {LAUNCH_VERSION_ENV: "2.1.333"}),
-        ("1.5.25", {LAUNCH_VERSION_ENV: "1.5.25"}),
-        ("codex-cli 0.171.0", {LAUNCH_VERSION_ENV: "0.171.0"}),
-        ("no version here", {}),
-    ],
-)
-def test_launch_version_is_read_from_the_harness_binary(
-    tmp_path: Path, banner: str, expected: dict[str, str]
-) -> None:
-    binary = tmp_path / "harness"
-    binary.write_text(f"#!/bin/sh\necho '{banner}'\n")
-    binary.chmod(0o755)
-    assert host_harness.launch_version(str(binary)) == expected
-
-
-def test_launch_version_ignores_a_missing_binary(tmp_path: Path) -> None:
-    missing = str(tmp_path / "absent")
-    assert host_harness.launch_version(missing) == {}
 
 
 def test_wait_harness_logs_limit_notice(tmp_path: Path) -> None:

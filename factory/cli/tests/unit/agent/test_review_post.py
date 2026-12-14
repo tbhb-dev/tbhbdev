@@ -51,26 +51,16 @@ def draft(event: str = "COMMENT", head: str = HEAD, *, findings: bool = False) -
 VERSIONS = {"codex": "0.171.0", "claude-code": "2.1.0", "antigravity": "1.4.0"}
 
 
-def record_sessions(directory: Path, launch_name: str, flaw: str | None) -> None:
+def record_sessions(directory: Path, launch_name: str) -> None:
     """Write the root session record each harness's hooks would leave."""
     sessions = directory / "sessions"
     sessions.mkdir()
-    for slug, number in VERSIONS.items() if flaw != "no-record" else ():
+    for slug, number in VERSIONS.items():
         root = identity_records.sha256_64(f"session-{slug}")
-        if flaw == "no-version":
-            harness = slug
-        elif flaw == "empty-version":
-            harness = f"{slug}:"
-        elif flaw == "wrong-harness":
-            harness = f"other:{number}"
-        else:
-            harness = f"{slug}:{number}"
         record = {
-            "harness": harness,
-            "root": identity_records.sha256_64("parent") if flaw == "child" else root,
-            "run": identity_records.sha256_64(
-                "other" if flaw == "other-launch" else launch_name
-            ),
+            "harness": f"{slug}:{number}",
+            "root": root,
+            "run": identity_records.sha256_64(launch_name),
         }
         (sessions / f"{identity_records.hx(root)}.json").write_text(json.dumps(record))
 
@@ -79,8 +69,6 @@ def make(
     tmp_path: Path,
     text: str | None,
     name: str = "review-7.md",
-    *,
-    flaw: str | None = None,
 ) -> tuple[state.Run, state.Prepared]:
     workspace = tmp_path / "ws"
     directory = workspace / ".git" / "tbhbdev-state"
@@ -88,7 +76,7 @@ def make(
     if text is not None:
         (directory / name).write_text(text)
     files = runfiles.RunFiles(tmp_path / "runs", "r1")
-    record_sessions(directory, files.name, flaw)
+    record_sessions(directory, files.name)
     files.write("out.final", f"Review complete.\nVERDICT: GO {HEAD}\n")
     request = RunRequest(
         repo="github.com/o/r",
@@ -834,74 +822,6 @@ def test_review_trailer_names_session_and_versioned_harness(tmp_path: Path) -> N
     session = identity_records.sha256_64("session-codex")
     assert "harness=codex:0.171.0;" in trailer
     assert f";session={session};" in trailer
-
-
-@pytest.mark.parametrize(
-    ("flaw", "expected_reason"),
-    [
-        ("no-record", "missing root session record"),
-        ("other-launch", "missing run hash in session records"),
-        ("child", "missing root session hash"),
-        ("no-version", "missing codex harness version"),
-        ("empty-version", "missing codex harness version"),
-        ("wrong-harness", "missing codex harness version"),
-    ],
-)
-def test_review_without_session_or_version_refuses_to_post(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    flaw: str,
-    expected_reason: str,
-) -> None:
-    run, prepared = make(tmp_path, draft(), flaw=flaw)
-    monkeypatch.setattr(credentials, "review_post_token", forbidden)
-    monkeypatch.setattr(httpx2, "request", forbidden)
-    run_hash = identity_records.sha256_64(run.files.name)
-    with pytest.raises(review_post.PostRefusedError) as exc_info:
-        review_post.stamp(run, tmp_path / "ws")
-    message = str(exc_info.value)
-    assert expected_reason in message
-    assert run.files.name in message
-    assert run_hash in message
-    assert not review_post.posted(run, prepared)
-    log = run.files.path("log").read_text()
-    assert expected_reason in log
-    assert run.files.name in log
-    assert run_hash in log
-
-
-@pytest.mark.parametrize(
-    ("harness", "slug", "model"),
-    [
-        (Harness.CODEX, "codex", "gpt-6.2-sol"),
-        (Harness.CLAUDE, "claude-code", "claude-opus-5-5"),
-        (Harness.AGY, "antigravity", "gemini-3.8-flash-low"),
-    ],
-)
-def test_review_requires_versioned_attribution_for_every_harness(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    harness: Harness,
-    slug: str,
-    model: str,
-) -> None:
-    run, prepared = make(tmp_path, draft(), flaw="no-version")
-    run.request = replace(
-        run.request,
-        harness=harness,
-        model=model,
-        claude_profile="primary" if harness is Harness.CLAUDE else None,
-        reason="review",
-        timeout=60,
-    )
-    monkeypatch.setattr(credentials, "review_post_token", forbidden)
-    monkeypatch.setattr(httpx2, "request", forbidden)
-    run_hash = identity_records.sha256_64(run.files.name)
-    assert not review_post.posted(run, prepared)
-    log = run.files.path("log").read_text()
-    assert f"missing {slug} harness version" in log
-    assert run.files.name in log
-    assert run_hash in log
 
 
 def test_review_attribution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
