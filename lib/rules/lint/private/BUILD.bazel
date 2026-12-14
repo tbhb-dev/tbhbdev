@@ -10,6 +10,7 @@ repo_files()
 
 exports_files([
     "check_actionlint_labels.py",
+    "check_closing_references.py",
     "check_trailing_newline.py",
     "git_read.py",
     "gitleaks_guard.py",
