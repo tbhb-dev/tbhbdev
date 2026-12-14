@@ -383,6 +383,25 @@ def test_lint_checks_a_filed_issue_without_its_metadata(
     assert calls[1][3] == {"relates_to": ["o/r#3"]}
 
 
+def test_lint_checks_a_filed_issue_under_its_current_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    body = "# Retired heading\n\nShip it."
+
+    class Client:
+        def rest(self, *_: object) -> dict[str, object]:
+            return {"title": "Ship it", "body": body, "type": {"name": "Chore"}}
+
+    calls = fake_lint(mocker)
+    mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True, side_effect=Client
+    )
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["issue", "lint", "o/r#7"]) == 0
+    assert calls[0][0] == f"# Ship it\n\n{body}"
+
+
 def test_lint_needs_a_type_and_a_readable_source(
     tmp_path: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:

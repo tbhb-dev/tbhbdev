@@ -418,18 +418,26 @@ def test_a_posted_plan_body_passes_the_live_check_with_or_without_its_heading() 
     title = "Sequence the report rollout"
     unheaded = text.replace(f"# {title}\n\n", "")
     for posted in (text, unheaded, body, body.split("\n", 2)[2]):
-        draft = issue_check.titled_draft(title, posted)
-        assert issue_check.lint_draft(draft, "plan", SCHEMAS).refusals == ()
+        result = issue_check.lint_draft(posted, "plan", SCHEMAS, title=title)
+        assert result.refusals == ()
 
 
 def test_a_plan_with_only_relates_to_frontmatter_passes_the_live_check() -> None:
     text = (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
     _, body = parse_frontmatter(text)
     posted = f"---\nrelates_to:\n  - owner/repo#12\n---\n\n{body}"
-    draft = issue_check.titled_draft("Sequence the report rollout", posted)
-    assert issue_check.lint_draft(draft, "plan", SCHEMAS).refusals != ()
-    live = issue_check.lint_draft(draft, "plan", SCHEMAS, check_metadata=False)
+    title = "Sequence the report rollout"
+    assert issue_check.lint_draft(posted, "plan", SCHEMAS, title=title).refusals != ()
+    live = issue_check.lint_draft(
+        posted, "plan", SCHEMAS, title=title, check_metadata=False
+    )
     assert live.refusals == ()
+
+
+def test_a_retitled_chore_fails_on_its_title_not_its_retained_heading() -> None:
+    posted = "# Retire the legacy report exporter\n\nRemove the exporter."
+    result = issue_check.lint_draft(posted, "chore", SCHEMAS, title="Retire it")
+    assert any(f.code == "cue" and "title" in f.path for f in result.refusals)
 
 
 def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:
