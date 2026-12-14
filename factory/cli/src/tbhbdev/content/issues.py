@@ -383,12 +383,18 @@ def unlink_dependency(
 def write_duplicate(
     issue: IssueRef, target: IssueRef, *, remove: bool, dry_run: bool
 ) -> Edge:
-    """Write and audit a duplicate relationship, journaled under the active request."""
+    """Write and audit a duplicate relationship with the issues App."""
     api = _client(None, f"{issue.owner}/{issue.repo}")
-    audit = partial(_audit, issue, caller="tbhbdev issue")
-    return issue_link_edges.write_journaled_duplicate(
-        api, (issue, target), audit, remove=remove, dry_run=dry_run
+    edge = issue_link_edges.write_duplicate(
+        api, issue, target, remove=remove, dry_run=dry_run
     )
+    if not dry_run:
+        _audit(
+            issue,
+            "unlink_duplicate" if remove else "link_duplicate",
+            caller="tbhbdev issue",
+        )
+    return edge
 
 
 def add_to_project(  # noqa: PLR0913 -- Public plugin interface.

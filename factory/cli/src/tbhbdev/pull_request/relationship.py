@@ -61,7 +61,9 @@ def write_relationship(args: argparse.Namespace) -> int:
         key = request_id and (
             request_id if len(edges) == 1 else f"{request_id}:{index}"
         )
-        if status := write_edge(args, verb, refs, (key, request_id)):
+        # A duplicate write runs outside the journal, so it has no ID to retry.
+        keys = (None, None) if verb == "duplicate" else (key, request_id)
+        if status := write_edge(args, verb, refs, keys):
             return status
     return 0
 

@@ -9,14 +9,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-
     from tbhbdev.content.issue_client import Client, IssueRef
 
 
@@ -66,9 +63,7 @@ _REOPEN = """mutation($input: ReopenIssueInput!) {
 }"""
 
 
-def unmark_duplicate(api: Client, node_ids: tuple[str, str]) -> bool:
-    """Clear the duplicate relationship and say whether the issue is left closed."""
-    duplicate_id, canonical_id = node_ids
+def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None:
     sent: Json = {
         "duplicateId": duplicate_id,
         "canonicalId": canonical_id,
@@ -76,18 +71,19 @@ def unmark_duplicate(api: Client, node_ids: tuple[str, str]) -> bool:
     reply = api.graphql(_UNMARK, {"input": sent})
     data = cast("Json", reply["data"])
     result = cast("Json", data["unmarkIssueAsDuplicate"])
-    return cast("Json", result["duplicate"]).get("state") == "CLOSED"
+    if cast("Json", result["duplicate"]).get("state") == "CLOSED":
+        api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
 
 
-def reopen_duplicate(api: Client, node_ids: tuple[str, str]) -> None:
-    """Reopen the issue that an unmark left closed."""
-    api.graphql(_REOPEN, {"input": {"issueId": node_ids[0]}})
-
-
-def check_duplicate(
-    api: Client, issue: IssueRef, target: IssueRef, *, remove: bool
-) -> tuple[str, str]:
-    """Check a duplicate edge and return the duplicate and canonical node IDs."""
+def write_duplicate(
+    api: Client,
+    issue: IssueRef,
+    target: IssueRef,
+    *,
+    remove: bool,
+    dry_run: bool = False,
+) -> Edge:
+    """Check and set or remove a duplicate relationship through GitHub."""
     duplicate, canonical = issue_link_checks.read_endpoints(api, (issue, target))
     if duplicate["id"] == canonical["id"]:
         message = f"{issue.issue_id} cannot be its own duplicate"
@@ -97,79 +93,23 @@ def check_duplicate(
             f"a public issue cannot name a private duplicate target: {target.issue_id}"
         )
         raise Refused(message)
-    return cast("str", duplicate["node_id"]), cast("str", canonical["node_id"])
-
-
-def mark_duplicate(api: Client, node_ids: tuple[str, str]) -> None:
-    """Close the first issue as a duplicate of the second."""
-    duplicate_id, canonical_id = node_ids
-    api.graphql(
-        _CLOSE,
-        {
-            "input": {
-                "issueId": duplicate_id,
-                "stateReason": "DUPLICATE",
-                "duplicateIssueId": canonical_id,
-            }
-        },
-    )
-
-
-def _send_step(
-    api: Client, node_ids: tuple[str, str], step: str, *, closed: bool
-) -> bool:
-    """Send one duplicate write and say whether the issue is still closed."""
-    if step == "link_duplicate":
-        mark_duplicate(api, node_ids)
-    elif step == "unlink_duplicate":
-        return unmark_duplicate(api, node_ids)
-    elif closed:
-        reopen_duplicate(api, node_ids)
-    return closed
-
-
-def write_journaled_duplicate(
-    api: Client,
-    refs: tuple[IssueRef, IssueRef],
-    audit: Callable[[str], None],
-    *,
-    remove: bool,
-    dry_run: bool = False,
-) -> Edge:
-    """Write a duplicate relationship one step at a time under the active request."""
-    issue, target = refs
-    edge = Edge.between(Kind.DUPLICATE, issue, target)
-    if dry_run:
-        check_duplicate(api, issue, target, remove=remove)
-        return edge
-    operation = "unlink_duplicate" if remove else "link_duplicate"
-    steps = (operation, "reopen_duplicate") if remove else (operation,)
-    checked: list[tuple[str, str]] = []
-
-    def validate(_pending: Sequence[str]) -> None:
-        checked.append(check_duplicate(api, issue, target, remove=remove))
-
-    with issue_journal.write_request(
-        refs, operation, {"endpoint": target.issue_id}, steps, validate
-    ) as state:
-        journal, receipt = state or (None, None)
-        closed = True
-        for step in steps if receipt is None else receipt.pending_steps:
-            closed = _send_step(api, checked[-1], step, closed=closed)
-            if step == operation:
-                audit(operation)
-            if journal and receipt:
-                receipt = journal.advance(receipt, step, issue.issue_id)
-    return edge
-
-
-def write_duplicate(
-    api: Client, issue: IssueRef, target: IssueRef, *, remove: bool
-) -> Edge:
-    """Check and set or remove a duplicate relationship through GitHub."""
-    return write_journaled_duplicate(
-        api, (issue, target), lambda _operation: None, remove=remove
-    )
+    if not dry_run:
+        duplicate_id = cast("str", duplicate["node_id"])
+        canonical_id = cast("str", canonical["node_id"])
+        if remove:
+            _unmark_duplicate(api, duplicate_id, canonical_id)
+        else:
+            api.graphql(
+                _CLOSE,
+                {
+                    "input": {
+                        "issueId": duplicate_id,
+                        "stateReason": "DUPLICATE",
+                        "duplicateIssueId": canonical_id,
+                    }
+                },
+            )
+    return Edge.between(Kind.DUPLICATE, issue, target)
 
 
 def set_edge(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> Edge:

@@ -64,15 +64,6 @@ def _repo_from_path(path: str) -> str | None:
             return None
 
 
-def _graphql_errors(body: str | bytes | None) -> bool:
-    """Say whether a gh reply body is a GraphQL response that carries errors."""
-    try:
-        reply = json.loads(body or "")
-    except ValueError:
-        return False
-    return isinstance(reply, dict) and bool(reply.get("errors"))
-
-
 _ISSUE_MUTATIONS = ("closeIssue(", "reopenIssue(", "unmarkIssueAsDuplicate(")
 
 
@@ -159,15 +150,7 @@ class GitHubClient:
             issue_only = any(name in query for name in _ISSUE_MUTATIONS)
             projects = self._projects or not issue_only
             env = self._write_env(self._repo, projects=projects)
-        try:
-            response = self._run("POST", "graphql", payload, env=env)
-        except subprocess.CalledProcessError as exc:
-            # gh exits nonzero on a GraphQL error sent with HTTP 200; the body
-            # on stdout shows GitHub answered and refused the write.
-            if env is not None and _graphql_errors(exc.stdout):
-                message = "GitHub GraphQL write failed"
-                raise RuntimeError(message) from exc
-            raise
+        response = self._run("POST", "graphql", payload, env=env)
         if response.get("errors"):
             message = "GitHub GraphQL write failed"
             raise RuntimeError(message)
