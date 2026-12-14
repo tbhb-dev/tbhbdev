@@ -128,6 +128,11 @@ func TestMemoryCreateRecordsTheNoteTheGuardNames(t *testing.T) {
 	if code == 0 || !strings.Contains(stderr, "empty") {
 		t.Errorf("empty note: exit = %d, stderr = %q; want failure naming an empty note", code, stderr)
 	}
+
+	files, err = os.ReadDir(dir)
+	if err != nil || len(files) != 1 {
+		t.Errorf("store after an empty note = %v (%v), want the one earlier record", files, err)
+	}
 }
 
 func TestMemoryCreateFailsWhenThePendingFolderCannotBeMade(t *testing.T) {
@@ -143,5 +148,10 @@ func TestMemoryCreateFailsWhenThePendingFolderCannotBeMade(t *testing.T) {
 	code, stdout, stderr := runCommand(t, []string{memoryName, createName}, "note\n")
 	if code == 0 || stdout != "" || !strings.Contains(stderr, "pending folder") {
 		t.Errorf("exit = %d, stdout = %q, stderr = %q; want failure naming the pending folder", code, stdout, stderr)
+	}
+
+	entries, err := os.ReadDir(home)
+	if err != nil || len(entries) != 1 || entries[0].IsDir() {
+		t.Errorf("home after a failed write = %v (%v), want only the blocking file", entries, err)
 	}
 }
