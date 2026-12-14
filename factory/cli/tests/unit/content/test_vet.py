@@ -1,4 +1,3 @@
-import json
 import subprocess
 from pathlib import Path
 from typing import cast
@@ -16,7 +15,6 @@ lazy from tbhbdev.support.json import JSON
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "schemas"
 TESTDATA = Path(__file__).resolve().parents[3] / "src/tbhbdev/pm/schemas/testdata"
-SM_TESTDATA = Path(__file__).resolve().parents[3] / "src/tbhbdev/sm/schemas/testdata"
 CI_HINT = "CI already checks this; state the observable outcome instead"
 TITLE = "Analysts can download reports"
 
@@ -235,48 +233,6 @@ def test_service_issue_schema(tmp_path: Path) -> None:
     draft["metadata"] = {"type": "Triage", "fields": fields}
     result = vet.check(draft, SCHEMAS, variant_schema=variant)
     assert tuple(item.path for item in result.refusals) == ("metadata.area",)
-
-
-@pytest.mark.parametrize(
-    ("kind", "variant", "definition"),
-    [
-        ("issue", "request", "#TypedIssue & #Variant"),
-        ("issue-comment", "transition", "#Variant"),
-    ],
-)
-@pytest.mark.parametrize(("outcome", "expected"), [("valid", 0), ("invalid", 1)])
-def test_service_schema_fixtures(
-    kind: str, variant: str, definition: str, outcome: str, expected: int
-) -> None:
-    paths = sorted((SM_TESTDATA / variant).glob(f"*.{outcome}.*"))
-    assert paths, f"Missing {outcome} {variant} fixtures"
-    cue = cue_runtime.resolve()
-    schemas = ["core.cue", "taxonomy.cue", f"{kind}.{variant}.cue"]
-    for path in paths:
-        metadata, body = parse_frontmatter(path.read_text(encoding="utf-8"))
-        draft = normalize(
-            body.lstrip("\n"),
-            object=kind,
-            variant=variant,
-            metadata=cast("JSON", metadata or {}),
-        )
-        result = subprocess.run(
-            [
-                str(cue),
-                "vet",
-                "-c",
-                "-d",
-                definition,
-                *(str(SCHEMAS / name) for name in schemas),
-                "json:",
-                "-",
-            ],
-            input=json.dumps(draft),
-            capture_output=True,
-            encoding="utf-8",
-            check=False,
-        )
-        assert result.returncode == expected, f"{path}: {result.stderr}"
 
 
 @pytest.mark.parametrize(

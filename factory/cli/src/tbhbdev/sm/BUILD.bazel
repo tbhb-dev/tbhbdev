@@ -11,5 +11,5 @@ filegroup(
         "schemas/testdata/*/*.md",
         "schemas/testdata/*/*.txt",
     ]),
-    visibility = ["//factory/cli/tests/unit/content:__pkg__"],
+    visibility = ["//factory/cli/tests/integration:__pkg__"],
 )
