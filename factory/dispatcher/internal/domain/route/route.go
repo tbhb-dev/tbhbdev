@@ -56,11 +56,16 @@ type Rule struct {
 	Provider         string
 	WorkflowID       string
 	WorkflowType     string
+	Signal           string
+	IssueType        string
+	ExcludeIssueType string
+	ExcludeAction    string
 	Events           []string
 	Actions          []string
 	IDFromWorkflowID bool
 	DropNotFound     bool
 	RejectDuplicate  bool
+	EmptyBuildKey    bool
 	Live             bool
 }
 
@@ -95,6 +100,7 @@ func (i Input) MarshalJSON() ([]byte, error) {
 type Call struct {
 	WorkflowID      string
 	WorkflowType    string
+	Signal          string
 	Input           Input
 	RejectDuplicate bool
 }
@@ -207,12 +213,47 @@ func (d *Dispatcher) park(ctx context.Context, event Event, rule Rule, reason st
 }
 
 func (r Rule) matches(event Event, body map[string]any) bool {
-	return r.Provider == event.Provider && slices.Contains(r.Events, event.Name) &&
-		(len(r.Actions) == 0 || slices.Contains(r.Actions, text(body["action"])))
+	if r.Provider != event.Provider {
+		return false
+	}
+
+	if len(r.Events) > 0 && !slices.Contains(r.Events, event.Name) {
+		return false
+	}
+
+	return r.matchesPayload(body)
+}
+
+func (r Rule) matchesPayload(body map[string]any) bool {
+	action := text(body["action"])
+	if len(r.Actions) > 0 && !slices.Contains(r.Actions, action) {
+		return false
+	}
+
+	if r.ExcludeAction != "" && action == r.ExcludeAction {
+		return false
+	}
+
+	issueType := text(child(child(body, "issue"), "type")["name"])
+
+	if r.IssueType != "" && issueType != r.IssueType {
+		return false
+	}
+
+	if r.ExcludeIssueType != "" && issueType == r.ExcludeIssueType {
+		return false
+	}
+
+	if r.EmptyBuildKey && buildKey(body, child(body, "pull_request")) != "" {
+		return false
+	}
+
+	return true
 }
 
 func (r Rule) call(event Event, body map[string]any) (Call, error) {
 	fields, dropped := routingFields(body)
+	repository := cmp.Or(event.Repository, text(child(body, "repository")["full_name"]))
 	workflowID := text(body["workflowid"])
 
 	if !r.IDFromWorkflowID {
@@ -221,11 +262,16 @@ func (r Rule) call(event Event, body map[string]any) (Call, error) {
 			return Call{}, fmt.Errorf("parse template: %w", err)
 		}
 
+		data := map[string]any{
+			"repository": repository, "number": fields["number"], "data": scalars(child(body, "data")),
+		}
+		if nodeID := fields["issue_node_id"]; nodeID != "" {
+			data["issue"] = map[string]string{"node_id": nodeID}
+		}
+
 		var rendered bytes.Buffer
 
-		err = tmpl.Execute(&rendered, map[string]any{
-			"repository": event.Repository, "number": fields["number"], "data": scalars(child(body, "data")),
-		})
+		err = tmpl.Execute(&rendered, data)
 		if err != nil {
 			return Call{}, fmt.Errorf("render template: %w", err)
 		}
@@ -238,25 +284,46 @@ func (r Rule) call(event Event, body map[string]any) (Call, error) {
 	}
 
 	return Call{
-		WorkflowID: workflowID, WorkflowType: r.WorkflowType, RejectDuplicate: r.RejectDuplicate,
+		WorkflowID: workflowID, WorkflowType: r.WorkflowType, Signal: r.Signal, RejectDuplicate: r.RejectDuplicate,
 		Input: Input{
 			Seq: event.Seq, Provider: event.Provider, Event: event.Name, Delivery: event.Delivery,
-			Repository: event.Repository, ReceivedAt: event.ReceivedAt, Rule: r.Name,
+			Repository: repository, ReceivedAt: event.ReceivedAt, Rule: r.Name,
 			Fields: fields, FieldsDropped: dropped,
 		},
 	}, nil
+}
+
+// buildKey returns an explicit build_key or the suffix of an agent/ PR branch.
+func buildKey(body, pull map[string]any) string {
+	if key := cmp.Or(text(body["build_key"]), text(pull["build_key"])); key != "" {
+		return key
+	}
+
+	if suffix, ok := strings.CutPrefix(text(child(pull, "head")["ref"]), "agent/"); ok {
+		return suffix
+	}
+
+	return ""
 }
 
 // routingFields returns the routing values of the body. A value past 1 KiB,
 // or one that would take the values past 6 KiB together, is left out and its
 // name listed. That keeps the input under 8 KiB.
 func routingFields(body map[string]any) (map[string]string, []string) {
-	number := cmp.Or(text(body["number"]), text(child(body, "pull_request")["number"]))
+	issue := child(body, "issue")
+	pull := child(body, "pull_request")
+	head := child(pull, "head")
+	number := cmp.Or(text(body["number"]), text(pull["number"]), text(issue["number"]))
+	branch := cmp.Or(strings.TrimPrefix(text(body["ref"]), "refs/heads/"), text(head["ref"]))
 	all := map[string]string{
-		"action": text(body["action"]), "branch": strings.TrimPrefix(text(body["ref"]), "refs/heads/"),
-		"sender":   text(child(body, "sender")["login"]),
-		"head_sha": text(child(child(body, "pull_request"), "head")["sha"]),
-		"number":   number, "workflowid": text(body["workflowid"]),
+		"action": text(body["action"]), "branch": branch,
+		"sender":        text(child(body, "sender")["login"]),
+		"head_sha":      text(head["sha"]),
+		"number":        number,
+		"issue_node_id": text(issue["node_id"]),
+		"issue_type":    text(child(issue, "type")["name"]),
+		"build_key":     buildKey(body, pull),
+		"workflowid":    text(body["workflowid"]),
 		"correlationid": text(body["correlationid"]), "causationid": text(body["causationid"]),
 	}
 	fields := make(map[string]string, len(all))
