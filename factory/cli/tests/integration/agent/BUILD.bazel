@@ -76,6 +76,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/agent/sandbox_policy:stubs",
         "//factory/cli/src/tbhbdev/agent/worktree:clone",
         "//factory/cli/src/tbhbdev/agent/worktree:git",
         "//factory/cli/src/tbhbdev/agent/worktree:mirror",
