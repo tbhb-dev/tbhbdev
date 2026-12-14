@@ -7,19 +7,39 @@
 set -euo pipefail
 umask 077
 
-allow_no_complete=0
+usage() {
+  printf 'Usage: %s [--allow-no-complete <prefix>]\n' "$0"
+}
+
+legacy_prefix=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --allow-no-complete)
-    allow_no_complete=1
+    if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+      printf '%s: --allow-no-complete requires a dump prefix\n' "$0" >&2
+      usage >&2
+      exit 1
+    fi
+    legacy_prefix=${2%/}
+    shift 2
+    ;;
+  --allow-no-complete=*)
+    legacy_prefix=${1#*=}
+    legacy_prefix=${legacy_prefix%/}
+    if [[ -z "${legacy_prefix}" ]]; then
+      printf '%s: --allow-no-complete requires a dump prefix\n' "$0" >&2
+      usage >&2
+      exit 1
+    fi
     shift
     ;;
   -h | --help)
-    printf 'Usage: %s [--allow-no-complete]\n' "$0"
+    usage
     exit 0
     ;;
   *)
     printf 'Unknown argument: %s\n' "$1" >&2
+    usage >&2
     exit 1
     ;;
   esac
@@ -70,10 +90,14 @@ for candidate in ${prefixes}; do
 done
 if [[ -z "${latest}" ]]; then
   rm -f "${work}/COMPLETE"
-  if ((allow_no_complete == 1)); then
-    latest=$(printf '%s\n' "${prefixes}" | head -n 1)
+  if [[ -n "${legacy_prefix}" ]]; then
+    if ! grep -Fxq "${legacy_prefix}" <<<"${prefixes}"; then
+      printf 'Backup prefix %s not found in s3://%s/dumps/\n' "${legacy_prefix}" "${bucket}" >&2
+      exit 1
+    fi
+    latest="${legacy_prefix}"
   else
-    printf 'No complete backup found in s3://%s/dumps/ (pass --allow-no-complete for pre-rollout dumps)\n' "${bucket}" >&2
+    printf 'No complete backup found in s3://%s/dumps/ (pass --allow-no-complete <prefix> for pre-rollout dumps)\n' "${bucket}" >&2
     exit 1
   fi
 fi
