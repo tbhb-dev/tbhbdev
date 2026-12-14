@@ -35,7 +35,7 @@ def test_problem_metadata_rejects_invalid_fields(
     [
         ("change", ("blocked-by.valid", "missing-rollback.invalid"), "rollback"),
         ("problem", ("recurring.valid", "recurrence-missing.invalid"), "recurrence"),
-        ("decision", ("options.valid", "authority-missing.invalid"), "operator"),
+        ("decision", ("options.valid", "authority-missing.invalid"), "metadata"),
         ("decision", ("options.valid", "options-one.invalid"), "options"),
     ],
 )
