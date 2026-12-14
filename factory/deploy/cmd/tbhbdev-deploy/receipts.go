@@ -4,9 +4,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,13 +71,12 @@ func validateRolloutMeta(meta rolloutMeta) (rolloutMeta, error) {
 	if meta.Purpose == "" {
 		meta.Purpose = "rollout"
 	}
-	if meta.Purpose == "rollout" && (meta.Intervention != "" || meta.Incident != "") {
+	switch {
+	case meta.Purpose == "rollout" && (meta.Intervention != "" || meta.Incident != ""):
 		return rolloutMeta{}, errors.New("rollout purpose must not set intervention or incident")
-	}
-	if meta.Purpose == "remedial" && (meta.Intervention == "" || meta.Incident == "") {
+	case meta.Purpose == "remedial" && (meta.Intervention == "" || meta.Incident == ""):
 		return rolloutMeta{}, errors.New("remedial rollout requires intervention and incident")
-	}
-	if meta.Purpose != "rollout" && meta.Purpose != "remedial" {
+	case meta.Purpose != "rollout" && meta.Purpose != "remedial":
 		return rolloutMeta{}, fmt.Errorf("unknown rollout purpose %q", meta.Purpose)
 	}
 	return meta, nil
@@ -120,7 +121,7 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	}
 	defer func() { retErr = errors.Join(retErr, lock.Release()) }()
 	path := filepath.Join(dir, "receipts.jsonl")
-	existing, err := readReceipts(path)
+	existing, truncateTo, needNL, err := scanReceipts(path)
 	if err != nil {
 		return err
 	}
@@ -135,44 +136,67 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	if lastKey == key {
 		return nil
 	}
+	if truncateTo >= 0 {
+		if err := os.Truncate(path, truncateTo); err != nil {
+			return err
+		}
+	}
 	idRaw, _ := json.Marshal([]any{key, count})
 	rec.ID = files.Digest(idRaw)
 	line, _ := json.Marshal(rec)
+	payload := append(line, '\n')
+	if needNL {
+		payload = append([]byte{'\n'}, payload...)
+	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	_, writeErr := f.Write(append(line, '\n'))
+	_, writeErr := f.Write(payload)
 	return errors.Join(writeErr, f.Sync(), f.Close())
 }
 
 func readReceipts(path string) ([]rolloutReceipt, error) {
+	out, _, _, err := scanReceipts(path)
+	return out, err
+}
+
+func scanReceipts(path string) ([]rolloutReceipt, int64, bool, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		return []rolloutReceipt{}, nil
+		return []rolloutReceipt{}, -1, false, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, -1, false, err
 	}
-	out, seen := []rolloutReceipt{}, map[string]bool{}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
+	out, seen, offset, truncateTo := []rolloutReceipt{}, map[string]bool{}, int64(0), int64(-1)
+	for i := 0; i < len(data); {
+		end := len(data)
+		if nl := bytes.IndexByte(data[i:], '\n'); nl >= 0 {
+			end = i + nl + 1
 		}
-		var rec rolloutReceipt
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
-			return nil, err
-		}
-		if rec.V <= 0 || rec.V > receiptSchemaVersion {
-			return nil, fmt.Errorf("receipt version %d exceeds supported %d", rec.V, receiptSchemaVersion)
-		}
-		if !seen[rec.ID] {
-			seen[rec.ID] = true
-			if rec.IncludedCommits == nil {
-				rec.IncludedCommits = []string{}
+		if line := strings.TrimSpace(string(data[i:end])); line != "" {
+			var rec rolloutReceipt
+			if err := json.Unmarshal([]byte(line), &rec); err != nil {
+				if strings.TrimSpace(string(data[end:])) == "" {
+					log.Printf("skip malformed final receipt line in %s: %v", path, err)
+					truncateTo = offset
+					break
+				}
+				return nil, -1, false, err
 			}
-			out = append(out, rec)
+			if rec.V <= 0 || rec.V > receiptSchemaVersion {
+				return nil, -1, false, fmt.Errorf("receipt version %d exceeds supported %d", rec.V, receiptSchemaVersion)
+			}
+			if !seen[rec.ID] {
+				seen[rec.ID] = true
+				if rec.IncludedCommits == nil {
+					rec.IncludedCommits = []string{}
+				}
+				out = append(out, rec)
+			}
 		}
+		offset, i = int64(end), end
 	}
-	return out, nil
+	return out, truncateTo, truncateTo < 0 && len(data) > 0 && data[len(data)-1] != '\n', nil
 }

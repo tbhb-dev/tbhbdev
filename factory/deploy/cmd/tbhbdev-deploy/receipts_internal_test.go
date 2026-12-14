@@ -13,11 +13,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 type receiptHarness struct {
+	mu          sync.Mutex
 	key         ed25519.PrivateKey
 	agent       agent
 	lock        signedLock
@@ -29,10 +31,13 @@ func newReceiptHarness(t *testing.T, env string) *receiptHarness {
 	t.Helper()
 	h := &receiptHarness{key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), checkStatus: 200, now: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		lock, status := h.lock, h.checkStatus
+		h.mu.Unlock()
 		if r.URL.Path == "/lock" {
-			_ = json.NewEncoder(w).Encode(h.lock)
+			_ = json.NewEncoder(w).Encode(lock)
 		} else {
-			w.WriteHeader(h.checkStatus)
+			w.WriteHeader(status)
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -44,9 +49,14 @@ func newReceiptHarness(t *testing.T, env string) *receiptHarness {
 	return h
 }
 
-func (h *receiptHarness) apply(p lockPayload) error {
+func (h *receiptHarness) apply(p lockPayload, status ...int) error {
 	raw, _ := json.Marshal(p)
+	h.mu.Lock()
+	if len(status) > 0 {
+		h.checkStatus = status[0]
+	}
 	h.lock = signedLock{Payload: raw, Signature: ed25519.Sign(h.key, raw)}
+	h.mu.Unlock()
 	return h.agent.reconcile()
 }
 
@@ -61,8 +71,8 @@ func (h *receiptHarness) receipts(t *testing.T) []rolloutReceipt {
 	return got
 }
 
-func TestProductionRemedialAndDeterminism(t *testing.T) {
-	digest, img1, img2 := "sha256:"+strings.Repeat("a", 64), "test/api@sha256:"+strings.Repeat("a", 64), "test/api@sha256:"+strings.Repeat("b", 64)
+func TestReceipts(t *testing.T) {
+	digest, img1, img2, img3 := "sha256:"+strings.Repeat("a", 64), "test/api@sha256:"+strings.Repeat("a", 64), "test/api@sha256:"+strings.Repeat("b", 64), "test/web@sha256:"+strings.Repeat("c", 64)
 	h := newReceiptHarness(t, "prd")
 	meta := map[string]rolloutMeta{"api": {Commits: []string{"c3", "c1", "c2", "c1"}}}
 	_ = h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}, Rollouts: meta})
@@ -75,17 +85,13 @@ func TestProductionRemedialAndDeterminism(t *testing.T) {
 		t.Fatalf("receipts.jsonl stat = %v, %v", info, err)
 	}
 	h.agent.last = ""
-	dup := recordReceipt(h.agent.rejectedDir, deployment{Name: "api", Image: img1, Environment: "prd", Meta: meta["api"]}, "succeeded", r.FinishedAt)
-	if err := errors.Join(h.agent.reconcile(), dup); err != nil || len(h.receipts(t)) != 1 {
+	if err := errors.Join(h.agent.reconcile(), recordReceipt(h.agent.rejectedDir, deployment{Name: "api", Image: img1, Environment: "prd", Meta: meta["api"]}, "succeeded", r.FinishedAt)); err != nil || len(h.receipts(t)) != 1 {
 		t.Fatalf("rerun error: %v", err)
 	}
-	h.checkStatus = 503
 	rem := map[string]rolloutMeta{"api": {Purpose: "remedial", Intervention: "rollback", Incident: "inc-42", Commits: []string{"c9"}}}
-	_ = h.apply(lockPayload{Environment: "prd", Attempt: 1, Images: map[string]string{"api": img1}, Rollouts: rem})
-	h.checkStatus = 200
-	_ = h.apply(lockPayload{Environment: "prd", Attempt: 2, Images: map[string]string{"api": img1}, Rollouts: rem})
-	if got := h.receipts(t); len(got) != 3 || got[1].Outcome != "failed" || got[1].VerifiedRestoreTime != "" || got[2].ID == got[1].ID ||
-		got[2].Purpose != "remedial" || got[2].Incident != "inc-42" || got[2].VerifiedRestoreTime != got[2].RolloutTime || got[2].RolloutTime == "" {
+	_ = h.apply(lockPayload{Environment: "prd", Attempt: 1, Images: map[string]string{"api": img1}, Rollouts: rem}, 503)
+	_ = h.apply(lockPayload{Environment: "prd", Attempt: 2, Images: map[string]string{"api": img1}, Rollouts: rem}, 200)
+	if got := h.receipts(t); len(got) != 3 || got[1].Outcome != "failed" || got[1].VerifiedRestoreTime != "" || got[2].ID == got[1].ID || got[2].Purpose != "remedial" || got[2].Incident != "inc-42" || got[2].VerifiedRestoreTime != got[2].RolloutTime || got[2].RolloutTime == "" {
 		t.Fatalf("remedial receipts = %+v", got)
 	}
 	for _, bad := range []lockPayload{{Environment: "prd", Attempt: -1, Images: map[string]string{"api": img1}}, {Environment: "prd", Images: map[string]string{"api": img1}, Rollouts: map[string]rolloutMeta{"api": {Purpose: "other"}}}, {Environment: "prd", Images: map[string]string{"api": img1}, Rollouts: map[string]rolloutMeta{"api": {Purpose: "remedial", Incident: "inc-1"}}}, {Environment: "prd", Images: map[string]string{"api": img1}, Rollouts: map[string]rolloutMeta{"api": {Incident: "inc-1"}}}} {
@@ -93,51 +99,50 @@ func TestProductionRemedialAndDeterminism(t *testing.T) {
 			t.Fatal(bad)
 		}
 	}
-	p1, p2 := newReceiptHarness(t, "prd"), newReceiptHarness(t, "prd")
-	_ = p1.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}, Rollouts: map[string]rolloutMeta{"api": {Commits: []string{"c2", "c1", "c3"}}}})
-	_ = p2.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}, Rollouts: map[string]rolloutMeta{"api": {Commits: []string{"c3", "c1", "c2", "c1"}}}})
-	if p1.receipts(t)[0].ID != p2.receipts(t)[0].ID {
+	p := newReceiptHarness(t, "prd")
+	_ = p.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}, Rollouts: map[string]rolloutMeta{"api": {Commits: []string{"c2", "c1", "c3"}}}})
+	if p.receipts(t)[0].ID != r.ID {
 		t.Fatalf("determinism mismatch")
 	}
-}
-
-func TestRehearsalsSchemaRestartBreakGlassAndPendingReceipt(t *testing.T) {
-	img1, img2, img3 := "test/api@sha256:"+strings.Repeat("a", 64), "test/api@sha256:"+strings.Repeat("b", 64), "test/web@sha256:"+strings.Repeat("c", 64)
 	for _, env := range []string{"dqt", "hzl", "prd"} {
-		h := newReceiptHarness(t, env)
-		if _ = h.apply(lockPayload{Environment: env, Rehearsal: env == "prd", Images: map[string]string{"api": img1}}); len(h.receipts(t)) != 0 {
-			t.Fatalf("%s rehearsal emitted receipts", env)
+		eh := newReceiptHarness(t, env)
+		if err := eh.apply(lockPayload{Environment: env, Rehearsal: env == "prd", Images: map[string]string{"api": img1}}); err != nil || len(eh.receipts(t)) != 0 {
+			t.Fatalf("%s rehearsal: err=%v receipts=%+v", env, err, eh.receipts(t))
 		}
 	}
 	path := filepath.Join(t.TempDir(), "receipts.jsonl")
 	valid := `{"v":1,"id":"abc","service":"api","digest":"sha256:aa","attempt":1,"included_commits":["c1"],"started_at":"2026-12-13T10:00:00Z","finished_at":"2026-12-13T10:00:01Z","outcome":"succeeded","purpose":"rollout","extra":"ignored"}` + "\n"
-	_ = os.WriteFile(path, []byte(valid), 0o600)
-	if got, err := readReceipts(path); err != nil || len(got) != 1 || got[0].ID != "abc" {
-		t.Fatalf("readReceipts(v1) = %+v, %v", got, err)
+	for _, tc := range []struct {
+		raw string
+		ok  bool
+	}{{valid, true}, {valid + `{"v":1,"id":"partial`, true}, {valid + "{bad\n" + valid, false}, {valid + `{"v":2,"id":"def"}` + "\n", false}} {
+		_ = os.WriteFile(path, []byte(tc.raw), 0o600)
+		if got, err := readReceipts(path); (err == nil) != tc.ok || (tc.ok && (len(got) != 1 || got[0].ID != "abc")) {
+			t.Fatalf("readReceipts(%q) = %+v, %v", tc.raw, got, err)
+		}
 	}
-	_ = os.WriteFile(path, []byte(valid+`{"v":2,"id":"def"}`+"\n"), 0o600)
-	if _, err := readReceipts(path); err == nil {
-		t.Fatal("expected v=2 error")
-	}
-	h := newReceiptHarness(t, "prd")
 	h.agent.Compose["web"], h.agent.Checks["web"] = "web.yaml", h.agent.Checks["api"]
 	_ = h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1, "web": img3}})
 	h.agent.last = ""
 	_ = errors.Join(h.agent.reconcile(), h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}}), h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}))
 	h.agent.last = ""
 	_ = h.agent.reconcile()
-	if got := h.receipts(t); len(got) != 4 || got[3].ID == got[0].ID {
+	if got := h.receipts(t); len(got) != 7 || got[6].ID == got[3].ID {
 		t.Fatalf("break-glass reapply receipts = %+v", got)
 	}
 	f2 := newReceiptHarness(t, "prd")
-	receiptsDir := filepath.Join(f2.agent.rejectedDir, "receipts.jsonl")
-	_ = os.Mkdir(receiptsDir, 0o700)
-	if f2.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}) == nil {
+	receiptsPath := filepath.Join(f2.agent.rejectedDir, "receipts.jsonl")
+	_ = os.Mkdir(receiptsPath, 0o700)
+	if f2.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}) == nil || os.Remove(receiptsPath) != nil {
 		t.Fatal("expected flushReceipts error")
 	}
-	_ = os.Remove(receiptsDir)
 	f2.agent.last = ""
 	if err := f2.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}}); err != nil || len(f2.receipts(t)) != 2 {
 		t.Fatalf("f2 restart reconcile: err=%v receipts=%+v", err, f2.receipts(t))
+	}
+	raw, _ := os.ReadFile(receiptsPath)
+	_ = os.WriteFile(receiptsPath, append(raw, `{"v":1,"id":"partial`...), 0o600)
+	if err := f2.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}); err != nil || len(f2.receipts(t)) != 3 {
+		t.Fatalf("recover truncated append: err=%v receipts=%+v", err, f2.receipts(t))
 	}
 }
