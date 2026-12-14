@@ -86,6 +86,7 @@ def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gh:
     stub = Gh()
     monkeypatch.setattr(close, "gh", stub)
     monkeypatch.setattr(close.content, "check_outgoing", Mock())
+    monkeypatch.setattr(close.content, "set_closed_done", Mock())
     monkeypatch.setattr(close.pr_publish, "scan_secrets", Mock())
     monkeypatch.setattr(close.pr_prose, "lint", Mock(return_value=[]))
     monkeypatch.setattr(repository, "origin_repository", lambda: "tbhb-dev/tbhbdev")

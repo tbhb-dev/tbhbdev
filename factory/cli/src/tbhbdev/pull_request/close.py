@@ -233,6 +233,17 @@ def run_close(argv: list[str], *, dry_run: bool) -> int:
     return done.returncode
 
 
+def set_done(repo: str, number: int) -> None:
+    """Set the closed issue's native status to Done; refuse when it cannot be read."""
+    owner, name = repo.split("/", 1)
+    try:
+        ref = content.IssueRef(owner, name, number)
+        content.set_closed_done(content.resolve_client(None, repo), ref)
+    except (content.Refused, RuntimeError) as exc:
+        message = f"closed {repo}#{number} but could not set its status to Done: {exc}"
+        raise SystemExit(message) from exc
+
+
 def delete_branch(data: Mapping[str, object], *, dry_run: bool) -> int:
     """Delete the head branch of a closed pull request; the exit code.
 
@@ -446,6 +457,8 @@ def main(
         words += ["--reason", reason]
         words += ["--comment", text]
     code = run_close(words, dry_run=args.dry_run)
+    if args.kind == "issue" and code == 0 and not args.dry_run:
+        set_done(repo, args.number)
     if args.kind == "pr" and args.delete_branch and code == 0:
         return delete_branch(data, dry_run=args.dry_run)
     return code

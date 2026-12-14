@@ -29,3 +29,9 @@ def set_done(api: Client, ref: IssueRef, plan: StatusWrite, caller: str) -> None
     if native_status.read_project_status(api, node_id) != DONE:
         msg = "GitHub issue read-back failed for Work project Status"
         raise _failure(msg)
+
+
+def set_closed_done(api: Client, ref: IssueRef, caller: str = "tbhbdev") -> None:
+    """Set the status of an issue closed elsewhere to Done and read it back."""
+    plan = native_status.plan_status(api, ref, DONE)
+    set_done(api, ref, plan, caller)
