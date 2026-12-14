@@ -15,13 +15,13 @@ generated:
 
 ## Summary
 
-This manifest lists every command the Python `tbhbdev` tool serves, grouped by migration wave, with the evidence that its Go port exists. A command is delivered only when the built `tbhbdev-next` binary runs it and a binary test covers it. A Go package that no binary registers is not delivered. The strategy of the port is in [Solution strategy](../../../../docs/architecture/cli/04-solution-strategy.md).
+This manifest lists every command the Python `tbhbdev` tool serves, grouped by migration wave, with the evidence that its Go port exists. A command counts as delivered when the built `tbhbdev-next` binary runs it and a binary test covers it. A Go package that no binary registers doesn't count. The strategy of the port is in [Solution strategy](../../../../docs/architecture/cli/04-solution-strategy.md).
 
-The approved command tree is not in this repository. The waves and the command list below come from the Python command table in `factory/cli/src/tbhbdev/cli.py` and `command.py` and from the Go packages under `factory/cli/internal/cmd`. Compare each row with the approved tree before building a gap, and correct the wave here when they differ.
+The approved command tree isn't in this repository. The waves and the command list below come from the Python command table in `factory/cli/src/tbhbdev/cli.py` and `command.py` and from the Go packages under `factory/cli/internal/cmd`. Compare each row with the approved tree before building a gap, and correct the wave here when they differ.
 
 ## Delivered state
 
-On the current build, `tbhbdev-next --help` lists `version`, `completion` and `help`. `guard memory <harness>` is dispatched before the root command parses arguments, so help does not list it. `issue`, `pr` and `review` return `unknown command`. `merge` and `release` are not registered in `tbhbdev-next` either. The `release draft` command runs only in the separate CI release binary `tbhbdev-next-release-ci`.
+On the current build, `tbhbdev-next --help` lists `version`, `completion` and `help`. `guard memory <harness>` runs ahead of argument parsing in the root command, so help doesn't list it. `issue`, `pr` and `review` return `unknown command`. `tbhbdev-next` doesn't register `merge` or `release` either. The `release draft` command runs only in the separate CI release binary `tbhbdev-next-release-ci`.
 
 ## Waves
 
@@ -33,7 +33,7 @@ Status values: `delivered` has a binary test, `package` has Go code and package 
 | --- | --- | --- |
 | `version view` | delivered | `factory/cli/internal/e2e/testdata/root.txtar` and `stamped.txtar` run the binary. |
 | `--version`, `-V`, `--help` | delivered | `root.txtar` and `stamped.txtar`. |
-| `guard memory <harness>` | gap | Registered in `cli.Commands()` and covered by `TestGuardMemoryIsRegistered` in `factory/cli/internal/cli`. No binary script runs it, and the Python `guard-*` hooks are separate commands. |
+| `guard memory <harness>` | gap | Registered in `cli.Commands()` and covered by `TestGuardMemoryIsRegistered` in `factory/cli/internal/cli`. Nothing in the binary scripts runs it, and the Python `guard-*` hooks are separate commands. |
 
 ### Wave 1: checked GitHub writes
 
@@ -82,15 +82,15 @@ Every gap is one build: a command or a group that shares one Python module, with
 | Wave 3 agent and host | One command per build. | The Python state directory and config readers have Go equivalents. `gh-shim`, `agent-env` and `quota-protocol` also retire the quota bridge in [Risks and technical debt](../../../../docs/architecture/cli/11-risks-and-technical-debt.md). | The operator for `host` and `install`, and the harness for `agent` and `brief`. |
 | Wave 4 tools | One tool per build. | The configuration loader and secret access from `factory/cli/internal`. | The operator or CI job that runs the tool. |
 
-Name the caller owner in the build issue for each slice before starting it. This manifest cannot name them, because the callers are configured outside this repository's code for most commands.
+State the caller owner in the build issue for each slice before starting it. This manifest can't state them, because most callers sit in configuration outside this repository's code.
 
 ## Evidence for cutover and retirement
 
-Cut a caller over to `tbhbdev-next` for a command only when all of these hold, and record each in the pull request that changes the caller:
+Cut a caller over to `tbhbdev-next` for a command only when these hold, and record each in the pull request that changes the caller:
 
 - A binary script in `factory/cli/internal/e2e/testdata` runs the command through the built binary and compares stdout, stderr and exit status with the Python command on the same input.
 - The command appears in `tbhbdev-next --help`, or its dispatch entry is in `cli.Commands()` for a hook or raw-argument command.
-- Every caller listed for the command in the table above now invokes `tbhbdev-next`, found with a search of the repository and the harness hook configuration.
+- Every caller listed for the command in the Gaps table now invokes `tbhbdev-next`, found with a search of the repository and the harness hook configuration.
 - The Python command's own tests still pass until retirement, so a rollback is one caller change.
 
 Retire a Python command in a separate change after cutover when:
