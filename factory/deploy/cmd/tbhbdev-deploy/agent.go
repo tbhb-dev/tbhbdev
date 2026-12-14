@@ -59,9 +59,8 @@ type rollout struct {
 }
 
 type pendingReceipt struct {
-	Step       deployment
-	Outcome    string
-	FinishedAt string
+	Step                deployment
+	Outcome, FinishedAt string
 }
 
 type deployment struct {
@@ -155,13 +154,13 @@ func (a *agent) validateLock(lock lockPayload) (int, map[string]rolloutMeta, err
 }
 
 func (a *agent) flushReceipts(state *rollout) error {
-	if len(state.Receipts) == 0 {
-		return nil
-	}
 	for _, r := range state.Receipts {
 		if err := recordReceipt(a.rejectedDir, r.Step, r.Outcome, r.FinishedAt); err != nil {
 			return fmt.Errorf("record receipt %s: %w", r.Step.Name, err)
 		}
+	}
+	if len(state.Receipts) == 0 {
+		return nil
 	}
 	state.Receipts = nil
 	return a.save(*state)

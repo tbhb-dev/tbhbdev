@@ -53,10 +53,7 @@ func normalizeAttempt(attempt int) (int, error) {
 	if attempt < 0 {
 		return 0, fmt.Errorf("attempt %d must not be negative", attempt)
 	}
-	if attempt == 0 {
-		return 1, nil
-	}
-	return attempt, nil
+	return max(attempt, 1), nil
 }
 
 func validateRolloutMeta(meta rolloutMeta) (rolloutMeta, error) {
@@ -72,23 +69,23 @@ func validateRolloutMeta(meta rolloutMeta) (rolloutMeta, error) {
 	if meta.Purpose == "" {
 		meta.Purpose = "rollout"
 	}
-	switch {
-	case meta.Purpose == "rollout" && (meta.Intervention != "" || meta.Incident != ""):
+	if meta.Purpose == "rollout" && (meta.Intervention != "" || meta.Incident != "") {
 		return rolloutMeta{}, errors.New("rollout purpose must not set intervention or incident")
-	case meta.Purpose == "remedial" && (meta.Intervention == "" || meta.Incident == ""):
+	}
+	if meta.Purpose == "remedial" && (meta.Intervention == "" || meta.Incident == "") {
 		return rolloutMeta{}, errors.New("remedial rollout requires intervention and incident")
-	case meta.Purpose != "rollout" && meta.Purpose != "remedial":
+	}
+	if meta.Purpose != "rollout" && meta.Purpose != "remedial" {
 		return rolloutMeta{}, fmt.Errorf("unknown rollout purpose %q", meta.Purpose)
 	}
 	return meta, nil
 }
 
 func receiptKey(rec rolloutReceipt) string {
-	commits := rec.IncludedCommits
-	if commits == nil {
-		commits = []string{}
+	if rec.IncludedCommits == nil {
+		rec.IncludedCommits = []string{}
 	}
-	raw, _ := json.Marshal([]any{rec.V, rec.Service, rec.Digest, rec.Attempt, commits, rec.Purpose, rec.Intervention, rec.Incident, rec.Outcome})
+	raw, _ := json.Marshal([]any{rec.V, rec.Service, rec.Digest, rec.Attempt, rec.IncludedCommits, rec.Purpose, rec.Intervention, rec.Incident, rec.Outcome})
 	return files.Digest(raw)
 }
 
@@ -111,12 +108,7 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	if step.StartedAt == "" {
 		step.StartedAt = finishedAt
 	}
-	rec := rolloutReceipt{
-		V: receiptSchemaVersion, Service: step.Name, Digest: digest,
-		Attempt: attempt, IncludedCommits: meta.Commits, StartedAt: step.StartedAt,
-		FinishedAt: finishedAt, Outcome: outcome, Purpose: meta.Purpose,
-		Intervention: meta.Intervention, Incident: meta.Incident,
-	}
+	rec := rolloutReceipt{V: receiptSchemaVersion, Service: step.Name, Digest: digest, Attempt: attempt, IncludedCommits: meta.Commits, StartedAt: step.StartedAt, FinishedAt: finishedAt, Outcome: outcome, Purpose: meta.Purpose, Intervention: meta.Intervention, Incident: meta.Incident}
 	if outcome == "succeeded" {
 		rec.RolloutTime = finishedAt
 		if meta.Purpose == "remedial" {
@@ -136,8 +128,7 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	key, lastKey, count := receiptKey(rec), "", 0
 	for _, c := range existing {
 		if c.Service == rec.Service {
-			lastKey = receiptKey(c)
-			if lastKey == key {
+			if lastKey = receiptKey(c); lastKey == key {
 				count++
 			}
 		}
@@ -147,10 +138,7 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	}
 	idRaw, _ := json.Marshal([]any{key, count})
 	rec.ID = files.Digest(idRaw)
-	line, err := json.Marshal(rec)
-	if err != nil {
-		return err
-	}
+	line, _ := json.Marshal(rec)
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -161,10 +149,10 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 
 func readReceipts(path string) ([]rolloutReceipt, error) {
 	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return []rolloutReceipt{}, nil
+	}
 	if err != nil {
-		if os.IsNotExist(err) {
-			return []rolloutReceipt{}, nil
-		}
 		return nil, err
 	}
 	out, seen := []rolloutReceipt{}, map[string]bool{}
