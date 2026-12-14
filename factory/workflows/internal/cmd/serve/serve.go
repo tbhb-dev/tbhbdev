@@ -24,6 +24,7 @@ import (
 
 	sdk "go.temporal.io/sdk/client"
 
+	"go.tbhb.dev/tbhbdev/factory/workflows/internal/mode"
 	"go.tbhb.dev/tbhbdev/factory/workflows/internal/policy/engine"
 )
 
@@ -189,7 +190,7 @@ func Run(ctx context.Context, options Options) error {
 
 	var workErr error
 
-	if options.DeploymentName == "" && options.BuildID == "" {
+	if mode.Skeleton(options.DeploymentName, options.BuildID) {
 		// With no worker to wait for, the HTTP server alone is the service, so it is ready once it serves.
 		running.Store(true)
 

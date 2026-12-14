@@ -11,6 +11,13 @@
 # fail-closed secret scan, which reads a private config; the job stages it
 # from the repository's `ISSUE_CHECKS_SCAN_CONFIG` secret and removes it
 # when the job ends.
+#
+# `issues` events run on the default branch, so the job's check run lands on
+# the head commit of `main`. The job therefore skips closed issues, and the
+# check step treats a failed validation (exit 1) as a finding, not a job
+# failure: it is reported in the issue comment and the job log, never as a
+# red mark on `main`. Any other nonzero exit, or an exit 1 without the
+# command's `outcome: fail` line (a Bazel build failure), fails the job.
 name: issue-checks
 
 on:
@@ -36,6 +43,7 @@ concurrency:
 jobs:
   check:
     name: check
+    if: github.event.issue.state == 'open'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -116,10 +124,23 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
+          # Exit 1 is ambiguous: the command exits 1 when the issue failed
+          # validation, which it has already reported in the issue comment,
+          # and Bazel exits 1 when the build fails. Only the command's own
+          # `outcome: fail` line marks a validation failure; any other
+          # nonzero exit is an error and fails the job.
+          log="$(mktemp)"
+          status=0
           bazelisk run --config=ci --run_under="cd ${GITHUB_WORKSPACE} &&" \
             //factory/cli/src/tbhbdev:tbhbdev_bin -- \
             issue check "${REPOSITORY}#${ISSUE_NUMBER}" \
-            --set-readiness --comment --skip-other-types
+            --set-readiness --comment --skip-other-types \
+            | tee -- "${log}" || status=${PIPESTATUS[0]}
+          if [[ ${status} -eq 1 ]] && grep -qx 'outcome: fail' "${log}"; then
+            echo "::notice::The issue failed validation; see the issue comment."
+            exit 0
+          fi
+          exit "${status}"
 
       - name: Remove the scan config
         if: always()

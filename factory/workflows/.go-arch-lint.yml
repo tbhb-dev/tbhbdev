@@ -23,13 +23,21 @@ components:
   leaf: {in: [internal/cmd/version, internal/cmd/versioncheck]}
   policy: {in: internal/policy/engine}
   ownership: {in: internal/ownership}
+  contracts: {in: internal/contracts}
+  events: {in: internal/events}
+  ids: {in: internal/ids}
+  mode: {in: internal/mode}
   machine: {in: internal/machine}
 
 deps:
   wiring: {mayDependOn: [wiring, serve, leaf], canUse: [cobra, support, temporal, testify]}
-  serve: {mayDependOn: [policy], canUse: [temporal]}
+  serve: {mayDependOn: [mode, policy], canUse: [temporal]}
   leaf: {canUse: [support, temporal]}
   # Each external test package imports its own package.
   policy: {mayDependOn: [policy, ownership], canUse: [cedar]}
   ownership: {mayDependOn: [ownership]}
+  contracts: {mayDependOn: [contracts, events], canUse: [temporal, testify]}
+  events: {mayDependOn: [events]}
+  ids: {mayDependOn: [ids, contracts]}
+  mode: {mayDependOn: [mode]}
   machine: {mayDependOn: [machine]}  # External tests import the package under test.

@@ -13,6 +13,7 @@ go_library(
         "caller.go",
         "httpin.go",
         "sessions.go",
+        "write_receipt.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/adapters/httpin",
     visibility = ["//factory/api:__subpackages__"],
@@ -29,6 +30,7 @@ go_test(
     srcs = [
         "httpin_internal_test.go",
         "sessions_internal_test.go",
+        "write_receipt_internal_test.go",
     ],
     embed = [":httpin"],
     visibility = ["//factory/api:__pkg__"],
