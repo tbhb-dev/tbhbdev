@@ -20,4 +20,4 @@ The `SystemContext` view shows the Contributor inherited from the factory worksp
 | `GET /readyz` | Report readiness with HTTP 200 or 503. |
 | `tbhbdev-api serve`, `healthcheck`, and `version` | Start the listener, probe liveness, or print the build version. |
 
-[Structurizr workspace](workspace.dsl) · [OpenAPI contract](../../../api/openapi/api.yaml) · [Command wiring](../../../api/internal/cli/cli.go)
+[Structurizr workspace](workspace.dsl) · [OpenAPI contract](../../../factory/api/openapi/api.yaml) · [Command wiring](../../../factory/api/internal/cli/cli.go)

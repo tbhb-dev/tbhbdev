@@ -19,4 +19,4 @@ status: stable
 
 The routes serve build and health data from the process. The server can run with the built-in settings, so a config file is optional.
 
-[OpenAPI contract](../../../api/openapi/api.yaml) · [Go import rules](../../../api/.go-arch-lint.yml) · [Listener](../../../api/internal/adapters/httpin/httpin.go)
+[OpenAPI contract](../../../factory/api/openapi/api.yaml) · [Go import rules](../../../factory/api/.go-arch-lint.yml) · [Listener](../../../factory/api/internal/adapters/httpin/httpin.go)
