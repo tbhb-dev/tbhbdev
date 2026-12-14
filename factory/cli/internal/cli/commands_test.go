@@ -16,6 +16,7 @@ import (
 const (
 	guardCommand = "guard"
 	memoryName   = "memory"
+	createName   = "create"
 )
 
 func runGuard(t *testing.T, args []string, stdin string) (int, string, string) {
@@ -75,7 +76,7 @@ func TestMemoryCreateRecordsTheNoteTheGuardNames(t *testing.T) {
 
 	dir := filepath.Join(home, ".tbhbdev", "memory", "pending")
 
-	code, stdout, stderr := runGuard(t, []string{memoryName, "create"}, "Keep PRs small.\n")
+	code, stdout, stderr := runGuard(t, []string{memoryName, createName}, "Keep PRs small.\n")
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit = %d, stderr = %q; want 0 and empty stderr", code, stderr)
 	}
@@ -85,7 +86,7 @@ func TestMemoryCreateRecordsTheNoteTheGuardNames(t *testing.T) {
 		t.Fatalf("store = %v (%v), want one record named after the printed ID %q", files, err, stdout)
 	}
 
-	code, _, stderr = runGuard(t, []string{memoryName, "create"}, "")
+	code, _, stderr = runGuard(t, []string{memoryName, createName}, "")
 	if code == 0 || !strings.Contains(stderr, "empty") {
 		t.Errorf("empty note: exit = %d, stderr = %q; want failure naming an empty note", code, stderr)
 	}
@@ -101,7 +102,7 @@ func TestMemoryCreateFailsWhenThePendingFolderCannotBeMade(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 
-	code, stdout, stderr := runGuard(t, []string{memoryName, "create"}, "note\n")
+	code, stdout, stderr := runGuard(t, []string{memoryName, createName}, "note\n")
 	if code == 0 || stdout != "" || !strings.Contains(stderr, "pending folder") {
 		t.Errorf("exit = %d, stdout = %q, stderr = %q; want failure naming the pending folder", code, stdout, stderr)
 	}

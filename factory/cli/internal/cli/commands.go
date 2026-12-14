@@ -5,7 +5,9 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -65,7 +67,7 @@ const (
 // pendingStore returns a store that writes each record as <id>.json in dir. The file is written under
 // a temporary name and renamed, so a failed write leaves no partial record behind.
 func pendingStore(dir string) memory.Store {
-	return func(id string, data []byte) error {
+	return func(recordID string, data []byte) error {
 		err := os.MkdirAll(dir, dirMode)
 		if err != nil {
 			return fmt.Errorf("create pending folder: %w", err)
@@ -76,27 +78,40 @@ func pendingStore(dir string) memory.Store {
 			return fmt.Errorf("create temporary file: %w", err)
 		}
 
-		_, err = temp.Write(data)
-
-		closeErr := temp.Close()
-		if err == nil {
-			err = closeErr
-		}
-
-		if err == nil {
-			err = os.Chmod(temp.Name(), fileMode)
-		}
-
-		if err == nil {
-			err = os.Rename(temp.Name(), filepath.Join(dir, id+".json"))
-		}
-
+		err = publish(temp, data, filepath.Join(dir, recordID+".json"))
 		if err != nil {
-			_ = os.Remove(temp.Name())
+			removeErr := os.Remove(temp.Name())
+			if removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
+				err = errors.Join(err, removeErr)
+			}
 
 			return fmt.Errorf("write record: %w", err)
 		}
 
 		return nil
 	}
+}
+
+// publish fills the temporary file with data, closes it and renames it to path.
+func publish(temp *os.File, data []byte, path string) error {
+	_, err := temp.Write(data)
+
+	closeErr := temp.Close()
+	if err == nil {
+		err = closeErr
+	}
+
+	if err == nil {
+		err = os.Chmod(temp.Name(), fileMode)
+	}
+
+	if err == nil {
+		err = os.Rename(temp.Name(), path)
+	}
+
+	if err != nil {
+		return fmt.Errorf("publish record: %w", err)
+	}
+
+	return nil
 }

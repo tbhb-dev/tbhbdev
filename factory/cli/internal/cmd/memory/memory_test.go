@@ -14,6 +14,8 @@ import (
 	domain "go.tbhb.dev/tbhbdev/factory/cli/internal/domain/memory"
 )
 
+const createName = "create"
+
 var errStore = errors.New("store failed")
 
 // fakeStore keeps the records it is given in memory, keyed by ID.
@@ -22,7 +24,7 @@ type fakeStore struct {
 	err     error
 }
 
-func (f *fakeStore) put(id string, data []byte) error {
+func (f *fakeStore) put(recordID string, data []byte) error {
 	if f.err != nil {
 		return f.err
 	}
@@ -31,7 +33,7 @@ func (f *fakeStore) put(id string, data []byte) error {
 		f.records = map[string][]byte{}
 	}
 
-	f.records[id] = data
+	f.records[recordID] = data
 
 	return nil
 }
@@ -44,29 +46,30 @@ func TestCreateRecordsOnePendingNote(t *testing.T) {
 		store fakeStore
 	)
 
-	err := memory.Run([]string{"create"}, strings.NewReader("  Prefer small PRs.\n"), &out, store.put)
+	err := memory.Run([]string{createName}, strings.NewReader("  Prefer small PRs.\n"), &out, store.put)
 	if err != nil {
 		t.Fatalf("Run() = %v, want nil", err)
 	}
 
-	id := strings.TrimSpace(out.String())
-	if len(store.records) != 1 || store.records[id] == nil {
-		t.Fatalf("store = %v, want only record %s", store.records, id)
+	recordID := strings.TrimSpace(out.String())
+	if len(store.records) != 1 || store.records[recordID] == nil {
+		t.Fatalf("store = %v, want only record %s", store.records, recordID)
 	}
 
 	var record domain.Pending
 
-	err = json.Unmarshal(store.records[id], &record)
+	err = json.Unmarshal(store.records[recordID], &record)
 	if err != nil {
 		t.Fatalf("decode record: %v", err)
 	}
 
-	if record.Action != domain.Create || record.Body != "Prefer small PRs." || !strings.HasPrefix(record.Path, "shared/") {
+	if record.Action != domain.Create || record.Body != "Prefer small PRs." ||
+		!strings.HasPrefix(record.Path, "shared/") {
 		t.Errorf("record = %+v, want a shared create of the trimmed note", record)
 	}
 
-	if record.ID() != id {
-		t.Errorf("record ID = %s, want printed ID %s", record.ID(), id)
+	if record.ID() != recordID {
+		t.Errorf("record ID = %s, want printed ID %s", record.ID(), recordID)
 	}
 }
 
@@ -75,7 +78,7 @@ func TestCreateRefusesEmptyInputAndLeavesNoRecord(t *testing.T) {
 
 	var store fakeStore
 
-	err := memory.Run([]string{"create"}, strings.NewReader(" \n\t"), &bytes.Buffer{}, store.put)
+	err := memory.Run([]string{createName}, strings.NewReader(" \n\t"), &bytes.Buffer{}, store.put)
 	if !errors.Is(err, domain.ErrEmpty) {
 		t.Fatalf("Run() = %v, want ErrEmpty", err)
 	}
@@ -88,11 +91,11 @@ func TestCreateRefusesEmptyInputAndLeavesNoRecord(t *testing.T) {
 func TestCreateReportsStoreFailure(t *testing.T) {
 	t.Parallel()
 
-	store := fakeStore{err: errStore}
+	store := fakeStore{records: nil, err: errStore}
 
 	var out bytes.Buffer
 
-	err := memory.Run([]string{"create"}, strings.NewReader("blocked note"), &out, store.put)
+	err := memory.Run([]string{createName}, strings.NewReader("blocked note"), &out, store.put)
 	if !errors.Is(err, errStore) {
 		t.Fatalf("Run() = %v, want the store failure", err)
 	}
@@ -107,7 +110,7 @@ func TestRunRejectsBadArguments(t *testing.T) {
 
 	var store fakeStore
 
-	for _, args := range [][]string{nil, {"edit"}, {"create", "extra"}} {
+	for _, args := range [][]string{nil, {"edit"}, {createName, "extra"}} {
 		err := memory.Run(args, strings.NewReader("note"), &bytes.Buffer{}, store.put)
 		if !errors.Is(err, memory.ErrUsage) {
 			t.Errorf("args %v: err = %v, want ErrUsage", args, err)
