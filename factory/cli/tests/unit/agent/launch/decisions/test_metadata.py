@@ -168,7 +168,7 @@ def test_unknown_and_invalid_receipts() -> None:
         {"run_id": "r1", "outcome": "failure", "ended_at": END_S, "cause": None},
     ):
         with pytest.raises(ValueError, match="terminal receipt requires"):
-            parse(bad)
+            parse(dict[str, object](bad))
 
 
 def test_reduce_receipts_and_elapsed() -> None:
