@@ -201,9 +201,20 @@ func Compare(extract Extract, events []Event) Report {
 	state.counts = make(map[string]int)
 	state.evidence = map[string]EngineEvidence{EngineLoop: loopEvidence, EngineWorkflow: workflowEvidence}
 
+	// Equal instants written with different offsets must compare equal when deduplicating.
+	extractRuns := slices.Clone(extract.Runs)
+	for idx := range extractRuns {
+		extractRuns[idx].TerminalAt = extractRuns[idx].TerminalAt.UTC()
+	}
+
+	utcEvents := slices.Clone(events)
+	for idx := range utcEvents {
+		utcEvents[idx].MergedAt = utcEvents[idx].MergedAt.UTC()
+	}
+
 	wfs, dupWf, badWf := dedup(extract.Workflows, func(w Workflow) string { return w.WorkflowID }, "workflow", &state)
-	runs, dupRun, badRun := dedup(extract.Runs, func(r Run) string { return r.RunID }, "run", &state)
-	evts, dupEvt, badEvt := dedup(events, func(e Event) string { return e.EventID }, "event", &state)
+	runs, dupRun, badRun := dedup(extractRuns, func(r Run) string { return r.RunID }, "run", &state)
+	evts, dupEvt, badEvt := dedup(utcEvents, func(e Event) string { return e.EventID }, "event", &state)
 	merges := state.compareMerges(evts)
 	adm := replayAdmissions(extract.Admissions, wfs, runs, evts, &state)
 
