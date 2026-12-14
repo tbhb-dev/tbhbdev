@@ -566,19 +566,11 @@ def test_codex_argv_is_logged_without_environment_values(
     prepared = preparation(run)
     value, _ = host_preflight.resolve_harness(run, prepared.paths)
 
-    class Child:
-        pid = 99124
-
-        def poll(self) -> int:
-            return 0
-
-        def wait(self, **_kwargs: object) -> int:
-            return 0
+    child = Child(code=0)
 
     def launch(
         _spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
-        child = Child()
         started(child)
         return child
 
@@ -639,20 +631,12 @@ def test_driver_schema_file_reaches_harness(
     prepared = preparation(run)
     commands: list[tuple[str, ...]] = []
 
-    class Child:
-        pid = 99123
-
-        def poll(self) -> int:
-            return 0
-
-        def wait(self, **_kwargs: object) -> int:
-            return 0
+    child = Child(code=0)
 
     def launch(
         spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
         commands.append(spec.command)
-        child = Child()
         started(child)
         return child
 

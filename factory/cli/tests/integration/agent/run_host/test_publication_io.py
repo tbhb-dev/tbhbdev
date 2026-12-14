@@ -54,22 +54,21 @@ pytestmark = HOST_FIXTURES
 
 @pytest.mark.parametrize("from_launch", [False, True])
 @pytest.mark.parametrize(
-    ("harness", "model", "versioned_harness"),
+    "case",
     [
         (Harness.CODEX, "gpt-6.2-sol", "codex:0.171.0"),
         (Harness.CLAUDE, "claude-opus-5-5", "claude-code:2.1.316"),
         (Harness.AGY, "gemini-3.8-flash-low", "antigravity:1.4.12"),
     ],
 )
-def test_review_posts_the_identity_recorded_at_session_start(  # noqa: PLR0913
+def test_review_posts_the_identity_recorded_at_session_start(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    harness: Harness,
-    model: str,
-    versioned_harness: str,
+    case: tuple[Harness, str, str],
     *,
     from_launch: bool,
 ) -> None:
+    harness, model, versioned_harness = case
     run = make_run(
         tmp_path,
         profile="review",
@@ -113,18 +112,9 @@ def test_review_posts_the_identity_recorded_at_session_start(  # noqa: PLR0913
     }
     env: dict[str, str] = {}
     if harness is Harness.CODEX and not from_launch:
+        payload = {"id": session, "cli_version": "0.171.0", "source": "exec"}
         transcript.write_text(
-            json.dumps(
-                {
-                    "type": "session_meta",
-                    "payload": {
-                        "id": session,
-                        "cli_version": "0.171.0",
-                        "source": "exec",
-                    },
-                }
-            )
-            + "\n"
+            json.dumps({"type": "session_meta", "payload": payload}) + "\n"
         )
     elif harness is Harness.CLAUDE and not from_launch:
         env = {"CLAUDE_CODE_EXECPATH": "/example/claude/versions/2.1.316"}
