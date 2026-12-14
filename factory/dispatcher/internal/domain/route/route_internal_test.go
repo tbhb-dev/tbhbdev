@@ -566,10 +566,14 @@ func TestPlanReceiptsAfterCloseAreDroppedOnce(t *testing.T) {
 			t.Fatalf("%s: calls = %+v, want 1 call", late.Name, temporal.calls)
 		}
 
-		call := temporal.calls[0]
-		if call.WorkflowID != planWorkflowID || call.Signal != planEventSignal ||
-			call.WorkflowType != "" || call.RejectDuplicate {
-			t.Fatalf("%s: call = %+v, want one plan_event signal and no start", late.Name, call)
+		if !isPlanEventSignal(temporal.calls[0]) {
+			t.Fatalf("%s: call = %+v, want one plan_event signal and no start", late.Name, temporal.calls[0])
 		}
 	}
+}
+
+// isPlanEventSignal reports a signal to the Plan workflow that cannot start one.
+func isPlanEventSignal(call Call) bool {
+	return call.WorkflowID == planWorkflowID && call.Signal == planEventSignal &&
+		call.WorkflowType == "" && !call.RejectDuplicate
 }

@@ -757,19 +757,7 @@ func TestRecordPlanIssueClosedAfterReopen(t *testing.T) {
 	}
 
 	for _, action := range []string{closedState, "reopened", closedState} {
-		body, marshalErr := json.Marshal(map[string]any{
-			repositoryKey: map[string]string{fullNameKey: repositoryName},
-			actionKey:     action,
-			"issue": map[string]any{
-				"node_id":    "I_plan",
-				"created_at": "2026-12-12T10:00:00Z",
-				"closed_at":  "2026-12-21T10:00:00Z",
-				"type":       map[string]string{"name": "Plan"},
-			},
-		})
-		if marshalErr != nil {
-			t.Fatal(marshalErr)
-		}
+		body := issueBody(t, action, "2026-12-12T10:00:00Z", "2026-12-21T10:00:00Z", "Plan")
 
 		err = consumer.Record(t.Context(), "issues", body)
 		if err != nil {
@@ -809,9 +797,25 @@ func recordIssueClose(
 		t.Fatal(err)
 	}
 
+	body := issueBody(t, closedState, createdAt, closedAt, issueType)
+
+	for range 2 {
+		err = consumer.Record(t.Context(), "issues", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return reader
+}
+
+// issueBody is an issues delivery of the given action for one issue node.
+func issueBody(t *testing.T, action, createdAt, closedAt, issueType string) []byte {
+	t.Helper()
+
 	body, err := json.Marshal(map[string]any{
 		repositoryKey: map[string]string{fullNameKey: repositoryName},
-		actionKey:     closedState,
+		actionKey:     action,
 		"issue": map[string]any{
 			"node_id":    "I_1",
 			"created_at": createdAt,
@@ -823,14 +827,7 @@ func recordIssueClose(
 		t.Fatal(err)
 	}
 
-	for range 2 {
-		err = consumer.Record(t.Context(), "issues", body)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	return reader
+	return body
 }
 
 func issueCycleCount(t *testing.T, reader *sdkmetric.ManualReader) uint64 {
