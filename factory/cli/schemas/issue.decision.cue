@@ -60,7 +60,7 @@ package content
 	blockOrder: [for k in _order if blocks[k] != _|_ {k}]
 	blocks: close({
 		title: #DecisionTitle
-		outcome: #IssueBodySection & {
+		outcome?: #IssueBodySection & {
 			heading: "Outcome"
 			metrics: {
 				visible: words:     >=4 & <=40
@@ -77,7 +77,8 @@ package content
 			}
 		}
 		options: #OptionsSection
-		// The sections that issue create writes from its flags.
+		// The sections that issue create writes from its flags. It writes no Outcome
+		// or Verification, so those two are optional too.
 		recommendation?: #IssueBodySection & {
 			heading: "Recommendation"
 			metrics: {
@@ -110,6 +111,6 @@ package content
 				codeLines: <=0
 			}
 		}
-		verification: #VerificationSection
+		verification?: #VerificationSection
 	})
 }
