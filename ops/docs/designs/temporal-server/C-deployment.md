@@ -221,13 +221,17 @@ Before each Temporal upgrade, run an extra `pg_dump -Fc` for each database. Upgr
 
 ## Restore drill
 
-Run the drill after the first backup and each Temporal minor upgrade. Use a scratch machine with Bash, Docker with Compose and isolated bridge support, `age`, `sha256sum`, `openssl`, and `jq`. Download `SHA256SUMS`, `roles.sql.age`, `temporal.dump.age`, and `temporal_visibility.dump.age` from the latest completed nightly set into one directory.
+Run the drill after the first backup. Repeat it after each Temporal minor upgrade.
+
+On a scratch machine with Bash, Docker Compose, and isolated bridge support, install `age`, `sha256sum`, `openssl`, and `jq`. Download `SHA256SUMS`, `roles.sql.age`, `temporal.dump.age`, and `temporal_visibility.dump.age` from the latest completed nightly set into one directory.
 
 ```bash
 ops/apps/temporal/restore-drill.sh "$dump_directory" "$age_identity"
 ```
 
-The script checks the encrypted files before decrypting them. It loads the roles into a fresh Postgres 19 cluster, sets a scratch-only password for the Temporal login, and restores both databases. It starts the server pinned in Compose with 128 history shards on an isolated Docker bridge. The drill succeeds when `temporal workflow list --namespace factory` returns a workflow. It removes the scratch containers, database volume, network, and decrypted dumps on exit.
+After verifying the encrypted files, the drill decrypts them and loads the roles into a fresh Postgres 19 cluster. It sets a scratch password for the Temporal login and restores both databases with `pg_restore`. The server pinned in Compose runs on an isolated Docker bridge with 128 history shards.
+
+Success requires a workflow from `temporal workflow list --namespace factory`. Cleanup removes the decrypted dumps, scratch containers, database volume, and network on exit.
 
 ## Deployment placeholders
 
