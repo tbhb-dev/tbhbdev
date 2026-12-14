@@ -5,12 +5,12 @@ import re
 from pathlib import Path
 
 import pytest
-from fake_tool import write_fake
 
 from tbhbdev.agent import host_tools
 from tbhbdev.agent.model import OS, Invalid
 from tbhbdev.support import host_tools as support_host_tools
 from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.fixtures.fake_tool import write_fake
 
 
 def report_versions(monkeypatch: pytest.MonkeyPatch, reports: dict[Path, str]) -> None:

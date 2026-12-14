@@ -10,9 +10,6 @@ import subprocess
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from fake_tool import (
-    write_fake,
-)
 from unit.content.test_issues import RecordingClient
 from unit.content.test_issues import scans as issue_scans
 from unit.pull_request import pr_test_support
@@ -32,6 +29,9 @@ from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.support import vale
 from tbhbdev.testing.builders.pr_draft_samples import BASE, replace_once
+from tbhbdev.testing.fixtures.fake_tool import (
+    write_fake,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

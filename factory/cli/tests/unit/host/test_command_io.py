@@ -15,13 +15,13 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from fake_tool import write_fake
 
 from tbhbdev import command as cli_command
 from tbhbdev import userconfig
 from tbhbdev.agent.model import OS, Host
 from tbhbdev.host import command as hc
 from tbhbdev.support import host_tools, ssh
+from tbhbdev.testing.fixtures.fake_tool import write_fake
 
 if TYPE_CHECKING:
     from pathlib import Path

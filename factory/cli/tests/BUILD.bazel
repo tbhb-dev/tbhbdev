@@ -46,13 +46,6 @@ filegroup(
 )
 
 cli_py_library(
-    name = "fake_tool",
-    srcs = ["fake_tool.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["@cli_pip//pytest"],
-)
-
-cli_py_library(
     name = "stubtool",
     srcs = ["stubtool.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
@@ -66,8 +59,8 @@ cli_py_library(
     pyi_deps = ["@cli_pip//pytest_mock"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":fake_tool",
         "//factory/cli/src/tbhbdev:plugins",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "@cli_pip//pytest",
     ],
 )

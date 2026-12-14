@@ -8,7 +8,6 @@ from subprocess import CompletedProcess
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import PR_ORIGIN, PRIVATE_CONFIG
 from unit.pull_request import pr_test_support
 lazy from pytest_mock import MockerFixture
 
@@ -23,6 +22,7 @@ from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support import tools as support_tools
 from tbhbdev.support.git import git
 from tbhbdev.testing.builders.pr_draft_samples import replace_once
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,11 +40,6 @@ import os
 import subprocess
 import sys
 
-from fake_tool import PR_ORIGIN as ORIGIN
-from fake_tool import (
-    pythonpath,
-    write_fake,
-)
 from unit.pull_request.pr_test_support import (
     OPENER,
     POSTING,
@@ -59,6 +54,11 @@ from unit.pull_request.pr_test_support import (
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.trailers import replace_trailer_fields
 from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
+from tbhbdev.testing.fixtures.fake_tool import (
+    pythonpath,
+    write_fake,
+)
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world
@@ -236,7 +236,7 @@ def test_create_refuses_a_public_bundle_despite_the_private_home_config(
 def test_create_scans_under_the_private_bundle_and_calls_gh(
     world: World, shipped_config: Path
 ) -> None:
-    shipped_config.write_text(PRIVATE_CONFIG)
+    shipped_config.write_text(pr_test_support.PRIVATE_CONFIG)
     write_draft(world)
 
     assert run_main("create") == 0
