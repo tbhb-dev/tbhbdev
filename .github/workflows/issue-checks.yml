@@ -11,6 +11,11 @@
 # fail-closed secret scan, which reads a private config; the job stages it
 # from the repository's `ISSUE_CHECKS_SCAN_CONFIG` secret and removes it
 # when the job ends.
+#
+# `issues` events run on the default branch, so the job's check run lands on
+# the head commit of `main`. The job therefore skips closed issues and does
+# not fail the run: a failed check is reported in the issue comment and the
+# job log, never as a red mark on `main`.
 name: issue-checks
 
 on:
@@ -36,6 +41,8 @@ concurrency:
 jobs:
   check:
     name: check
+    if: github.event.issue.state == 'open'
+    continue-on-error: true
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:

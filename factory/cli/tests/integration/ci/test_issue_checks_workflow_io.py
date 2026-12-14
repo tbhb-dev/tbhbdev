@@ -80,3 +80,15 @@ def test_the_workflow_does_not_run_on_closed_issues() -> None:
     # PyYAML reads the bare `on` key as the boolean True.
     types = yaml.safe_load(path.read_text())[True]["issues"]["types"]
     assert "closed" not in types
+
+
+def test_a_failed_check_on_a_closed_issue_leaves_main_green() -> None:
+    path = WORKSPACE / ".github/workflows/issue-checks.yml"
+    workflow = yaml.safe_load(path.read_text())
+    # `issues` events run on the default branch, so the job's check run lands
+    # on the head of `main`: closed issues are skipped and a failure of an
+    # open one is not reported as a failed job.
+    assert set(workflow[True]) == {"issues"}
+    job = workflow["jobs"]["check"]
+    assert job["if"] == "github.event.issue.state == 'open'"
+    assert job["continue-on-error"] is True
