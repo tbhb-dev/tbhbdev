@@ -82,3 +82,23 @@ repository settings in `.secrets/pgbackrest/` so failed archive pushes don't
 hold onto write-ahead logs.
 Each night, `backup/postgres-pgbackrest.timer` triggers
 `backup/postgres-pgbackrest.service` to verify the stanza and run a full backup.
+
+## Restore drill
+
+Run `backup/restore-drill.sh` on the ops host with Docker and the local
+`shared-postgres:19` image. Install `op`, `age`, and the Amazon Web Services (AWS)
+command-line tool on the host. Set `POSTGRES_DUMP_BUCKET` and
+`POSTGRES_DUMP_S3_ENDPOINT` from the dump job. Supply AWS credentials with
+permission to list and read that bucket.
+
+The 1Password account needs access to `op://backup/postgres-dump-key/private_key`.
+The age private key there must match `POSTGRES_DUMP_AGE_RECIPIENT` in the dump
+job. If the original key is unavailable, provision a replacement in the vault,
+update the recipient, and run `postgres-dump.service` to produce a usable dump.
+
+The dump job publishes `COMPLETE` after it uploads the encrypted roles and
+database files. Install the updated `backup/postgres-dump.sh` at
+`/usr/local/libexec/postgres-dump.sh` and start `postgres-dump.service` once to
+produce a marked dump. With an isolated container, the drill restores the
+newest marked dump and prints a row count for each database. On exit it removes
+its temporary files along with the container and its volume.
