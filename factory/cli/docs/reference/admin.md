@@ -49,6 +49,8 @@ Repository creation and settings updates accept `visibility: public`, `visibilit
 
 An archive-only `PATCH` to a repository (`{"archived": true}`) passes unless the repository is protected. The monorepo (`tbhb-dev/tbhbdev`) is always protected, and `[admin] protected_repositories` in [user config](config.md) adds more repositories. An unreadable or malformed config refuses archive calls as `repository_removal` and leaves other calls unaffected.
 
+For `tbhb-dev`, use `GET /orgs/{org}/hooks` to list organization webhooks and `DELETE /orgs/{org}/hooks/{id}` to delete one by numeric ID. The policy denies creating or editing webhooks.
+
 A refusal exits 3 with its code on standard error. Usage errors exit 2. HTTP error responses exit 1 with the response body.
 
 | Code | Meaning |

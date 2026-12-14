@@ -31,6 +31,14 @@ uv tool install "git+https://github.com/tbhb-dev/tbhbdev#subdirectory=factory/cl
 
 Plugins can use `tbhbdev.content.issues` to write GitHub issues and project data with secret scanning and audit logs. See [Content writes](docs/reference/content.md).
 
+## Compare loop and workflow evidence
+
+Run `tbhbdev-next report extract.json events.jsonl` to print a read-only JSON report. The command accepts skeleton `pr_ended` events as a JSON array or as one JSON object per line.
+
+- Set the extract's `asOf` to the snapshot timestamp. The report compares distinct merge keys in the preceding 24 hours, including the start and excluding `asOf`. A merge event carries `mergedAt` and a `mergeKey` with `repository`, `number`, and `headSha`. Events with missing merge evidence surface as unknown.
+- For a linked admission, `followUp.startedAt` records when both engines were exposed. Each `followUp.loop` or `followUp.workflow` observation can carry the boolean guard decision `guardBlocked` and the timestamps `escapeAt` and `observedThrough`.
+- An escape from exposure through day 14 counts as an escape. An escape-free result needs observation through day 14. Calibration counts agreements between the recorded admission decision and the confirmed outcome. Guard totals are grouped by the UTC date of exposure.
+
 ## Configure the Work project
 
 The coordinator approves the project access, field options and views. The organization administrator applies the approved settings in GitHub and verifies access. Keep pilot access disabled during setup.

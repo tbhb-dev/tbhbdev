@@ -1,4 +1,4 @@
-"""Policy rules for archives, issue definitions, and main-only environments."""
+"""Policy rules for archives, organization settings, and main-only environments."""
 
 # cspell:words bhbdev adget
 
@@ -163,6 +163,30 @@ def test_org_issue_definitions(
         rules.Decision(
             allowed=code == "allowed", code=code, path=path, permission=permission
         )
+    )
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "code"),
+    [
+        ("GET", "/orgs/tbhb-dev/hooks", "allowed"),
+        ("DELETE", "/orgs/tbhb-dev/hooks/42", "allowed"),
+        ("POST", "/orgs/tbhb-dev/hooks", "endpoint_denied"),
+        ("PATCH", "/orgs/tbhb-dev/hooks/42", "endpoint_denied"),
+        ("GET", "/orgs/tbhb-dev/hooks/42", "endpoint_denied"),
+        ("DELETE", "/orgs/tbhb-dev/hooks", "endpoint_denied"),
+        ("DELETE", "/orgs/tbhb-dev/hooks/name", "endpoint_denied"),
+        ("DELETE", "/orgs/tbhb-dev/hooks/42/deliveries/7", "endpoint_denied"),
+        ("GET", "/orgs/other-org/hooks", "foreign_owner"),
+        ("DELETE", "/orgs/other-org/hooks/42", "foreign_owner"),
+    ],
+)
+def test_org_webhooks(method: str, path: str, code: str) -> None:
+    assert rules.check(method, path) == rules.Decision(
+        allowed=code == "allowed",
+        code=code,
+        path=path,
+        permission="organization_hooks" if code == "allowed" else "",
     )
 
 
