@@ -644,6 +644,7 @@ class TransitionClient:
     fields: list[Json] = field(default_factory=lambda: [WORK_STATUS])
     values: list[Json] = field(default_factory=list)
     comments: list[Json] = field(default_factory=list)
+    project_status: object = None
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         if method == "GET" and path.startswith(f"{REF.path}/comments"):
@@ -663,6 +664,33 @@ class TransitionClient:
         if "issueFieldValues(" in query:
             issue = {"issueFieldValues": {"nodes": self.values}}
             return {"data": {"repository": {"issue": issue}}}
+        if "projectItems(" in query:
+            project = {
+                "id": "P",
+                "title": "Work",
+                "owner": {"login": REF.owner},
+                "field": {"id": "F_STATUS", "options": OPTIONS},
+            }
+            item = {
+                "id": "ITEM",
+                "project": project,
+                "fieldValueByName": {"name": self.project_status},
+            }
+            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
+        if "updateProjectV2ItemFieldValue" in query:
+            self.project_status = cast("Json", variables["value"])[
+                "singleSelectOptionId"
+            ]
+        else:
+            entry = cast("list[Json]", variables["fields"])[0]
+            if self.values and self.values[-1].get("field") == {"name": "Work status"}:
+                self.values.pop()
+            self.values.append(
+                {
+                    "selected": entry["singleSelectOptionId"],
+                    "field": {"name": "Work status"},
+                }
+            )
         return {}
 
 
@@ -678,12 +706,9 @@ def _retry(
         issue_id: str,
         data: dict[str, int | str] | None = None,
     ) -> issue_journal.IssueReceipt:
-        if step == failed_step == "add_comment":
-            raise RuntimeError(step)
-        result = advance(receipt, step, issue_id, data=data)
         if step == failed_step:
             raise RuntimeError(step)
-        return result
+        return advance(receipt, step, issue_id, data=data)
 
     with monkeypatch.context() as patch, journal.request("r", expected_revision=0):
         patch.setattr(journal, "advance", crash)
@@ -701,18 +726,23 @@ def test_move_retries(monkeypatch: pytest.MonkeyPatch, failed_step: str) -> None
         monkeypatch, failed_step, lambda: issues.move_issue(REF, "Todo", "R", ctx=ctx)
     )
     assert (result["work_status"], len(client.comments)) == ("Todo", 1)
+    assert client.project_status == "Todo"
 
 
-def test_reopen_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "failed_step", ["reopen_issue", "set_work_status", "add_comment"]
+)
+def test_reopen_retries(monkeypatch: pytest.MonkeyPatch, failed_step: str) -> None:
     client = TransitionClient(issue={"state": "closed"})
     ctx = TransitionContext(actor="Closed-by: worker/wf-1", client=client)
     result = _retry(
         monkeypatch,
-        "add_comment",
+        failed_step,
         lambda: issues.reopen_issue(REF, reason="Fix", ctx=ctx),
     )
     assert result["state"] == client.issue["state"] == "open"
     assert (result["work_status"], len(client.comments)) == ("Backlog", 1)
+    assert client.project_status == "Backlog"
 
 
 def test_move_request_modes() -> None:
