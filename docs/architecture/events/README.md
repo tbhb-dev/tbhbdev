@@ -23,4 +23,4 @@ The Structurizr model extends the shared factory workspace. Use the following co
 bazelisk build //docs/architecture/events:architecture.renders
 ```
 
-[Events workspace](workspace.dsl) · [Factory workspace](../../../factory/docs/architecture/factory/workspace.dsl)
+[Events workspace](workspace.dsl) · [Factory workspace](../factory/workspace.dsl)

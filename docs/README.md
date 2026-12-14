@@ -13,6 +13,8 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [CLI architecture](architecture/cli/index.md) — The architecture of the `tbhbdev-next` command-line tool.
 - [Decision records](decisions/index.md). Choices and their consequences.
 - [Events service architecture](architecture/events/README.md) — Service design, deployment, and decisions.
+- [Factory architecture](architecture/factory/index.md) — Scope and shared workspace.
+- [GitHub metrics architecture](architecture/metrics/README.md). Service design, diagrams, and decisions.
 - [Models](models/README.md) — Formal and semi-formal system models.
 - [Web architecture](architecture/web/index.md) — The web app's architecture and design decisions.
 

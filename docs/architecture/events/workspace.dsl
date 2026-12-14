@@ -1,4 +1,4 @@
-workspace extends "../../../factory/docs/architecture/factory/workspace.dsl" {
+workspace extends "../factory/workspace.dsl" {
     name "Events service"
     description "The tbhbdev-events GitHub webhook intake, JetStream store, and Postgres archive."
 
