@@ -233,11 +233,7 @@ def _run_write(args: argparse.Namespace) -> str:
             request=(args.request_id, None), dry_run=args.dry_run
         )
         result = content.move_issue(ref, args.status, args.reason, ctx=opts)
-        if args.request_id and (
-            receipt := journal.IssueJournal().receipt(args.request_id)
-        ):
-            result["receipt"] = asdict(receipt)
-        return json.dumps(result)
+        return json.dumps(_with_receipt(result, args.request_id))
     if args.verb == "reopen" and not args.dry_run:
         args.request_id = args.request_id or uuid4().hex
         return json.dumps(_reopen(ref, args))

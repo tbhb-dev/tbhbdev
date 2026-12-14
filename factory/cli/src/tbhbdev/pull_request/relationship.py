@@ -13,7 +13,6 @@ from uuid import uuid4
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue import journal
 from tbhbdev.pull_request import repository as pr_repository
-lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     import argparse
@@ -66,25 +65,6 @@ def write_relationship(args: argparse.Namespace) -> int:
     return 0
 
 
-def _send(
-    args: argparse.Namespace, verb: str, refs: tuple[content.IssueRef, content.IssueRef]
-) -> tuple[content.Edge, Json | None]:
-    first_ref, second_ref = refs
-    if verb == "duplicate":
-        edge = content.write_duplicate(
-            first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
-        )
-        return edge, None
-    result = RELATIONSHIP_WRITES[verb](
-        first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
-    )
-    if verb.endswith("-sub"):
-        return content.Edge.between(
-            content.EdgeKind.PARENT, second_ref, first_ref
-        ), result
-    return content.Edge.between(content.EdgeKind.BLOCKER, first_ref, second_ref), result
-
-
 def write_edge(
     args: argparse.Namespace,
     verb: str,
@@ -95,11 +75,27 @@ def write_edge(
 
     ``keys`` holds the edge's journal key and the batch ID a retry passes back.
     """
+    first_ref, second_ref = refs
     request_id, batch_id = keys
     ledger = journal.IssueJournal() if request_id else None
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
-            edge, result = _send(args, verb, refs)
+            if verb == "duplicate":
+                edge = content.write_duplicate(
+                    first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
+                )
+                result = None
+            else:
+                result = RELATIONSHIP_WRITES[verb](
+                    first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
+                )
+                edge = (
+                    content.Edge.between(content.EdgeKind.PARENT, second_ref, first_ref)
+                    if verb.endswith("-sub")
+                    else content.Edge.between(
+                        content.EdgeKind.BLOCKER, first_ref, second_ref
+                    )
+                )
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         if batch_id:
@@ -109,7 +105,17 @@ def write_edge(
         print(exc, file=sys.stderr)
         return 1
     receipt = ledger.receipt(request_id) if ledger and request_id else None
-    out: dict[str, object] = {"receipt": asdict(receipt)} if receipt else {}
+    _print_result(args, (edge, result), receipt)
+    return 0
+
+
+def _print_result(
+    args: argparse.Namespace,
+    written: tuple[content.Edge, object | None],
+    receipt: journal.IssueReceipt | None,
+) -> None:
+    edge, result = written
+    out = {"receipt": asdict(receipt)} if receipt else {}
     if result is not None:
         print(json.dumps(result))
     elif args.verb == "link":
@@ -122,4 +128,3 @@ def write_edge(
         print(json.dumps(link | out))
     elif out:
         print(json.dumps(out))
-    return 0
