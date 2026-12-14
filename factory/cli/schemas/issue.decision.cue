@@ -7,22 +7,22 @@ package content
 	title:        "Name the choice to make, in 3 or more words."
 	outcome:      "State in one sentence the choice that has to be made."
 	context:      "What the choice depends on. Link, don't paste."
-	options:      "List 2 to 5 bullets, one option each, of 2 to 20 words."
+	options:      "List 2 to 6 bullets, one option each, of 2 to 20 words."
 	verification: "State 1 to 3 ways to show the choice was made and recorded." + #VerificationItemHint
 	blocked_by:   #BlockedByHint
 	relates_to:   #RelatedIssueHint
 }
 
-// The options on the table, in 2 to 5 ordinary bullets.
+// The options on the table, in 2 to 6 ordinary bullets.
 #OptionsSection: #IssueBodySection & {
 	heading: "Options"
 	metrics: {
-		visible: words:     <=120
-		source: characters: <=960
+		visible: words:     <=144
+		source: characters: <=1152
 		codeLines:        0
 		fencedCodeBlocks: 0
 		lists:            1
-		listItems:        >=2 & <=5
+		listItems:        >=2 & <=6
 	}
 	content: [...(#BlankLine | #List & {
 		style: "unordered"

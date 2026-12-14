@@ -19,6 +19,7 @@ DECISIONS = (
     ("name", "refused_path"),
     [
         ("options", None),
+        ("options-six", None),
         ("rendered", None),
         ("options-one", "blocks.options.metrics.listItems"),
         ("authority-missing", "metadata.fields.authority"),
