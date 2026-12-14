@@ -542,7 +542,7 @@ func TestOwnedPrivateRejectsOtherShapes(t *testing.T) {
 
 	must(t, os.Mkdir(private, 0o700))
 	must(t, os.Mkdir(sticky, 0o700))
-	must(t, os.Chmod(sticky, 0o700|os.ModeSticky))
+	setMode(t, sticky, 0o700|os.ModeSticky)
 	must(t, os.WriteFile(file, nil, 0o600))
 
 	for path, want := range map[string]bool{private: true, sticky: false, file: false} {
