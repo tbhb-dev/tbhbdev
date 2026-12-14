@@ -53,13 +53,28 @@ func TestPRWakesRoundTrip(t *testing.T) {
 
 	pullRequest := contracts.PRID{Repository: repository, Number: 34}
 
-	roundTrip(t, got)
-	roundTrip(t, contracts.PRHeadChanged{PR: pullRequest, Delivery: "push-1", HeadSHA: headSHA})
-	roundTrip(t, contracts.PRCIResult{PR: pullRequest, Delivery: "ci-2", HeadSHA: headSHA, Conclusion: "success"})
+	roundTrip(t, got, `{
+		"seq":12,"provider":"github","event":"pull_request","delivery":"delivery-1",
+		"repository":"`+repository+`","receivedAt":"2026-12-01T12:00:00Z","rule":"pr-open",
+		"fields":{"action":"opened","number":"34","branch":"topic","head_sha":"`+headSHA+`","sender":"octo"},
+		"fieldsDropped":["causationid"]
+	}`)
+	roundTrip(t, contracts.PRHeadChanged{PR: pullRequest, Delivery: "push-1", HeadSHA: headSHA}, `{
+		"pr":{"repository":"example/widgets","number":34},"delivery":"push-1","headSha":"`+headSHA+`"
+	}`)
+	roundTrip(t, contracts.PRCIResult{PR: pullRequest, Delivery: "ci-2", HeadSHA: headSHA, Conclusion: "success"}, `{
+		"pr":{"repository":"example/widgets","number":34},"delivery":"ci-2","headSha":"`+headSHA+`",
+		"conclusion":"success"
+	}`)
 	roundTrip(t, contracts.PRReview{
 		PR: pullRequest, Delivery: "review-3", HeadSHA: headSHA, ReviewID: 82, State: "approved",
-	})
-	roundTrip(t, contracts.PRClosure{PR: pullRequest, Delivery: "close-4", HeadSHA: headSHA, Merged: true})
+	}, `{
+		"pr":{"repository":"example/widgets","number":34},"delivery":"review-3","headSha":"`+headSHA+`",
+		"reviewId":82,"state":"approved"
+	}`)
+	roundTrip(t, contracts.PRClosure{PR: pullRequest, Delivery: "close-4", HeadSHA: headSHA, Merged: true}, `{
+		"pr":{"repository":"example/widgets","number":34},"delivery":"close-4","headSha":"`+headSHA+`","merged":true
+	}`)
 }
 
 func TestPREndReceiptRoundTrip(t *testing.T) {
@@ -70,15 +85,20 @@ func TestPREndReceiptRoundTrip(t *testing.T) {
 		ReceiptID: "pr/example/widgets/34/receipt/run-1",
 		HeadSHA:   headSHA,
 		Outcome:   contracts.PRMerged,
-	})
+	}, `{
+		"pr":{"repository":"example/widgets","number":34},"receiptId":"pr/example/widgets/34/receipt/run-1",
+		"headSha":"`+headSHA+`","outcome":"merged"
+	}`)
 }
 
-func roundTrip[T any](t *testing.T, want T) {
+func roundTrip[T any](t *testing.T, want T, wantJSON string) {
 	t.Helper()
 
 	dataConverter := converter.GetDefaultDataConverter()
 	payload, err := dataConverter.ToPayload(want)
 	require.NoError(t, err)
+	require.Equal(t, "json/plain", string(payload.GetMetadata()["encoding"]))
+	require.JSONEq(t, wantJSON, string(payload.GetData()))
 
 	var got T
 
