@@ -252,3 +252,24 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["@cli_pip//cryptography"],
 )
+
+cli_py_library(
+    name = "state_files",
+    srcs = ["state_files.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":files",
+        ":json",
+        ":locks",
+        ":state_store",
+    ],
+)
+
+cli_py_library(
+    name = "state_store",
+    srcs = ["state_store.py"],
+    imports = ["../.."],
+    pyi_deps = [":json"],
+    visibility = ["//factory/cli:__subpackages__"],
+)

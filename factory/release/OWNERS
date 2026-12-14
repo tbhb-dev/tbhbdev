@@ -1,0 +1,3 @@
+# Release cut intent, logical stage attempt store, and independent verification for published release kinds.
+# Depends on factory/support/files, lib/rules/go, and the Go standard library.
+@tbhb

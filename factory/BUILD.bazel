@@ -58,6 +58,7 @@ filegroup(
         "//factory/host-health:repo_files",
         "//factory/mcp:repo_files",
         "//factory/metrics:repo_files",
+        "//factory/release:repo_files",
         "//factory/sandbox:repo_files",
         "//factory/support:repo_files",
         "//factory/support/errs:repo_files",

@@ -300,6 +300,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/sandbox:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "release_go_mod_proxy",
+    go_sum = "//factory/release:go.sum",
+)
+go_mod_proxy.from_file(
     name = "workflows_go_mod_proxy",
     go_sum = "//factory/workflows:go.sum",
 )
@@ -320,6 +324,7 @@ use_repo(
     "host_health_go_mod_proxy",
     "mcp_go_mod_proxy",
     "metrics_go_mod_proxy",
+    "release_go_mod_proxy",
     "sandbox_go_mod_proxy",
     "support_go_mod_proxy",
     "workflows_go_mod_proxy",
@@ -722,6 +727,13 @@ cue_test_tool = use_repo_rule("//factory/cli/tests:cue_test_tool.bzl", "cue_test
 
 cue_test_tool(
     name = "cue_test_tool",
+    dev_dependency = True,
+)
+
+srt_test_tool = use_repo_rule("//factory/cli/tests:srt_test_tool.bzl", "srt_test_tool")
+
+srt_test_tool(
+    name = "srt_test_tool",
     dev_dependency = True,
 )
 

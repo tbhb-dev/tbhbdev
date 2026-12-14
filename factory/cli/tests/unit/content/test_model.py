@@ -295,6 +295,108 @@ def test_issue_record_is_excluded_from_sections(newline: str) -> None:
     )
 
 
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_issue_record_comments_are_excluded_from_sections(newline: str) -> None:
+    markdown = "# T\n\n## Verification\n\n- V1: Check the issue.".replace("\n", newline)
+    comments = (
+        "\n\n\n<!-- tbhbdev-issue-id:01a271b3-eea7-742b-ba52-d28354bb4e8f -->\n\n"
+        "<!-- tbhbdev-issue:bd0d278ab21651a50e2a7ee87da4de8d -->"
+    ).replace("\n", newline)
+    record = (
+        "\n\n```json tbhbdev-record\n"
+        '{"version": 1, "values": {"Work type": "Planned"}}\n'
+        "```\n"
+    ).replace("\n", newline)
+    metadata: dict[str, object] = {"type": "Feature", "assignees": []}
+    expected = normalize(markdown, object="issue", variant="feature", metadata=metadata)
+    assert (
+        normalize(
+            markdown + comments, object="issue", variant="feature", metadata=metadata
+        )
+        == expected
+    )
+    assert (
+        normalize(
+            markdown + comments + record,
+            object="issue",
+            variant="feature",
+            metadata=metadata,
+        )
+        == expected
+    )
+    assert split_issue_record(markdown + comments + record) == (
+        markdown + comments + newline * 2,
+        {"Work type": "Planned"},
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "section", "metric", "expected"),
+    [
+        (
+            "# T\n\n## Verification\n\n- V1: Check it.\n\n<!-- hidden -->\n",
+            "verification",
+            "htmlBlocks",
+            1,
+        ),
+        (
+            (
+                "# T\n\n## Verification\n\n- V1: Check it.\n\n"
+                "<!-- tbhbdev-issue-id:abc -->\n\n<!-- hidden -->\n"
+            ),
+            "verification",
+            "htmlBlocks",
+            2,
+        ),
+        (
+            (
+                "# T\n\n## Outcome\n\n<!-- tbhbdev-issue:abc -->\n\n"
+                "## Verification\n\n- V1: Check it.\n"
+            ),
+            "outcome",
+            "htmlBlocks",
+            1,
+        ),
+        (
+            (
+                "# T\n\n## Verification\n\n- V1: Check it.\n\n"
+                " <!-- tbhbdev-issue:abc -->\n"
+            ),
+            "verification",
+            "htmlBlocks",
+            1,
+        ),
+        (
+            (
+                "# T\n\n## Verification\n\n- V1: Check it.\n\n"
+                "<!-- tbhbdev-issue:abc --> tail\n"
+            ),
+            "verification",
+            "htmlBlocks",
+            1,
+        ),
+        (
+            "# T\n\n## Context\n\n```md\n<!-- tbhbdev-issue:abc -->\n```\n",
+            "context",
+            "fencedCodeBlocks",
+            1,
+        ),
+    ],
+)
+def test_non_trailing_or_other_comments_stay_in_issue_sections(
+    source: str, section: str, metric: str, expected: int
+) -> None:
+    result = _normalize(source)
+    assert _at(result, "blocks", section, "metrics", metric) == expected
+    pr = normalize(
+        "# T\n\n## Body\n\nText.\n\n<!-- tbhbdev-issue:abc -->\n",
+        object="pr",
+        variant="test",
+        metadata={},
+    )
+    assert _at(pr, "blocks", "body", "metrics", "htmlBlocks") == 1
+
+
 def test_issue_record_round_trip() -> None:
     body = "## Outcome\n\nKeep this text."
     values: dict[str, object] = {
