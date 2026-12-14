@@ -92,7 +92,7 @@ def refresh_events(
     store.apply_refresh(upserts, deletes, max(cursor, store.event_cursor()))
 
 
-def _delivery(event: Json) -> Delivery | None:
+def _delivery(event: Json, *, plan_events: bool) -> Delivery | None:
     payload = event.get("payload")
     payload = payload if isinstance(payload, dict) else {}
     item, issue = payload.get("projects_v2_item"), payload.get("issue")
@@ -101,9 +101,9 @@ def _delivery(event: Json) -> Delivery | None:
     if isinstance(item, dict) and isinstance(item.get("node_id"), str):
         return Delivery(delivery_id, "work_item", item["node_id"])
     if isinstance(issue, dict) and isinstance(repo, dict):
-        # Leave Plan refreshes to a full read until its event consumer is enabled.
         if (
-            isinstance(issue_type := issue.get("type"), dict)
+            not plan_events
+            and isinstance(issue_type := issue.get("type"), dict)
             and issue_type.get("name") == "Plan"
         ):
             return None
@@ -133,6 +133,7 @@ def read_gateway_page(url: str, after: int) -> tuple[Json, list[Json], int]:
 def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
     """Apply gateway events after the stored cursor, one page at a time."""
     api, after = GitHubClient(), store.event_cursor()
+    plan_events = os.environ.get("TBHBDEV_PLAN_SNAPSHOT_EVENTS") == "1"
     while True:
         page, events, last = read_gateway_page(url, after)
         if gap := cast("Json | None", page.get("gap")):
@@ -148,7 +149,7 @@ def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
         found = [
             d
             for event in events
-            if (d := _delivery(event))
+            if (d := _delivery(event, plan_events=plan_events))
             and (d.kind != "issue" or d.key.casefold().rpartition("#")[0] in access)
         ]
         refresh_events(store, api, found, last)

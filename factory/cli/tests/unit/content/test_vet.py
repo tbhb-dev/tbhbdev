@@ -568,16 +568,17 @@ def test_unverified_defect_still_needs_the_failure() -> None:
 
 
 @pytest.mark.parametrize(
-    ("reproduction", "check", "path"),
+    ("status", "reproduction", "check", "path"),
     [
-        ("", REGRESSION, "blocks.reproduction"),
-        (STEPS, OPEN_CHECK, "blocks.verification"),
+        ("Ready", "", REGRESSION, "blocks.reproduction"),
+        ("Draft", "", REGRESSION, "blocks.reproduction"),
+        ("Ready", STEPS, OPEN_CHECK, "blocks.verification"),
     ],
 )
-def test_ready_defect_needs_steps_and_a_regression_test(
-    reproduction: str, check: str, path: str
+def test_verified_defect_needs_steps_and_a_regression_test(
+    status: str, reproduction: str, check: str, path: str
 ) -> None:
-    draft = defect("Ready", reproduction=reproduction, check=check)
+    draft = defect(status, reproduction=reproduction, check=check)
     result = vet.check(draft, SCHEMAS)
     assert any(item.path.startswith(path) for item in result.refusals)
 

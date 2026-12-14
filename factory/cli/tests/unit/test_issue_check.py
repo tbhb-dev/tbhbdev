@@ -839,9 +839,7 @@ def _skip_run(
     return paths
 
 
-@pytest.mark.parametrize(
-    "kind", ["Incident", "Problem", "Request", "Decision", "Plan", None]
-)
+@pytest.mark.parametrize("kind", ["Incident", "Problem", "Request", "Decision", None])
 def test_skip_other_types_leaves_other_issue_types_alone(
     kind: str | None,
     monkeypatch: pytest.MonkeyPatch,

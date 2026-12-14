@@ -91,7 +91,7 @@ func TestLogRepairFloorReadError(t *testing.T) {
 func TestNewRecorderWithoutLedger(t *testing.T) {
 	t.Parallel()
 
-	_, err := newRecorder(true, nil, nil, nil, slog.New(slog.DiscardHandler), time.Time{})
+	_, err := newRecorder(true, nil, nil, nil, slog.New(slog.DiscardHandler))
 	if !errors.Is(err, recorder.ErrNoLedger) {
 		t.Fatalf("newRecorder error = %v, want %v", err, recorder.ErrNoLedger)
 	}
@@ -100,7 +100,7 @@ func TestNewRecorderWithoutLedger(t *testing.T) {
 func TestNewRecorderWithoutExport(t *testing.T) {
 	t.Parallel()
 
-	consumer, err := newRecorder(false, nil, nil, nil, slog.New(slog.DiscardHandler), time.Time{})
+	consumer, err := newRecorder(false, nil, nil, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,6 @@ func TestNewRecorderWithExport(t *testing.T) {
 		ledger,
 		ledger,
 		slog.New(slog.DiscardHandler),
-		time.Time{},
 	)
 	if err != nil {
 		t.Fatal(err)

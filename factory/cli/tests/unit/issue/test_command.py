@@ -244,6 +244,46 @@ def test_cycle_does_not_refuse_a_predecessor() -> None:
     assert issue_import.in_cycle("c", edges)
 
 
+def refusals_for(source: str) -> list[tuple[str, str]]:
+    blocks, findings = issue_import.read(source)
+    findings.extend(issue_import.check(blocks))
+    return [(entry.id, entry.rule) for entry in findings]
+
+
+def test_blocked_by_cycle_is_refused() -> None:
+    source = """### change
+type: Change
+blocked-by: problem
+
+### problem
+type: Problem
+blocked-by: change
+
+### decision
+type: Decision
+blocked-by: change
+"""
+    assert refusals_for(source) == [
+        ("change", "blocked-by cycle"),
+        ("problem", "blocked-by cycle"),
+    ]
+
+
+@pytest.mark.parametrize("type_", ["Change", "Problem", "Decision"])
+def test_parent_of_the_wrong_type_is_refused(type_: str) -> None:
+    source = f"""### child
+type: {type_}
+parent: work
+
+### work
+type: Task
+parent: child
+verification:
+- The picker shows all weekdays
+"""
+    assert ("child", "parent is a Task") in refusals_for(source)
+
+
 def finding(code: str, path: str) -> SimpleNamespace:
     return SimpleNamespace(code=code, path=path, message=f"{code} message")
 

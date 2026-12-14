@@ -219,6 +219,15 @@ def test_issue_lint_reads_stdin(kind: str, fixture: str, expected: str | None) -
     assert (expected or "0 errors, 0 warnings.") in done.stdout
 
 
+def test_issue_lint_rejects_an_invalid_problem_severity() -> None:
+    text = (PM / "schemas/testdata/problem/recurring.valid.md").read_text(
+        encoding="utf-8"
+    )
+    done = lint_stdin(text.replace("severity: SEV3", "severity: SEV9"), "problem")
+    assert done.returncode == 1, done.stderr
+    assert 'error cue [metadata] conflicting values "SEV3" and "SEV9"' in done.stdout
+
+
 @pytest.mark.parametrize(
     ("reversibility", "rollback_section"),
     [
