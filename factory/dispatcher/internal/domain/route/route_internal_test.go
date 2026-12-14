@@ -553,7 +553,7 @@ func TestPlanReceiptsAfterCloseAreDroppedOnce(t *testing.T) {
 	for _, late := range []Event{
 		event(issuesEvent, issuePayload("closed", planIssueType, "I_plan99", 99)),
 		event(issuesEvent, issuePayload("reopened", planIssueType, "I_plan99", 99)),
-		event("issue_comment", issuePayload("created", planIssueType, "I_plan99", 99)),
+		event("issue_comment", issuePayload("deleted", planIssueType, "I_plan99", 99)),
 	} {
 		temporal.err, temporal.calls = ErrNotFound, []Call{}
 
