@@ -13,6 +13,7 @@ workspace extends "../factory/workspace.dsl" {
                 repo = component "repo" "Repository use cases." "internal/domain/repo"
                 githubrepo = component "githubrepo" "Reads one repository through the GitHub API client." "internal/adapters/githubrepo"
                 credential = component "credential" "Resolves the real gh executable and reads session GitHub tokens." "internal/adapters/credential"
+                pendingstore = component "pendingstore" "Writes pending memory records as JSON files in the user's home." "internal/adapters/pendingstore"
                 worktree = component "worktree" "Discovers Git worktrees from filesystem metadata." "internal/adapters/worktree"
                 e2e = component "e2e" "The end-to-end tests that run the commands with testscript." "internal/e2e"
             }
@@ -41,6 +42,7 @@ workspace extends "../factory/workspace.dsl" {
 
         main -> cli "Imports" "Go import"
         e2eMain -> cli "Imports" "Go import"
+        cli -> pendingstore "Imports" "Go import"
         cli -> worktree "Imports" "Go import"
         githubrepo -> repo "Imports" "Go import"
         configtest -> config "Imports" "Go import"
