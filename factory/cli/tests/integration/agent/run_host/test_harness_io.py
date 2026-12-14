@@ -256,12 +256,21 @@ def test_run_is_recorded_before_starting_harness(
     git(worktree := Path(prepared.paths.worktree), "init")
     launch_file = worktree / ".git" / "tbhbdev-state" / "launch.json"
     run.files.write("prompt", "review")
+    binary = tmp_path / "bin" / "codex"
+    binary.parent.mkdir()
+    binary.write_text("#!/bin/sh\necho 'codex-cli 0.171.0'\n")
+    binary.chmod(0o755)
+    value, _ = host_preflight.resolve_harness(run, prepared.paths)
+    monkeypatch.setattr(
+        host_preflight, "resolve_harness", constant((value, str(binary)))
+    )
 
     def launch(
         _spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
         record = json.loads(launch_file.read_text())
         assert record["run"] == sha256_64(run.files.name)
+        assert record["harness_version"] == "0.171.0"
         assert start_ok(record["started_at"])
         assert "session" not in record
         child = Child()
@@ -874,26 +883,26 @@ def test_missing_or_dead_socket(
 
 
 @pytest.mark.parametrize(
-    ("harness", "banner", "expected"),
+    ("banner", "expected"),
     [
-        (Harness.CLAUDE, "2.1.333 (Claude Code)", {LAUNCH_VERSION_ENV: "2.1.333"}),
-        (Harness.AGY, "1.5.25", {LAUNCH_VERSION_ENV: "1.5.25"}),
-        (Harness.CLAUDE, "no version here", {}),
-        (Harness.CODEX, "0.171.0", {}),
+        ("2.1.333 (Claude Code)", {LAUNCH_VERSION_ENV: "2.1.333"}),
+        ("1.5.25", {LAUNCH_VERSION_ENV: "1.5.25"}),
+        ("codex-cli 0.171.0", {LAUNCH_VERSION_ENV: "0.171.0"}),
+        ("no version here", {}),
     ],
 )
 def test_launch_version_is_read_from_the_harness_binary(
-    tmp_path: Path, harness: Harness, banner: str, expected: dict[str, str]
+    tmp_path: Path, banner: str, expected: dict[str, str]
 ) -> None:
     binary = tmp_path / "harness"
     binary.write_text(f"#!/bin/sh\necho '{banner}'\n")
     binary.chmod(0o755)
-    assert host_harness.launch_version(harness, str(binary)) == expected
+    assert host_harness.launch_version(str(binary)) == expected
 
 
 def test_launch_version_ignores_a_missing_binary(tmp_path: Path) -> None:
     missing = str(tmp_path / "absent")
-    assert host_harness.launch_version(Harness.CLAUDE, missing) == {}
+    assert host_harness.launch_version(missing) == {}
 
 
 def test_wait_harness_logs_limit_notice(tmp_path: Path) -> None:

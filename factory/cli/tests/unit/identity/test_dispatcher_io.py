@@ -3,6 +3,7 @@
 
 """Tests for identity dispatcher."""
 
+import json
 import os
 import subprocess
 import time
@@ -49,6 +50,7 @@ from tbhbdev.identity.commit import policy as commit_policy
 from tbhbdev.testing.builders.identity import (
     GOOD,
     HAIKU,
+    LAUNCH,
     MAIN,
     OPUS,
     SESSION_HASH,
@@ -590,3 +592,119 @@ def test_main_dispatches_stamp_docs(repo: Path) -> None:
     assert dispatcher.main(["stamp-docs", "ignored"], {}) == 0
     assert "generated:" in staged_text(repo, "docs/a.md").decode()
     assert "stamp-docs" in dispatcher.USAGE
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (
+            "claude",
+            "claude-code",
+            {"session_id": "s", "hook_event_name": "SessionStart"},
+        ),
+        ("codex", "codex", {"session_id": "s", "hook_event_name": "SessionStart"}),
+        ("antigravity", "antigravity", {"conversationId": "s"}),
+    ],
+)
+def test_cmd_record_uses_launch_harness_version_when_env_lacks_it(
+    repo: Path,
+    launch_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, dict[str, object]],
+) -> None:
+    harness, slug, payload = case
+    launch_file.write_text(
+        json.dumps({**loaded(launch_file), "harness_version": "1.2.3"})
+    )
+    feed(monkeypatch, {**payload, "cwd": str(repo)})
+    assert dispatcher.cmd_record(harness, {}) == 0
+    assert capsys.readouterr() == ("", "")
+    rec = sessions.load_record(records.sha256_64("s"), repo)
+    assert rec["harness"] == f"{slug}:1.2.3"
+    assert rec["run"] == LAUNCH
+
+
+@pytest.mark.usefixtures("launch_file")
+@pytest.mark.parametrize(
+    ("harness", "payload"),
+    [
+        ("claude", {"hook_event_name": "SessionStart"}),
+        ("codex", {"hook_event_name": "SessionStart"}),
+        ("antigravity", {}),
+    ],
+)
+def test_cmd_record_reports_missing_session_id_for_launch_run(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    harness: str,
+    payload: dict[str, object],
+) -> None:
+    feed(monkeypatch, {**payload, "cwd": str(repo)})
+    assert dispatcher.cmd_record(harness, {}) == 0
+    assert capsys.readouterr().err == (
+        f"tbhbdev identity record: missing session id for run {LAUNCH}\n"
+    )
+
+
+@pytest.mark.usefixtures("launch_file")
+@pytest.mark.parametrize(
+    "case",
+    [
+        (
+            "claude",
+            "claude-code",
+            {"session_id": "s", "hook_event_name": "SessionStart"},
+        ),
+        ("codex", "codex", {"session_id": "s", "hook_event_name": "SessionStart"}),
+        ("antigravity", "antigravity", {"conversationId": "s"}),
+    ],
+)
+def test_cmd_record_reports_missing_harness_version_for_launch_run(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, dict[str, object]],
+) -> None:
+    harness, slug, payload = case
+    feed(monkeypatch, {**payload, "cwd": str(repo)})
+    assert dispatcher.cmd_record(harness, {}) == 0
+    assert capsys.readouterr().err == (
+        f"tbhbdev identity record: missing {slug} harness version for run {LAUNCH}\n"
+    )
+
+
+@pytest.mark.usefixtures("launch_file")
+@pytest.mark.parametrize(
+    ("harness", "payload"),
+    [
+        (
+            "claude",
+            {
+                "session_id": "s",
+                "agent_id": "child",
+                "hook_event_name": "SubagentStart",
+            },
+        ),
+        (
+            "codex",
+            {
+                "session_id": "s",
+                "agent_id": "child",
+                "hook_event_name": "SubagentStart",
+            },
+        ),
+        ("codex", {"session_id": "s", "hook_event_name": "PreToolUse"}),
+    ],
+)
+def test_cmd_record_skips_version_warning_for_non_root_or_ignored_events(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    harness: str,
+    payload: dict[str, object],
+) -> None:
+    feed(monkeypatch, {**payload, "cwd": str(repo)})
+    assert dispatcher.cmd_record(harness, {}) == 0
+    assert capsys.readouterr().err == ""

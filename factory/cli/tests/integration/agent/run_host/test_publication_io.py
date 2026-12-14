@@ -52,6 +52,7 @@ __all__ = ["pytestmark"]
 pytestmark = HOST_FIXTURES
 
 
+@pytest.mark.parametrize("from_launch", [False, True])
 @pytest.mark.parametrize(
     ("harness", "model", "versioned_harness"),
     [
@@ -60,12 +61,14 @@ pytestmark = HOST_FIXTURES
         (Harness.AGY, "gemini-3.8-flash-low", "antigravity:1.4.12"),
     ],
 )
-def test_review_posts_the_identity_recorded_at_session_start(
+def test_review_posts_the_identity_recorded_at_session_start(  # noqa: PLR0913
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     harness: Harness,
     model: str,
     versioned_harness: str,
+    *,
+    from_launch: bool,
 ) -> None:
     run = make_run(
         tmp_path,
@@ -91,9 +94,13 @@ def test_review_posts_the_identity_recorded_at_session_start(
     directory.mkdir()
     launch = identity_records.sha256_64(run.files.name)
     session = "01a19ebf-adec-7210-8ba8-550921c2b924"
-    (directory / "launch.json").write_text(
-        json.dumps({"run": launch, "started_at": "2026-12-06T05:02:52Z"})
-    )
+    launch_record: dict[str, object] = {
+        "run": launch,
+        "started_at": "2026-12-06T05:02:52Z",
+    }
+    if from_launch:
+        launch_record["harness_version"] = versioned_harness.split(":", 1)[1]
+    (directory / "launch.json").write_text(json.dumps(launch_record))
 
     transcript = tmp_path / "transcript.jsonl"
     event: dict[str, object] = {
@@ -102,10 +109,10 @@ def test_review_posts_the_identity_recorded_at_session_start(
         "model": model,
         "cwd": str(workspace),
         "session_id": session,
-        "transcript_path": str(transcript),
+        **({} if from_launch else {"transcript_path": str(transcript)}),
     }
     env: dict[str, str] = {}
-    if harness is Harness.CODEX:
+    if harness is Harness.CODEX and not from_launch:
         transcript.write_text(
             json.dumps(
                 {
@@ -119,16 +126,17 @@ def test_review_posts_the_identity_recorded_at_session_start(
             )
             + "\n"
         )
-    elif harness is Harness.CLAUDE:
+    elif harness is Harness.CLAUDE and not from_launch:
         env = {"CLAUDE_CODE_EXECPATH": "/example/claude/versions/2.1.316"}
-    else:
+    elif harness is Harness.AGY:
         event = {
             "conversationId": session,
             "workspacePaths": [str(workspace)],
             "artifactDirectoryPath": str(tmp_path / "brain" / session),
             "modelName": model,
         }
-        env = {"ANTIGRAVITY_LS_VERSION": "cli-1.4.12"}
+        if not from_launch:
+            env = {"ANTIGRAVITY_LS_VERSION": "cli-1.4.12"}
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(event)))
     hook = "antigravity" if harness is Harness.AGY else harness.value
     assert identity_dispatcher.cmd_record(hook, env) == 0
