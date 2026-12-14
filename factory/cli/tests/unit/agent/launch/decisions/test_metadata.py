@@ -148,15 +148,12 @@ def test_run_id_and_started_are_immutable() -> None:
         run.started = "other"  # type: ignore[misc]
 
 
-@pytest.mark.parametrize(
-    ("outcome", "code", "cause"),
-    [(Outcome.SUCCESS, 0, "ok"), (Outcome.FAILURE, 7, "exit 7")],
-)
-def test_receipt_round_trip(outcome: Outcome, code: int, cause: str) -> None:
+def test_receipt_round_trip() -> None:
     tz2 = timezone(timedelta(hours=2))
-    fields = receipt_fields(R("r1", ENDED.astimezone(tz2), outcome, cause, code))
-    assert fields["ended_at"] == "2026-11-28T09:30:00+00:00"
-    assert receipt_from_dict(fields) == R("r1", ENDED, outcome, cause, code)
+    for outcome, code, cause in ((Outcome.SUCCESS, 0, "ok"), (Outcome.FAILURE, 7, "x")):
+        fields = receipt_fields(R("r1", ENDED.astimezone(tz2), outcome, cause, code))
+        assert fields["ended_at"] == "2026-11-28T09:30:00+00:00"
+        assert receipt_from_dict(fields) == R("r1", ENDED, outcome, cause, code)
 
 
 def test_unknown_and_invalid_receipts() -> None:

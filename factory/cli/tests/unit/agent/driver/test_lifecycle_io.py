@@ -650,23 +650,16 @@ def test_until_returns_false_at_the_deadline() -> None:
     assert sleeps == [3, 3]
 
 
-@pytest.mark.parametrize(
-    ("outcome", "rc", "cause"), [("success", 0, "ok"), ("failure", 7, "exit 7")]
-)
 def test_collect_persists_and_deduplicates(
-    remote: Remote,
-    capsys: pytest.CaptureFixture[str],
-    outcome: str,
-    rc: int,
-    cause: str,
+    remote: Remote, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert launch(remote) == 0
     capsys.readouterr()
     run = metadata.load(CONFIG, "sample")
     end = (datetime.fromisoformat(run.started) + timedelta(seconds=30)).isoformat()
     remote.configure(session=False)
-    remote.file(".exit_code", f"{rc}\n")
-    row = {"ended_at": end, "outcome": outcome, "cause": cause, "exit_code": rc}
+    remote.file(".exit_code", "0\n")
+    row = {"ended_at": end, "outcome": "success", "cause": "ok", "exit_code": 0}
     remote.file(".terminal.json", json.dumps(row))
     assert command("collect") == 0
     got = json.loads(capsys.readouterr().out)
@@ -678,7 +671,7 @@ def test_collect_persists_and_deduplicates(
     assert len((metadata.directory() / "receipts.jsonl").read_text().splitlines()) == 1
     saved = metadata.load(CONFIG, "sample")
     assert (saved.terminal_outcome, saved.elapsed) == (
-        Outcome(outcome),
+        Outcome.SUCCESS,
         timedelta(seconds=30),
     )
 

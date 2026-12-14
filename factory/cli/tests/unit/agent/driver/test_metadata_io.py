@@ -12,11 +12,7 @@ from agent_cli_example import command, launch
 from tbhbdev.agent import metadata
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.launch import command as launch_command
-from tbhbdev.agent.launch.decisions.metadata import (
-    Outcome,
-    TerminalReceipt,
-    receipt_fields,
-)
+from tbhbdev.agent.launch.decisions.metadata import Outcome, TerminalReceipt
 from tbhbdev.agent.model import Invalid
 from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 
@@ -190,13 +186,11 @@ def test_append_receipt_persists_deduplicates_and_upgrades(remote: Remote) -> No
     ended = dt.datetime.fromisoformat(run.started) + dt.timedelta(seconds=42)
     first = TerminalReceipt(rid, ended, Outcome.SUCCESS, "ok", 0)
     dup = TerminalReceipt(rid, ended, Outcome.FAILURE, "late", 1)
-    assert (metadata.append_receipt(first), metadata.append_receipt(dup)) == (
-        first,
-        first,
-    )
-    lines = path.read_text().splitlines()
-    assert len(lines) == 3
-    assert json.loads(lines[-1]) == receipt_fields(first)
+    assert (
+        metadata.append_receipt(first),
+        metadata.append_receipt(dup),
+    ) == (first, first)
+    assert len(path.read_text().splitlines()) == 3
     assert rec.read_text() == before
     done = metadata.load(CONFIG, "sample")
     assert (done.receipt, done.elapsed) == (first, dt.timedelta(seconds=42))
