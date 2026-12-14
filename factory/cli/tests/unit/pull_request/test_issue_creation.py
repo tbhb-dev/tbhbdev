@@ -12,6 +12,7 @@ import pytest
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.pull_request import issue_creation
+from tbhbdev.support.gh_command import GHCommandError
 lazy from tbhbdev.content.issue_client import IssueRef
 lazy from tbhbdev.support.json import Json
 
@@ -36,6 +37,9 @@ class FakeGitHub:
 
     def __init__(self) -> None:
         self.repo = _REPO
+        self.visibility = "public"
+        self.unreachable = False
+        self.apps: list[str] = []
         self.calls: list[str] = []
         self.issue: Json = {}
         self.issue_overrides: Json = {}
@@ -48,13 +52,18 @@ class FakeGitHub:
         self.work_title = "Work"
         self.work_options = ["Backlog", "Todo"]
 
-    def configure(self, *_args: object, **_kwargs: object) -> None:
-        """Accept the repository and Projects access like the real client."""
+    def configure(self, _repo: str, *, app: str = "issues", **_kwargs: object) -> None:
+        """Record the writing App like the real client."""
+        self.apps.append(app)
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         self.calls.append(f"{method} {path.removeprefix(f'/repos/{self.repo}')}")
+        if self.unreachable:
+            raise GHCommandError(
+                1, ["gh", "api"], "", "error connecting to api.github.com\n"
+            )
         if path == f"/repos/{self.repo}":
-            return {"full_name": self.repo, "visibility": "public"}
+            return {"full_name": self.repo, "visibility": self.visibility}
         if path.endswith("/issues/3"):
             return {"type": {"name": "Feature"}}
         if path.endswith("/issues/2645"):
@@ -622,3 +631,69 @@ def test_create_refuses_invalid_options(
     with pytest.raises(SystemExit, match=r"^2$"):
         issue_creation.main([*create_args, *flags], _PROG)
     assert message in capsys.readouterr().err
+
+
+def test_private_repository_create_files_the_issue_and_reads_work_status_back(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.repo = "tbhb-dev/work-private"
+    github.visibility = "private"
+    args = [*create_args[:-3], "--repo", github.repo, "--status", "Todo", "--json"]
+    assert issue_creation.main(args, _PROG) == 0
+    receipt = _receipt(capsys)
+    assert receipt["status"] == "completed"
+    assert receipt["issue_id"] == "tbhb-dev/work-private#7"
+    assert github.calls[0] == "GET "
+    assert github.work_status == "Todo"
+    assert github.values["Work status"] == "Todo"
+    assert github.apps == ["issues"]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("Chore", "issues", "--json"),
+        ("Decision", "requests", ""),
+        ("Decision", "requests", "--json"),
+        ("Problem", "issues", ""),
+        ("Problem", "issues", "--json"),
+    ],
+)
+def test_private_repository_routes_each_type_to_its_app(
+    create_args: list[str],
+    github: FakeGitHub,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, str],
+) -> None:
+    issue_type, app, flag = case
+    github.repo = "tbhb-dev/work-private"
+    github.visibility = "private"
+    args = [a.replace("Chore", issue_type) for a in create_args[:-3]]
+    args += ["--repo", github.repo, *([flag] if flag else [])]
+    code = issue_creation.main(args, _PROG)
+    captured = capsys.readouterr()
+    if flag == "--json" and issue_type != "Chore":
+        assert code == 1
+        assert f"{issue_type} issues use a separate app" in captured.err
+        assert github.calls == []
+        return
+    assert github.calls[0] == "GET "
+    assert (code, github.apps) == (0, [app])
+    assert "POST /issues" in github.calls
+    assert github.work_status == ("Backlog" if issue_type == "Chore" else None)
+
+
+def test_create_names_the_error_when_github_is_unreachable_and_writes_nothing(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.repo = "tbhb-dev/work-private"
+    github.visibility = "private"
+    github.unreachable = True
+    args = [*create_args[:-3], "--repo", github.repo, "--json"]
+    assert issue_creation.main(args, _PROG) == 1
+    captured = capsys.readouterr()
+    assert "GitHub is unreachable" in captured.err
+    assert "error connecting to api.github.com" in captured.err
+    assert github.calls == ["GET "]
+    assert github.work_status is None
+    assert json.loads(captured.out)["status"] == "pending"
