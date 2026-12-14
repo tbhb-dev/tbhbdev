@@ -108,6 +108,15 @@ def _check_entry_gates(values: dict[str, str], issue: Json, status: str) -> None
         _refuse(f"Verification must be Verified to move a Defect to {status}")
 
 
+def _is_work_project(project: Json, owner: str) -> bool:
+    login = cast("Json", project["owner"]).get("login")
+    return (
+        project["title"] == "Work"
+        and isinstance(login, str)
+        and login.casefold() == owner.casefold()
+    )
+
+
 def _work_item(api: Client, ref: IssueRef, issue_id: object) -> Json:
     cursor: object = None
     while True:
@@ -116,14 +125,8 @@ def _work_item(api: Client, ref: IssueRef, issue_id: object) -> Json:
         node = cast("Json", data.get("node") or {})
         items = cast("Json", node.get("projectItems") or {})
         for item in cast("list[Json | None]", items.get("nodes") or []):
-            if item is None:
-                continue
-            project = cast("Json", item["project"])
-            login = cast("Json", project["owner"]).get("login")
-            if (
-                project["title"] == "Work"
-                and isinstance(login, str)
-                and login.casefold() == ref.owner.casefold()
+            if item is not None and _is_work_project(
+                cast("Json", item["project"]), ref.owner
             ):
                 return item
         page = cast("Json", items.get("pageInfo") or {})

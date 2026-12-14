@@ -118,6 +118,86 @@ def test_reopen_resumes_after_github_applies_the_patch(
     assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
 
 
+class TransitionGitHub:
+    def __init__(self, status: str, failure: str) -> None:
+        self.status = status
+        self.failure = failure
+        self.stored_status = {"org": "Before", "project": "Before"}
+        self.writes: list[str] = []
+        self.field = {
+            "id": "F1",
+            "name": "Work status",
+            "options": [{"name": status, "id": status}],
+        }
+
+    def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
+        if "issueFields(" in query:
+            return {"data": {"organization": {"issueFields": {"nodes": [self.field]}}}}
+        if "issueFieldValues(" in query:
+            nodes = [
+                {"selected": "Ready", "field": {"name": "Readiness"}},
+                {
+                    "selected": self.stored_status["org"],
+                    "field": {"name": "Work status"},
+                },
+            ]
+            return {
+                "data": {
+                    "repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}
+                }
+            }
+        if "projectItems(" in query:
+            page = self._project_page(variables["cursor"])
+            return {"data": {"node": {"projectItems": page}}}
+        if "setIssueFieldValue" in query:
+            assert variables == {
+                "issue": "I1",
+                "fields": [{"fieldId": "F1", "singleSelectOptionId": self.status}],
+            }
+            self._write("org")
+        else:
+            assert "updateProjectV2ItemFieldValue" in query
+            assert variables == {
+                "project": "P1",
+                "item": "ITEM",
+                "field": "F2",
+                "value": {"singleSelectOptionId": self.status},
+            }
+            self._write("project")
+            if self.failure == "lost reply":
+                raise TimeoutError(self.failure)
+        return {}
+
+    def _project_page(self, cursor: object) -> dict[str, object]:
+        if cursor is None:
+            return {
+                "nodes": [None],
+                "pageInfo": {"hasNextPage": True, "endCursor": "next"},
+            }
+        assert cursor == "next"
+        login = "other" if self.failure == "missing project" else "example"
+        return {
+            "nodes": [
+                {
+                    "id": "ITEM",
+                    "project": {
+                        "id": "P1",
+                        "title": "Work",
+                        "field": {**self.field, "id": "F2"},
+                        "owner": {"login": login},
+                    },
+                    "fieldValueByName": {"name": self.stored_status["project"]},
+                }
+            ]
+        }
+
+    def _write(self, destination: str) -> None:
+        self.writes.append(destination)
+        stale = self.failure == f"stale {destination} read-back"
+        if not stale or self.writes.count(destination) == 2:
+            self.stored_status[destination] = self.status
+
+
 @pytest.fixture
 def transition_github(
     status: str, failure: str, mocker: MockerFixture
@@ -140,65 +220,10 @@ def transition_github(
         rest_methods.append(method)
         return [] if "/comments?" in path else issue
 
+    github = TransitionGitHub(status, failure)
     api.rest.side_effect = rest
-    field = {
-        "id": "F1",
-        "name": "Work status",
-        "options": [{"name": status, "id": status}],
-    }
-    stored_status = {"org": "Before", "project": "Before"}
-    project = {
-        "id": "P1",
-        "title": "Work",
-        "field": {**field, "id": "F2"},
-        "owner": {"login": "other" if failure == "missing project" else "example"},
-    }
-    writes: list[str] = []
-
-    def graphql(query: str, variables: dict[str, object]) -> dict[str, object]:
-        if "issueFields(" in query:
-            return {"data": {"organization": {"issueFields": {"nodes": [field]}}}}
-        if "issueFieldValues(" in query:
-            nodes = [
-                {"selected": "Ready", "field": {"name": "Readiness"}},
-                {"selected": stored_status["org"], "field": {"name": "Work status"}},
-            ]
-            return {
-                "data": {
-                    "repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}
-                }
-            }
-        if "projectItems(" in query:
-            item = {
-                "id": "ITEM",
-                "project": project,
-                "fieldValueByName": {"name": stored_status["project"]},
-            }
-            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
-        if "setIssueFieldValue" in query:
-            assert variables == {
-                "issue": "I1",
-                "fields": [{"fieldId": "F1", "singleSelectOptionId": status}],
-            }
-            stored_status["org"] = status
-            writes.append("org")
-        else:
-            assert "updateProjectV2ItemFieldValue" in query
-            assert variables == {
-                "project": "P1",
-                "item": "ITEM",
-                "field": "F2",
-                "value": {"singleSelectOptionId": status},
-            }
-            writes.append("project")
-            if failure != "stale read-back" or writes.count("project") == 2:
-                stored_status["project"] = status
-            if failure == "lost reply":
-                raise TimeoutError(failure)
-        return {}
-
-    api.graphql.side_effect = graphql
-    return api, stored_status, writes, rest_methods
+    api.graphql.side_effect = github.graphql
+    return api, github.stored_status, github.writes, rest_methods
 
 
 TRANSITION = [
@@ -221,7 +246,8 @@ TRANSITION = [
         ("In progress", ""),
         ("In review", ""),
         ("In review", "lost reply"),
-        ("In review", "stale read-back"),
+        ("In review", "stale project read-back"),
+        ("In review", "stale org read-back"),
     ],
 )
 def test_transition_previews_and_returns_a_durable_receipt(
@@ -250,9 +276,11 @@ def test_transition_previews_and_returns_a_durable_receipt(
 
     assert cli.main(argv) == 0
     assert stored_status == {"org": status, "project": status}
-    assert writes == ["org", "project"] + (
-        ["project"] if failure == "stale read-back" else []
-    )
+    extra_writes = {
+        "stale project read-back": ["project"],
+        "stale org read-back": ["org"],
+    }
+    assert writes == ["org", "project", *extra_writes.get(failure, [])]
     result = json.loads(capsys.readouterr().out)
     receipt = result["receipt"]
     stored = IssueJournal().receipt("req")
