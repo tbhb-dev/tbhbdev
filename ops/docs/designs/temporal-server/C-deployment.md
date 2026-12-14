@@ -215,13 +215,19 @@ For the production web UI, use the `temporal` name in `tbhb.cloud`. Verify DNS a
 
 ## Backups
 
-Each night, the shared Postgres instance's dump job backs up `temporal` and `temporal_visibility` in custom format (`pg_dump -Fc`) along with the roles. It encrypts the files and writes checksums. Uploads go to the object store on another host, which keeps 7 daily and 4 weekly copies ([D8](D-decisions.md#d8-how-are-the-databases-backed-up)).
+Each night, the shared Postgres instance's dump job backs up `temporal` and `temporal_visibility` in custom format (`pg_dump -Fc`) along with the roles. It uploads the encrypted files to the object store, then publishes `SHA256SUMS` alongside them. The store keeps 7 daily and 4 weekly copies ([D8](D-decisions.md#d8-how-are-the-databases-backed-up)).
 
 Before each Temporal upgrade, run an extra `pg_dump -Fc` for each database. Upgrade one minor version at a time, schema first. For a rollback, stop Temporal and restore both databases from the pre-upgrade dumps before starting the previous server version. Delete both dumps within 24 hours of a successful upgrade check.
 
 ## Restore drill
 
-Run the drill after the first backup and each Temporal minor upgrade. On a scratch machine with Docker, download the shared instance's latest nightly set. Check and decrypt it. Load the Temporal roles from the roles dump with `psql` into a fresh Postgres 16 because `pg_dump` omits cluster-wide roles. Use `ALTER ROLE ... PASSWORD` to refresh the `temporal` login's SCRAM verifier from the credential store. Restore both databases with `pg_restore` and start the same server version with `NUM_HISTORY_SHARDS=128` and no tailnet access. The drill passes when `temporal workflow list --namespace factory` returns the dumped workflows.
+Run the drill after the first backup and each Temporal minor upgrade. Use a scratch machine with Bash, Docker with Compose and isolated bridge support, `age`, `sha256sum`, `openssl`, and `jq`. Download `SHA256SUMS`, `roles.sql.age`, `temporal.dump.age`, and `temporal_visibility.dump.age` from the latest completed nightly set into one directory.
+
+```bash
+ops/apps/temporal/restore-drill.sh "$dump_directory" "$age_identity"
+```
+
+The script checks the encrypted files before decrypting them. It loads the roles into a fresh Postgres 19 cluster, sets a scratch-only password for the Temporal login, and restores both databases. It starts the server pinned in Compose with 128 history shards on an isolated Docker bridge. The drill succeeds when `temporal workflow list --namespace factory` returns a workflow. It removes the scratch containers, database volume, network, and decrypted dumps on exit.
 
 ## Deployment placeholders
 

@@ -4,7 +4,8 @@
 #
 # Dump every client database and the roles of the shared Postgres server and
 # encrypt each dump on the host with the public age recipient, then upload it
-# to the dumps/ prefix of the RustFS bucket. Only the recipient is on the host,
+# to the dumps/ prefix of the RustFS bucket. Publish the checksum manifest
+# after all encrypted dumps have uploaded. Only the recipient is on the host,
 # so reading an uploaded dump needs the private key. The status file
 # records the time, the total size and the exit code of every run; a failed
 # dump or upload fails the run.
@@ -35,21 +36,28 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 upload() {
   local name=$1 file="${work}/$1"
   local size
-  age --recipient "${recipient}" --output "${file}.age" "${file}"
-  rm -f "${file}"
-  size=$(stat -c %s "${file}.age")
+  size=$(stat -c %s "${file}")
   total=$((total + size))
   aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
-    "${file}.age" "s3://${bucket}/dumps/${stamp}/${name}.age"
+    "${file}" "s3://${bucket}/dumps/${stamp}/${name}"
+}
+
+encrypt_and_upload() {
+  local name=$1 file="${work}/$1"
+  age --recipient "${recipient}" --output "${file}.age" "${file}"
+  rm -f "${file}"
+  (cd "${work}" && sha256sum "${name}.age") >>"${work}/SHA256SUMS"
+  upload "${name}.age"
 }
 
 docker exec "${container}" pg_dumpall -U postgres --roles-only >"${work}/roles.sql"
-upload roles.sql
+encrypt_and_upload roles.sql
 
 databases=$(docker exec "${container}" psql -U postgres -At \
   -c "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'")
 for database in ${databases}; do
   docker exec "${container}" pg_dump -U postgres --format=custom "${database}" \
     >"${work}/${database}.dump"
-  upload "${database}.dump"
+  encrypt_and_upload "${database}.dump"
 done
+upload SHA256SUMS

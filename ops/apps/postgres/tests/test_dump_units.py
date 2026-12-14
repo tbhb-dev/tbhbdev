@@ -4,6 +4,7 @@
 """Offline tests for the Postgres dump timer and service units."""
 
 import configparser
+import hashlib
 import json
 import os
 import subprocess
@@ -219,12 +220,24 @@ def test_script_encrypts_each_dump_before_upload(tmp_path: Path) -> None:
     done, uploaded = _run_dump(tmp_path, AGE_STUB)
     assert done.returncode == 0, done.stderr
     names = sorted(path.name for path in uploaded.iterdir())
-    assert names == ["appdb.dump.age", "roles.sql.age"]
+    assert names == ["SHA256SUMS", "appdb.dump.age", "roles.sql.age"]
     for path in uploaded.iterdir():
         assert "SECRET" not in path.read_text(encoding="utf-8")
+    assert (uploaded / "SHA256SUMS").read_text(encoding="ascii").splitlines() == [
+        f"{hashlib.sha256((uploaded / name).read_bytes()).hexdigest()}  {name}"
+        for name in ["roles.sql.age", "appdb.dump.age"]
+    ]
 
 
 def test_script_uploads_nothing_when_encryption_fails(tmp_path: Path) -> None:
     done, uploaded = _run_dump(tmp_path, "exit 1\n")
     assert done.returncode != 0
     assert list(uploaded.iterdir()) == []
+
+
+def test_script_does_not_publish_manifest_for_partial_upload(tmp_path: Path) -> None:
+    done, uploaded = _run_dump(
+        tmp_path, '[[ "${@: -1}" != */appdb.dump ]] || exit 1\n' + AGE_STUB
+    )
+    assert done.returncode != 0
+    assert [path.name for path in uploaded.iterdir()] == ["roles.sql.age"]
