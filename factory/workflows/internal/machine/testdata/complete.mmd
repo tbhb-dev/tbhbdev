@@ -1,0 +1,5 @@
+stateDiagram-v2
+    queued --> merged: approve
+    queued --> queued: refresh
+    merged --> merged: approve (ignored)
+    merged --> merged: refresh (ignored)

@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import { getMe } from "@tbhb-dev/bff-client";
+
 /** Read the signed-in GitHub login, or nothing without a live session. */
-export async function loadLogin() {
-  try {
-    const response = await fetch("/api/v1/me", { credentials: "same-origin" });
-    if (!response.ok) return;
-    const body: unknown = await response.json();
-    if (!body || typeof body !== "object" || !("login" in body)) return;
-    return typeof body.login === "string" ? body.login : undefined;
-  } catch {
-    return;
-  }
+export async function loadLogin(signal: AbortSignal) {
+  const session = await getMe(signal);
+  return session.kind === "ok" ? session.data.login : undefined;
 }
 
 export function SessionPanel({ login }: { login: string | undefined }) {
