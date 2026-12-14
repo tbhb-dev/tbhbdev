@@ -509,7 +509,7 @@ def test_create_dry_run_prints_the_planned_writes(
     assert not (tmp_path / "journal").exists()
 
 
-@pytest.mark.parametrize("kind", ["Change", "Chore"])
+@pytest.mark.parametrize("kind", ["Change", "Chore", "Plan"])
 def test_create_dry_run_accepts_a_markdown_body_from_outside_the_repository(
     create_args: list[str],
     kind: str,
@@ -528,7 +528,9 @@ def test_create_dry_run_accepts_a_markdown_body_from_outside_the_repository(
     args[args.index("--body-file") + 1] = str(body)
     args[1] = f"--type={kind}"
     assert issue_creation.main(args, _PROG) == 0
-    assert json.loads(capsys.readouterr().out)["body"].startswith(text)
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["type"] == kind
+    assert payload["body"].startswith(text)
     assert "POST /issues" not in github.calls
 
 

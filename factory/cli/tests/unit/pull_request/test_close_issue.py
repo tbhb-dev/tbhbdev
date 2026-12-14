@@ -257,7 +257,7 @@ def test_issue_create_refuses_invalid_blocks(
     issue_client.rest.assert_not_called()
 
 
-@pytest.mark.parametrize("issue_type", ["Chore", "Research", "Decision"])
+@pytest.mark.parametrize("issue_type", ["Chore", "Research", "Decision", "Plan"])
 @pytest.mark.usefixtures("gh")
 def test_issue_create_dry_run(
     issue_args: list[str],
