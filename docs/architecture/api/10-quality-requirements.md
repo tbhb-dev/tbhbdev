@@ -18,4 +18,4 @@ status: stable
 | Readiness | The typed readiness operation reports false. | The router answers HTTP 503. |
 | Graceful shutdown | Cancel the service context with an active request. | The server allows that request to finish within its shutdown window. |
 
-[Contract test](../../../api/openapi/test_api.py) · [Generation check](../../../api/internal/gen/BUILD.bazel) · [Router test](../../../api/internal/gen/api_test.go) · [Listener tests](../../../api/internal/adapters/httpin/httpin_internal_test.go)
+[Contract test](../../../factory/api/openapi/test_api.py) · [Generation check](../../../factory/api/internal/gen/BUILD.bazel) · [Router test](../../../factory/api/internal/gen/api_test.go) · [Listener tests](../../../factory/api/internal/adapters/httpin/httpin_internal_test.go)

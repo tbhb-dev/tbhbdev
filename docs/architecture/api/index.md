@@ -18,4 +18,4 @@
 
 ## Diagrams
 
-The [Structurizr workspace](workspace.dsl) extends the [factory workspace](../../../../docs/architecture/factory/workspace.dsl). Build the context, container, and component views with `bazelisk build //factory/docs/architecture/api:workspace.renders`. The generated SVGs are in the target's `diagrams` output directory.
+The [Structurizr workspace](workspace.dsl) extends the [factory workspace](../factory/workspace.dsl). Build the context, container, and component views with `bazelisk build //docs/architecture/api:workspace.renders`. The generated SVGs are in the target's `diagrams` output directory.

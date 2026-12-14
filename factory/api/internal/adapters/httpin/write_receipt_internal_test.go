@@ -6,10 +6,14 @@ package httpin
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/database"
 )
 
 const receiptFixtureUUID = "abcdef12-1234-4234-8234-123456789abc"
@@ -101,6 +105,37 @@ func TestWriteReceiptHash(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := digest(t, tc.body, tc.query, tc.conditions); got == base {
 				t.Fatalf("changed %s still hashes to %x", tc.name, base)
+			}
+		})
+	}
+}
+
+func TestWriteReceiptConflict(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		err        error
+		handled    bool
+		retryAfter string
+		code       string
+	}{
+		{"busy claim", fmt.Errorf("claim: %w", database.ErrInProgress), true, "1", "request-in-progress"},
+		{"changed input", database.ErrKeyReused, true, "", "key-reused"},
+		{"other", errors.New("boom"), false, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			if got := writeReceiptConflict(rec, tc.err); got != tc.handled {
+				t.Fatalf("handled = %t, want %t", got, tc.handled)
+			}
+			if !tc.handled {
+				return
+			}
+			if rec.Code != http.StatusConflict || rec.Header().Get("Retry-After") != tc.retryAfter ||
+				!strings.Contains(rec.Body.String(), tc.code) {
+				t.Fatalf("got %d %q Retry-After %q, want 409 %q Retry-After %q",
+					rec.Code, rec.Body, rec.Header().Get("Retry-After"), tc.code, tc.retryAfter)
 			}
 		})
 	}

@@ -204,10 +204,16 @@ def _run_journaled(
     )
     with scope:
         cur = issue_journal.current_request.get()
-        existing = cur.journal.receipt(cur.request_id) is not None if cur else False
-        with issue_journal.write_request(
-            (ref,), operation, inputs, steps, validate
-        ) as st:
+        existing = False
+
+        def check(pending: Sequence[str]) -> None:
+            nonlocal existing
+            existing = (
+                cur is not None and cur.journal.receipt(cur.request_id) is not None
+            )
+            validate(pending)
+
+        with issue_journal.write_request((ref,), operation, inputs, steps, check) as st:
             journal, receipt = st or (None, None)
             pending = receipt.pending_steps if receipt is not None else steps
             marker = receipt.opaque_marker if receipt is not None else uuid4().hex

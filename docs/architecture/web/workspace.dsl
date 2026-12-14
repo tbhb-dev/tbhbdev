@@ -1,4 +1,4 @@
-workspace extends "../../../../docs/architecture/factory/workspace.dsl" {
+workspace extends "../factory/workspace.dsl" {
     name "web"
     description "The web app of the factory: the one service that answers the root of the factory domain."
 

@@ -5,6 +5,7 @@ import json
 import subprocess  # nosec B404
 import sys
 from argparse import ArgumentTypeError
+from dataclasses import asdict
 from pathlib import Path
 from typing import NoReturn, cast, override
 from uuid import uuid4
@@ -13,7 +14,7 @@ from tbhbdev import issue_check, userconfig
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet
-from tbhbdev.content.issue import plans, read, relations, render
+from tbhbdev.content.issue import journal, plans, read, relations, render
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.issue import edit as issue_edit
@@ -26,7 +27,7 @@ lazy from tbhbdev.pull_request import close, issue_creation
 lazy from tbhbdev.support.json import JSON
 
 READ_VERBS = frozenset({"list", "show", "render"})
-NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move"}
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "transition", "view", "move"}
 
 
 class _UsageError(Exception):
@@ -96,10 +97,18 @@ def _build_new_parser(prog: str) -> _Parser:
     comment.add_argument("--original-author", type=_non_blank)
     comment.add_argument("--original-time", type=_non_blank)
     reopen = sub.add_parser("reopen", help="Reopen a closed issue.")
-    for command in (update, comment, reopen):
+    transition = sub.add_parser("transition", help="Set an open issue's Work status.")
+    transition.add_argument(
+        "--status", choices=content.OPEN_WORK_STATUSES, required=True
+    )
+    transition.add_argument("--reason", type=_non_blank, required=True)
+    for command in (update, comment, reopen, transition):
         command.add_argument("id", type=_non_blank)
         command.add_argument("--dry-run", action="store_true")
-        command.add_argument("--request-id", type=_non_blank, default=None)
+        command.add_argument(
+            "--request-id", type=_non_blank, help="Reuse the same ID to retry a write."
+        )
+    for command in (update, comment, reopen):
         command.add_argument("--if-version", type=_positive_int, default=None)
 
     ruling.add_arguments(sub.add_parser, _non_blank)
@@ -149,6 +158,36 @@ def _run_read(args: argparse.Namespace) -> str:
     )
 
 
+def _reopen(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
+    api = GitHubClient()
+    step = "reopen_issue"
+    payload: JSON = {"state": "open"}
+    current: JSON = {}
+    ledger = journal.IssueJournal()
+
+    def validate(_pending: object) -> None:
+        current.update(api.rest("GET", ref.path))
+        if ledger.receipt(args.request_id) is None:
+            _check_version(args, current.get("version"))
+            _fields(args, current.get("state"))
+
+    with (
+        ledger.request(args.request_id),
+        journal.write_request(
+            (ref,), step, {"if_version": args.if_version}, (step,), validate
+        ) as state,
+    ):
+        _, receipt = cast("tuple[journal.IssueJournal, journal.IssueReceipt]", state)
+        if receipt.pending_steps:
+            if current.get("state") != "open":
+                current = api.rest("PATCH", ref.path, payload)
+                client.audit(ref, "reopen", "pass")
+            receipt = ledger.advance(receipt, step, ref.issue_id)
+        else:
+            current = api.rest("GET", ref.path)
+    return {"dry_run": False, "issue": current, "receipt": asdict(receipt)}
+
+
 def _run_write(args: argparse.Namespace) -> str:
     if (ref := read.resolve_ref(args.id, getattr(args, "repo", None))) is None:
         msg = "GitHub writes require owner/repo#N"
@@ -159,6 +198,20 @@ def _run_write(args: argparse.Namespace) -> str:
         request = (args.request_id, args.if_version)
         note = content.WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
+    if args.verb == "transition":
+        args.request_id = None if args.dry_run else args.request_id or uuid4().hex
+        opts = content.TransitionContext(
+            request=(args.request_id, None), dry_run=args.dry_run
+        )
+        result = content.move_issue(ref, args.status, args.reason, ctx=opts)
+        if args.request_id and (
+            receipt := journal.IssueJournal().receipt(args.request_id)
+        ):
+            result["receipt"] = asdict(receipt)
+        return json.dumps(result)
+    if args.verb == "reopen" and not args.dry_run:
+        args.request_id = args.request_id or uuid4().hex
+        return json.dumps(_reopen(ref, args))
     issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
     current = api.rest("GET", ref.path)

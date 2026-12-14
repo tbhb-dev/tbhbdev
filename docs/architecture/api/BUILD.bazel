@@ -6,7 +6,7 @@ load("@tbhb_rules//docs:defs.bzl", "arc42_docs")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_structurizr//:defs.bzl", "structurizr_workspace")
 
-repo_files(visibility = ["//factory:__pkg__"])
+repo_files(visibility = ["//:__pkg__"])
 
 arc42_docs(
     name = "arc42_docs_test",
@@ -14,7 +14,7 @@ arc42_docs(
         "*.md",
         "decisions/*.md",
     ]),
-    strip_prefix = "factory/docs/architecture/api",
+    strip_prefix = "docs/architecture/api",
 )
 
 # Generate the diagrams for the render test.

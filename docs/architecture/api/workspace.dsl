@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-workspace extends "../../../../docs/architecture/factory/workspace.dsl" {
+workspace extends "../factory/workspace.dsl" {
     name "Factory API"
     description "The factory service that reports build version, liveness, and readiness."
 
