@@ -676,6 +676,28 @@ def test_collect_persists_and_deduplicates(
     )
 
 
+def test_collect_persists_a_failure_receipt(
+    remote: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    run = metadata.load(CONFIG, "sample")
+    end = (datetime.fromisoformat(run.started) + timedelta(seconds=45)).isoformat()
+    remote.configure(session=False)
+    remote.file(".exit_code", "7\n")
+    row = {"ended_at": end, "outcome": "failure", "cause": "exit 7", "exit_code": 7}
+    remote.file(".terminal.json", json.dumps(row))
+    assert command("collect") == 0
+    got = json.loads(capsys.readouterr().out)
+    want = ("failure", "exit 7", 45.0)
+    assert (got["outcome"], got["cause"], got["elapsed_seconds"]) == want
+    saved = metadata.load(CONFIG, "sample")
+    assert (saved.terminal_outcome, saved.elapsed) == (
+        Outcome.FAILURE,
+        timedelta(seconds=45),
+    )
+
+
 def test_collect_lost_running_unreachable_and_legacy(
     remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
