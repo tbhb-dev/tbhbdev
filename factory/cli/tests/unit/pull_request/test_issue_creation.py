@@ -661,6 +661,50 @@ def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
     lint.assert_not_called()
 
 
+def test_create_dry_run_accepts_markdown_without_a_work_schema(
+    create_args: list[str],
+    github: FakeGitHub,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    body = Path(create_args[create_args.index("--body-file") + 1])
+    text = "# Keep report delivery simple\n"
+    body.write_text(text, encoding="utf-8")
+    args = [*create_args[:-3], "--dry-run"]
+    github.repo = "example/demo"
+    args[0] = f"--repo={github.repo}"
+    args[1] = "--type=Decision"
+
+    assert issue_creation.main(args, _PROG) == 0
+    captured = capsys.readouterr()
+    assert captured.err == "no schema check for type Decision\n"
+    preview = json.loads(captured.out)
+    assert preview["type"] == "Decision"
+    assert preview["body"].startswith(text)
+    cast("MockType", issue_creation.close.vet.lint).assert_not_called()
+    assert "POST /issues" not in github.calls
+
+
+def test_create_dry_run_warns_for_a_markdown_decision_without_a_schema(
+    create_args: list[str],
+    github: FakeGitHub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github.repo = "tbhb-dev/work-private"
+    github.visibility = "private"
+    (tmp_path / "body.md").write_text("# Keep weekly reports\n", encoding="utf-8")
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    args = [*create_args[2:-3], f"--repo={github.repo}", "--type=Decision", "--dry-run"]
+
+    assert issue_creation.main(args, _PROG) == 0
+    captured = capsys.readouterr()
+    assert "no schema check for type Decision" in captured.err
+    assert json.loads(captured.out)["type"] == "Decision"
+    lint.assert_not_called()
+    assert github.calls == ["GET "]
+    assert not (tmp_path / "journal").exists()
+
+
 def test_create_change_validates_prose_with_vet(
     create_args: list[str],
     github: FakeGitHub,

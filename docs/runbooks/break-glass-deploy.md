@@ -1,6 +1,6 @@
 # Deploy a build by hand during a PR workflow outage
 
-Use this runbook when a defect stops the PR workflow and you can't merge or release its fix the normal way. Run it on the machine that serves locks, as the account that can read the lock-signing key. The design is in [Break-glass deploy](../../factory/docs/designs/break-glass-deploy.md).
+Use this runbook when a defect stops the PR workflow and you can't merge or release its fix the normal way. Run it on the machine that serves locks, as the account that can read the lock-signing key. The design is in [Break-glass deploy](../designs/break-glass-deploy.md).
 
 ## Steps
 
