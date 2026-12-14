@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -105,6 +106,74 @@ func TestMeRequiresSession(t *testing.T) {
 	handler(t.Context(), testConfig(t, "http://127.0.0.1:0")).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
+}
+
+func TestWebRejectsWrongMethods(t *testing.T) {
+	h := handler(t.Context(), testConfig(t, "http://127.0.0.1:0"))
+	for _, tc := range []struct {
+		method, path, allow string
+		private             bool
+	}{
+		{http.MethodPost, "/api/v1/version", "GET, HEAD", false},
+		{http.MethodPost, "/api/v1/me", "GET, HEAD", true},
+		{http.MethodPost, "/auth/login/github", "GET, HEAD", true},
+		{http.MethodPost, "/auth/callback/github", "GET, HEAD", true},
+		{http.MethodGet, "/auth/logout", "POST", true},
+	} {
+		rec := do(h, tc.method, tc.path, "")
+		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != tc.allow {
+			t.Errorf("%s %s = %d with Allow %q, want 405 with %q", tc.method, tc.path, rec.Code, rec.Header().Get("Allow"), tc.allow)
+		}
+		if got := rec.Header().Get("Cache-Control"); tc.private && got != "no-store" {
+			t.Errorf("%s %s Cache-Control = %q, want no-store", tc.method, tc.path, got)
+		}
+	}
+}
+
+func TestWebRejectsChunkedBody(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected upstream request to %s", r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer upstream.Close()
+	server := httptest.NewServer(handler(t.Context(), testConfig(t, upstream.URL)))
+	defer server.Close()
+	client := server.Client()
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+
+	for _, tc := range []struct {
+		method, path string
+		private      bool
+	}{
+		{http.MethodGet, "/api/v1/version", false},
+		{http.MethodGet, "/api/v1/me", true},
+		{http.MethodGet, "/auth/login/github", true},
+		{http.MethodGet, "/auth/callback/github", true},
+		{http.MethodPost, "/auth/logout", true},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), tc.method, server.URL+tc.path, strings.NewReader("unexpected body"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.ContentLength = -1 // An HTTP/1.1 body with unknown length uses chunked encoding.
+			req.Header.Set("Origin", webOrigin)
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusRequestEntityTooLarge {
+				t.Errorf("status = %d, want 413", resp.StatusCode)
+			}
+			if got := resp.Header.Get("Cache-Control"); tc.private && got != "no-store" {
+				t.Errorf("Cache-Control = %q, want no-store", got)
+			}
+		})
 	}
 }
 
