@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import HOST_FIXTURES, preparation
 
 from tbhbdev.agent import credentials, process_group, push, rescue
@@ -30,6 +29,13 @@ __all__ = ["pytestmark"]
 pytestmark = HOST_FIXTURES
 
 BRANCH, START_REF = "agent/example", "refs/heads/topic"
+# A stand-in for the host's private gitleaks config with a canary rule and a
+# host rule. The tests plant "host-x".
+POLICY = (
+    '[extend]\npath = ".gitleaks.toml"\n\n'
+    '[[rules]]\nid = "tbhb-private-canary"\nregex = "republish-canary"\n\n'
+    '[[rules]]\nid = "tailnet-host-1"\nregex = "host-x"\n'
+)
 MISSING = "push failed: run never pushed"
 CONFLICT_LOG = f"republish: conflict, published to {BRANCH}\n"
 KEPT_LOG = "publication: kept local: secret scan found a secret in commit "
@@ -89,7 +95,7 @@ def scene(
     tmp_path: Path, mocker: MockerFixture, case: str
 ) -> tuple[state.Run, Path, str, str, list[str]]:
     private = tmp_path / "private.toml"
-    private.write_text(PRIVATE_CONFIG + RULES_BEYOND_ONE)
+    private.write_text(POLICY)
     origin, seed, ws, base, head, moved = build_repo(tmp_path, case)
     no_sign = case in ("unsigned", "unsigned_orig")
     key_text = None if no_sign else (tmp_path / "k").read_text()

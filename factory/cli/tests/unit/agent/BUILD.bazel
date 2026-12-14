@@ -207,8 +207,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/testing/builders:agent",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
 )

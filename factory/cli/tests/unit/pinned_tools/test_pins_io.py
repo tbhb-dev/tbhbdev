@@ -4,9 +4,9 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import write_fake
 
 from tbhbdev.pinned_tools import pins as tool_pins
+from tbhbdev.testing.fixtures.fake_tool import write_fake
 
 if TYPE_CHECKING:
     from pathlib import Path

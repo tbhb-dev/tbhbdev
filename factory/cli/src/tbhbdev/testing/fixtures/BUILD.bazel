@@ -48,3 +48,11 @@ cli_py_library(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_library(
+    name = "fake_tool",
+    srcs = ["fake_tool.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["@cli_pip//pytest"],
+)
