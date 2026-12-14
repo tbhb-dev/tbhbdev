@@ -50,3 +50,27 @@ cli_py_test(
         "//factory/cli/tests:conftest",
     ],
 )
+
+cli_py_test(
+    name = "test_arm",
+    srcs = ["test_arm.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/build_launch:arm",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_outcome",
+    srcs = ["test_outcome.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/build_launch:arm",
+        "//factory/cli/src/tbhbdev/build_launch:ledger",
+        "//factory/cli/src/tbhbdev/build_launch:outcome",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

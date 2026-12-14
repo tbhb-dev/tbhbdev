@@ -7,9 +7,9 @@ if TYPE_CHECKING:
 
 
 import pytest
-from fake_tool import write_fake
 
 from tbhbdev.install.git import prek
+from tbhbdev.testing.fixtures.fake_tool import write_fake
 
 
 def test_find_prek_at_the_checkout_pin(

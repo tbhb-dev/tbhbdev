@@ -5,9 +5,10 @@
 
 from typing import TYPE_CHECKING
 
-from fake_tool import PR_ORIGIN as ORIGIN
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import World, branch_cases, gh_argvs, run_main
+
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
 
 if TYPE_CHECKING:
     import pytest

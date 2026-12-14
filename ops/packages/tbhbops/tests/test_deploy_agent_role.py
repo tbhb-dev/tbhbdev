@@ -109,6 +109,21 @@ def test_a_component_without_a_default_requires_a_check_except_the_database() ->
     assert all(templar.evaluate_expression(check) for check in checks)
 
 
+@pytest.mark.parametrize("check", [None, "https://factory.example/bff/ios/v1/version"])
+def test_ios_deploy_config_has_a_version_check(check: str | None) -> None:
+    ios = {"app": "bff-ios"}
+    if check is not None:
+        ios["check"] = check
+    components = {**COMPONENTS, "bff-ios": ios}
+    templar = _templar(**ROLE_VARS, deploy_agent_components=components)
+    config = json.loads(_render("config.json.j2", deploy_agent_components=components))
+    assert config["checks"]["bff-ios"] == (
+        check or "http://127.0.0.1:18084/bff/ios/v1/version"
+    )
+    checks = MAIN[0]["ansible.builtin.assert"]["that"]
+    assert all(templar.evaluate_expression(expr) for expr in checks)
+
+
 @pytest.mark.parametrize("name", sorted(COMPONENTS))
 def test_each_component_names_an_app_with_a_compose_file(name: str) -> None:
     app = COMPONENTS[name]["app"]

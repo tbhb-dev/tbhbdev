@@ -26,7 +26,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/install:go_asset",
         "//factory/cli/src/tbhbdev/install:next_binary",
         "//factory/cli/src/tbhbdev/testing/builders:install_world",
-        "//factory/cli/tests:fake_tool",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "@cli_pip//pytest",
     ],
 )
@@ -232,8 +232,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install:check_tools",
         "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
 )

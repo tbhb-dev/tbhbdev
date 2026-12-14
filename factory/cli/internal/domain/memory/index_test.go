@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/memory"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/pendingnote"
 )
 
 const (
@@ -21,14 +22,14 @@ const (
 // fixture is a store held in memory: every file, and the records that are pending.
 type fixture struct {
 	entries []memory.Entry
-	pending []memory.Pending
+	pending []pendingnote.Pending
 }
 
 func (f *fixture) Entries(context.Context) ([]memory.Entry, error) {
 	return f.entries, nil
 }
 
-func (f *fixture) Pending(context.Context) ([]memory.Pending, error) {
+func (f *fixture) Pending(context.Context) ([]pendingnote.Pending, error) {
 	return f.pending, nil
 }
 
@@ -83,9 +84,9 @@ func TestClaudeListsPendingRecordsOfTheSelectedLayers(t *testing.T) {
 	t.Parallel()
 
 	store := newFixture()
-	inScope := memory.Pending{Action: memory.Create, Path: "project/alpha/new.md", Body: text}
-	other := memory.Pending{Action: memory.Delete, Path: "project/beta/notes.md", Body: ""}
-	store.pending = []memory.Pending{inScope, other}
+	inScope := pendingnote.Pending{Action: pendingnote.Create, Path: "project/alpha/new.md", Body: text}
+	other := pendingnote.Pending{Action: pendingnote.Delete, Path: "project/beta/notes.md", Body: ""}
+	store.pending = []pendingnote.Pending{inScope, other}
 
 	files := index(t, store, memory.Target{
 		Harness: memory.Claude, Role: "", Project: alpha, Account: false, Public: false,
@@ -103,8 +104,8 @@ func TestClaudeMovesPendingLinesOverTheCapToPendingFile(t *testing.T) {
 	store := newFixture()
 
 	for i := range 45 {
-		store.pending = append(store.pending, memory.Pending{
-			Action: memory.Create, Path: fmt.Sprintf("project/alpha/n%02d.md", i), Body: text,
+		store.pending = append(store.pending, pendingnote.Pending{
+			Action: pendingnote.Create, Path: fmt.Sprintf("project/alpha/n%02d.md", i), Body: text,
 		})
 	}
 
@@ -126,7 +127,7 @@ func TestPublicTargetListsOnlyPublicMemoriesAndNoPending(t *testing.T) {
 	t.Parallel()
 
 	store := newFixture()
-	store.pending = []memory.Pending{{Action: memory.Create, Path: "project/alpha/new.md", Body: text}}
+	store.pending = []pendingnote.Pending{{Action: pendingnote.Create, Path: "project/alpha/new.md", Body: text}}
 
 	files := index(t, store, memory.Target{
 		Harness: memory.Claude, Role: "", Project: alpha, Account: false, Public: true,

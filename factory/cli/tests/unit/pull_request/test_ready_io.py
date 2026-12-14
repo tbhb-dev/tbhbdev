@@ -6,7 +6,6 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import PR_ORIGIN as ORIGIN
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import (
     World,
@@ -14,6 +13,8 @@ from unit.pull_request.pr_test_support import (
     ready_cases,
     run_main,
 )
+
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
 
 if TYPE_CHECKING:
     from pathlib import Path

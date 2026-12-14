@@ -85,3 +85,48 @@ if [[ $upload == *'bazel-bin'* ]]; then
   echo 'FAIL: "Upload the binary and its checksum" must not read from bazel-bin' >&2
   exit 1
 fi
+
+# The metrics component keeps its release tags under factory/github-metrics
+# while its source is factory/metrics. The image job must look up the release
+# tag of the former, build the latter, and upload release-image.json for the
+# github-metrics image and Compose file.
+if ! grep -Eq '^        service: \[.*\bmetrics\b.*\]$' "$workflow"; then
+  echo 'FAIL: the image matrix must include metrics' >&2
+  exit 1
+fi
+# Print the lines of a job-level env key, including the folded lines after it.
+env_line() {
+  awk -v key="      $1:" 'index($0, key) == 1 { print; if ($0 ~ />-$/) { while ((getline line) > 0 && line ~ /^        /) print line } exit }' "$workflow"
+}
+component_line=$(env_line COMPONENT)
+repository_line=$(env_line REPOSITORY)
+compose_line=$(env_line COMPOSE)
+# shellcheck disable=SC2016 # Match the literal workflow source.
+component_expr="matrix.service == 'metrics' && 'github-metrics'"
+if [[ $component_line != *"$component_expr"* ]]; then
+  echo 'FAIL: the metrics image job must look up its release tag under factory/github-metrics' >&2
+  exit 1
+fi
+# BUILD_DIR is the service name for metrics, so it builds factory/metrics.
+build_dir=$(awk '/^      BUILD_DIR: >-$/ { getline; print }' "$workflow")
+if [[ $build_dir != *"startsWith(matrix.service, 'bff-') && 'bff' || matrix.service"* ]]; then
+  echo 'FAIL: the metrics image must build from factory/metrics' >&2
+  exit 1
+fi
+if [[ $repository_line != *"matrix.service == 'metrics' && 'github-metrics'"* ||
+  $compose_line != *"matrix.service == 'metrics' && 'github-metrics'"* ]]; then
+  echo 'FAIL: the metrics image job must publish the github-metrics image and Compose file' >&2
+  exit 1
+fi
+release_job=$(awk '
+  /^  release:$/ { in_release = 1; next }
+  in_release && /^  [a-z]+:$/ { exit }
+  in_release { print }
+' "$workflow")
+release_job=${release_job//\\$'\n'/}
+# shellcheck disable=SC2016 # Match the literal workflow source.
+if ! grep -Eq 'name == github-metrics' <<<"$release_job" ||
+  ! grep -Eq 'release_component.sh "\$component" +--source factory/metrics "ops/apps/github-metrics/compose.yaml"' <<<"$release_job"; then
+  echo 'FAIL: the release job must tag factory/github-metrics from the factory/metrics source and the github-metrics Compose file' >&2
+  exit 1
+fi

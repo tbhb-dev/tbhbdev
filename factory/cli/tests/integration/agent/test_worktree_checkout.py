@@ -9,7 +9,6 @@ from unittest.mock import Mock
 lazy from types import ModuleType
 
 import pytest
-from fake_tool import pythonpath, write_fake
 
 from tbhbdev import secrets
 from tbhbdev.agent import (
@@ -36,6 +35,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
     run_request,
 )
+from tbhbdev.testing.fixtures.fake_tool import pythonpath, write_fake
 
 URL = "https://github.com/tbhb-dev/example-repo.git"
 

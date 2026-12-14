@@ -14,7 +14,6 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import preparation
 
 from tbhbdev.agent import process_group, push, rescue, runfiles
@@ -30,6 +29,16 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
     run_request,
+)
+
+# A stand-in for the host's private gitleaks config: it extends the committed
+# config and defines the canary rule that marks it as the private one, a
+# repository rule and a host rule. The tests plant "host-x" and "repo-x".
+POLICY = (
+    '[extend]\npath = ".gitleaks.toml"\n\n'
+    '[[rules]]\nid = "tbhb-private-canary"\nregex = "rescue-canary"\n\n'
+    '[[rules]]\nid = "private-repo-1"\nregex = "repo-x"\n\n'
+    '[[rules]]\nid = "tailnet-host-1"\nregex = "host-x"\n'
 )
 
 BRANCH = "agent/example"
@@ -78,10 +87,9 @@ def checkout(
 ) -> tuple[Path, str, Mock]:
     private = tmp_path / "private.toml"
     monkeypatch.setattr(rescue.secret_scan, "private_config", lambda: private)
-    policy = PRIVATE_CONFIG + RULES_BEYOND_ONE
     if change != "missing private config":
         canary = "test-rule" if change == "no private canary" else "tbhb-private-canary"
-        private.write_text(policy.replace("tbhb-private-canary", canary))
+        private.write_text(POLICY.replace("tbhb-private-canary", canary))
     workspace, _ = repository(tmp_path)
     origin = tmp_path / "origin"
     (workspace / ".gitleaks.toml").touch()
