@@ -6,20 +6,21 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import process_group, runfiles, transport
+from tbhbdev.agent import metadata, process_group, runfiles, transport
 from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.decisions.runfiles_names import END_FIELD_BYTES, END_FIELDS
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.driver.decisions.lifecycle import LOST_EXIT_CODE, answer_state, state
+from tbhbdev.agent.launch.decisions.metadata import Outcome, receipt_from_host
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.support import polling, ssh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from tbhbdev.agent.launch.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run, TerminalReceipt
     from tbhbdev.agent.model import Settings
 
 
@@ -294,4 +295,44 @@ def kill(settings: Settings, run: Run) -> int:
     elif action == "refuse":
         message = f"{run.name}: session still exists; return code left to run-host"
         raise Invalid(message)
+    return 0
+
+
+def _print_receipt(
+    run: Run, outcome: str, receipt: TerminalReceipt | None = None
+) -> None:
+    elapsed, end = run.elapsed, None if receipt is None else receipt.ended_at
+    print(
+        json.dumps(
+            {
+                "run_id": run.run_id,
+                "run": run.name,
+                "started_at": run.started,
+                "ended_at": None if end is None else end.isoformat(),
+                "outcome": outcome,
+                "cause": None if receipt is None else receipt.cause,
+                "exit_code": None if receipt is None else receipt.exit_code,
+                "elapsed_seconds": None if elapsed is None else elapsed.total_seconds(),
+            }
+        )
+    )
+
+
+def collect(settings: Settings, run: Run) -> int:
+    if run.run_id is None:
+        msg = f"{run.name}: run record has no run_id"
+        raise Invalid(msg)
+    try:
+        r = transport.read(settings, run.host, (run.name, run.owner), terminal=True)
+    except ssh.TransportError:
+        _print_receipt(run, Outcome.UNKNOWN.value)
+        return 1
+    got = receipt_from_host(
+        run.run_id, r.text, exit_code=r.exit_code, session=r.session
+    )
+    if got is None:
+        _print_receipt(run, "running")
+        return 1
+    run.receipt = metadata.append_receipt(got)
+    _print_receipt(run, run.terminal_outcome.value, run.receipt)
     return 0

@@ -124,6 +124,7 @@ class FindingRefusal(SystemExit):
     kind = "finding"
 
     def __init__(self, what: str, found: list[tuple[int, str]]) -> None:
+        self.findings = tuple(found)
         self.lines = tuple(line for line, _ in found)
         self.locations = "; ".join(
             f"rule {rule} on line {line}" for line, rule in found

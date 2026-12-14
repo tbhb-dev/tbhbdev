@@ -55,7 +55,7 @@ def version(
         path = env.get("CLAUDE_CODE_EXECPATH")
         return PurePath(path).name if path else launched
     if key == "codex":
-        return env.get("CODEX_VERSION") or None
+        return env.get("CODEX_VERSION") or launched
     ls_version = env.get("ANTIGRAVITY_LS_VERSION")
     return ls_version.removeprefix("cli-") if ls_version else launched
 

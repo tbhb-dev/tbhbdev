@@ -105,6 +105,33 @@ def test_branch_trailers_skip_main_commits_merged_into_a_stacked_branch(
     assert pr_attribution.branch_trailers("stack") == [("Generated-by", GEN)]
 
 
+def test_branch_trailers_include_merge_commits_made_on_the_branch(
+    world: World,
+) -> None:
+    world.git("switch", "-q", "-c", "topic")
+    world.commit(f"one\n\nGenerated-by: {GEN}")
+    world.git("switch", "-q", "main")
+    world.commit(f"landed\n\nGenerated-by: {OTHER}")
+    world.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    world.git("switch", "-q", "topic")
+    rescue_trailer = (
+        "LLM effort=high;harness=codex;model=openai:gpt-6.2-sol;"
+        "run=sha-256-64:1234567890abcdef;surface=exec"
+    )
+    world.git(
+        "merge",
+        "-q",
+        "--no-ff",
+        "-m",
+        f"chore(agent): rescue\n\nGenerated-by: {rescue_trailer}",
+        "main",
+    )
+    assert pr_attribution.branch_trailers("main") == [
+        ("Generated-by", GEN),
+        ("Generated-by", rescue_trailer),
+    ]
+
+
 def test_branch_trailers_prefer_the_remote_base(world: World) -> None:
     world.commit(f"upstream\n\nGenerated-by: {OTHER}")
     world.git("update-ref", "refs/remotes/origin/main", "HEAD")

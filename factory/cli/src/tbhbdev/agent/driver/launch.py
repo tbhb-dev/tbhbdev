@@ -125,15 +125,15 @@ def prepare(
         ref=args.ref,
     )
     usage.check_launch_usage(run)
+    run_id = str(uuid7())
     result = Run(
         args.name,
         host,
         run,
-        datetime.now(UTC).isoformat(),
+        (datetime.now(UTC).isoformat(), run_id),
         secrets.token_hex(16),
     )
-    result.run_id = str(uuid7())
-    result.run_slug = run_slug(args.name, result.run_id)
+    result.run_slug = run_slug(args.name, run_id)
     result.launched_by = launched_by
     result.ignore_limits = args.ignore_limits
     return result
