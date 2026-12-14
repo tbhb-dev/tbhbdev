@@ -44,7 +44,7 @@ Status values: `delivered` has a binary test, `package` has Go code and package 
 | `pr create`, `edit`, `title` | package | `factory/cli/internal/cmd/pr` tests. |
 | `review reply`, `dismiss` | package | `factory/cli/internal/cmd/review` tests. |
 | `merge message` | package | `factory/cli/internal/cmd/merge` tests. |
-| `release draft` | package | `factory/cli/internal/cmd/releasehttps` tests. Runs in `tbhbdev-next-release-ci` only. |
+| `release draft` | package | the HTTP tests under `factory/cli/internal/cmd`. Runs in `tbhbdev-next-release-ci` only. |
 
 ### Wave 2: hooks and guards
 
@@ -77,7 +77,7 @@ Every gap is one build: a command or a group that shares one Python module, with
 | Wave 0 `guard memory` | Add the binary script for each of `claude`, `codex` and `antigravity`. | None. | The harness hook configuration written by `tbhbdev install`. |
 | Wave 1 registration | Register one of `issue`, `pr`, `review`, `merge message` in the binary per build, with its binary script. | The Go package already exists. The command needs the GitHub client and repository reader contract in [GitHub read commands](gh-read-commands.md). | The agent and the pull request tooling that call `tbhbdev pr` and `tbhbdev issue` today. |
 | Wave 1 `release draft` | Register in `tbhbdev-next` or keep the CI binary as the retained form, and record which. | Decision on the retained form. | The CI release job. |
-| Wave 2 guards | One guard per build, each with a hook-payload script like `hook.txtar`. | `hookio` support for the harness payload, and Wave 0 `guard memory` delivered first. | The harness hook entry for that guard. |
+| Wave 2 guards | One guard per build, each with a hook-payload script like `hook.txtar`. | hook I/O support for the harness payload, and Wave 0 `guard memory` delivered first. | The harness hook entry for that guard. |
 | Wave 2 `identity`, `verify-range` | One command per build. | Commit trailer rules ported to a domain package. | The Git hooks and CI that call them. |
 | Wave 3 agent and host | One command per build. | The Python state directory and config readers have Go equivalents. `gh-shim`, `agent-env` and `quota-protocol` also retire the quota bridge in [Risks and technical debt](../../../../docs/architecture/cli/11-risks-and-technical-debt.md). | The operator for `host` and `install`, and the harness for `agent` and `brief`. |
 | Wave 4 tools | One tool per build. | The configuration loader and secret access from `factory/cli/internal`. | The operator or CI job that runs the tool. |
