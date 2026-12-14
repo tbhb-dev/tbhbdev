@@ -1,6 +1,7 @@
 """Patch selected fields and sections of an existing GitHub issue."""
 
 from dataclasses import dataclass
+from io import StringIO
 from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
@@ -38,21 +39,20 @@ def _item_names(items: object, key: str) -> list[str]:
 def _patch_sections(
     prose: str, sections: Mapping[str, str], *, clear_preamble: bool = False
 ) -> str:
-    lines = prose.splitlines()
+    lines = StringIO(prose, newline="").readlines()
     tokens = MarkdownIt("commonmark").parse(prose)
-    headings = [
-        (cast("list[int]", token.map)[0], tokens[index + 1].content.casefold())
-        for index, token in enumerate(tokens)
-        if (token.type, token.markup, token.level) == ("heading_open", "##", 0)
-    ]
-    headings.append((len(lines), ""))
-    if not sections and headings[0][0] == 0:
-        return prose
+    headings: list[tuple[int, int, str]] = []
+    for index, token in enumerate(tokens):
+        if (token.type, token.tag, token.level) == ("heading_open", "h2", 0):
+            start, end = cast("list[int]", token.map)
+            headings.append((start, end, tokens[index + 1].content.casefold()))
+    headings.append((len(lines), len(lines), ""))
     by_key = {
         name.strip().casefold(): (name.strip(), text) for name, text in sections.items()
     }
+    preamble = by_key.pop("preamble", None)
     matched: set[str] = set()
-    for (start, key), (end, _) in reversed(list(pairwise(headings))):
+    for (start, heading_end, key), (end, _, _) in reversed(list(pairwise(headings))):
         if key not in by_key:
             continue
         matched.add(key)
@@ -60,10 +60,17 @@ def _patch_sections(
         if not text.strip():
             del lines[start:end]
             continue
-        lines[start + 1 : end] = ["", text, ""]
-    if clear_preamble:
-        del lines[: headings[0][0]]
-    blocks = ["\n".join(lines).rstrip("\r\n")]
+        heading = "".join(lines[start:heading_end]).rstrip("\r\n")
+        lines[start:end] = [f"{heading}\n\n{text}\n\n"]
+    if preamble or clear_preamble:
+        end = headings[0][0]
+        text = preamble[1].strip("\r\n") if preamble else ""
+        separator = "\n\n" if end < len(lines) else "\n"
+        lines[:end] = [text + separator] if text.strip() else []
+    body = "".join(lines)
+    if not by_key:
+        return body
+    blocks = [body.rstrip("\r\n")]
     blocks.extend(
         f"## {name}\n\n{text.strip()}"
         for key, (name, text) in by_key.items()
