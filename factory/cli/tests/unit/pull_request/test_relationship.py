@@ -146,3 +146,13 @@ def test_single_blocker_refusal_frees_the_issue_for_a_corrected_link(
     boundary.failing = {}
     argv[-1] = "example/other#8"
     assert run(argv) == 0
+
+
+def test_single_blocker_client_rejection_frees_the_issue_for_a_corrected_link(
+    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+) -> None:
+    boundary.failing = {"POST": RuntimeError("GitHub refused the write")}
+    argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
+    assert run([*argv, "--request-id", "single"]) == 1
+    assert capsys.readouterr().err == "GitHub refused the write\n"
+    assert IssueJournal().receipt("single") is None
