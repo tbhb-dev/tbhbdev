@@ -19,4 +19,4 @@ The factory API gives callers a way to identify the running build and gives oper
 | Operators | Start the service, probe it, and drain active requests when it stops. |
 | Maintainers | Keep routes and response types in sync with the contract. |
 
-[Service README](../../../api/README.md) · [OpenAPI contract](../../../api/openapi/api.yaml)
+[Service README](../../../factory/api/README.md) · [OpenAPI contract](../../../factory/api/openapi/api.yaml)

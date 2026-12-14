@@ -15,4 +15,4 @@ Generate the router and typed server interface from the OpenAPI contract. The HT
 
 Use the same executable for serving and for probing the configured listener. Each invocation runs one command. The probe checks the listener through HTTP.
 
-[Server generation](../../../api/openapi/BUILD.bazel) · [HTTP adapter](../../../api/internal/adapters/httpin/httpin.go) · [Probe adapter](../../../api/internal/adapters/healthprobe/healthprobe.go)
+[Server generation](../../../factory/api/openapi/BUILD.bazel) · [HTTP adapter](../../../factory/api/internal/adapters/httpin/httpin.go) · [Probe adapter](../../../factory/api/internal/adapters/healthprobe/healthprobe.go)
