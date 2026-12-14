@@ -162,9 +162,7 @@ func (s *State) RecordRepeat(rep JudgeRepeat) error {
 		return err
 	}
 
-	rIdx := slices.IndexFunc(s.Runs, func(run Run) bool {
-		return run.RunID == rep.RunID && run.AssignmentID == rep.AssignmentID
-	})
+	rIdx := runIndex(s.Runs, rep.RunID, rep.AssignmentID)
 	if rIdx < 0 {
 		return fmt.Errorf("%w: %q", ErrUnknownRun, rep.RunID)
 	}
@@ -285,15 +283,14 @@ func (s *State) verifyLinks() error {
 	}
 
 	for _, run := range s.Runs {
-		if _, err = s.requireFrozenAssignment(run.AssignmentID); err != nil {
+		_, err = s.requireFrozenAssignment(run.AssignmentID)
+		if err != nil {
 			return fmt.Errorf("%w: run %q: %w", ErrMismatch, run.RunID, err)
 		}
 	}
 
 	for _, rep := range s.JudgeRepeats {
-		if !slices.ContainsFunc(s.Runs, func(run Run) bool {
-			return run.RunID == rep.RunID && run.AssignmentID == rep.AssignmentID
-		}) {
+		if runIndex(s.Runs, rep.RunID, rep.AssignmentID) < 0 {
 			return fmt.Errorf("%w: repeat for run %q", ErrMismatch, rep.RunID)
 		}
 	}
@@ -315,6 +312,12 @@ func (s *State) requireFrozenAssignment(assignID string) (Assignment, error) {
 	return Assignment{}, fmt.Errorf("%w: %q", ErrUnknownAssignment, assignID)
 }
 
+func runIndex(runs []Run, runID, assignID string) int {
+	return slices.IndexFunc(runs, func(run Run) bool {
+		return run.RunID == runID && run.AssignmentID == assignID
+	})
+}
+
 func verdictFor(run Run, repeats []JudgeRepeat, cal Calibration) (Verdict, bool) {
 	var total float64
 
@@ -328,7 +331,7 @@ func verdictFor(run Run, repeats []JudgeRepeat, cal Calibration) (Verdict, bool)
 	}
 
 	if run.Status != RunCompleted || count != cal.Repeats {
-		return Verdict{}, false
+		return Verdict{AssignmentID: "", RunID: "", MeanScore: 0, Passed: false}, false
 	}
 
 	mean := total / float64(count)
