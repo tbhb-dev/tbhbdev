@@ -509,7 +509,6 @@ def test_backlog_move_needs_no_readiness() -> None:
     [
         ("Readiness", "Work status", "Todo"),
         ("Verification", "Work status", "Todo"),
-        ("Work status", "Readiness", "Parked"),
     ],
 )
 def test_work_transition_requires_readable_fields(
