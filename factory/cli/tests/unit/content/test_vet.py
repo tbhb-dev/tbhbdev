@@ -479,18 +479,18 @@ def test_a_filed_irreversible_change_passes_the_live_check_without_rollback() ->
         assert [(f.path, f.message) for f in result.refusals] == []
 
 
-def test_a_filed_recurring_problem_without_recurrence_fails_the_live_check() -> None:
-    title = "Nightly sync drops rows when the queue backs up"
-    for name, refused in (
-        ("recurring.valid", False),
-        ("recurrence-missing.invalid", True),
-    ):
-        text = (TESTDATA / "problem" / f"{name}.md").read_text(encoding="utf-8")
-        result = issue_check.lint_draft(
-            text, "problem", SCHEMAS, title=title, check_metadata=False
-        )
-        paths = [f.path for f in result.refusals]
-        assert ("blocks.recurrence.visible" in paths) is refused
+@pytest.mark.parametrize(
+    ("name", "refused"),
+    [("recurring.valid", False), ("recurrence-missing.invalid", True)],
+)
+def test_a_filed_recurring_problem_keeps_its_recurrence_rule(
+    name: str, refused: bool
+) -> None:
+    text = (TESTDATA / "problem" / f"{name}.md").read_text(encoding="utf-8")
+    result = issue_check.lint_draft(
+        text, "problem", SCHEMAS, title="Nightly sync drops rows", check_metadata=False
+    )
+    assert ("blocks.recurrence.visible" in [f.path for f in result.refusals]) is refused
 
 
 def test_a_retitled_chore_fails_on_its_title_not_its_retained_heading() -> None:
