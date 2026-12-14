@@ -5,6 +5,7 @@ lazy from pathlib import Path
 from tbhbdev.agent import gh_refresh
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.agent.sandbox_policy import stubs
 from tbhbdev.agent.worktree import git as worktree_git
 
 
@@ -36,10 +37,12 @@ def clone_run(mirror: Path, workspace: Path, url: str, profile: Profile) -> None
 
 def prepare_git(workspace: Path) -> None:
     directory = workspace / ".git"
+    exclude = stubs.exclude_text()
     for name, content in (
         ("config.worktree", ""),
-        ("info", None),
-        ("modules", None),
+        ("info", {"exclude"}),
+        ("info/exclude", exclude),
+        ("modules", set()),
         ("commondir", ".\n"),
     ):
         entry = directory / name
@@ -47,10 +50,13 @@ def prepare_git(workspace: Path) -> None:
             message = f"unexpected git metadata: {name}"
             raise Invalid(message)
         match content:
-            case None:
+            case set() as allowed:
                 if not entry.exists():
                     entry.mkdir()
-                valid = entry.is_dir() and next(entry.iterdir(), None) is None
+                valid = (
+                    entry.is_dir()
+                    and {child.name for child in entry.iterdir()} <= allowed
+                )
             case _:
                 if not entry.exists():
                     entry.write_text(content)
