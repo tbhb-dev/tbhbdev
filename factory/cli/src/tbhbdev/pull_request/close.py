@@ -315,6 +315,15 @@ def issue_ref(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
     return content.IssueRef(owner, name, number)
 
 
+def issue_number(text: str) -> int:
+    """A positive issue number, written N or #N."""
+    digits = text.removeprefix("#")
+    if not digits.isdecimal() or int(digits) < 1:
+        message = "expected N or #N"
+        raise argparse.ArgumentTypeError(message)
+    return int(digits)
+
+
 def issue_repository(text: str) -> str:
     if not pr_metadata.NAME_WITH_OWNER.fullmatch(text):
         message = "expected owner/repo"
@@ -459,7 +468,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
             dest="verb", required=True
         )
         closing = one.add_parser("close")
-        closing.add_argument("number", type=int)
+        closing.add_argument("number", type=issue_number if kind == "issue" else int)
         closing.add_argument("--dry-run", action="store_true")
         closing.add_argument(
             "--worker-workflow",
@@ -474,6 +483,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
         else:
             closing.add_argument("--reason", required=True, choices=sorted(REASONS))
             closing.add_argument("--comment", type=non_blank)
+            closing.add_argument("--repo", type=issue_repository, metavar="OWNER/REPO")
             issue_link.add_arguments(one.add_parser)
     return parser
 
@@ -489,7 +499,7 @@ def main(
         return write_relationship(args)
     env = os.environ if env is None else env
     line = closer(env, args.worker_workflow)
-    repo = pr_repository.origin_repository()
+    repo = getattr(args, "repo", None) or pr_repository.origin_repository()
     if args.kind == "pr":
         data = view("pr", args.number, repo)
         text = close_comment(args.reason, opener_note(data, env), line, repo)
