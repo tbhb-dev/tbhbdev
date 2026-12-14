@@ -486,9 +486,9 @@ passwordless
 pathmap
 pathspecs
 PDEATHSIG
+pendingstore
 percentunit
 perfsprint
-pendingstore
 permitrootlogin
 pflag
 pgbackrest
