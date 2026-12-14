@@ -44,7 +44,8 @@ argument_specs:
         required: true
         description: >-
           Every component the lock contains, by name. Each has app, the directory under ops/apps
-          whose compose.yaml it runs, and check, its HTTP version check URL. The db component has no check.
+          whose compose.yaml it runs, and check, its HTTP version check URL. The bff-ios app defaults
+          to its loopback version endpoint. The db component has no check.
       deploy_agent_secrets:
         type: dict
         required: false
