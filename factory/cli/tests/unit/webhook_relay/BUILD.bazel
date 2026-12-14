@@ -22,5 +22,8 @@ cli_py_test(
     name = "test_relay",
     srcs = ["test_relay.py"],
     imports = ["../.."],
-    deps = ["//factory/cli/src/tbhbdev/webhook_relay:relay"],
+    deps = [
+        "//factory/cli/src/tbhbdev/webhook_relay:relay",
+        "@cli_pip//pytest",
+    ],
 )
