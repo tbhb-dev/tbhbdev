@@ -41,6 +41,7 @@ upload() {
   total=$((total + size))
   aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
     "${file}.age" "s3://${bucket}/dumps/${stamp}/${name}.age"
+  printf '%s.age\n' "${name}" >>"${work}/COMPLETE"
 }
 
 docker exec "${container}" pg_dumpall -U postgres --roles-only >"${work}/roles.sql"
@@ -53,3 +54,7 @@ for database in ${databases}; do
     >"${work}/${database}.dump"
   upload "${database}.dump"
 done
+
+# Publish the manifest last. A failed run must leave no completion marker.
+aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
+  "${work}/COMPLETE" "s3://${bucket}/dumps/${stamp}/COMPLETE"
