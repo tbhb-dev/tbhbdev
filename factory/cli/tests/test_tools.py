@@ -20,7 +20,7 @@ from tbhbdev import cli
 from tbhbdev import command as registry
 from tbhbdev.agent import command as agent
 from tbhbdev.agent import run_stop_hook, ssh_serve
-from tbhbdev.build_launch import brief
+from tbhbdev.build_launch import brief, ledger
 from tbhbdev.gh_app import command as gh_app_command
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.identity import dispatcher as identity_dispatcher
@@ -105,6 +105,7 @@ def test_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ("agent", agent, ["status", "sample"], "direct"),
         ("brief", brief, ["new", "demo"], "direct"),
+        ("build-ledger", ledger, ["join"], "direct"),
         ("gh-app", gh_app_command, ["--help"], "positional"),
         ("guard-agent-model", guard_agent_model, [], "hook"),
         ("guard-gh-config-dir", guard_gh_config_dir, [], "hook"),

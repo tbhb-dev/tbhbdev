@@ -1,6 +1,11 @@
 """Exercise the nightly join of build records and pull request data."""
 
-from tbhbdev.build_launch import arm, outcome
+import json
+lazy from pathlib import Path
+
+lazy import pytest
+
+from tbhbdev.build_launch import arm, ledger, outcome
 
 REPO = "o/r"
 
@@ -48,3 +53,35 @@ def test_a_row_of_a_build_no_longer_listed_stays_in_the_ledger() -> None:
 def test_lines_are_one_json_object_per_row() -> None:
     rows = outcome.join([build("r1", "b1"), build("r2", "b2")], {}, ())
     assert len(outcome.lines(rows).splitlines()) == 2
+
+
+def test_start_records_the_build_and_prints_its_arm(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    builds = tmp_path / "builds.jsonl"
+    argv = ["start", "k#1", "r1", "--branch", "b1", "--repo", REPO]
+    assert ledger.main([*argv, "--builds", str(builds)], "build-ledger") == 0
+    assert ledger.main([*argv, "--builds", str(builds), "--ran", "codex"], "p") == 0
+    first, second = ledger.read_builds(builds)
+    assert capsys.readouterr().out.split() == [first.ran_arm, "codex"]
+    assert first.assigned_arm == first.ran_arm == arm.assign("k#1")
+    assert (second.assigned_arm, second.ran_arm) == (first.assigned_arm, "codex")
+
+
+def test_join_writes_one_ledger_row_per_build_and_updates_it_the_next_night(
+    tmp_path: Path,
+) -> None:
+    builds = tmp_path / "builds.jsonl"
+    builds.write_text(build("r1", "b1").to_json() + "\n")
+    pulls = tmp_path / "pulls.json"
+    ledger_file = tmp_path / "ledger.jsonl"
+    argv = ["join", "--builds", str(builds), "--ledger", str(ledger_file)]
+    pulls.write_text("[]")
+    assert ledger.main([*argv, "--pulls", str(pulls)], "build-ledger") == 0
+    (row,) = ledger.read_ledger(ledger_file)
+    assert row.pr_state == "none"
+    pull = {"repo": REPO, "branch": "b1", "state": "merged", "fix_rounds": 1}
+    pulls.write_text(json.dumps([{**pull, "reviews": [["BLOCK", "NIT"]]}]))
+    assert ledger.main([*argv, "--pulls", str(pulls)], "build-ledger") == 0
+    (row,) = ledger.read_ledger(ledger_file)
+    assert (row.pr_state, row.fix_rounds, row.block_findings) == ("merged", 1, 1)

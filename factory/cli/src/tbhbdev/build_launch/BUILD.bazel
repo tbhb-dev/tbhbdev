@@ -62,3 +62,14 @@ cli_py_library(
     pyi_deps = [":arm"],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "ledger",
+    srcs = ["ledger.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":arm",
+        ":outcome",
+    ],
+)
