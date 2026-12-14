@@ -598,6 +598,18 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_close_number",
+    srcs = ["test_close_number.py"],
+    imports = ["../.."],
+    deps = [
+        ":test_close",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_issue_creation",
     srcs = ["test_issue_creation.py"],
     imports = ["../.."],
