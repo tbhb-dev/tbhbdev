@@ -422,6 +422,15 @@ def test_a_posted_plan_body_passes_the_live_check_with_or_without_its_heading() 
         assert result.refusals == ()
 
 
+def test_a_retitled_plan_passes_the_live_check_without_its_old_heading() -> None:
+    text = (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
+    _, body = parse_frontmatter(text)
+    result = issue_check.lint_draft(
+        body, "plan", SCHEMAS, title="Sequence the revised report rollout"
+    )
+    assert result.refusals == ()
+
+
 def test_a_plan_with_only_relates_to_frontmatter_passes_the_live_check() -> None:
     text = (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
     _, body = parse_frontmatter(text)

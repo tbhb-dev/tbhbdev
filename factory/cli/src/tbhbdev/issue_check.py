@@ -29,6 +29,7 @@ _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
 # The issues app writes Initiative through Task issues only.
 APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 _HELD_READINESS = frozenset({"Parked", "Needs info"})
+_LEADING_H1 = re.compile(r"\s*# [^\n]*(?:\n\s*|$)")
 _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 _RECEIPT_MARKER_LINES = re.compile(
     r"^<!-- tbhbdev-[a-z]+(?:-[a-z]+)*:[0-9A-Za-z_-]+ -->[ \t]*\n?",
@@ -66,9 +67,10 @@ def lint_draft(
         body = "".join(lines[:-footer_lines]).rstrip()
     if title is not None:
         title_line = f"# {' '.join(title.splitlines()).strip()}"
-        first_line = body.lstrip().partition("\n")[0].strip()
-        if " ".join(first_line.split()) != " ".join(title_line.split()):
-            body = f"{title_line}\n\n{body}"
+        # The GitHub title is current: it replaces a retained draft heading,
+        # which a retitle leaves stale, so the body keeps exactly one H1.
+        heading = _LEADING_H1.match(body)
+        body = f"{title_line}\n\n{body[heading.end() :] if heading else body}"
     return vet.lint(body, kind, schemas, metadata=metadata if check_metadata else None)
 
 

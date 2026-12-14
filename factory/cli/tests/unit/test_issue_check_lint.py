@@ -68,4 +68,4 @@ def test_run_accepts_published_titled_change_issue(
 
     body = prose.replace(f"# {title}", "# Different heading")
     assert issue_check.run("o/r#1", json_output=True) == 0
-    assert spy.call_args.args[0] == f"# {title}\n\n{body}"
+    assert spy.call_args.args[0] == prose

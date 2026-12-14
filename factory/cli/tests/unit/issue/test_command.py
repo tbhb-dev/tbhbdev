@@ -399,7 +399,7 @@ def test_lint_checks_a_filed_issue_under_its_current_title(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert cli.main(["issue", "lint", "o/r#7"]) == 0
-    assert calls[0][0] == f"# Ship it\n\n{body}"
+    assert calls[0][0] == "# Ship it\n\nShip it."
 
 
 def test_lint_needs_a_type_and_a_readable_source(
