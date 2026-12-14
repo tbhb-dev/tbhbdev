@@ -12,11 +12,11 @@ status: draft
 
 ## The install
 
-The role refuses `root` and `tony`. It reads the home directory of `codex_acp_account` from the host account database and skips hosts where the account doesn't exist yet.
+This role refuses `root` and `tony`. It reads the home directory of `codex_acp_account` from the host account database and skips hosts where the account doesn't exist yet.
 
-Tasks run as the account with `become_user`. The role checks for `npm` on `codex_acp_path` and downloads the pinned tarball from `codex_acp_tarball_url` against the `sha512` digest in `codex_acp_integrity`. It then runs `npm install --omit=dev --ignore-scripts` into `~/.local/share/codex-acp/<version>/`. After installation, `<binary> --version` must match `@agentclientprotocol/codex-acp <version>`.
+Tasks run as the account with `become_user`. After checking for `npm` on `codex_acp_path`, Ansible downloads the pinned tarball from `codex_acp_tarball_url` against the `sha512` digest in `codex_acp_integrity`. Next, it runs `npm install --omit=dev --ignore-scripts` into `~/.local/share/codex-acp/<version>/`. Verification requires `<binary> --version` to match `@agentclientprotocol/codex-acp <version>`.
 
-The role leaves older versions in place. When `codex_acp_activate` is `true`, it points `~/.local/bin/codex-acp` at the installed version. Pointing that symlink back at an older version directory rolls back without re-downloading.
+Older versions stay in place. When `codex_acp_activate` is `true`, `~/.local/bin/codex-acp` links to the installed version. Pointing that symlink back at an older version directory rolls back without re-downloading.
 
 ## Verification scope
 

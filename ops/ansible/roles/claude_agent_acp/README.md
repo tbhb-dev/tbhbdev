@@ -12,11 +12,11 @@ status: draft
 
 ## The install
 
-The role refuses `root` and `tony`. It reads the home directory of `claude_agent_acp_account` from the host account database and skips hosts where the account doesn't exist yet.
+This role refuses `root` and `tony`. It reads the home directory of `claude_agent_acp_account` from the host account database and skips hosts where the account doesn't exist yet.
 
-Tasks run as the account with `become_user`. The role checks for `npm` on `claude_agent_acp_path` and downloads the pinned tarball from `claude_agent_acp_tarball_url` against the `sha512` digest in `claude_agent_acp_integrity`. It then runs `npm install --omit=dev --ignore-scripts` into `~/.local/share/claude-agent-acp/<version>/`. After installation, `<binary> --version` must match `<version>`.
+Tasks run as the account with `become_user`. After checking for `npm` on `claude_agent_acp_path`, Ansible downloads the pinned tarball from `claude_agent_acp_tarball_url` against the `sha512` digest in `claude_agent_acp_integrity`. Next, it runs `npm install --omit=dev --ignore-scripts` into `~/.local/share/claude-agent-acp/<version>/`. Verification requires `<binary> --version` to match `<version>`.
 
-The role leaves older versions in place. When `claude_agent_acp_activate` is `true`, it points `~/.local/bin/claude-agent-acp` at the installed version. Pointing that symlink back at an older version directory rolls back without re-downloading.
+Older versions stay in place. When `claude_agent_acp_activate` is `true`, `~/.local/bin/claude-agent-acp` links to the installed version. Pointing that symlink back at an older version directory rolls back without re-downloading.
 
 ## Verification scope
 
