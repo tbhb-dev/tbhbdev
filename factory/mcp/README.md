@@ -26,7 +26,7 @@ The NATS consumer, the tools, the `awrel` import and `check_delivery` follow in 
 
 `internal/github` holds the GitHub subscription store, filter validation, durable consumer naming, and generic payload compaction for the `github` toolset.
 `Store.Subscribe` and `Store.Unsubscribe` manage per-session filters on event, action, repository, conclusion, name, and workflow path.
-`Compact` strips URL and metadata noise, reduces user and repository objects, and trims strings past 2 KiB on a character boundary.
+`Compact` drops URL and metadata fields while reducing user and repository objects. It trims strings past 2 KiB on a character boundary.
 The JetStream consumer, MCP tools, per-event keep-lists, and embedded JetStream test follow in a later change.
 
 Licensed under the [Apache License 2.0](../../LICENSE).
