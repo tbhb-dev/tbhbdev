@@ -12,6 +12,7 @@ from tbhbdev import cli
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content.model import Refused
+from tbhbdev.pull_request import close
 lazy from tbhbdev.support.json import Json
 
 
@@ -303,6 +304,19 @@ def test_link_reports_the_written_edge(
         "forward": forward,
         "reverse": reverse,
     }
+
+
+def test_link_writes_every_repeated_blocker(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write = Mock(return_value=None)
+    monkeypatch.setitem(close.RELATIONSHIP_WRITES, "block", write)
+    blockers = ["example/other#9", "example/other#11"]
+    argv = ["issue", "link", "example/demo#7", *(f"--blocked-by={b}" for b in blockers)]
+    assert cli.main(argv) == 0
+    assert [c.args[1].issue_id for c in write.call_args_list] == blockers
+    lines = capsys.readouterr().out.splitlines()
+    assert [json.loads(line)["target"] for line in lines] == blockers
 
 
 @pytest.mark.parametrize("remove", [False, True])

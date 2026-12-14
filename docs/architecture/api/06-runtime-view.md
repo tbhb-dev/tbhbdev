@@ -16,4 +16,4 @@ status: stable
 3. Run `healthcheck` in a separate process to send `GET /healthz`. For a wildcard listener, it uses loopback. It requires HTTP 200 within five seconds.
 4. On `SIGINT` or `SIGTERM`, the process cancels the service context. Readiness then returns false. Shutdown stops new connections and gives active requests up to five seconds to drain.
 
-[Signal setup](../../../api/cmd/tbhbdev-api/main.go) · [Server lifecycle](../../../api/internal/adapters/httpin/httpin.go) · [Probe adapter](../../../api/internal/adapters/healthprobe/healthprobe.go)
+[Signal setup](../../../factory/api/cmd/tbhbdev-api/main.go) · [Server lifecycle](../../../factory/api/internal/adapters/httpin/httpin.go) · [Probe adapter](../../../factory/api/internal/adapters/healthprobe/healthprobe.go)

@@ -396,36 +396,54 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--title", required=True)
     creating.add_argument("--body-file", required=True, type=Path, metavar="FILE")
     creating.add_argument("--label", action="append", default=[])
-    for flag in ("--parent", "--blocked-by"):
-        creating.add_argument(
-            flag, type=issue_link.local_reference, metavar=issue_link.REFERENCE
-        )
+    creating.add_argument(
+        "--parent", type=issue_link.local_reference, metavar=issue_link.REFERENCE
+    )
+    creating.add_argument(
+        "--blocked-by",
+        action="append",
+        default=[],
+        type=issue_link.local_reference,
+        metavar=issue_link.REFERENCE,
+        help="Repeat to record more blockers.",
+    )
     creating.add_argument("--reason", type=non_blank)
     creating.add_argument("--dry-run", action="store_true")
 
 
-def relationship_edge(
+def relationship_edges(
     args: argparse.Namespace,
-) -> tuple[str, tuple[str, int], tuple[str, int]]:
-    """Normalize the verb and direction of a relationship command."""
+) -> list[tuple[str, tuple[str, int], tuple[str, int]]]:
+    """Normalize the verb and direction of each edge a relationship command writes."""
     verb = args.verb
     first, second = args.first, args.second
     if args.blocking is not None:
         first, second = args.blocking, first
     if verb == "link" and args.parent is not None:
-        return "unlink-sub" if args.remove else "link-sub", args.parent, first
+        return [("unlink-sub" if args.remove else "link-sub", args.parent, first)]
     if verb == "link":
         if args.duplicate_of is not None:
-            return "duplicate", first, args.duplicate_of
+            return [("duplicate", first, args.duplicate_of)]
         verb = "unblock" if args.remove else "block"
-    return verb, first, second
+        return [(verb, first, blocker) for blocker in args.blockers]
+    return [(verb, first, second)]
 
 
 def write_relationship(args: argparse.Namespace) -> int:
-    """Send the relationship write to content."""
-    verb, first, second = relationship_edge(args)
-    repo = pr_repository.origin_repository() if not first[0] or not second[0] else ""
-    first_ref, second_ref = issue_ref(first, repo), issue_ref(second, repo)
+    """Send each relationship write to content."""
+    for verb, first, second in relationship_edges(args):
+        repo = pr_repository.origin_repository() if "" in (first[0], second[0]) else ""
+        refs = issue_ref(first, repo), issue_ref(second, repo)
+        if status := write_edge(args, verb, refs):
+            return status
+    return 0
+
+
+def write_edge(
+    args: argparse.Namespace, verb: str, refs: tuple[content.IssueRef, content.IssueRef]
+) -> int:
+    """Send one relationship write to content."""
+    first_ref, second_ref = refs
     try:
         if verb == "duplicate":
             edge = content.write_duplicate(

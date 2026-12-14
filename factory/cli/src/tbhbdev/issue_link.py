@@ -52,13 +52,18 @@ def add_arguments(add_parser: Callable[[str], argparse.ArgumentParser]) -> None:
         if verb == "link":
             direction.add_argument("--parent", metavar="PARENT", type=local_reference)
             direction.add_argument(
-                "--blocked-by", dest="second", metavar="BLOCKER", type=local_reference
+                "--blocked-by",
+                dest="blockers",
+                action="append",
+                metavar="BLOCKER",
+                type=local_reference,
+                help="Repeat to link more blockers.",
             )
             direction.add_argument(
                 "--duplicate-of", metavar="CANONICAL", type=local_reference
             )
             parser.add_argument("--remove", action="store_true")
-            parser.set_defaults(blocking=None)
+            parser.set_defaults(blocking=None, second=None)
         else:
             direction.add_argument(
                 "--by", "--blocked-by", dest="second", metavar="BLOCKER", type=reference
