@@ -20,7 +20,7 @@ The numbered pages follow arc42 and describe the health server, the GitHub intak
 The Structurizr model extends the shared factory workspace. Use the following command to render its context, container, and component views. Bazel prints the export directory, which contains the SVG and PNG diagrams.
 
 ```sh
-bazelisk build //factory/docs/architecture/events:architecture.renders
+bazelisk build //docs/architecture/events:architecture.renders
 ```
 
-[Events workspace](workspace.dsl) · [Factory workspace](../../../../docs/architecture/factory/workspace.dsl)
+[Events workspace](workspace.dsl) · [Factory workspace](../factory/workspace.dsl)

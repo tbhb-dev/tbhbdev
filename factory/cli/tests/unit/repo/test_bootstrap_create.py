@@ -20,6 +20,7 @@ from unit.repo.test_bootstrap import (
 
 import tbhbdev.repo.bootstrap as rb
 from tbhbdev.repo import settings as rs
+from tbhbdev.repo import settings_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -115,6 +116,30 @@ def test_create_dry_run_writes_nothing(
     )
     assert [c.method for c in fake.calls] == ["GET"]
     assert not (home / ".local").exists()
+
+
+def test_bootstrap_dry_run_uses_supplied_settings(
+    installed: Installed,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    installed.add("repo-settings", settings_plugin)
+    fake = gh_for(monkeypatch)
+    code, out, err = run(
+        capsys, "bootstrap", "--dry-run", "--create", "--private", REPO
+    )
+    assert (code, err) == (0, "")
+    assert out == (
+        f"would create {REPO} (private)\n"
+        "settings it would get:\n"
+        "allow_squash_merge: false\n"
+        "allow_merge_commit: true\n"
+        "allow_rebase_merge: false\n"
+        "delete_branch_on_merge: true\n"
+        "has_wiki: false\n"
+        "has_projects: false\n"
+    )
+    assert [c.method for c in fake.calls] == ["GET"]
 
 
 @pytest.mark.usefixtures("plugin")
