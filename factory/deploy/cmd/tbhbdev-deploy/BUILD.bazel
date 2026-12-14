@@ -14,12 +14,14 @@ go_library(
         "breakglass.go",
         "main.go",
         "promote.go",
+        "receipts.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/deploy/cmd/tbhbdev-deploy",
     visibility = ["//visibility:private"],
     deps = [
         "//factory/support/command",
         "//factory/support/errs",
+        "//factory/support/files",
         "//factory/support/output",
         "//factory/support/process",
         "//factory/support/telemetry",
@@ -39,6 +41,7 @@ go_test(
         "agent_internal_test.go",
         "breakglass_internal_test.go",
         "promote_internal_test.go",
+        "receipts_internal_test.go",
     ],
     embed = [":tbhbdev-deploy_lib"],
 )
