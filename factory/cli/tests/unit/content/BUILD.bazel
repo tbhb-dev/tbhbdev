@@ -38,6 +38,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/src/tbhbdev/testing/fakes:issue_create_cases",
+        "//factory/cli/src/tbhbdev/testing/fakes:native_status",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

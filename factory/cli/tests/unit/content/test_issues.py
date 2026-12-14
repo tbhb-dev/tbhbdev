@@ -2,7 +2,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import Protocol, cast
+from typing import Protocol, cast, override
 from unittest.mock import Mock
 lazy from collections.abc import Callable
 lazy from pathlib import Path
@@ -16,6 +16,7 @@ from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
 from tbhbdev.support.json import Json
 from tbhbdev.testing.fakes.issue_create_cases import RECOVERY_CASES, RecoveryClient
+from tbhbdev.testing.fakes.native_status import NativeStatusClient
 from tbhbdev.testing.files import read_jsonl
 
 pytestmark = pytest.mark.usefixtures("scans")
@@ -32,7 +33,7 @@ create_demo = partial(
 
 
 @dataclass
-class RecordingClient:
+class RecordingClient(NativeStatusClient):
     calls: list[Call] = field(default_factory=list)
     body: str | None = None
     visibility: str = "private"
@@ -61,7 +62,8 @@ class RecordingClient:
             **self.issues.get(path, {}),
         }
 
-    def graphql(self, query: str, variables: Json) -> Json:
+    @override
+    def other_graphql(self, query: str, variables: Json) -> Json:
         if query.startswith("query"):
             self.reads.append(query)
             return {
@@ -248,8 +250,9 @@ def test_close_issue(reason: str, comment: str | None, tmp_path: Path) -> None:
         *expected,
         ("PATCH", REF.path, payload),
         ("GET", REF.path, None),
+        ("GET", REF.path, None),
     ]
-    assert audit(tmp_path)[-1]["verb"] == "close_issue"
+    assert audit(tmp_path)[-2]["verb"] == "close_issue"
 
 
 JOURNALED_WRITES: dict[str, Callable[[cw.Client, str], object]] = {
@@ -536,7 +539,7 @@ def test_audit_caller(caller: str, tmp_path: Path) -> None:
     cw.add_comment(REF, "Comment", client=client, caller=caller)
     cw.close_issue(REF, "completed", comment="Done", client=client, caller=caller)
     cw.link_sub_issue(REF, CHILD, client=client, caller=caller)
-    assert len(audit(tmp_path)) == 7
+    assert len(audit(tmp_path)) == 8
     assert {entry["caller"] for entry in audit(tmp_path)} == {caller}
 
 
