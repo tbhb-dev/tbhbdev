@@ -140,11 +140,11 @@ def _release_rejected(
     after it instead of repeating it; resolving an endpoint is only a read. A
     refusal made before any write leaves the receipt for a retry too.
     """
-    receipt = ledger and request_id and ledger.receipt(request_id)
+    if ledger is None or request_id is None or isinstance(exc, content.Refused):
+        return
+    receipt = ledger.receipt(request_id)
     if (
         receipt
-        and ledger
-        and not isinstance(exc, content.Refused)
         and set(receipt.completed_steps) <= {"resolve_endpoint"}
         and rejected(exc)
     ):
