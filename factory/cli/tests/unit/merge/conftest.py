@@ -23,35 +23,17 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # A stand-in for the host's private gitleaks config: it extends the committed
-# config and defines the canary rule that marks it as the private one.
-PRIVATE_CONFIG = """[extend]
-path = ".gitleaks.toml"
-
-[[rules]]
-id = "tbhb-private-canary"
-description = "Test canary"
-regex = '''test-canary-[0-9a-f]{16}'''
-"""
-
-# One repository rule, which no scan keeps, and one host rule, which a scan of a
-# private repository drops.
-RULES_BEYOND_ONE = """
-[[rules]]
-id = "private-repo-1"
-regex = '''repo-x'''
-
-[[rules]]
-id = "tailnet-host-1"
-regex = '''host-x'''
-"""
-
-
-def write_private_config(home: Path, text: str = PRIVATE_CONFIG) -> Path:
-    """Write the private gitleaks config under HOME and return its path."""
-    path = home / ".config" / "gitleaks" / "private.toml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    return path
+# config, defines the canary rule that marks it as the private one and adds one
+# repository rule and one host rule.
+PRIVATE_RULES = {
+    "tbhb-private-canary": "merge-canary",
+    "private-repo-1": "merge-repo",
+    "tailnet-host-1": "merge-host",
+}
+POLICY = '[extend]\npath = ".gitleaks.toml"\n' + "".join(
+    f'\n[[rules]]\nid = "{name}"\nregex = "{regex}"\n'
+    for name, regex in PRIVATE_RULES.items()
+)
 
 
 def write_isolated_tool(script: Path, body: str) -> None:
@@ -91,7 +73,9 @@ def tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Tools:
     monkeypatch.chdir(repo)
     subprocess.run(["git", "init", "-q", "--template="], check=True)
     write_test_hooks(repo / ".git/hooks")
-    write_private_config(tmp_path, PRIVATE_CONFIG + RULES_BEYOND_ONE)
+    private = tmp_path / ".config" / "gitleaks"
+    private.mkdir(parents=True)
+    (private / "private.toml").write_text(POLICY)
     made = Tools(bin_dir)
     made.view()
     return made

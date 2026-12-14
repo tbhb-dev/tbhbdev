@@ -38,36 +38,16 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture, MockType
 
 # A stand-in for the host's private gitleaks config: it extends the committed
-# config and defines the canary rule that marks it as the private one.
-PRIVATE_CONFIG = """[extend]
-path = ".gitleaks.toml"
-
-[[rules]]
-id = "tbhb-private-canary"
-description = "Test canary"
-regex = '''test-canary-[0-9a-f]{16}'''
-"""
-
-# One repository rule, which no scan keeps, and one host rule, which a scan of a
-# private repository drops.
-RULES_BEYOND_ONE = """
-[[rules]]
-id = "private-repo-1"
-regex = '''repo-x'''
-
-[[rules]]
-id = "tailnet-host-1"
-regex = '''host-x'''
-"""
-
-
-def write_private_config(home: Path, text: str = PRIVATE_CONFIG) -> Path:
-    """Write the private gitleaks config under HOME and return its path."""
-    path = home / ".config" / "gitleaks" / "private.toml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    return path
-
+# config and defines the canary rule that marks it as the private one. The
+# second constant adds one repository rule and one host rule.
+PRIVATE_CONFIG = (
+    '[extend]\npath = ".gitleaks.toml"\n\n'
+    '[[rules]]\nid = "tbhb-private-canary"\nregex = "pr-canary"\n'
+)
+RULES_BEYOND_ONE = (
+    '\n[[rules]]\nid = "private-repo-1"\nregex = "pr-repo"\n'
+    '\n[[rules]]\nid = "tailnet-host-1"\nregex = "pr-host"\n'
+)
 
 # Tests can run from the project or a copy made by mutmut.
 REAL = Path(__file__).resolve().parents[3]
@@ -261,7 +241,9 @@ def world_files(
     for name in pr_prose.CONFIGS:
         (root / name).write_text("")
     (root / ".gitleaks.toml").write_text("")
-    write_private_config(tmp_path, PRIVATE_CONFIG + RULES_BEYOND_ONE)
+    config_dir = tmp_path / ".config" / "gitleaks"
+    config_dir.mkdir(parents=True)
+    (config_dir / "private.toml").write_text(PRIVATE_CONFIG + RULES_BEYOND_ONE)
     made = World(root, tools_dir)
     made.fake("cog")
     made.fake("bazelisk")

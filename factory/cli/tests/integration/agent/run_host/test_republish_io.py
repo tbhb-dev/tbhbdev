@@ -29,28 +29,13 @@ __all__ = ["pytestmark"]
 pytestmark = HOST_FIXTURES
 
 BRANCH, START_REF = "agent/example", "refs/heads/topic"
-# A stand-in for the host's private gitleaks config: it extends the committed
-# config and defines the canary rule that marks it as the private one.
-PRIVATE_CONFIG = """[extend]
-path = ".gitleaks.toml"
-
-[[rules]]
-id = "tbhb-private-canary"
-description = "Test canary"
-regex = '''test-canary-[0-9a-f]{16}'''
-"""
-
-# One repository rule, which no scan keeps, and one host rule, which a scan of a
-# private repository drops.
-RULES_BEYOND_ONE = """
-[[rules]]
-id = "private-repo-1"
-regex = '''repo-x'''
-
-[[rules]]
-id = "tailnet-host-1"
-regex = '''host-x'''
-"""
+# A stand-in for the host's private gitleaks config with a canary rule and a
+# host rule. The tests plant "host-x".
+POLICY = (
+    '[extend]\npath = ".gitleaks.toml"\n\n'
+    '[[rules]]\nid = "tbhb-private-canary"\nregex = "republish-canary"\n\n'
+    '[[rules]]\nid = "tailnet-host-1"\nregex = "host-x"\n'
+)
 MISSING = "push failed: run never pushed"
 CONFLICT_LOG = f"republish: conflict, published to {BRANCH}\n"
 KEPT_LOG = "publication: kept local: secret scan found a secret in commit "
@@ -110,7 +95,7 @@ def scene(
     tmp_path: Path, mocker: MockerFixture, case: str
 ) -> tuple[state.Run, Path, str, str, list[str]]:
     private = tmp_path / "private.toml"
-    private.write_text(PRIVATE_CONFIG + RULES_BEYOND_ONE)
+    private.write_text(POLICY)
     origin, seed, ws, base, head, moved = build_repo(tmp_path, case)
     no_sign = case in ("unsigned", "unsigned_orig")
     key_text = None if no_sign else (tmp_path / "k").read_text()
