@@ -121,4 +121,20 @@ func TestReceipts(t *testing.T) {
 	check(p.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}, 200) == nil && len(p.receipts(t)) == 2, "restart reconcile")
 	raw, _ := os.ReadFile(receiptsPath)
 	check(os.WriteFile(receiptsPath, append(raw, `{"v":1,"id":"partial`...), 0o600) == nil && p.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2}}, 200) == nil && len(p.receipts(t)) == 3, "recover truncated append")
+	failRestore := true
+	prev := "test/api@sha256:" + strings.Repeat("0", 64)
+	h.agent.docker = func(img string, args ...string) ([]byte, error) {
+		if failRestore && img == prev && len(args) > 3 && args[3] == "up" {
+			return nil, errors.New("restore failed")
+		}
+		return []byte(prev), nil
+	}
+	check(h.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img3}}, 503) != nil && len(h.receipts(t)) == 10 && h.receipts(t)[9].Outcome == "failed", "failed restore records receipt")
+	failRestore = false
+	check(h.agent.reconcile() == nil && len(h.receipts(t)) == 10, "rollback retry dedup")
+	u := newReceiptHarness(t, "prd")
+	u.agent.docker = func(string, ...string) ([]byte, error) { return []byte(img1), nil }
+	check(u.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}, 200) == nil && len(u.receipts(t)) == 0, "skip unchanged image")
+	p.agent.last = ""
+	check(p.agent.reconcile() == nil && len(p.receipts(t)) == 3, "persisted last skips reconcile")
 }

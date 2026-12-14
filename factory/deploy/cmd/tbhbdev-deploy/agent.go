@@ -56,6 +56,7 @@ type rollout struct {
 	Rejected map[string]bool
 	Pending  *deployment
 	Receipts []pendingReceipt
+	Last     string `json:"last,omitempty"`
 }
 
 type pendingReceipt struct {
@@ -185,7 +186,8 @@ func (a *agent) reconcile() error {
 		return fmt.Errorf("invalid lock signature")
 	}
 	lockDigest := files.Digest(signed.Payload)
-	if a.last == lockDigest {
+	if a.last == lockDigest || state.Last == lockDigest {
+		a.last = lockDigest
 		return nil
 	}
 	var lock lockPayload
@@ -228,9 +230,11 @@ func (a *agent) reconcile() error {
 			saveErr := a.save(state)
 			return fmt.Errorf("apply %s: %w", step.Name, errors.Join(err, saveErr, a.rollback(state)))
 		}
+		prevResult := state.Results[step.Name]
 		state.Results[step.Name] = result{Image: step.Image, Check: "passed"}
 		state.Pending = nil
-		if step.Environment == "prd" && !step.Rehearsal {
+		unchanged := step.Previous == step.Image || (step.Name == "db" && prevResult == result{Image: step.Image, Check: "passed"})
+		if step.Environment == "prd" && !step.Rehearsal && !unchanged {
 			state.Receipts = append(state.Receipts, pendingReceipt{Step: step, Outcome: "succeeded", FinishedAt: a.clock()})
 		}
 		if err := a.save(state); err != nil {
@@ -241,6 +245,7 @@ func (a *agent) reconcile() error {
 		}
 	}
 	a.last = lockDigest
+	state.Last = lockDigest
 	return a.save(state)
 }
 
@@ -310,17 +315,19 @@ func (a *agent) rollback(state rollout) error {
 	} else {
 		err = a.up(step.Name, previous)
 	}
-	if err == nil {
-		if recErr := recordReceipt(a.rejectedDir, *step, "failed", a.clock()); recErr != nil {
-			err = fmt.Errorf("record receipt %s: %w", step.Name, recErr)
-			state.Results[step.Name] = result{Check: step.Failure + "; " + err.Error()}
-		} else {
-			state.Results[step.Name] = result{Image: previous, Check: step.Failure}
-			state.Rejected[step.Rejection] = true
-			state.Pending = nil
-		}
+	recErr := recordReceipt(a.rejectedDir, *step, "failed", a.clock())
+	if recErr != nil {
+		recErr = fmt.Errorf("record receipt %s: %w", step.Name, recErr)
+	}
+	if err == nil && recErr == nil {
+		state.Results[step.Name] = result{Image: previous, Check: step.Failure}
+		state.Rejected[step.Rejection] = true
+		state.Pending = nil
 	} else {
-		err = fmt.Errorf("restore %s: %w", step.Name, err)
+		if err != nil {
+			err = fmt.Errorf("restore %s: %w", step.Name, err)
+		}
+		err = errors.Join(err, recErr)
 		state.Results[step.Name] = result{Check: step.Failure + "; " + err.Error()}
 	}
 	return errors.Join(err, a.save(state))
