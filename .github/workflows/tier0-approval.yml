@@ -84,7 +84,7 @@ jobs:
           TIER0_PATHS=$(printf '%s\n' 'docs/wiki/**' 'docs/research/**' 'docs/spikes/**')
           DESIGN_PATHS='docs/wiki/designs/**'
           DENY_PATHS=$(
-            printf '%s\n' 'docs/wiki/designs/**' 'docs/wiki/adrs/**' 'docs/architecture/**' 'docs/designs/**'
+            printf '%s\n' 'docs/wiki/designs/**' 'docs/wiki/adrs/**'
             echo "$TIER2_PATHS"
           )
           export TIER0_PATHS DESIGN_PATHS DENY_PATHS
