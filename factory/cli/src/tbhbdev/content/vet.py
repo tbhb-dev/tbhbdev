@@ -12,7 +12,7 @@ from tbhbdev.support.process import Outcome, Result, run
 lazy from tbhbdev.support.json import JSON
 
 SCHEMA_VERSION = 1
-# Symlinks to factory/cli/schemas, which the wheel carries as files.
+# Schemas from factory/cli/schemas that the wheel carries as files.
 SCHEMAS = Path(__file__).resolve().parent.parent / "schemas"
 _BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"
 WORK_VARIANTS = {
@@ -25,6 +25,7 @@ WORK_VARIANTS = {
     "incident",
     "initiative",
     "plan",
+    "problem",
     "research",
     "spike",
     "task",
@@ -282,6 +283,11 @@ def _body_schema(kind: str, metadata: JSON | None) -> str:
     ):
         variant = '(#Variant & {metadata: fields: reversibility: "Irreversible"})'
         return _BODY.replace("#Variant", variant)
+    if kind == "problem":
+        recurrence = fields.get("recurrence") if isinstance(fields, dict) else None
+        if isinstance(recurrence, str) and recurrence in ("One-off", "Recurring"):
+            return f"_ProblemBody & {{_recurrence: {json.dumps(recurrence)}}}"
+        return "_ProblemBody"
     return _BODY
 
 
@@ -296,7 +302,7 @@ def lint(
     """Check a rendered issue body and optional metadata against its type's schema.
 
     Metadata gets the full type check when supplied and `check_metadata` is
-    enabled. Body checks still use a Change's reversibility to check rollback.
+    enabled. Body checks still use the retained reversibility or recurrence.
     The writer checks the parent's type.
     """
     try:
