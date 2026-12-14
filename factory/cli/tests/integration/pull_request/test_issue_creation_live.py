@@ -1,22 +1,21 @@
-"""Create, read, transition, and clean up issues against GitHub and awrel.
+"""Create, read, transition, and clean up issues on GitHub.
 
-Run explicitly with TBHBDEV_LIVE_PRIVATE_ISSUES=1. Use a recognized agent
-session with the Issues and Requests Apps configured, a GitHub read credential
-with access to the private repository and Work project, and Node.js 24 or later.
-Set TBHBDEV_LIVE_ISSUES_BOT and TBHBDEV_LIVE_REQUESTS_BOT to the App bot logins,
-and set AWREL_ENDPOINT plus AWREL_CONNECT_TOKEN or AWREL_CONNECT_TOKEN_FILE.
-For a direct pytest run, pass --noconftest to retain the real host configuration.
+The suite skips unless every setting below is present: TBHBDEV_LIVE_ISSUES_BOT
+and TBHBDEV_LIVE_REQUESTS_BOT name the App bot logins, GH_TOKEN reads the
+private repository and Work project, and TBHBDEV_LIVE_ISSUES_WRITE_TOKEN and
+TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN are the two App write tokens. Bazel passes
+them through --test_env. For a direct pytest run, pass --noconftest to retain
+the real host configuration.
 """
 
 # gazelle:include_pytest_conftest false
 
 import json
 import os
-import subprocess  # nosec B404
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
+lazy from pathlib import Path
 
 import pytest
 lazy from pytest_mock import MockerFixture
@@ -44,9 +43,18 @@ ISSUE_PLACEMENT = """query($issue: ID!) { node(id: $issue) { ... on Issue {
   } }
 } } }"""
 
+REQUIRED_SETTINGS = (
+    "TBHBDEV_LIVE_ISSUES_BOT",
+    "TBHBDEV_LIVE_REQUESTS_BOT",
+    "GH_TOKEN",
+    "TBHBDEV_LIVE_ISSUES_WRITE_TOKEN",
+    "TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN",
+)
+MISSING_SETTINGS = [name for name in REQUIRED_SETTINGS if not os.environ.get(name)]
+
 pytestmark = pytest.mark.skipif(
-    os.environ.get("TBHBDEV_LIVE_PRIVATE_ISSUES") != "1",
-    reason="requires explicit opt-in and private GitHub App and awrel access",
+    bool(MISSING_SETTINGS),
+    reason="missing live GitHub settings: " + ", ".join(MISSING_SETTINGS),
 )
 
 
@@ -56,22 +64,22 @@ def private_issue(
 ) -> Iterator[str]:
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    if os.environ.get("GITHUB_ACTIONS") == "true":
-        # Actions mints real App tokens in place of the host vault. The private
-        # issue command validates agent attribution but does not post the trailer.
-        mocker.patch.object(issue_creation.close, "trailer", autospec=True)
-        mocker.patch.object(
-            credentials,
-            "issues_write_token",
-            autospec=True,
-            return_value=os.environ["TBHBDEV_LIVE_ISSUES_WRITE_TOKEN"],
-        )
-        mocker.patch.object(
-            credentials,
-            "requests_write_token",
-            autospec=True,
-            return_value=os.environ["TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN"],
-        )
+    # The write tokens come from the settings, in place of the host vault. The
+    # private issue command validates agent attribution but does not post the
+    # trailer.
+    mocker.patch.object(issue_creation.close, "trailer", autospec=True)
+    mocker.patch.object(
+        credentials,
+        "issues_write_token",
+        autospec=True,
+        return_value=os.environ["TBHBDEV_LIVE_ISSUES_WRITE_TOKEN"],
+    )
+    mocker.patch.object(
+        credentials,
+        "requests_write_token",
+        autospec=True,
+        return_value=os.environ["TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN"],
+    )
     # Keep GH_TOKEN as a read credential for every case.
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     assert visibility(GitHubClient(), PRIVATE_REPO) == "PRIVATE"
@@ -202,22 +210,7 @@ def test_private_issue_route(
         name: os.environ[f"TBHBDEV_LIVE_{name}_BOT"] for name in ("ISSUES", "REQUESTS")
     }
     assert bots["ISSUES"] != bots["REQUESTS"]
-    relay = Path(__file__).with_name("private_issue_relay.mjs")
-    with subprocess.Popen(  # nosec B603 B607
-        ["node", str(relay), PRIVATE_REPO, private_issue],
-        stdout=subprocess.PIPE,
-        text=True,
-    ) as subscriber:
-        try:
-            assert subscriber.stdout is not None
-            assert subscriber.stdout.readline().strip() == "subscribed"
-            ref, body = _create(private_issue, kind, tmp_path, capsys)
-            event, _ = subscriber.communicate(timeout=30)
-            assert subscriber.returncode == 0
-        finally:
-            if subscriber.poll() is None:
-                subscriber.kill()
-    assert json.loads(event) == {"number": ref.number, "sender": bots[app]}
+    ref, body = _create(private_issue, kind, tmp_path, capsys)
     api = GitHubClient()
     current = api.rest("GET", ref.path)
     author = cast("Json", current["user"])

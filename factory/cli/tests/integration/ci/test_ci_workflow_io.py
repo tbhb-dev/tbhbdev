@@ -731,3 +731,30 @@ def test_ci_has_no_ruff_format_job() -> None:
     workflow = workflow_jobs()
     assert "ruff-format" not in workflow
     assert "ruff-format" not in as_list(mapping(workflow["conclusion"])["needs"])
+
+
+def test_live_private_issues_have_no_workflow_of_their_own() -> None:
+    names = {path.name for path in (WORKSPACE / ".github/workflows").glob("*.yml")}
+    assert "live-private-issues.yml" not in names
+
+
+def test_ci_runs_the_live_issue_tests_in_bazel_without_fork_secrets() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    live = next(
+        step for step in steps if step.get("name") == "Run the live private-issue tests"
+    )
+    condition = " ".join(
+        str(step.get("if", "")) for step in steps if "live-" in str(step.get("id", ""))
+    )
+    assert "head.repo.full_name == github.repository" in condition
+    script = str(live["run"])
+    assert "test_issue_creation_live" in script
+    for name in (
+        "GH_TOKEN",
+        "TBHBDEV_LIVE_ISSUES_BOT",
+        "TBHBDEV_LIVE_REQUESTS_BOT",
+        "TBHBDEV_LIVE_ISSUES_WRITE_TOKEN",
+        "TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN",
+    ):
+        assert f"--test_env={name}" in script
+    assert "AWREL" not in script
