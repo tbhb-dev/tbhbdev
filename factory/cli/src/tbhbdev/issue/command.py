@@ -208,6 +208,12 @@ def _reopen(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
     return {"dry_run": False, "issue": current, "receipt": asdict(receipt)}
 
 
+def _with_receipt(result: JSON | None, request_id: str | None) -> JSON | None:
+    if request_id and (receipt := journal.IssueJournal().receipt(request_id)):
+        return {**(result or {}), "receipt": asdict(receipt)}
+    return result
+
+
 def _run_write(args: argparse.Namespace) -> str:
     if (ref := read.resolve_ref(args.id, getattr(args, "repo", None))) is None:
         msg = "GitHub writes require owner/repo#N"
@@ -218,11 +224,9 @@ def _run_write(args: argparse.Namespace) -> str:
         request = (args.request_id, args.if_version)
         note = content.WorkNote(args.body, args.kind, args.corrects, original, request)
         result = content.add_comment(ref, note, dry_run=args.dry_run)
-        if not args.dry_run and (
-            receipt := journal.IssueJournal().receipt(args.request_id)
-        ):
-            result = {**(result or {}), "receipt": asdict(receipt)}
-        return json.dumps(result)
+        return json.dumps(
+            _with_receipt(result, None if args.dry_run else args.request_id)
+        )
     if args.verb == "transition":
         args.request_id = None if args.dry_run else args.request_id or uuid4().hex
         opts = content.TransitionContext(
