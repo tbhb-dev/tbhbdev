@@ -5,18 +5,19 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from run_host_fixtures import HOST_FIXTURES, preparation
+lazy from pytest_mock import MockerFixture
 
-from tbhbdev.agent import credentials, review_post
-from tbhbdev.agent.model import Harness
+from tbhbdev.agent import credentials, review_post, runfiles
+from tbhbdev.agent.model import Harness, RunPaths
 from tbhbdev.agent.run_host import harness as host_harness
+from tbhbdev.agent.run_host import state
 from tbhbdev.identity.records import hx, sha256_64
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 from tbhbdev.testing.builders.agent_host_example import make_run
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize(
@@ -63,7 +64,7 @@ def test_launch_version_ignores_a_missing_binary(tmp_path: Path) -> None:
 )
 def test_review_without_session_or_version_refuses_to_post(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     configuration: tuple[Harness, str, str],
     changes: dict[str, str] | None,
     reason: str,
@@ -73,14 +74,25 @@ def test_review_without_session_or_version_refuses_to_post(
     run = make_run(
         tmp_path,
         profile="review",
+        reason="review",
         commit=commit,
         harness=harness.value,
         model=model,
-        reason="review",
         timeout=60,
         claude_profile="primary" if harness is Harness.CLAUDE else None,
     )
-    prepared = preparation(run)
+    worktree = runfiles.private_dir(run.home / "worktree")
+    prepared = state.Prepared(
+        RunPaths(
+            str(run.home),
+            str(worktree),
+            str(run.tmpdir),
+            str(runfiles.private_dir(run.tmpdir.parent / "codex")),
+            str(run.tmpdir / "audit"),
+        ),
+        credentials.Delivery({}, None, claude_profile=None),
+        None,
+    )
     workspace = Path(prepared.paths.worktree)
     records = workspace / ".git" / "tbhbdev-state"
     sessions = records / "sessions"
@@ -105,8 +117,10 @@ def test_review_without_session_or_version_refuses_to_post(
     def unexpected_call(*_args: object, **_kwargs: object) -> None:
         pytest.fail("review posting tried to request a token or call GitHub")
 
-    monkeypatch.setattr(credentials, "review_post_token", unexpected_call)
-    monkeypatch.setattr(httpx2, "request", unexpected_call)
+    mocker.patch.object(
+        credentials, "review_post_token", side_effect=unexpected_call, autospec=True
+    )
+    mocker.patch.object(httpx2, "request", side_effect=unexpected_call, autospec=True)
     expected = f"{reason.format(slug=slug)} for run {run.files.name} ({run_hash})"
     assert not review_post.posted(run, prepared)
     assert run.files.path("log").read_text() == f"review not posted: {expected}\n"
