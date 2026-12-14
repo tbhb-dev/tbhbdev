@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.model import Host
 
-EXPECTED_TOOLS = ("git", "gh", "jq", "ssh")
+EXPECTED_TOOLS = ("git", "gh", "jq", "ssh", "gitleaks")
 
 
 def account_drift(host: Host, shells: Mapping[str, str]) -> list[str]:

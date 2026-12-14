@@ -27,6 +27,7 @@ def preflight(run: Run) -> None:
             c for c in run.settings.credentials if c.account == run.request.account
         )
         credentials.require_reviews_app(references)
+        agent_host_tools.account_tool("gitleaks")
 
 
 def announce_access(run: Run) -> None:

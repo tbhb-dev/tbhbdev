@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: Install a hash-pinned gitleaks release for the agent account
+    description:
+      - >-
+          Downloads the gitleaks release archive for the host's platform, checks its sha256, and unpacks
+          it into ~/.local/share/tbhbdev/gitleaks/<version>/ for the agent account. It leaves other versions
+          alone and never deletes one. The link <home>/.local/bin/gitleaks points at the pinned version, and
+          resolution is validated under the run account.
+      - >-
+          A host without the account skips the install until the next run.
+    options:
+      gitleaks_cli_account:
+        type: str
+        default: agent
+        description: The account that gets gitleaks. The role refuses root and tony.

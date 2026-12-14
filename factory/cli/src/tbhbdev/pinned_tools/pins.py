@@ -99,16 +99,35 @@ def pin_problems(
     return problems
 
 
+def _mise_root(home: Path) -> Path:
+    data = load_base_dirs(home=home).data_home
+    return Path(os.environ.get("MISE_DATA_DIR") or data / "mise")
+
+
 def installed_tools(pins: Mapping[str, str], home: Path) -> dict[str, str]:
     """Find executables in the exact mise install directories for these pins."""
-    data = load_base_dirs(home=home).data_home
-    root = Path(os.environ.get("MISE_DATA_DIR") or data / "mise")
+    root = _mise_root(home)
     tools: dict[str, str] = {}
     for key, pin in pins.items():
         name = CHECK_TOOLS[key]
         if executable := installed_executable(root, key, pin, name):
             tools[name] = executable
     return tools
+
+
+def installed_tool(name: str, home: Path) -> str | None:
+    """Find an installed mise executable for NAME under HOME."""
+    root = _mise_root(home)
+    key = next((k for k, v in CHECK_TOOLS.items() if v == name), name)
+    install_dir = root / "installs" / key.replace(":", "-").replace("/", "-")
+    if not install_dir.is_dir():
+        return None
+    for entry in sorted(install_dir.iterdir(), reverse=True):
+        if entry.is_dir() and (
+            executable := installed_executable(root, key, entry.name, name)
+        ):
+            return executable
+    return None
 
 
 def path_tools(pins: Mapping[str, str], path: str) -> dict[str, str]:
