@@ -224,7 +224,6 @@ cli_py_test(
     name = "test_review_identity_io",
     srcs = ["test_review_identity_io.py"],
     imports = ["../../.."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
