@@ -9,4 +9,4 @@ The `SystemContext` view shows the inherited Contributor and the GitHub ingress 
 | GitHub | Signed `POST /webhooks/github` | Available with NATS configured |
 | Downstream consumers | JetStream and the public Go envelope package | The server publishes verified deliveries to JetStream. |
 
-[Structurizr workspace](workspace.dsl) · [Command wiring](../../../events/internal/cli/cli.go)
+[Structurizr workspace](workspace.dsl) · [Command wiring](../../../factory/events/internal/cli/cli.go)

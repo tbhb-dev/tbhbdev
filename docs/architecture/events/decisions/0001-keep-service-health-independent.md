@@ -18,4 +18,4 @@ Run liveness and readiness on the service listener without opening connections t
 
 Operators can check the binary and container independently. Readiness describes the listener. When the service connects to a store, its maintainers need to decide how a store failure affects readiness.
 
-[HTTP server](../../../../events/internal/adapters/httpserver/httpserver.go)
+[HTTP server](../../../../factory/events/internal/adapters/httpserver/httpserver.go)

@@ -7,4 +7,4 @@
 | Resource use | A GitHub delivery exceeds 6 MiB. | The adapter returns `413` without reading the whole body. |
 | Retry safety | The store receives the same delivery key again. | A matching body succeeds. A different body returns a conflict through the adapter. |
 
-The [command tests](../../../events/internal/cli/cli_test.go) cover the live health path. The [adapter tests](../../../events/internal/adapters/httpin/httpin_internal_test.go) exercise intake with a test store.
+The [command tests](../../../factory/events/internal/cli/cli_test.go) cover the live health path. The [adapter tests](../../../factory/events/internal/adapters/httpin/httpin_internal_test.go) exercise intake with a test store.

@@ -495,6 +495,7 @@ filegroup(
             "tmp/**",
         ],
     ) + [
+        "//docs/architecture/events:repo_files",
         "//docs/models/pr-loop:repo_files",
         "//docs/standards:repo_files",
         "//factory:repo_files",

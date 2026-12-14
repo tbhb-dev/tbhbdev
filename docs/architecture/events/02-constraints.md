@@ -7,4 +7,4 @@
 | Provider signature | GitHub signs the original body bytes. Intake checks those bytes before decoding JSON or projecting fields. |
 | Body size | The GitHub adapter accepts at most 6 MiB. Bodies larger than 960 KiB qualify for projection when encoded for storage. |
 
-[Service README](../../../events/README.md) · [Go import contract](../../../events/.go-arch-lint.yml)
+[Service README](../../../factory/events/README.md) · [Go import contract](../../../factory/events/.go-arch-lint.yml)

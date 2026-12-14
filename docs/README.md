@@ -9,6 +9,7 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Agent models](agent-models/README.md) — Model roster and observations.
 - [Constitution](constitution/README.md) — Full draft text of the factory constitution.
 - [Decision records](decisions/index.md). Choices and their consequences.
+- [Events service architecture](architecture/events/README.md) — Service design, deployment, and decisions.
 - [Models](models/README.md) — Formal and semi-formal system models.
 
 ### Practices

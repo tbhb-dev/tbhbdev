@@ -12,4 +12,4 @@ The subject has the form `events.<provider>.<event>`. The delivery key combines 
 
 The shared command support handles output and diagnostics. The `version` command supplies text or JSON, and exit status lets callers check whether a probe succeeded.
 
-[Envelope contract](../../../events/envelope/envelope.go) · [Store contract](../../../events/internal/domain/intake/github.go)
+[Envelope contract](../../../factory/events/envelope/envelope.go) · [Store contract](../../../factory/events/internal/domain/intake/github.go)
