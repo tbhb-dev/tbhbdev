@@ -270,7 +270,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":close",
-        ":issue_creation_status",
         ":relationship",
         "//factory/cli/src/tbhbdev:issue_check",
         "//factory/cli/src/tbhbdev/content:issue_client",
@@ -278,20 +277,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:org_fields",
         "//factory/cli/src/tbhbdev/content:task_parent",
         "//factory/cli/src/tbhbdev/support:gh_command",
-        "//factory/cli/src/tbhbdev/support:json",
-    ],
-)
-
-cli_py_library(
-    name = "issue_creation_status",
-    srcs = ["issue_creation_status.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content:org_fields",
-        "//factory/cli/src/tbhbdev/content/issue:native_status",
         "//factory/cli/src/tbhbdev/support:json",
     ],
 )

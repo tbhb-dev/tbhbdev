@@ -87,6 +87,8 @@ def _validate_work_status(
     status_id = native_status.status_option_id(api, ref.owner, status)
     if status != "Backlog":
         _check_entry_gates(_read_field_values(api, ref), issue, status)
+    # An unset status belongs in Backlog and follows the same entry gates.
+    # Keep the native value so an explicit move to Backlog still sets it.
     return _StatusWrite(status_id, native_status.read_status(api, ref))
 
 

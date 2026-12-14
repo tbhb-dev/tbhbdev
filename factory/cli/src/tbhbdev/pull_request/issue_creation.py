@@ -20,7 +20,7 @@ from tbhbdev.content.issues import (
     issue_create,
     issue_journal,
 )
-from tbhbdev.pull_request import close, issue_creation_status, relationship
+from tbhbdev.pull_request import close, relationship
 from tbhbdev.support.gh_command import GHCommandError
 lazy from tbhbdev.support.json import Json
 
@@ -38,9 +38,10 @@ _WORK_QUERY = (
     'query: "Work") { nodes { id title fields(first: 50) { nodes { ... on '
     "ProjectV2SingleSelectField { id name options { id name } } } } } } } }"
 )
-_WORK_ITEMS_QUERY = (
+_WORK_STATUS_QUERY = (
     "query($issue: ID!) { node(id: $issue) { ... on Issue { projectItems(first: 20) "
-    "{ nodes { project { id } } } } } }"
+    '{ nodes { project { id } fieldValueByName(name: "Status") { ... on '
+    "ProjectV2ItemFieldSingleSelectValue { name } } } } } } }"
 )
 
 
@@ -104,15 +105,19 @@ def _verify_fields(
     ref: IssueRef,
     expected: dict[str, str],
     work: tuple[str, object],
+    status: str,
 ) -> None:
     stored = org_fields.read_org_fields(ref, client=api)
     project, issue = work
-    response = api.graphql(_WORK_ITEMS_QUERY, {"issue": issue})
+    response = api.graphql(_WORK_STATUS_QUERY, {"issue": issue})
     node = cast("Json", cast("Json", response["data"])["node"])
     items = cast("list[Json]", cast("Json", node["projectItems"])["nodes"])
-    # The status is not compared: the operator may have advanced it since the write.
-    if not any(cast("Json", item["project"])["id"] == project for item in items):
-        msg = "GitHub issue read-back failed for Work project item"
+    if not any(
+        cast("Json", item["project"])["id"] == project
+        and cast("Json", item.get("fieldValueByName") or {}).get("name") == status
+        for item in items
+    ):
+        msg = "GitHub issue read-back failed for Work project Status"
         raise content.Refused(msg)
     if mismatch := ", ".join(
         key
@@ -130,7 +135,7 @@ def _finish(receipt: Json | None, step: str) -> None:
 
 
 def _org_values(
-    args: argparse.Namespace, request_id: str
+    api: GitHubClient, args: argparse.Namespace, request_id: str
 ) -> tuple[dict[str, str], str]:
     status = args.status or _BACKLOG
     work_status = _BACKLOG if status in _BACKLOG_READINESS else status
@@ -142,7 +147,9 @@ def _org_values(
         **dict(args.field),
         "ID": request_id,
     }
-    return values, work_status
+    if "Work status" in org_fields.org_field_specs(api, args.repo.partition("/")[0]):
+        values.setdefault("Work status", work_status)
+    return values, values.get("Work status", work_status)
 
 
 def _payload(args: argparse.Namespace, marker: str | None) -> Json:
@@ -245,7 +252,7 @@ def _check_payload(
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
     values, status = (
-        _org_values(args, request_id) if request_id is not None else ({}, _BACKLOG)
+        _org_values(api, args, request_id) if request_id is not None else ({}, _BACKLOG)
     )
     for text in values.values():
         content.check_text(api, text, "issue field", visibility_name, repo=repo)
@@ -314,23 +321,12 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     if parent is not None:
         _link_created_issue((parent, ref), "parent", link_context, receipt)
         _finish(receipt, "link_parent")
-    # A pending blocker receipt from an earlier CLI holds the issue, so it must
-    # finish before the status write can reserve its own request.
-    blockers_first = issue_creation_status.legacy_blocker_pending(journal, request_id)
-    if blockers_first:
-        _link_blockers(ref, args, link_context, receipt)
     if project is not None:
-        written = issue_creation_status.write_work_fields(
-            (ref, values, status),
-            (api, caller, journal),
-            receipt,
-            cast("str", current["node_id"]),
-        )
+        org_fields.set_org_fields(ref, values, client=api, caller=caller)
         _finish(receipt, "set_fields")
-        _verify_fields(api, ref, written, (project, current["node_id"]))
+        _verify_fields(api, ref, values, (project, current["node_id"]), status)
         _finish(receipt, "read_back")
-    if not blockers_first:
-        _link_blockers(ref, args, link_context, receipt)
+    _link_blockers(ref, args, link_context, receipt)
 
 
 def _field(raw: str) -> tuple[str, str]:

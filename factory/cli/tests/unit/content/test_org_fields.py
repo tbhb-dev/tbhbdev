@@ -680,7 +680,10 @@ class TransitionClient:
         if "issueFieldValues(" in query:
             issue = {"issueFieldValues": {"nodes": self.values}}
             return {"data": {"repository": {"issue": issue}}}
-        issue = {"status": {"id": "PS", "name": self.status}}
+        status_value = (
+            None if self.status is None else {"id": "PS", "name": self.status}
+        )
+        issue = {"status": status_value}
         return {"data": {"repository": {"issue": issue}}}
 
 
@@ -750,10 +753,12 @@ def test_move_request_modes() -> None:
         assert issues.move_issue(REF, "Backlog", "R", ctx=ctx)["dry_run"] == dry_run
 
 
-def test_move_sets_the_native_issue_status() -> None:
-    client = TransitionClient(values=[READY])
+@pytest.mark.parametrize("initial_status", ["Backlog", None], ids=["backlog", "unset"])
+def test_move_sets_the_native_issue_status(initial_status: str | None) -> None:
+    client = TransitionClient(values=[READY], status=initial_status)
     ctx = TransitionContext(client=client)
     assert issues.move_issue(REF, "In progress", "R", ctx=ctx)["dry_run"] is False
+    assert client.status == "In progress"
     assert client.set_statuses == [("ISSUE", "PS_In progress")]
 
 
