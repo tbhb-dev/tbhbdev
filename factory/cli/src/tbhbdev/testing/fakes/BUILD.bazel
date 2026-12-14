@@ -47,3 +47,12 @@ cli_py_library(
         "@cli_pip//pytest_mock",
     ],
 )
+
+cli_py_library(
+    name = "state_store",
+    srcs = ["state_store.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:state_store"],
+)
