@@ -425,6 +425,8 @@ modules = [
   "support/resolve.py",
   "support/sealed_box.py",
   "support/ssh.py",
+  "support/state_files.py",
+  "support/state_store.py",
   "support/terminal.py",
   "support/timestamps.py",
   "support/tools.py",

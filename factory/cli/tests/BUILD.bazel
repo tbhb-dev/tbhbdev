@@ -194,6 +194,7 @@ filegroup(
         "//factory/cli/tests/integration/monorepo:package_files",
         "//factory/cli/tests/integration/pull_request:package_files",
         "//factory/cli/tests/integration/review:package_files",
+        "//factory/cli/tests/integration/support:test_state_files.py",
         "//factory/cli/tests/unit:test_cli.py",
         "//factory/cli/tests/unit:test_command.py",
         "//factory/cli/tests/unit:test_command_table.py",
