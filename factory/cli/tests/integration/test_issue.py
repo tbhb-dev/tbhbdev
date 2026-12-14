@@ -201,6 +201,11 @@ def lint_stdin(text: str, kind: str) -> subprocess.CompletedProcess[str]:
         ("problem", "recurring.valid", None),
         ("problem", "recurrence-missing.invalid", "[recurrence] field is required"),
         ("problem", "recurrence.invalid", '"Often"'),
+        ("decision", "options.valid", None),
+        ("decision", "options-six.valid", None),
+        ("decision", "rendered.valid", None),
+        ("decision", "authority-missing.invalid", "[metadata]"),
+        ("decision", "options-one.invalid", "[options]"),
     ],
 )
 def test_issue_lint_reads_stdin(kind: str, fixture: str, expected: str | None) -> None:
