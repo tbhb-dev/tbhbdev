@@ -273,12 +273,15 @@ def test_edit_issue_rejects_workflow_fields(
 
 @pytest.mark.usefixtures("private_issue_scans")
 def test_edit_issue_retype_validates_org_fields_against_new_type(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: pytest_mock.MockerFixture,
 ) -> None:
     monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
-    monkeypatch.setattr(
+    mocker.patch(
         "tbhbdev.content.issue.edit.lint",
-        lambda *_a, **_k: SimpleNamespace(refusals=()),
+        autospec=True,
+        return_value=SimpleNamespace(refusals=()),
     )
     ref = IssueRef("example", "demo", 7)
     incident = {**_defect(), "type": {"name": "Incident"}}
