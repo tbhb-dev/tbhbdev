@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/memory"
-	domain "go.tbhb.dev/tbhbdev/factory/cli/internal/domain/memory"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/pendingnote"
 )
 
 const createName = "create"
@@ -56,14 +56,14 @@ func TestCreateRecordsOnePendingNote(t *testing.T) {
 		t.Fatalf("store = %v, want only record %s", store.records, recordID)
 	}
 
-	var record domain.Pending
+	var record pendingnote.Pending
 
 	err = json.Unmarshal(store.records[recordID], &record)
 	if err != nil {
 		t.Fatalf("decode record: %v", err)
 	}
 
-	if record.Action != domain.Create || record.Body != "Prefer small PRs." ||
+	if record.Action != pendingnote.Create || record.Body != "Prefer small PRs." ||
 		!strings.HasPrefix(record.Path, "shared/") {
 		t.Errorf("record = %+v, want a shared create of the trimmed note", record)
 	}
@@ -79,7 +79,7 @@ func TestCreateRefusesEmptyInputAndLeavesNoRecord(t *testing.T) {
 	var store fakeStore
 
 	err := memory.Run([]string{createName}, strings.NewReader(" \n\t"), &bytes.Buffer{}, store.put)
-	if !errors.Is(err, domain.ErrEmpty) {
+	if !errors.Is(err, pendingnote.ErrEmpty) {
 		t.Fatalf("Run() = %v, want ErrEmpty", err)
 	}
 

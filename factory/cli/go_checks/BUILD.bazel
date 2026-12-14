@@ -32,6 +32,7 @@ GO_TARGETS = [
     "//factory/cli/internal/domain/agent",
     "//factory/cli/internal/domain/evaluation",
     "//factory/cli/internal/domain/memory",
+    "//factory/cli/internal/domain/pendingnote",
     "//factory/cli/internal/domain/pr",
     "//factory/cli/internal/domain/report",
     "//factory/cli/internal/domain/repo",

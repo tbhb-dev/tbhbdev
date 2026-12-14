@@ -75,6 +75,7 @@ filegroup(
         "//factory/cli/internal/contentschemas:repo_files",
         "//factory/cli/internal/domain/evaluation:repo_files",
         "//factory/cli/internal/domain/memory:repo_files",
+        "//factory/cli/internal/domain/pendingnote:repo_files",
         "//factory/cli/internal/domain/pr:repo_files",
         "//factory/cli/internal/domain/repo:repo_files",
         "//factory/cli/internal/domain/report:repo_files",

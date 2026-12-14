@@ -14,7 +14,7 @@ go_library(
     srcs = ["memory.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/memory",
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/internal/domain/memory"],
+    deps = ["//factory/cli/internal/domain/pendingnote"],
 )
 
 go_test(
@@ -23,6 +23,6 @@ go_test(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":memory",
-        "//factory/cli/internal/domain/memory",
+        "//factory/cli/internal/domain/pendingnote",
     ],
 )

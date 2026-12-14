@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"io"
 
-	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/memory"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/pendingnote"
 )
 
 // Store persists one pending record. It receives the record's ID and its JSON encoding, and either
@@ -33,7 +33,7 @@ func Run(args []string, stdin io.Reader, out io.Writer, store Store) error {
 		return fmt.Errorf("read note: %w", err)
 	}
 
-	record, err := memory.NewCreate(string(note))
+	record, err := pendingnote.NewCreate(string(note))
 	if err != nil {
 		return fmt.Errorf("create memory: %w", err)
 	}
