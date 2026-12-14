@@ -116,25 +116,6 @@ def mark_duplicate(api: Client, node_ids: tuple[str, str]) -> None:
     )
 
 
-def write_duplicate(
-    api: Client,
-    issue: IssueRef,
-    target: IssueRef,
-    *,
-    remove: bool,
-    dry_run: bool = False,
-) -> Edge:
-    """Check and set or remove a duplicate relationship through GitHub."""
-    node_ids = check_duplicate(api, issue, target, remove=remove)
-    if dry_run:
-        pass
-    elif not remove:
-        mark_duplicate(api, node_ids)
-    elif unmark_duplicate(api, node_ids):
-        reopen_duplicate(api, node_ids)
-    return Edge.between(Kind.DUPLICATE, issue, target)
-
-
 def _send_step(
     api: Client,
     node_ids: tuple[str, str],
@@ -164,7 +145,7 @@ def write_journaled_duplicate(
     audit: Callable[[str], None],
     *,
     remove: bool,
-    dry_run: bool,
+    dry_run: bool = False,
 ) -> Edge:
     """Write a duplicate relationship one step at a time under the active request."""
     issue, target = refs
@@ -196,6 +177,15 @@ def write_journaled_duplicate(
             if journal and receipt:
                 receipt = journal.advance(receipt, step, issue.issue_id)
     return edge
+
+
+def write_duplicate(
+    api: Client, issue: IssueRef, target: IssueRef, *, remove: bool
+) -> Edge:
+    """Check and set or remove a duplicate relationship through GitHub."""
+    return write_journaled_duplicate(
+        api, (issue, target), lambda _operation: None, remove=remove
+    )
 
 
 def set_edge(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> Edge:
