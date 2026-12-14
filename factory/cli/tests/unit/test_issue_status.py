@@ -373,8 +373,7 @@ def test_issue_unblock_accepts_githubs_empty_delete_response(
     assert (
         cli.main(["issue", "unblock", "example/demo#7", "--by", "example/other#9"]) == 0
     )
-    receipt = json.loads(capsys.readouterr().out)["receipt"]
-    assert (receipt["status"], receipt["pending_steps"]) == ("completed", [])
+    assert capsys.readouterr() == ("", "")
 
 
 def test_link_duplicate_dry_run_does_not_write(

@@ -64,22 +64,22 @@ def run(argv: list[str]) -> int:
 def test_issue_relationship_resumes_with_a_durable_receipt(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    boundary.failing = {"DELETE": DOWN}
-    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
+    boundary.failing = {"POST": DOWN}
+    argv = ["issue", "link-sub", "example/demo#7", "example/other#9"]
     argv += ["--request-id", "retry"]
     assert run(argv) == 4
     assert capsys.readouterr().err == "down\nrequest ID retry\n"
     pending = IssueJournal().receipt("retry")
     assert pending is not None
     assert pending.completed_steps == ("resolve_endpoint",)
-    assert pending.pending_steps == ("unlink_sub_issue",)
+    assert pending.pending_steps == ("link_sub_issue",)
 
     boundary.failing = {}
     assert run(argv) == 0
     receipt = json.loads(capsys.readouterr().out)["receipt"]
     assert receipt["opaque_marker"] == pending.opaque_marker
     assert (receipt["completed_steps"], receipt["pending_steps"]) == (
-        ["resolve_endpoint", "unlink_sub_issue"],
+        ["resolve_endpoint", "link_sub_issue"],
         [],
     )
     writes = len(boundary.writes)
@@ -98,99 +98,25 @@ def test_multi_blocker_failure_reports_the_batch_request_id(
     assert capsys.readouterr().err.endswith("request ID batch\n")
 
 
-def test_rejected_sub_issue_removal_lets_the_operator_correct_the_parent(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["link", "example/demo#7", "--duplicate-of", "example/other#9"],
+        ["link", "example/demo#7", "--duplicate-of", "example/other#9", "--remove"],
+        ["unlink-sub", "example/demo#7", "example/other#9"],
+        ["link", "example/other#9", "--parent", "example/demo#7", "--remove"],
+        ["unblock", "example/demo#7", "--by", "example/other#9"],
+        ["link", "example/demo#7", "--blocked-by", "example/other#9", "--remove"],
+    ],
+)
+def test_removal_or_duplicate_link_refuses_a_request_id(
+    arguments: list[str], boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    boundary.failing = {
-        "DELETE": subprocess.CalledProcessError(
-            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
-        )
-    }
-    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
-    assert run([*argv, "--request-id", "fix"]) == 1
-    capsys.readouterr()
-    assert IssueJournal().receipt("fix") is None
-
-    boundary.failing = {}
-    assert run([*argv[:3], "example/other#8", "--request-id", "fix"]) == 0
-
-
-def test_replayed_sub_issue_removal_rejected_with_404_frees_the_parent(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
-    argv += ["--request-id", "lost"]
-    boundary.failing = {"DELETE": DOWN}
-    assert run(argv) == 4
-    assert IssueJournal().receipt("lost") is not None
-
-    boundary.failing = {
-        "DELETE": subprocess.CalledProcessError(
-            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
-        )
-    }
-    assert run(argv) == 1
-    capsys.readouterr()
-    receipt = IssueJournal().receipt("lost")
-    assert receipt is not None
-    assert receipt.status == "completed"
-
-    boundary.failing = {}
-    assert run([*argv[:3], "example/other#8", "--request-id", "next"]) == 0
-    writes = len(boundary.writes)
-    assert run(argv) == 0
-    assert len(boundary.writes) == writes
-
-
-def test_replayed_blocker_removal_rejected_with_404_frees_the_issue(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    argv = ["issue", "unblock", "example/demo#7", "--by", "example/other#9"]
-    argv += ["--request-id", "lost"]
-    boundary.failing = {"DELETE": DOWN}
-    assert run(argv) == 4
-    assert IssueJournal().receipt("lost") is not None
-
-    boundary.failing = {
-        "DELETE": subprocess.CalledProcessError(
-            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
-        )
-    }
-    assert run(argv) == 1
-    capsys.readouterr()
-    receipt = IssueJournal().receipt("lost")
-    assert receipt is not None
-    assert receipt.status == "completed"
-
-    boundary.failing = {}
-    assert run([*argv[:4], "example/other#8", "--request-id", "next"]) == 0
-    writes = len(boundary.writes)
-    assert run(argv) == 0
-    assert len(boundary.writes) == writes
-
-
-def test_pending_removal_receipt_survives_a_corrected_target_with_its_id(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
-    argv += ["--request-id", "pending"]
-    boundary.failing = {"DELETE": DOWN}
-    assert run(argv) == 4
-    pending = IssueJournal().receipt("pending")
-    assert pending is not None
-    capsys.readouterr()
-
-    assert run([*argv[:3], "example/other#8", "--request-id", "pending"]) == 1
-    assert "reused with different input" in capsys.readouterr().err
-    assert IssueJournal().receipt("pending") == pending
-
-
-def test_duplicate_link_refuses_a_request_id(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
-    assert run([*argv, "--request-id", "dup"]) == 1
-    assert "--request-id does not apply" in capsys.readouterr().err
+    assert run(["issue", *arguments, "--request-id", "retry"]) == 1
+    assert capsys.readouterr().err == (
+        "--request-id does not apply to a removal or duplicate link yet; "
+        "see the removal-receipts slice of tbhb-dev/tbhbdev#3154\n"
+    )
     assert boundary.writes == []
 
 

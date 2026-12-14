@@ -24,7 +24,6 @@ RELATIONSHIP_WRITES = {
     "block": content.link_dependency,
     "unblock": content.unlink_dependency,
 }
-REMOVALS = frozenset({"unlink-sub", "unblock"})
 
 
 def issue_ref(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
@@ -53,11 +52,15 @@ def relationship_edges(
 
 
 def write_relationship(args: argparse.Namespace) -> int:
-    """Send each relationship write to content with a request ID to retry it."""
+    """Send each relationship write to content, journaling link and block adds."""
     edges = relationship_edges(args)
-    if args.request_id and any(verb == "duplicate" for verb, _, _ in edges):
-        # A duplicate write runs outside the journal, so it cannot be retried.
-        print("--request-id does not apply to a duplicate link", file=sys.stderr)
+    journaled_verbs = {"link-sub", "block"}
+    if args.request_id and any(verb not in journaled_verbs for verb, _, _ in edges):
+        print(
+            "--request-id does not apply to a removal or duplicate link yet; "
+            "see the removal-receipts slice of tbhb-dev/tbhbdev#3154",
+            file=sys.stderr,
+        )
         return 1
     request_id = None if args.dry_run else args.request_id or uuid4().hex
     for index, (verb, first, second) in enumerate(edges):
@@ -66,7 +69,7 @@ def write_relationship(args: argparse.Namespace) -> int:
         key = request_id and (
             request_id if len(edges) == 1 else f"{request_id}:{index}"
         )
-        keys = (None, None) if verb == "duplicate" else (key, request_id)
+        keys = (key, request_id) if verb in journaled_verbs else (None, None)
         if status := write_edge(args, verb, refs, keys):
             return status
     return 0
@@ -86,9 +89,6 @@ def write_edge(
     request_id, batch_id = keys
     ledger = journal.IssueJournal() if request_id else None
     # A retry keeps its receipt: an earlier lost reply may hide an applied write.
-    # A replayed removal that GitHub rejects, such as a 404 for a link the lost
-    # reply already removed, completes its receipt: that frees the parent for
-    # later writes, and the same ID cannot remove a link restored since.
     replay = _reserved(ledger, request_id)
     fresh = None if replay else ledger
     try:
@@ -97,18 +97,12 @@ def write_edge(
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         _release_rejected(fresh, request_id, first_ref, exc)
-        _settle_replayed_removal(
-            ledger, request_id, first_ref, exc, replay=replay and verb in REMOVALS
-        )
         if batch_id:
             print(f"request ID {batch_id}", file=sys.stderr)
         return exc.returncode
     except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)
         _release_rejected(fresh, request_id, first_ref, exc)
-        _settle_replayed_removal(
-            ledger, request_id, first_ref, exc, replay=replay and verb in REMOVALS
-        )
         if batch_id and (batch_id != request_id or _reserved(ledger, request_id)):
             print(f"request ID {batch_id}", file=sys.stderr)
         return 1
@@ -168,31 +162,6 @@ def _release_rejected(
         and (isinstance(exc, content.Refused) or rejected(exc))
     ):
         ledger.release(receipt, ref.issue_id)
-
-
-def _settle_replayed_removal(
-    ledger: journal.IssueJournal | None,
-    request_id: str | None,
-    ref: content.IssueRef,
-    exc: Exception,
-    *,
-    replay: bool,
-) -> None:
-    """Complete a replayed removal's receipt once GitHub rejects the replay.
-
-    The rejection means the lost reply had already removed the link. Keeping
-    the receipt, completed, frees the issue and makes any later retry with the
-    same ID a no-op instead of removing a link the operator restored.
-    """
-    if not (replay and ledger and request_id) or isinstance(
-        exc, journal.JournalConflict
-    ):
-        return
-    receipt = ledger.receipt(request_id)
-    if receipt is None or not rejected(exc):
-        return
-    for step in receipt.pending_steps:
-        receipt = ledger.advance(receipt, step, ref.issue_id)
 
 
 def _print_result(

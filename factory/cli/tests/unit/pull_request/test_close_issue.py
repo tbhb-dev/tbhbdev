@@ -80,9 +80,7 @@ def test_issue_relationship_reports_api_error(
     monkeypatch.setattr(cw.subprocess, "run", fail)
     args = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
     assert close.main(args, prog="tbhbdev issue") == 4
-    out, err = capsys.readouterr()
-    assert (out, err.splitlines()[0]) == ("", "issue missing")
-    assert err.splitlines()[1].startswith("request ID ")
+    assert capsys.readouterr() == ("", "issue missing\n")
     assert not (tmp_path / "audit.jsonl").exists()
 
 
