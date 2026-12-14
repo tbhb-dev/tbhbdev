@@ -229,6 +229,7 @@ filegroup(
         "schemas/issue.imported.cue",
         "schemas/issue.incident.cue",
         "schemas/issue.initiative.cue",
+        "schemas/issue.plan.cue",
         "schemas/issue.problem.cue",
         "schemas/issue.research.cue",
         "schemas/issue.spike.cue",

@@ -76,7 +76,7 @@ def _payload(kind: str = "chore", parent_type: str | None = None) -> IssueMap:
 
 @pytest.mark.parametrize(
     ("kind", "parent_type"),
-    [("chore", None), ("epic", "Initiative"), ("feature", "Epic")],
+    [("chore", None), ("plan", None), ("epic", "Initiative"), ("feature", "Epic")],
 )
 def test_check_issue_pass_and_lint_findings(
     kind: str,
@@ -377,7 +377,7 @@ def test_set_readiness_error_outcome_writes_nothing(
     assert json.loads(capsys.readouterr().out)["outcome"] == "error"
 
 
-@pytest.mark.parametrize("kind", ["spike", "research", "incident"])
+@pytest.mark.parametrize("kind", ["spike", "research", "incident", "plan"])
 def test_set_readiness_refuses_types_outside_the_issues_app(
     kind: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -609,7 +609,7 @@ def test_vale_refusal_precedes_every_write(
     assert [field_writes.call_args_list, writes] == [[], []]
 
 
-@pytest.mark.parametrize("kind", ["spike", "research", "incident"])
+@pytest.mark.parametrize("kind", ["spike", "research", "incident", "plan"])
 def test_comment_refuses_types_outside_the_issues_app(
     kind: str,
     monkeypatch: pytest.MonkeyPatch,

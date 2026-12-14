@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import cue_runtime
+from tbhbdev import cue_runtime, issue_check
 from tbhbdev.content import issue_client, vet
 from tbhbdev.content.issue.edit import IssueEdit, _patch_sections, edit_issue
 from tbhbdev.content.issue_client import IssueRef
@@ -436,6 +436,43 @@ def test_lint_draft_per_type(kind: str) -> None:
     ).refusals
     assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
     assert vet.section(finding) == "metadata"
+
+
+def test_a_posted_plan_body_passes_the_live_check_with_or_without_its_heading() -> None:
+    text = (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
+    _, body = parse_frontmatter(text)
+    title = "Sequence the report rollout"
+    unheaded = text.replace(f"# {title}\n\n", "")
+    for posted in (text, unheaded, body, body.split("\n", 2)[2]):
+        result = issue_check.lint_draft(posted, "plan", SCHEMAS, title=title)
+        assert result.refusals == ()
+
+
+def test_a_retitled_plan_passes_the_live_check_without_its_old_heading() -> None:
+    text = (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
+    _, body = parse_frontmatter(text)
+    result = issue_check.lint_draft(
+        body, "plan", SCHEMAS, title="Sequence the revised report rollout"
+    )
+    assert result.refusals == ()
+
+
+def test_a_plan_with_only_relates_to_frontmatter_passes_the_live_check() -> None:
+    text = (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
+    _, body = parse_frontmatter(text)
+    posted = f"---\nrelates_to:\n  - owner/repo#12\n---\n\n{body}"
+    title = "Sequence the report rollout"
+    assert issue_check.lint_draft(posted, "plan", SCHEMAS, title=title).refusals != ()
+    live = issue_check.lint_draft(
+        posted, "plan", SCHEMAS, title=title, check_metadata=False
+    )
+    assert live.refusals == ()
+
+
+def test_a_retitled_chore_fails_on_its_title_not_its_retained_heading() -> None:
+    posted = "# Retire the legacy report exporter\n\nRemove the exporter."
+    result = issue_check.lint_draft(posted, "chore", SCHEMAS, title="Retire it")
+    assert any(f.code == "cue" and "title" in f.path for f in result.refusals)
 
 
 def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:

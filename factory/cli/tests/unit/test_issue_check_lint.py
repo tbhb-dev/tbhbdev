@@ -68,7 +68,7 @@ def test_run_accepts_published_titled_change_issue(
 
     body = prose.replace(f"# {title}", "# Different heading")
     assert issue_check.run("o/r#1", json_output=True) == 0
-    assert spy.call_args.args[0] == f"# {title}\n\n{body}"
+    assert spy.call_args.args[0] == prose
 
 
 def test_lint_draft_reads_frontmatter_of_a_crlf_issue_body(
@@ -89,4 +89,4 @@ def test_lint_draft_reads_frontmatter_of_a_crlf_issue_body(
         "type": "Change",
         "fields": {"reversibility": "Irreversible"},
     }
-    assert spy.call_args.args[0].startswith("\n# Rotate edge certificate on proxy\n")
+    assert spy.call_args.args[0].startswith("# Rotate edge certificate on proxy\n")

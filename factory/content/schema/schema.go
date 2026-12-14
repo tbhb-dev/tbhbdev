@@ -32,6 +32,7 @@ func Issue(variant string, hasMetadata bool) (Selection, error) {
 		"imported",
 		"incident",
 		"initiative",
+		"plan",
 		"problem",
 		"research",
 		"spike",

@@ -700,6 +700,22 @@ def test_create_refuses_invalid_options(
     assert message in capsys.readouterr().err
 
 
+def test_create_dry_run_checks_a_markdown_plan_draft(
+    create_args: list[str],
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = Path(create_args[create_args.index("--body-file") + 1])
+    monkeypatch.chdir(body.parent.parent)
+    body.write_text("# Sequence the rollout\n", encoding="utf-8")
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    args = [*create_args[:-1], "--dry-run"]
+    args[1] = "--type=Plan"
+    assert issue_creation.main(args, _PROG) == 0
+    lint.assert_called_once_with("# Sequence the rollout\n", "plan")
+    assert "POST /issues" not in github.calls
+
+
 def test_create_change_validates_prose_with_vet(
     create_args: list[str],
     github: FakeGitHub,

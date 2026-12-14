@@ -29,6 +29,7 @@ _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
 # The issues app writes Initiative through Task issues only.
 APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 _HELD_READINESS = frozenset({"Parked", "Needs info"})
+_LEADING_H1 = re.compile(r"\s*# [^\n]*(?:\n\s*|$)")
 _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 _RECEIPT_MARKER_LINES = re.compile(
     r"^<!-- tbhbdev-[a-z]+(?:-[a-z]+)*:[0-9A-Za-z_-]+ -->[ \t]*\n?",
@@ -37,9 +38,18 @@ _RECEIPT_MARKER_LINES = re.compile(
 
 
 def lint_draft(
-    text: str, kind: str, schemas: Path, *, title: str | None = None
+    text: str,
+    kind: str,
+    schemas: Path,
+    *,
+    title: str | None = None,
+    check_metadata: bool = True,
 ) -> vet.CheckResult:
-    """Lint issue text with optional YAML frontmatter."""
+    """Lint issue text with optional YAML frontmatter.
+
+    Without `check_metadata`, retained frontmatter is parsed but not checked,
+    as `issue create` checks only the body.
+    """
     try:
         # GitHub keeps the CRLF line ends of an issue edited on the web.
         metadata, body = parse_frontmatter(text.replace("\r\n", "\n"))
@@ -58,10 +68,11 @@ def lint_draft(
         body = "".join(lines[:-footer_lines]).rstrip()
     if title is not None:
         title_line = f"# {' '.join(title.splitlines()).strip()}"
-        first_line = body.lstrip().partition("\n")[0].strip()
-        if " ".join(first_line.split()) != " ".join(title_line.split()):
-            body = f"{title_line}\n\n{body}"
-    return vet.lint(body, kind, schemas, metadata=metadata)
+        # The GitHub title is current: it replaces a retained draft heading,
+        # which a retitle leaves stale, so the body keeps exactly one H1.
+        heading = _LEADING_H1.match(body)
+        body = f"{title_line}\n\n{body[heading.end() :] if heading else body}"
+    return vet.lint(body, kind, schemas, metadata=metadata if check_metadata else None)
 
 
 @dataclass(frozen=True)
@@ -296,7 +307,7 @@ def _evaluate(
     if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     body = (raw_body or "").rstrip()
-    lint = lint_draft(body, kind, schemas, title=issue["title"])
+    lint = lint_draft(body, kind, schemas, title=issue["title"], check_metadata=False)
     findings = [
         CheckFinding(f.code, vet.section(f), "error", f.message) for f in lint.refusals
     ]

@@ -260,20 +260,20 @@ def _run_check(args: argparse.Namespace, prog: str) -> int:
     )
 
 
-def _read(source: str) -> tuple[str, str | None]:
-    """Return the text to lint and the type the source names, if any."""
+def _read(source: str) -> tuple[str, str | None, str | None]:
+    """Return the text to lint, the filed issue's title and the type it names."""
     if source == "-":
-        return sys.stdin.read(), None
+        return sys.stdin.read(), None, None
     if (ref := read.qualified_ref(source)) is None:
-        return Path(source).read_text(encoding="utf-8"), None
+        return Path(source).read_text(encoding="utf-8"), None, None
     issue = GitHubClient().rest("GET", ref.path)
-    text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
-    return text, issue_check.issue_type_name(issue)
+    text = str(issue.get("body") or "")
+    return text, str(issue["title"]), issue_check.issue_type_name(issue)
 
 
 def _lint(args: argparse.Namespace, prog: str) -> int:
     try:
-        text, named = _read(args.source)
+        text, title, named = _read(args.source)
     except (OSError, UnicodeError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"{prog}: cannot read the issue text: {exc}", file=sys.stderr)
         return 2
@@ -282,7 +282,11 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
         print(f"{prog}: give --type for this source", file=sys.stderr)
         return 2
     schemas: Path = args.schemas
-    result = issue_check.lint_draft(text, kind, schemas)
+    # A filed issue is checked on its body, as `issue create` and `issue check` do.
+    live = args.source != "-" and read.qualified_ref(args.source) is not None
+    result = issue_check.lint_draft(
+        text, kind, schemas, title=title, check_metadata=not live
+    )
     pinned = schemas == content_vet.SCHEMAS
     version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")

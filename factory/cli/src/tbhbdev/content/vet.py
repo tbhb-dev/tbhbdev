@@ -25,6 +25,7 @@ WORK_VARIANTS = {
     "imported",
     "incident",
     "initiative",
+    "plan",
     "problem",
     "research",
     "spike",

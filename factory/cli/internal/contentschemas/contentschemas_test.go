@@ -52,6 +52,7 @@ func TestPathsFindEveryFileASelectionNames(t *testing.T) {
 		"issue.imported.cue",
 		"issue.incident.cue",
 		"issue.initiative.cue",
+		"issue.plan.cue",
 		"issue.problem.cue",
 		"issue.research.cue",
 		"issue.spike.cue",
