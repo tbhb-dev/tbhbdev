@@ -59,6 +59,6 @@ cli_py_library(
     name = "outcome",
     srcs = ["outcome.py"],
     imports = ["../.."],
+    pyi_deps = [":arm"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":arm"],
 )
