@@ -36,7 +36,9 @@ _RECEIPT_MARKER_LINES = re.compile(
 )
 
 
-def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
+def lint_draft(
+    text: str, kind: str, schemas: Path, *, title: str | None = None
+) -> vet.CheckResult:
     """Lint issue text with optional YAML frontmatter."""
     try:
         metadata, body = parse_frontmatter(text)
@@ -53,6 +55,11 @@ def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
         lines = body.rstrip().splitlines(keepends=True)
         footer_lines = len(footer.splitlines())
         body = "".join(lines[:-footer_lines]).rstrip()
+    if title is not None:
+        title_line = f"# {' '.join(title.splitlines()).strip()}"
+        first_line = body.lstrip().partition("\n")[0].strip()
+        if " ".join(first_line.split()) != " ".join(title_line.split()):
+            body = f"{title_line}\n\n{body}"
     return vet.lint(body, kind, schemas, metadata=metadata)
 
 
@@ -288,7 +295,7 @@ def _evaluate(
     if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     body = (raw_body or "").rstrip()
-    lint = lint_draft(f"# {issue['title']}\n\n{body}", kind, schemas)
+    lint = lint_draft(body, kind, schemas, title=issue["title"])
     findings = [
         CheckFinding(f.code, vet.section(f), "error", f.message) for f in lint.refusals
     ]
