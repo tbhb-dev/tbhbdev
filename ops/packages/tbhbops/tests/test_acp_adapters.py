@@ -58,6 +58,8 @@ def test_adapter_defaults_and_tasks_pin_version_and_integrity(
     assert "[nodejs, npm]" in tasks_text
     assert "community.general.homebrew:" in tasks_text
     assert "ansible_check_mode" in tasks_text
+    assert tasks_text.count(f"register: {role_name}_npm\n") == 1
+    assert f"register: {role_name}_npm_after\n" in tasks_text
     assert 'checksum: "sha512:' in tasks_text
     assert "--ignore-scripts" in tasks_text
     assert "--version" in tasks_text
