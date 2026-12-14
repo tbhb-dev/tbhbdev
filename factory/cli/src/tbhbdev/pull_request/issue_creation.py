@@ -294,14 +294,22 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
         _finish(receipt, "set_fields")
         _verify_fields(api, ref, values, (project, current["node_id"]), status)
         _finish(receipt, "read_back")
-    for index, blocked_by in enumerate(args.blocked_by):
-        blocker = close.issue_ref(blocked_by, repo)
+    blockers = [close.issue_ref(blocked_by, repo) for blocked_by in args.blocked_by]
+    legacy = f"{request_id}:blocker"
+    # The issue admits one pending journal request at a time, so an old receipt
+    # for the last blocker must finish before any other blocker is written.
+    if journal is not None and journal.receipt(legacy) is not None and blockers:
+        blockers.insert(0, blockers.pop())
+        legacy_first = True
+    else:
+        legacy_first = False
+    for index, blocker in enumerate(blockers):
         _link_created_issue(
             (ref, blocker),
             "blocker",
             link_context,
             receipt,
-            legacy_candidate=index == len(args.blocked_by) - 1,
+            legacy_candidate=legacy_first and index == 0,
         )
     if args.blocked_by:
         _finish(receipt, "link_blocker")

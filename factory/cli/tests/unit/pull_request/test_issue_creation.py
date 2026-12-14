@@ -559,18 +559,28 @@ def test_resumed_create_binds_the_old_blocker_key_to_the_last_blocker(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     journal = issue_journal.IssueJournal(root=tmp_path / "journal")
+    steps = ("resolve_endpoint", "link_dependency")
     with journal.request(f"{_REQUEST}:blocker"):
-        journal.reserve("digest", ("resolve_endpoint", "link_dependency"), f"{_REPO}#7")
+        journal.reserve("digest", steps, f"{_REPO}#7")
     keys: list[str] = []
+
+    def write(*_args: object, **_kwargs: object) -> None:
+        # Reserve like the real writer: a pending receipt rejects other requests.
+        active = issue_journal.current_request.get()
+        assert active is not None
+        keys.append(active.request_id)
+        digest = "digest" if active.request_id.endswith(":blocker") else "other"
+        receipt = journal.reserve(digest, steps, f"{_REPO}#7")
+        for step in steps:
+            receipt = journal.advance(receipt, step, f"{_REPO}#7")
+
     mocker.patch(
-        "tbhbdev.content.issues.link_dependency",
-        autospec=True,
-        side_effect=_record_link_keys(keys),
+        "tbhbdev.content.issues.link_dependency", autospec=True, side_effect=write
     )
     args = [*create_args, "--blocked-by", "example/demo#5", "--blocked-by", "#6"]
     assert issue_creation.main([*args, "--json"], _PROG) == 0
     assert _receipt(capsys)["pending_steps"] == []
-    assert keys == [f"{_REQUEST}:blocker:example/demo#5", f"{_REQUEST}:blocker"]
+    assert keys == [f"{_REQUEST}:blocker", f"{_REQUEST}:blocker:example/demo#5"]
 
 
 @pytest.mark.parametrize("flags", [["--dry-run"], ["--dry-run", "--json"]])
