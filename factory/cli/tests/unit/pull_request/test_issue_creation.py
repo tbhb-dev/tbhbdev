@@ -15,18 +15,156 @@ lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev import issue_check
 from tbhbdev.content.issue import journal as issue_journal
-from tbhbdev.content.issue import read, read_snapshot
 from tbhbdev.issue import command as issue
 from tbhbdev.pull_request import issue_creation
-from tbhbdev.testing.fakes import snapshot_graphql as snapshot_fake
-from tbhbdev.testing.fakes.issue_creation import REPO as _REPO
-from tbhbdev.testing.fakes.issue_creation import FakeGitHub
+from tbhbdev.support.gh_command import GHCommandError
+from tbhbdev.testing.fixtures import issue_lifecycle as issue_fixtures
+from tbhbdev.testing.fixtures.issue_lifecycle import REPO as _REPO
+from tbhbdev.testing.fixtures.issue_lifecycle import REQUEST as _REQUEST
 lazy from tbhbdev.content.issue_client import IssueRef
 lazy from tbhbdev.support.json import Json
 
-_REQUEST = "12345678-1234-4234-8234-123456789abc"
+create_args = issue_fixtures.create_args
+
 _CLIENT = "tbhbdev.pull_request.issue_creation.GitHubClient"
 _PROG = "tbhbdev issue"
+_FIELDS: dict[str, tuple[str, str, list[str]]] = {
+    "ID": ("F_ID", "TEXT", []),
+    "Readiness": (
+        "F_READY",
+        "SINGLE_SELECT",
+        ["Draft", "Needs info", "Parked", "Ready"],
+    ),
+    "Work status": ("F_WORK", "SINGLE_SELECT", ["Backlog", "Todo"]),
+    "Priority": ("F_PRIO", "SINGLE_SELECT", ["High", "Low"]),
+}
+
+
+class FakeGitHub:
+    """Answer the REST and GraphQL calls of an issue create in memory."""
+
+    def __init__(self) -> None:
+        self.repo = _REPO
+        self.visibility = "public"
+        self.unreachable = False
+        self.apps: list[str] = []
+        self.calls: list[str] = []
+        self.issue: Json = {}
+        self.issue_overrides: Json = {}
+        self.fields = _FIELDS.copy()
+        self.values: dict[str, str] = {}
+        self.work_status: str | None = None
+        self.fail_set = False
+        self.stale_id: str | None = None
+        self.stale_status: str | None = None
+        self.work_title = "Work"
+        self.work_options = ["Backlog", "Todo"]
+
+    def configure(self, _repo: str, *, app: str = "issues", **_kwargs: object) -> None:
+        """Record the writing App like the real client."""
+        self.apps.append(app)
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        self.calls.append(f"{method} {path.removeprefix(f'/repos/{self.repo}')}")
+        if self.unreachable:
+            raise GHCommandError(
+                1, ["gh", "api"], "", "error connecting to api.github.com\n"
+            )
+        if path == f"/repos/{self.repo}":
+            return {"full_name": self.repo, "visibility": self.visibility}
+        if path.endswith("/issues/3"):
+            return {"type": {"name": "Feature"}}
+        if path.endswith("/issues/2645"):
+            return {"id": 26450, "state": "open", "type": {"name": "Epic"}}
+        if path.endswith("/issues/2645/sub_issues"):
+            assert method == "POST"
+            assert payload == {"sub_issue_id": self.issue["id"]}
+            parent_path = path.removesuffix("/sub_issues")
+            self.issue["parent_issue_url"] = f"https://api.github.com{parent_path}"
+            return {}
+        if method == "POST":
+            assert payload is not None
+            self.issue = {
+                **payload,
+                "number": 7,
+                "id": 70,
+                "node_id": "I_7",
+                "type": {"name": payload["type"]},
+                "labels": [
+                    {"name": name} for name in cast("list[str]", payload["labels"])
+                ],
+            }
+            return {"number": 7}
+        return {**self.issue, **self.issue_overrides}
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        handlers = {
+            "setIssueFieldValue": self._set_fields,
+            "issueFieldValues": self._read_fields,
+            "issueFields(": self._declared,
+            "projectsV2": self._work_project,
+            "addProjectV2ItemById": self._add_item,
+            "updateProjectV2ItemFieldValue": self._set_status,
+            'fieldValueByName(name: "Status")': self._read_status,
+        }
+        return next(h for marker, h in handlers.items() if marker in query)(variables)
+
+    def _read_status(self, _variables: Json) -> Json:
+        item = {
+            "project": {"id": "PVT_work"},
+            "fieldValueByName": {"name": self.stale_status or self.work_status},
+        }
+        return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
+
+    def _add_item(self, _variables: Json) -> Json:
+        self.calls.append("add item")
+        return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
+
+    def _set_status(self, variables: Json) -> Json:
+        assert variables["field"] == "F_STATUS"
+        option = cast("str", cast("Json", variables["value"])["singleSelectOptionId"])
+        self.work_status = option.removeprefix("WORK_")
+        return {}
+
+    def _set_fields(self, variables: Json) -> Json:
+        if self.fail_set:
+            self.fail_set = False
+            message = "GitHub is unavailable"
+            raise RuntimeError(message)
+        names = {spec[0]: name for name, spec in self.fields.items()}
+        for sent in cast("list[Json]", variables["fields"]):
+            name = names[cast("str", sent["fieldId"])]
+            value = sent.get("textValue") or sent.get("singleSelectOptionId")
+            self.values[name] = cast("str", value).removeprefix("O_")
+        if "Todo" in self.values.values() and "Ready" not in self.values.values():
+            message = "Readiness must be Ready for this Work status"
+            raise RuntimeError(message)
+        return {}
+
+    def _read_fields(self, _variables: Json) -> Json:
+        values = {**self.values, "ID": self.stale_id or self.values["ID"]}
+        nodes = [
+            {("text" if name == "ID" else "selected"): value, "field": {"name": name}}
+            for name, value in values.items()
+        ]
+        return {
+            "data": {"repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}}
+        }
+
+    def _declared(self, _variables: Json) -> Json:
+        nodes = [
+            {"id": id_, "name": name, "dataType": kind, "visibility": "ALL"}
+            | {"options": [{"id": f"O_{o}", "name": o} for o in options]}
+            for name, (id_, kind, options) in self.fields.items()
+        ]
+        return {"data": {"organization": {"issueFields": {"nodes": nodes}}}}
+
+    def _work_project(self, _variables: Json) -> Json:
+        options = [{"id": f"WORK_{name}", "name": name} for name in self.work_options]
+        status = {"id": "F_STATUS", "name": "Status", "options": options}
+        fields: Json = {"nodes": [{"name": "Readiness"}, status]}
+        project = {"id": "PVT_work", "title": self.work_title, "fields": fields}
+        return {"data": {"organization": {"projectsV2": {"nodes": [project]}}}}
 
 
 @pytest.fixture
@@ -34,39 +172,6 @@ def github(mocker: MockerFixture) -> FakeGitHub:
     fake = FakeGitHub()
     mocker.patch(_CLIENT, autospec=True, return_value=fake)
     return fake
-
-
-@pytest.fixture
-def create_args(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
-) -> list[str]:
-    monkeypatch.delenv("TBHBDEV_RUN_LOG", raising=False)
-    monkeypatch.delenv("TBHBDEV_RUN_STAMP_DIR", raising=False)
-    body = tmp_path / "body.md"
-    body.write_text("criteria:\n- Reports reach readers\n", encoding="utf-8")
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.delenv("TBHBDEV_ISSUE_WRITER", raising=False)
-    mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
-    mocker.patch.object(issue_creation.close, "trailer", autospec=True)
-    mocker.patch.object(
-        issue_creation.close.vet,
-        "lint",
-        autospec=True,
-        return_value=issue_creation.close.vet.CheckResult(),
-    )
-    return [
-        f"--repo={_REPO}",
-        "--type=Chore",
-        "--title=Send reports to readers",
-        "--body-file",
-        str(body),
-        "--label=reports",
-        "--label=delivery",
-        "--request-id",
-        _REQUEST,
-        "--json",
-    ]
 
 
 def _receipt(capsys: pytest.CaptureFixture[str]) -> Json:
@@ -616,22 +721,7 @@ def test_plan_create_check_read_and_replay_while_refresh_is_idle(
     capsys: pytest.CaptureFixture[str],
     mocker: MockerFixture,
 ) -> None:
-    draft = Path(create_args[create_args.index("--body-file") + 1])
-    monkeypatch.setenv(
-        "TBHBDEV_ISSUE_SNAPSHOT", str(draft.with_name("snapshot.sqlite3"))
-    )
-    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "https://events.example")
-    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "default")
-    store = read_snapshot.snapshot_store([_REPO])
-    store.bootstrap(
-        snapshot_fake.SnapClient(lambda _q, _v: snapshot_fake.snap_repo([]))
-    )
-    draft.write_text(
-        "## Outcome\n\nReaders receive reports on time.\n\n"
-        "## Verification\n\n- Check the delivery timestamp.\n",
-        encoding="utf-8",
-    )
-    args = [arg.replace("--type=Chore", "--type=Plan") for arg in create_args]
+    args, store = issue_fixtures.prepare_plan(create_args, monkeypatch, _REPO)
     assert issue.main(["create", *args, "--label=area:reports"], "tbhbdev") == 0
     ref = f"{_REPO}#7"
     assert _receipt(capsys)["issue_id"] == ref
@@ -639,58 +729,16 @@ def test_plan_create_check_read_and_replay_while_refresh_is_idle(
     assert issue.main(["check", ref, "--json"], "tbhbdev") == 0
     assert _receipt(capsys)["outcome"] == "pass"
 
-    page = {"totalCount": 0, "nodes": [], "pageInfo": {"hasNextPage": False}}
-    node = {
-        "id": github.issue["node_id"],
-        "number": 7,
-        "title": github.issue["title"],
-        "body": github.issue["body"],
-        "state": "OPEN",
-        "issueType": github.issue["type"],
-        "updatedAt": "2026-12-06T12:00:00Z",
-        "issueFieldValues": page
-        | {
-            "totalCount": 1,
-            "nodes": [{"field": {"name": "ID"}, "text": github.values["ID"]}],
-        },
-        "labels": page,
-    }
-    reader = mocker.patch.object(read, "GitHubClient", autospec=True).return_value
-    reader.graphql.side_effect = [
-        {"data": {"repository": {"page": page | {"totalCount": 1, "nodes": [node]}}}},
-        {"data": {"repository": {"issue": node}}},
-        {"data": {"node": {"page": node["issueFieldValues"]}}},
-        {"data": {"node": {"page": page}}},
-    ]
-    assert (
-        issue.main(["list", "--repo", _REPO, "--type", "Plan", "--json"], "tbhbdev")
-        == 0
-    )
+    issue_fixtures.stub_issue_reads(mocker, github.issue, github.values["ID"])
+    list_args = ["list", "--repo", _REPO, "--type", "Plan", "--json"]
+    assert issue.main(list_args, "tbhbdev") == 0
     assert [
         row["address"] for row in cast("list[Json]", _receipt(capsys)["issues"])
     ] == [ref]
     assert issue.main(["view", ref, "--json"], "tbhbdev") == 0
     assert cast("Json", _receipt(capsys)["issue"])["type"] == "Plan"
 
-    deliveries: list[Json] = [
-        {
-            "delivery_id": str(seq),
-            "payload": {
-                "action": action,
-                "issue": github.issue,
-                "repository": {"full_name": _REPO},
-            },
-        }
-        for seq, action in enumerate(("opened", "edited", "closed"), 1)
-    ]
-    gateway = mocker.patch.object(read_snapshot, "read_gateway_page", autospec=True)
-    pages: list[tuple[Json, list[Json], int]] = [
-        ({}, deliveries, 3),
-        ({}, [], 3),
-        ({}, deliveries, 3),
-    ]
-    gateway.side_effect = pages
-    fetch = mocker.patch.object(read_snapshot, "fetch_issue", autospec=True)
+    fetch = issue_fixtures.replay_plan_deliveries(mocker, github.issue, _REPO)
     for _ in range(2):
         assert issue.main(["refresh", "--repo", _REPO], "tbhbdev") == 0
         assert _receipt(capsys) == {"cursor": 3}
