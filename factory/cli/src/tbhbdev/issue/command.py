@@ -16,6 +16,7 @@ from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet
 from tbhbdev.content.issue import journal, plans, read, relations, render
 from tbhbdev.content.issue import transfer as issue_transfer
+from tbhbdev.content.issue.read_filters import matches_alias
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.issue import edit as issue_edit
 from tbhbdev.issue import help as issue_help
@@ -81,6 +82,11 @@ def _build_new_parser(prog: str) -> _Parser:
     for reader in (listing, show):
         _add_read_flags(reader)
     listing.add_argument("--plan", type=_non_blank, help="Only issues in this plan.")
+    listing.add_argument(
+        "--layers",
+        action="store_true",
+        help="Show dependency layers in the local store.",
+    )
 
     view = sub.add_parser("view", help="View a GitHub issue.")
     issue_transfer.add_flags(sub.add_parser, listing, view, _non_blank)
@@ -131,6 +137,27 @@ def _find_issue(issues: list[JSON], issue_id: str) -> JSON:
     raise content.Refused(msg)
 
 
+def _list_local(args: argparse.Namespace, store: JSON, issues: list[JSON]) -> str:
+    if store.get("incomplete") is True:
+        msg = "issue snapshot is incomplete"
+        raise content.Refused(msg)
+    selected = plans.members(issues, args.plan)
+    if args.layers:
+        selected = plans.dependency_layers(selected)
+    if args.alias is not None:
+        selected = [row for row in selected if matches_alias(row, args.alias)]
+    end = args.cursor + args.limit if args.limit is not None else None
+    page = selected[args.cursor : end]
+    if args.json:
+        return json.dumps({"issues": page})
+    rows = (
+        f"{row.get('id')}\t{row.get('state')}\t{row.get('title')}"
+        + (f"\t{row['layer']}" if args.layers else "")
+        for row in page
+    )
+    return "\n".join(rows) or "(no issues)"
+
+
 def _run_read(args: argparse.Namespace) -> str:
     if args.fresh:
         msg = "live issue source is unavailable"
@@ -141,14 +168,7 @@ def _run_read(args: argparse.Namespace) -> str:
         raise content.Refused(msg)
     issues = cast("list[JSON]", store["issues"])
     if args.verb == "list":
-        end = args.cursor + args.limit if args.limit is not None else None
-        page = plans.members(issues, args.plan)[args.cursor : end]
-        if args.json:
-            return json.dumps({"issues": page})
-        rows = (
-            f"{row.get('id')}\t{row.get('state')}\t{row.get('title')}" for row in page
-        )
-        return "\n".join(rows) or "(no issues)"
+        return _list_local(args, store, issues)
     item = _find_issue(issues, args.id)
     if args.json:
         return json.dumps(item)

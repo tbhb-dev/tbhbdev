@@ -26,7 +26,7 @@
   },
   "cases": [
     [
-      ["list", "--repo", "Octo/demo", "--repo", "octo/other", "--repo", "OCTO/DEMO", "--json", "--include", "body", "--include", "fields", "--include", "notes", "--include", "runs", "--include", "relations", "--state", "closed", "--type", "TASK", "--status", "active", "--priority", "high", "--label", "Backend", "--run", "42", "--pr", "octo/demo#21", "--query", "NEEDLE"],
+      ["list", "--repo", "Octo/demo", "--repo", "octo/other", "--repo", "OCTO/DEMO", "--json", "--include", "body", "--include", "fields", "--include", "notes", "--include", "runs", "--include", "relations", "--state", "closed", "--type", "TASK", "--status", "active", "--priority", "high", "--label", "Backend", "--run", "42", "--pr", "octo/demo#21", "--query", "NEEDLE", "--alias", "old-slug"],
       "", 0,
       {
         "schema_version": 1,
@@ -336,12 +336,30 @@
     [
       ["list", "--repo", "octo/demo"],
       "", 2,
-      "-\tocto/demo#9\topen\tUnavailable fields\n",
+      "",
       "octo/demo: restricted endpoint\nocto/demo: missing page\nocto/demo#9: invalid issue record\nocto/demo#9: restricted issue field\nocto/demo#9: missing or restricted issue UUID\n",
       [
         ["page: issues", "partial repository", null],
         ["page: issues", "missing page", null],
         ["page: issueFieldValues", "restricted issue field", null],
+        ["page: labels", "empty connection", null]
+      ]
+    ],
+    [
+      ["list", "--repo", "octo/demo", "--json", "--limit", "1"],
+      "", 2,
+      {
+        "schema_version": 1,
+        "complete": false,
+        "problems": ["octo/demo: missing page"],
+        "issues": [],
+        "next_cursor": null
+      },
+      "",
+      [
+        ["page: issues", "first repository page", null],
+        ["page: issues", "missing page", null],
+        ["page: issueFieldValues", "first issue fields", null],
         ["page: labels", "empty connection", null]
       ]
     ],

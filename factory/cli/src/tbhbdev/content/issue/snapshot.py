@@ -227,6 +227,32 @@ class IssueSnapshotStore:
         )
         return sid
 
+    def issue_revision(self, reader: str, revision: str) -> tuple[list[Json], str]:
+        """Read a pinned issue revision, pinning the current rows if none is given."""
+        who = _digest(reader)
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._refuse_if_revoked(conn)
+            if revision:
+                sid, sep, owner = revision.partition(":")
+                if not sep or owner != who:
+                    _refuse("invalid snapshot revision for this reader")
+                if (
+                    conn.execute(
+                        "SELECT 1 FROM snapshot_pins WHERE snapshot_id = ?", (sid,)
+                    ).fetchone()
+                    is None
+                ):
+                    _refuse("unknown snapshot revision")
+            else:
+                sid = self._pin(conn)
+            rows = conn.execute(
+                "SELECT row_json FROM snapshot_pin_rows WHERE snapshot_id = ? "
+                "AND kind = 'issue' ORDER BY row_key",
+                (sid,),
+            ).fetchall()
+        return [cast("Json", json.loads(row[0])) for row in rows], f"{sid}:{who}"
+
     def page(
         self,
         kind: Literal["repository", "issue", "work_item"],
