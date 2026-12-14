@@ -46,7 +46,12 @@ def _build_parser(prog: str) -> _Parser:
         help="Remove text preceding the first section.",
     )
     parser.add_argument(
-        "--field", action="append", type=_pair, default=[], metavar="NAME=VALUE"
+        "--field",
+        action="append",
+        type=_pair,
+        default=[],
+        metavar="NAME=VALUE",
+        help="Set an organization field; repeat for more.",
     )
     parser.add_argument("--clear-field", action="append", default=[], metavar="NAME")
     parser.add_argument("--if-version", type=int)

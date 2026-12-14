@@ -90,6 +90,7 @@ def _build_new_parser(prog: str) -> _Parser:
     update.add_argument("--state", choices=("open", "closed"), default=None)
     comment = sub.add_parser("comment", help="Append a note to owner/repo#N.")
     comment.add_argument("--body", required=True, type=_non_blank)
+    comment.add_argument("--repo", type=close.issue_repository, metavar="OWNER/REPO")
     comment.add_argument("--kind", choices=content.WORK_NOTE_KINDS)
     comment.add_argument("--corrects", type=_positive_int, metavar="COMMENT_ID")
     comment.add_argument("--original-author", type=_non_blank)
@@ -149,7 +150,7 @@ def _run_read(args: argparse.Namespace) -> str:
 
 
 def _run_write(args: argparse.Namespace) -> str:
-    if (ref := read.qualified_ref(args.id)) is None:
+    if (ref := read.resolve_ref(args.id, getattr(args, "repo", None))) is None:
         msg = "GitHub writes require owner/repo#N"
         raise _UsageError(msg)
     if args.verb == "comment":

@@ -610,6 +610,14 @@ def test_close_refuses_a_flagged_comment_without_closing(gh: Gh) -> None:
     assert [call[1] for call in gh.calls] == ["view"]
 
 
+def test_close_issue_accepts_a_hash_number_for_the_named_repo(gh: Gh) -> None:
+    gh.view = {"state": "OPEN", "url": "x"}
+    argv = ["issue", "close", "#3", "--repo", "example/other", "--reason", "completed"]
+    assert close.main(argv, env=ENV) == 0
+    pin = ["3", "--repo", "github.com/example/other"]
+    assert gh.calls[-1][:5] == ["issue", "close", *pin]
+
+
 def test_close_comment_refuses_when_the_secret_scan_cannot_run(
     mocker: MockerFixture,
 ) -> None:
