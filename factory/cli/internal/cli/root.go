@@ -71,7 +71,7 @@ func dispatch(ctx context.Context, inv Invocation, commands map[string]Command) 
 
 	var paths worktree.Paths
 
-	if name != "hook" && name != "guard" && name != "memory" {
+	if name != "hook" && name != "guard" && name != "memory" && name != "report" {
 		cwd, err := os.Getwd()
 		if err != nil {
 			return writeResult(inv.Stderr, err)

@@ -66,7 +66,9 @@ components:
 
 deps:
   agent: {mayDependOn: [agent]}
-  cli: {mayDependOn: [cli, cmdguard, cmdmemory, contentports, worktree], canUse: [cobra, support, support_digest]}
+  cli:
+    mayDependOn: [cli, cmdguard, cmdmemory, contentports, report, worktree]
+    canUse: [cobra, support, support_digest]
   contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}
   cmdguard: {mayDependOn: [cmdguard, hookio]}
