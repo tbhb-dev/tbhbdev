@@ -131,10 +131,10 @@ func (a *agent) validateLock(lock lockPayload) (int, map[string]rolloutMeta, err
 	if lock.Environment != a.Environment {
 		return 0, nil, fmt.Errorf("lock environment %q does not match %q", lock.Environment, a.Environment)
 	}
-	attempt, err := normalizeAttempt(lock.Attempt)
-	if err != nil {
-		return 0, nil, err
+	if lock.Attempt < 0 {
+		return 0, nil, fmt.Errorf("attempt %d must not be negative", lock.Attempt)
 	}
+	attempt := max(lock.Attempt, 1)
 	metas := make(map[string]rolloutMeta, len(lock.Images))
 	for _, component := range rolloutOrder(lock.Images) {
 		switch {

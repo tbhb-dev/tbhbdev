@@ -50,13 +50,6 @@ type rolloutReceipt struct {
 	VerifiedRestoreTime string   `json:"verified_restore_time,omitempty"`
 }
 
-func normalizeAttempt(attempt int) (int, error) {
-	if attempt < 0 {
-		return 0, fmt.Errorf("attempt %d must not be negative", attempt)
-	}
-	return max(attempt, 1), nil
-}
-
 func validateRolloutMeta(meta rolloutMeta) (rolloutMeta, error) {
 	meta.Purpose, meta.Intervention, meta.Incident = strings.TrimSpace(meta.Purpose), strings.TrimSpace(meta.Intervention), strings.TrimSpace(meta.Incident)
 	commits := make([]string, 0, len(meta.Commits))
