@@ -1,7 +1,7 @@
 """Exercise fault publication with real Git and Gitleaks."""
 
-import json
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -19,7 +19,7 @@ from run_host_fixtures import preparation
 
 from tbhbdev.agent import process_group, push, rescue, runfiles
 from tbhbdev.agent.model import Profile
-from tbhbdev.agent.run_host import completion, draft_pr, harness, state
+from tbhbdev.agent.run_host import completion, harness, state
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
@@ -35,12 +35,10 @@ from tbhbdev.testing.builders.agent_host_example import (
 BRANCH = "agent/example"
 REF = f"refs/heads/{BRANCH}"
 START_REF = "refs/heads/topic"
-STACK_REF = "refs/pull/12/head"
 OWN_SUBJECT = "fix: finish build work"
 REPO = "tbhb-dev/example-repo"
 FOUND = "kept local: secret scan found a secret"
 UNAVAILABLE = "kept local: secret scan unavailable"
-PULLS = f"https://api.github.com/repos/{REPO}/pulls"
 SAVE_FAILURE = "kept local: could not save the run checkout"
 PUBLISH_FAILURE = "kept local: could not publish the run branch"
 STOP_WAIT = 30.0
@@ -48,11 +46,29 @@ STOP_WAIT = 30.0
 
 @pytest.fixture(autouse=True)
 def pulls(monkeypatch: pytest.MonkeyPatch) -> Mock:
-    send = Mock(
-        return_value=httpx2.Response(200, json=[{"number": 7, "state": "closed"}])
-    )
-    client = partial(httpx2.Client, transport=httpx2.MockTransport(send))
+    send = Mock(return_value=httpx2.Response(200, json=[]))
+    transport = httpx2.MockTransport(send)
+    client = partial(httpx2.Client, transport=transport)
+
+    def get(
+        url: str,
+        *,
+        params: dict[str, str | int] | None = None,
+        headers: dict[str, str] | None = None,
+        timeout: float | None = None,
+        verify: object = True,
+    ) -> httpx2.Response:
+        del verify
+        with httpx2.Client(transport=transport) as session:
+            return session.get(
+                url,
+                params=params,
+                headers=headers,
+                timeout=timeout,
+            )
+
     monkeypatch.setattr(httpx2, "Client", client)
+    monkeypatch.setattr(httpx2, "get", get)
     return send
 
 
@@ -61,7 +77,6 @@ def checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
 ) -> tuple[Path, str, Mock]:
     private = tmp_path / "private.toml"
-    monkeypatch.setattr(draft_pr.attribution, "opened_by", constant((None, None)))
     monkeypatch.setattr(rescue.secret_scan, "private_config", lambda: private)
     policy = PRIVATE_CONFIG + RULES_BEYOND_ONE
     if change != "missing private config":
@@ -83,8 +98,6 @@ def checkout(
     def local(path: Path, *args: str, token: str | None = None) -> str:
         assert path != workspace
         args = tuple(str(origin) if arg.startswith("https://") else arg for arg in args)
-        if change == "missing base" and "--symref" in args:
-            return ""
         return original(path, *args, token=token)
 
     remote = Mock(wraps=local)
@@ -95,7 +108,10 @@ def checkout(
         else Mock(return_value="fresh-token")
     )
     monkeypatch.setattr(rescue.credentials, "github_token", tok)
-    monkeypatch.setattr(host_tools, "search", lambda: os.environ["PATH"])
+    default_search = host_tools.search()
+    monkeypatch.setattr(
+        host_tools, "search", lambda: f"{os.environ['PATH']}:{default_search}"
+    )
     monkeypatch.setattr(pre_push_guard, "agent_fingerprint", Mock(return_value=""))
     monkeypatch.setattr(pre_push_guard, "public_keys", Mock(side_effect=OSError))
     mock_scan_failure(monkeypatch, change)
@@ -201,8 +217,8 @@ def test_fault_publication(
     change_checkout(workspace, change)
     if change == "unsigned":
         result = result.format(sha=git(workspace, "rev-parse", REF)[:7])
-    drafted = rescue.on_fault(run, workspace, 0 if change == "clean exit" else 7)
-    assert (drafted is None) == (change in ("review", "fix"))
+    rescue.on_fault(run, workspace, 0 if change == "clean exit" else 7)
+    assert files.path("publication").exists() == (change not in ("review", "fix"))
     log = files.path("log")
     assert log.exists() == bool(result)
     if result:
@@ -214,12 +230,18 @@ def test_fault_publication(
         tip = git(workspace, "rev-parse", REF)
         assert remote.call_args.args[-1] == f"{tip}:{destination}"
         assert remote.call_args.kwargs == {"token": "fresh-token"}
+        assert files.path("head").read_text() == tip
         assert files.path("branch").read_text() == destination.split("/", 2)[-1]
     if change in ("unsigned", "start ref moved"):
         assert files.path("head").read_text() == git(workspace, "rev-parse", REF)
     assert pulls.call_args_list == []
     if change in ("dirty", "switched"):
         assert git(workspace, "log", "-1", "--format=%ae") == "run-launcher"
+
+
+def test_the_save_subject_is_a_conventional_commit_subject() -> None:
+    assert re.fullmatch(r"chore\(agent\): rescue \S.*", rescue.SAVE)
+    assert len(rescue.SAVE) <= 72
 
 
 @pytest.mark.parametrize(
@@ -441,107 +463,38 @@ def change_checkout(workspace: Path, change: str) -> None:
         (workspace / ".git/MERGE_HEAD").write_text("invalid\n")
 
 
-@pytest.mark.parametrize(
-    ("change", "refusal"),
-    [
-        ("dirty with commit", ""),
-        ("already pushed", ""),
-        ("without opener", ""),
-        ("without token", f"cannot check {BRANCH}"),
-        ("get denied", f"cannot check {BRANCH}"),
-        ("get offline", f"cannot check {BRANCH}"),
-        ("large", "401 lines, limit 400"),
-        ("missing base", "cannot verify the published tip and base branch"),
-        ("post denied", "draft attempt failed"),
-        ("invalid number", "PR creation returned no number"),
-        ("title finding", "gitleaks finds a secret"),
-        ("stacked", ""),
-        ("stacked base only", "no run commit has a valid pull request title"),
-        ("stacked invalid title", "no run commit has a valid pull request title"),
-        ("stacked missing base", "cannot verify the fetched base commits"),
-    ],
-)
-def test_fault_draft(
+@pytest.mark.parametrize("change", ["default branch", "start ref", "existing pr"])
+def test_timeout_rescue_pushes_branch_without_opening_a_draft_pr(
     checkout: tuple[Path, str, Mock],
     change: str,
-    refusal: str,
     pulls: Mock,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    workspace, base, remote = checkout
-    rc = 11 if change == "already pushed" else 124
-    run, ready = launched_run(workspace, base)
-    if change.startswith("stacked"):
-        (workspace / "stack.txt").write_text("base work\n")
-        stacked_base = commit(workspace, "chore: prepare the stack base")
-        run.request = replace(run.request, fetch_refs=(STACK_REF,))
-        if change != "stacked missing base":
-            run.files.write("fetched_bases", stacked_base)
-    tip, subject = prepare_fault_draft_checkout(workspace, change, monkeypatch)
-    pulls.configure_mock(side_effect=replies(change))
-    tokens, header = {"without token": ([None, None, None], None)}.get(
-        change, (["rescue", "fresh", None], "Bearer fresh")
-    )
-    monkeypatch.setattr(rescue.credentials, "github_token", Mock(side_effect=tokens))
-    assert completion.finish(run, ready, None, rc) == rc
-    assert run.files.path("exit_code").read_text() == f"{rc}\n"
-    assert remote.call_args_list[0].kwargs["token"] == tokens[0]
-    requests = [call.args[0] for call in pulls.call_args_list]
-    posted = not refusal or change in ("post denied", "invalid number")
-    assert [request.method for request in requests] == ["GET"] + ["POST"] * posted
-    assert {request.headers.get("Authorization") for request in requests} == {header}
-    assert requests[0].url.params["state"] == "all"
-    log = run.files.path("log").read_text()
-    # Published or already pushed, the end record names the branch.
-    assert run.files.path("branch").read_text() == BRANCH
-    if refusal:
-        # A refused draft still records its PR lookup.
-        assert run.files.path("pr").exists()
-        assert f"draft pull request: not opened: {refusal}" in log
-        if change == "large":
-            assert git(workspace.parent / "origin", "rev-parse", REF) == tip
-    else:
-        assert str(requests[1].url) == PULLS
-        payload = json.loads(requests[1].content)
-        assert (payload["title"], payload["head"]) == (subject, BRANCH)
-        assert payload["draft"] is True
-        assert run.files.path("pr").read_text().strip() == "31"
-        assert "draft pull request: opened 31" in log
-        assert "`out` and `log` files" in payload["body"]
-        assert "/actions" not in payload["body"]
-
-
-def prepare_fault_draft_checkout(
-    workspace: Path, change: str, monkeypatch: pytest.MonkeyPatch
-) -> tuple[str, str]:
-    if change == "stacked base only":
-        return git(workspace, "rev-parse", "HEAD"), ""
-    subject = {
-        "title finding": "fix: host-x",
-        "stacked invalid title": "build work",
-    }.get(change, OWN_SUBJECT)
-    if change == "large":
-        (workspace / "large.py").write_text("n = 1\n" * 401)
+    start_ref = START_REF if change == "start ref" else None
+    found_pr = [{"number": 31, "state": "open"}] if change == "existing pr" else []
+    expected_pr = "31" if change == "existing pr" else "none"
+    workspace, base, _remote = checkout
+    run, ready = launched_run(workspace, base, start_ref=start_ref)
     (workspace / "work.txt").write_text("work\n")
-    tip = commit(workspace, subject)
-    if change in ("already pushed", "without token"):
-        git(workspace, "push", "origin", REF)
-    error = OSError if change == "already pushed" else None
-    if change in ("already pushed", "dirty with commit"):
-        monkeypatch.setattr(draft_pr.attribution, "opened_by", constant(("root", None)))
-        monkeypatch.setattr(draft_pr.opened, "record_opened", Mock(side_effect=error))
-    if change == "dirty with commit":
-        commit(workspace, "next change")
-        (workspace / "tracked").write_text("unfinished\n")
-    return tip, subject
+    commit(workspace, OWN_SUBJECT)
+    (workspace / "tracked").write_text("unfinished\n")
+    pulls.configure_mock(return_value=httpx2.Response(200, json=found_pr))
 
+    assert completion.finish(run, ready, None, 124) == 124
 
-def replies(change: str) -> list[httpx2.Response | Exception]:
-    lookup = httpx2.Response(403 if change == "get denied" else 200, json=[])
-    first = httpx2.ConnectError("offline") if change == "get offline" else lookup
-    number = 0 if change == "invalid number" else 31
-    status = 403 if change == "post denied" else 201
-    return [first, httpx2.Response(status, json={"number": number})]
+    assert run.files.path("exit_code").read_text() == "124\n"
+    tip = git(workspace, "rev-parse", REF)
+    assert git(workspace, "show", "-s", "--format=%s", tip) == rescue.SAVE
+    destination = start_ref or REF
+    branch = destination.removeprefix("refs/heads/")
+    assert git(workspace.parent / "origin", "rev-parse", destination) == tip
+    assert run.files.path("head").read_text() == tip
+    assert run.files.path("branch").read_text() == branch
+    assert run.files.path("publication").read_text() == "published"
+    assert run.files.path("pr").read_text() == expected_pr
+    log = run.files.path("log").read_text()
+    assert "fault publication: published (exit_code=124)\n" in log
+    assert "draft pull request:" not in log
+    assert [call.args[0].method for call in pulls.call_args_list] == ["GET"]
 
 
 def launched_run(
@@ -594,32 +547,28 @@ def test_run_end_publishes_unpublished_head(
         run.files.write("head", tip)
     if dirty:
         (workspace / "untracked.txt").write_text("untracked\n")
-    pulls.configure_mock(side_effect=replies(""))
 
     assert completion.finish(run, ready, None, rc) == rc
 
     assert git(origin, "rev-parse", REF) == tip
     assert run.files.path("head").read_text() == tip
     assert run.files.path("branch").read_text() == BRANCH
-    assert run.files.path("pr").read_text().strip() == "31"
+    assert run.files.path("pr").read_text() == "none"
     log = run.files.path("log").read_text()
     exit_note = f" (exit_code={rc})" if rc else ""
     assert f"fault publication: published{exit_note}\n" in log
-    assert "draft pull request: opened 31\n" in log
+    assert "draft pull request:" not in log
     assert any(call.args[1] == "push" for call in remote.call_args_list)
     requests = [call.args[0] for call in pulls.call_args_list]
-    assert [request.method for request in requests] == ["GET", "POST"]
-    payload = json.loads(requests[1].content)
-    assert payload["draft"] is True
-    assert "exit_code" not in payload["body"]
+    assert [request.method for request in requests] == ["GET"]
 
 
 @pytest.mark.parametrize(
-    ("change", "rc", "has_pr", "opens_draft"),
+    ("change", "rc", "has_pr"),
     [
-        ("already on origin rc 11 with branch file", 11, False, True),
-        ("already on origin rc 0 with pr file", 0, True, False),
-        ("already on origin rc 0 without pr file", 0, False, True),
+        ("already on origin rc 11 with branch file", 11, False),
+        ("already on origin rc 0 with pr file", 0, True),
+        ("already on origin rc 0 without pr file", 0, False),
     ],
 )
 def test_head_already_on_origin_makes_no_second_push(
@@ -627,7 +576,6 @@ def test_head_already_on_origin_makes_no_second_push(
     rc: int,
     *,
     has_pr: bool,
-    opens_draft: bool,
     pulls: Mock,
 ) -> None:
     workspace, base, remote = checkout
@@ -639,37 +587,33 @@ def test_head_already_on_origin_makes_no_second_push(
     run.files.write("branch", BRANCH)
     if has_pr:
         run.files.write("pr", "31\n")
-    pulls.configure_mock(side_effect=replies(""))
 
     assert completion.finish(run, ready, None, rc) == rc
 
     assert not any(call.args[1] == "push" for call in remote.call_args_list)
     requests = [call.args[0] for call in pulls.call_args_list]
-    assert [request.method for request in requests] == (
-        ["GET", "POST"] if opens_draft else []
-    )
+    assert [request.method for request in requests] == ([] if has_pr else ["GET"])
+    assert run.files.path("pr").read_text().strip() == ("31" if has_pr else "none")
     log = run.files.path("log").read_text() if run.files.path("log").exists() else ""
     if rc == 0:
         assert "fault publication:" not in log
     else:
         assert "fault publication: nothing to publish\n" in log
-    assert ("draft pull request: opened 31\n" in log) is opens_draft
+    assert "draft pull request:" not in log
 
 
-@pytest.mark.parametrize(
-    ("change", "rc"), [("scan refused rc 0", 0), ("scan refused rc 9", 9)]
-)
+@pytest.mark.parametrize("change", ["scan refused rc 0", "scan refused rc 9"])
 def test_refused_scan_keeps_head_local_with_reason_logged(
     checkout: tuple[Path, str, Mock],
-    rc: int,
+    change: str,
     pulls: Mock,
 ) -> None:
+    rc = int(change.rsplit(" ", 1)[-1])
     workspace, base, remote = checkout
     origin = workspace.parent / "origin"
     run, ready = launched_run(workspace, base)
     (workspace / "secret.txt").write_text("host-x\n")
     tip = commit(workspace, "add secret")
-    pulls.configure_mock(side_effect=replies(""))
 
     assert completion.finish(run, ready, None, rc) == rc
 
@@ -700,12 +644,13 @@ def test_start_ref_already_published_cases(
     if change == "start ref already published":
         git(workspace, "push", "origin", f"HEAD:{START_REF}")
         run.files.write("branch", "topic")
-        pulls.configure_mock(side_effect=replies(""))
         assert completion.finish(run, ready, None, 11) == 11
         assert not any(call.args[1] == "push" for call in remote.call_args_list)
         log = run.files.path("log").read_text()
         assert "fault publication: nothing to publish\n" in log
-        assert "draft pull request: opened 31\n" in log
+        assert "draft pull request:" not in log
+        assert run.files.path("pr").read_text() == "none"
+        assert [call.args[0].method for call in pulls.call_args_list] == ["GET"]
     else:
         git(workspace, "push", "origin", f"HEAD:{REF}")
         run.files.write("branch", BRANCH)
@@ -713,7 +658,8 @@ def test_start_ref_already_published_cases(
         assert not any(call.args[1] == "push" for call in remote.call_args_list)
         assert git(origin, "rev-parse", REF) == tip
         assert not run.files.path("log").exists()
-        assert pulls.call_args_list == []
+        assert run.files.path("pr").read_text() == "none"
+        assert [call.args[0].method for call in pulls.call_args_list] == ["GET"]
 
 
 @pytest.mark.parametrize("change", ["replayed republish"])
@@ -746,7 +692,6 @@ def test_replayed_republish_keeps_published_head(
     run.files.write("head", replayed)
     run.files.write("branch", "topic")
     run.files.write("log", f"republish: replayed onto {moved[:12]} and pushed\n")
-    pulls.configure_mock(side_effect=replies(""))
 
     assert git(workspace, "rev-parse", "HEAD") == local != replayed
     rescue.on_fault(run, workspace, 0)
@@ -770,7 +715,6 @@ def test_run_end_advances_earlier_published_start_ref(
     assert run.files.path("branch").read_text() == "topic"
     (workspace / "later.txt").write_text("later\n")
     tip = commit(workspace, "later topic commit")
-    pulls.configure_mock(side_effect=replies(""))
 
     rescue.on_fault(run, workspace, 0)
 
@@ -782,6 +726,7 @@ def test_run_end_advances_earlier_published_start_ref(
         f"{first}:{START_REF}",
         f"{tip}:{START_REF}",
     ]
+    assert pulls.call_args_list == []
 
 
 def interrupt(_number: int, _frame: object) -> None:
@@ -844,7 +789,6 @@ def test_stopped_run_publishes_commit(
         harness.preflight, "resolve_harness", constant((value, "/bin/sh"))
     )
     monkeypatch.setattr(harness, "harness_command", constant(("/bin/sh", "-c", script)))
-    pulls.configure_mock(side_effect=replies(""))
 
     failures: list[str] = []
 
@@ -876,3 +820,4 @@ def test_stopped_run_publishes_commit(
 
     assert ended == (137 if trap else 143)
     assert git(origin, "rev-parse", REF) == tip
+    assert [call.args[0].method for call in pulls.call_args_list] == ["GET"]
