@@ -231,6 +231,31 @@ func TestDay14Evidence(t *testing.T) {
 	}
 }
 
+func TestDedupSameInstantAcrossOffsets(t *testing.T) {
+	t.Parallel()
+
+	extract, err := report.DecodeExtract([]byte(`{"version":1,"runs":[` +
+		`{"runId":"r","engine":"loop","terminalAt":"2026-01-14T08:00:00Z"},` +
+		`{"runId":"r","engine":"loop","terminalAt":"2026-01-14T10:00:00+02:00"}]}`))
+	if err != nil {
+		t.Fatalf("DecodeExtract: %v", err)
+	}
+
+	events, err := report.DecodeEvents([]byte(`[` +
+		`{"eventId":"e","engine":"loop","mergedAt":"2026-01-14T08:00:00Z"},` +
+		`{"eventId":"e","engine":"loop","mergedAt":"2026-01-14T10:00:00+02:00"}]`))
+	if err != nil {
+		t.Fatalf("DecodeEvents: %v", err)
+	}
+
+	got := report.Compare(extract, events).Dedup
+	want := report.DedupSummary{DuplicateWorkflows: 0, DuplicateRuns: 1, DuplicateEvents: 1, ConflictingIDs: 0}
+
+	if got != want {
+		t.Errorf("dedup = %+v, want %+v", got, want)
+	}
+}
+
 func TestUnsupportedVersion(t *testing.T) {
 	t.Parallel()
 
