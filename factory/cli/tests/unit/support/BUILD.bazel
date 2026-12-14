@@ -93,6 +93,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/support:timestamps",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
     ],
 )
 
@@ -146,5 +147,26 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:sealed_box",
         "//factory/cli/tests:conftest",
         "@cli_pip//cryptography",
+    ],
+)
+
+cli_py_test(
+    name = "test_json",
+    srcs = ["test_json.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:json",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_state_store",
+    srcs = ["test_state_store.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:state_store",
+        "//factory/cli/src/tbhbdev/testing/fakes:state_store",
+        "@cli_pip//pytest",
     ],
 )
