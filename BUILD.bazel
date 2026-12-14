@@ -501,6 +501,7 @@ filegroup(
         "//docs/architecture/events:repo_files",
         "//docs/architecture/factory:repo_files",
         "//docs/architecture/metrics:repo_files",
+        "//docs/architecture/workflows:repo_files",
         "//docs/models/pr-loop:repo_files",
         "//docs/standards:repo_files",
         "//factory:repo_files",
