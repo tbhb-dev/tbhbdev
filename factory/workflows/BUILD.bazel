@@ -50,6 +50,8 @@ GO_TARGETS = [
     "//factory/workflows/internal/cmd/serve:serve_test",
     "//factory/workflows/internal/cmd/version",
     "//factory/workflows/internal/cmd/versioncheck",
+    "//factory/workflows/internal/machine",
+    "//factory/workflows/internal/machine:machine_test",
     "//factory/workflows/internal/ownership",
     "//factory/workflows/internal/ownership:ownership_test",
     "//factory/workflows/internal/policy/engine",

@@ -15,10 +15,13 @@ import { loadVersions, VersionPage } from "./version.tsx";
 const router = createBrowserRouter([
   {
     path: "/",
-    loader: async () => ({
-      versions: await loadVersions(),
-      login: await loadLogin(),
-    }),
+    loader: async ({ request }) => {
+      const [versions, login] = await Promise.all([
+        loadVersions(request.signal),
+        loadLogin(request.signal),
+      ]);
+      return { versions, login };
+    },
     Component: () => {
       const { versions, login } = useLoaderData<{
         versions: Awaited<ReturnType<typeof loadVersions>>;

@@ -2,20 +2,26 @@
 // Copyright Tony Burns
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadLogin, SessionPanel } from "../src/session.tsx";
 
+beforeEach(() => {
+  vi.stubGlobal("location", { origin: "https://app.example" });
+});
 afterEach(() => vi.unstubAllGlobals());
 
 it("reads the login with the session cookie", async () => {
   const fetchMock = vi
-    .fn()
-    .mockResolvedValue(Response.json({ user_id: "u1", login: "octocat" }));
+    .fn<(request: Request) => Promise<Response>>()
+    .mockResolvedValue(Response.json({ id: "u1", login: "octocat" }));
   vi.stubGlobal("fetch", fetchMock);
-  expect(await loadLogin()).toBe("octocat");
-  expect(fetchMock).toHaveBeenCalledWith("/api/v1/me", {
-    credentials: "same-origin",
-  });
+  expect(await loadLogin(new AbortController().signal)).toBe("octocat");
+  expect(fetchMock.mock.calls[0]?.[0]).toEqual(
+    expect.objectContaining({
+      url: "https://app.example/api/v1/me",
+      credentials: "same-origin",
+    }),
+  );
 });
 
 it.each([
@@ -24,12 +30,12 @@ it.each([
   ...[null, 3, {}, { login: 3 }].map((body) => Response.json(body)),
 ])("has no login without a live session", async (response) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
-  expect(await loadLogin()).toBeUndefined();
+  expect(await loadLogin(new AbortController().signal)).toBeUndefined();
 });
 
 it("has no login when the request fails", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
-  expect(await loadLogin()).toBeUndefined();
+  expect(await loadLogin(new AbortController().signal)).toBeUndefined();
 });
 
 it("links to sign-in without a login", () => {
