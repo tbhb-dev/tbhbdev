@@ -24,6 +24,8 @@
       when: ansible_facts.distribution == 'Ubuntu'
     - role: cue_cli
       when: ansible_facts.distribution == 'Ubuntu'
+    - role: gitleaks_cli
+      when: ansible_facts.distribution == 'Ubuntu'
     - role: claude_code
       when: ansible_facts.distribution == 'Ubuntu'
     - role: agy_cli

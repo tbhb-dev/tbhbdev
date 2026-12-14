@@ -394,3 +394,35 @@ def test_full_access_is_available_behind_the_existing_gate(tmp_path: Path) -> No
     command = host_harness.harness_command(run, prepared, value, executable)
     assert command[command.index("-s") + 1] == "danger-full-access"
     assert not any(arg.startswith("permissions.") for arg in command)
+
+
+def test_review_preflight_requires_gitleaks_under_the_run_account(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    home = tmp_path / "account-home"
+    account_bin = home / ".local/bin"
+    account_bin.mkdir(parents=True)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", str(empty))
+    mocker.patch.object(host_tools, "resolve", autospec=True, side_effect=RESOLVE)
+    mocker.patch.object(host_tools, "search", autospec=True, return_value=str(empty))
+    mocker.patch.object(
+        host_tools, "account_path", autospec=True, return_value=(str(account_bin),)
+    )
+    codex = account_bin / "codex"
+    codex.write_bytes(b"binary")
+    codex.chmod(0o755)
+    run = make_run(tmp_path, profile="review", commit="0" * 40)
+
+    with pytest.raises(Invalid, match="gitleaks was not found"):
+        host_preflight.preflight(run)
+
+    installed = home / ".local/share/tbhbdev/gitleaks/8.30.1/gitleaks"
+    installed.parent.mkdir(parents=True)
+    installed.write_text("#!/bin/sh\nexit 0\n")
+    installed.chmod(0o755)
+    (account_bin / "gitleaks").symlink_to(installed)
+
+    host_preflight.preflight(run)

@@ -132,6 +132,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_dns.py",
     "test_dns_smoke.py",
     "test_first_run.py",
+    "test_gitleaks_cli.py",
     "test_host_alloy.py",
     "test_host_hardening.py",
     "test_host_health_worker.py",

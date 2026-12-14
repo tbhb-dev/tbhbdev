@@ -50,7 +50,12 @@ def fake_secrets(
     def installation(*_args: object) -> str:
         return "example-installation-credential"
 
-    monkeypatch.setenv("HOME", str(runfiles.private_dir(tmp_path / "operator-home")))
+    operator_home = runfiles.private_dir(tmp_path / "operator-home")
+    gitleaks = operator_home / ".local" / "bin" / "gitleaks"
+    gitleaks.parent.mkdir(parents=True, exist_ok=True)
+    gitleaks.write_bytes(b"binary")
+    gitleaks.chmod(0o755)
+    monkeypatch.setenv("HOME", str(operator_home))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     for name in ("CACHE", "DATA"):
         monkeypatch.setenv(f"XDG_{name}_HOME", str(tmp_path / name.lower()))

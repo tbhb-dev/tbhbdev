@@ -24,3 +24,8 @@ def test_a_host_set_up_as_expected_has_no_drift() -> None:
 
 def test_an_account_the_host_lacks_drifts_as_missing() -> None:
     assert setup.account_drift(HOST, {"a": "zsh"}) == ["b: missing, expected zsh"]
+
+
+def test_expected_tools_include_gitleaks() -> None:
+    assert "gitleaks" in setup.EXPECTED_TOOLS
+    assert setup.missing_tools({**TOOLS, "gitleaks": None}) == ["gitleaks"]
