@@ -343,10 +343,9 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
 
 
 def validate_markdown_issue(args: argparse.Namespace, title: str, body: str) -> None:
-    issue_type = args.type
-    kind = issue_type.casefold()
+    kind = args.type.casefold()
     if kind not in vet.WORK_VARIANTS:
-        print(f"no schema check for type {issue_type}", file=sys.stderr)
+        print(f"no schema check for type {args.type}", file=sys.stderr)
         return
     try:
         meta, text = pr_frontmatter.parse_frontmatter(body.replace("\r\n", "\n"))
