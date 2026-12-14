@@ -99,6 +99,9 @@
       {% if postgres_tailscale_enabled | default(true) | bool %}
       POSTGRES_OVERLAY_HOST={{ postgres_overlay_host }}
       {% endif %}
+      {% if postgres_archive_mode is defined %}
+      POSTGRES_ARCHIVE_MODE={{ postgres_archive_mode }}
+      {% endif %}
       {% for service, limit in postgres_limits | default({}) | dictsort %}
       {% if limit.mem_limit is defined %}
       POSTGRES_{{ service | upper | replace('-', '_') }}_MEM_LIMIT={{ limit.mem_limit }}
@@ -125,6 +128,7 @@
     mode: '0644'
   loop:
     - compose.yaml
+    - pgbackrest.conf
     - provision.sql
     - serve.json
 

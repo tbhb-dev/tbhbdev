@@ -40,10 +40,14 @@
       - >-
         (postgres_limits | default({})).values() | map(attribute='oom_score_adj', default=0)
         | map('string') | reject('match', '^(-?([0-9]|[1-9][0-9]{1,2})|-?1000)\Z') | list | length == 0
+      - (postgres_archive_mode | default('off')) in ['off', 'on']
     quiet: true
 
 - name: Render the environment and secret files
   ansible.builtin.include_tasks: render.yml
+
+- name: Install the pgBackRest backup script and systemd units
+  ansible.builtin.include_tasks: backup.yml
 
 # Starting containers has no dry run, and later steps read earlier results.
 - name: Start the shared Postgres Compose project

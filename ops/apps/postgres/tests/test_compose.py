@@ -189,3 +189,13 @@ def test_proof_reads_the_exporter_by_a_name_postgres_resolves(
     exporter_networks = compose["services"]["postgres-exporter"]["networks"]
     assert set(exporter_networks) <= set(compose["services"]["postgres"]["networks"])
     assert match.group(1) in exporter_networks["default"]["aliases"]
+
+
+def test_postgres_enables_pgbackrest_archiving(compose: dict[str, Any]) -> None:
+    postgres = compose["services"]["postgres"]
+    volumes = postgres["volumes"]
+    assert "./pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro" in volumes
+    assert "./.secrets/pgbackrest:/etc/pgbackrest/conf.d:ro" in volumes
+    cmd = postgres["command"]
+    assert "archive_mode=${POSTGRES_ARCHIVE_MODE:-off}" in cmd
+    assert "archive_command=pgbackrest --stanza=main archive-push %p" in cmd

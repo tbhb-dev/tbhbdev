@@ -1,0 +1,10 @@
+[Unit]
+Description=Run a full pgBackRest backup of the shared Postgres server
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+StateDirectory=postgres-pgbackrest
+Environment=POSTGRES_PGBACKREST_STATUS=/var/lib/postgres-pgbackrest/status.json
+ExecStart=/usr/local/libexec/postgres-pgbackrest.sh
