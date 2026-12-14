@@ -10,8 +10,8 @@ const (
 	planIssueType  = "Plan"
 )
 
-// GitHubRules returns the GitHub start and Plan routing rules, all disabled by
-// default until verified against a real Plan-type issue.
+// GitHubRules returns the GitHub start and Plan routing rules. Plan calls
+// require the dispatcher's PlanEvents setting.
 func GitHubRules() []Rule {
 	specs := []struct {
 		name             string
@@ -61,7 +61,7 @@ func GitHubRules() []Rule {
 			IssueType: spec.issueType, ExcludeIssueType: spec.excludeIssueType, ExcludeAction: spec.excludeAction,
 			Events: spec.events, Actions: spec.actions,
 			IDFromWorkflowID: false, DropNotFound: spec.dropNotFound, RejectDuplicate: spec.rejectDuplicate,
-			EmptyBuildKey: spec.emptyBuildKey, Live: false,
+			EmptyBuildKey: spec.emptyBuildKey, Live: spec.issueType == planIssueType,
 		})
 	}
 

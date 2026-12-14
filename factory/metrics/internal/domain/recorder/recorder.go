@@ -94,6 +94,7 @@ type Recorder struct {
 	now                                  func() time.Time
 	tracer                               trace.Tracer
 	checks                               checkAges
+	planEvents                           bool
 }
 
 type workflowJob struct {
@@ -131,6 +132,11 @@ type Option func(*Recorder)
 // so bulk-imported history stays out of the issue metrics. A zero epoch counts all issues.
 func WithIssueEpoch(epoch time.Time) Option {
 	return func(r *Recorder) { r.issueEpoch = epoch }
+}
+
+// WithPlanEvents enables recording for Plan deliveries.
+func WithPlanEvents(enabled bool) Option {
+	return func(r *Recorder) { r.planEvents = enabled }
 }
 
 // New creates the instruments used to record deliveries. The ledger claims
@@ -205,13 +211,9 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		return nil
 	}
 
-	var delivery deliveryBody
-
-	err := json.Unmarshal(body, &delivery)
-	if err != nil {
-		r.dropped.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", "bad_body")))
-
-		return nil //nolint:nilerr // Bad data is counted as a drop and may leave the queue.
+	delivery, accepted := r.readDelivery(ctx, body)
+	if !accepted {
+		return nil
 	}
 
 	repository := delivery.Repository.FullName
@@ -227,13 +229,13 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 			return nil
 		}
 
-		err = r.recordPullRequest(ctx, repository, delivery.Action, delivery.PullRequest)
+		err := r.recordPullRequest(ctx, repository, delivery.Action, delivery.PullRequest)
 		if err != nil {
 			return err
 		}
 	}
 
-	err = r.recordIssueClosed(ctx, repository, event, delivery)
+	err := r.recordIssueClosed(ctx, repository, event, delivery)
 	if err != nil {
 		return err
 	}
@@ -297,6 +299,19 @@ func (r *Recorder) RecordClosed(ctx context.Context, closed ClosedPR) (Outcome, 
 	}
 
 	return out, err
+}
+
+func (r *Recorder) readDelivery(ctx context.Context, body []byte) (deliveryBody, bool) {
+	var delivery deliveryBody
+
+	err := json.Unmarshal(body, &delivery)
+	if err != nil {
+		r.dropped.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", "bad_body")))
+
+		return delivery, false
+	}
+
+	return delivery, r.planEvents || delivery.Issue.Type.Name != "Plan"
 }
 
 //nolint:mnd // The histograms have fixed duration buckets in seconds.

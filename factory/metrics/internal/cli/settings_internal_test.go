@@ -22,7 +22,7 @@ func TestLoadSettingsDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if settings.Listen != ":8080" || settings.StoreFile != "store.db" || settings.FloorReset {
+	if settings.Listen != ":8080" || settings.StoreFile != "store.db" || settings.FloorReset || settings.PlanEvents {
 		t.Errorf("settings = %+v, want the default listen address, the store file and no floor reset", settings)
 	}
 }
@@ -76,6 +76,7 @@ func TestLoadSettingsIssueEpoch(t *testing.T) {
 
 	settings, err := settingsFrom(map[string]string{
 		RepositoriesEnv: allRepositories, issueEpochEnv: "2026-12-20T00:00:00Z",
+		planEventsEnv: "1",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +84,10 @@ func TestLoadSettingsIssueEpoch(t *testing.T) {
 
 	if want := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC); !settings.IssueEpoch.Equal(want) {
 		t.Errorf("issue epoch = %v, want %v", settings.IssueEpoch, want)
+	}
+
+	if !settings.PlanEvents {
+		t.Error("Plan metrics must be enabled by the environment")
 	}
 }
 

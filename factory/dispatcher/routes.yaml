@@ -3,6 +3,8 @@
 
 ---
 # The routing table. A rule that is not live never calls Temporal.
+# Plan routing also requires live proof with a real Plan issue.
+plan_events: false
 rules:
   # One derived event per alert of a Grafana notification. The derivation
   # itself is not a rule: the dispatcher splits `events.grafana.alert`, and
@@ -12,8 +14,7 @@ rules:
     events: [grafana_alert]
     live: false
 
-  # GitHub starts and Plan routing. Plan rules stay off until tested against a
-  # real Plan-type issue.
+  # GitHub starts and Plan routing.
   - name: issue-open
     provider: github
     events: [issues]
@@ -43,7 +44,7 @@ rules:
     workflow_id: "plan/{{.issue.node_id}}"
     signal: plan_opened
     reject_duplicate: true
-    live: false
+    live: true
 
   - name: plan-event
     provider: github
@@ -52,4 +53,4 @@ rules:
     workflow_id: "plan/{{.issue.node_id}}"
     signal: plan_event
     drop_not_found: true
-    live: false
+    live: true

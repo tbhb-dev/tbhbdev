@@ -5,8 +5,8 @@ generated:
     harness: codex:0.177.1
     model: openai:gpt-6.2-sol
     surface: exec
-    session: sha-256-64:9ffd10260487cfc6
-    at: "2026-12-12T20:09:24Z"
+    session: sha-256-64:86f7a8d0e46fa2a3
+    at: "2026-12-14T12:13:56Z"
 status: stable
 tags: [config, environment]
 title: Environment reference
@@ -59,6 +59,8 @@ type: Reference
 | `TBHBDEV_LOKI_URL` | `loop.loki_url` | `setting` | URL | required to query | session-archive | `environment` | No | active |
 | `TBHBDEV_NO_USER_CONFIG` | `load.no_user_config` | `loader_control` | boolean | false | `factory/config/load` | `environment`, `flags` | No | active |
 | `TBHBDEV_OUTPUT` | `output.format` | `setting` | enum human/plain/json | agent or terminal detection | result leaves | `environment`, `flags` | No | planned |
+| `TBHBDEV_PLAN_ISSUE_CHECK_EVENTS` | `issue.plan_check_events` | `setting` | literal `1` marker | automated Plan checks off | issue check | `environment` | No | active |
+| `TBHBDEV_PLAN_SNAPSHOT_EVENTS` | `issue.plan_snapshot_events` | `setting` | literal `1` marker | Plan refresh off | issue refresh, issue list | `environment` | No | active |
 | `TBHBDEV_SNAPSHOT_CREDENTIAL` | `issue.snapshot_credential` | `setting` | text | default | issue | `environment` | No | active |
 | `TBHBDEV_SNAPSHOT_READER` | `issue.snapshot_reader` | `setting` | text | default | issue | `environment` | No | active |
 | `TBHBDEV_TEST_TOKEN` | `Dropped (test override)` | `dropped` | sensitive token | platform credential store | Connect consumers | none | No (raw) | dropped |

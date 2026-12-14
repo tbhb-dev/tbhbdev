@@ -139,6 +139,11 @@ def test_a_failed_check_on_an_open_issue_leaves_main_green(
     assert job["if"] == "github.event.issue.state == 'open'"
     assert "continue-on-error" not in job
     assert "continue-on-error" not in _steps()["Check the issue"]
+    env = _steps()["Check the issue"]["env"]
+    assert isinstance(env, dict)
+    assert env["TBHBDEV_PLAN_ISSUE_CHECK_EVENTS"] == (
+        "${{ vars.TBHBDEV_PLAN_ISSUE_CHECK_EVENTS }}"
+    )
 
     failed = _check_step_status(tmp_path / "fail", 1, "outcome: fail")
     assert failed.returncode == 0, failed.stderr

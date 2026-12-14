@@ -27,7 +27,7 @@ LINT_PATH = Path(".github") / "ISSUE_CHECK_COMMENT.md"
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _AREA_LABEL = re.compile(r"^area:[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$")
 _PARENT_TYPES = {"feature": "Epic", "epic": "Initiative"}
-# The issues app writes Initiative through Task issues only.
+# Types enabled by default for the issues app.
 APP_TYPES = frozenset({"Initiative", "Epic", "Feature", "Defect", "Chore", "Task"})
 _HELD_READINESS = frozenset({"Parked", "Needs info"})
 _LEADING_H1 = re.compile(r"\s*# [^\n]*(?:\n\s*|$)")
@@ -36,6 +36,12 @@ _RECEIPT_MARKER_LINES = re.compile(
     r"^<!-- tbhbdev-[a-z]+(?:-[a-z]+)*:[0-9A-Za-z_-]+ -->[ \t]*\n?",
     re.MULTILINE,
 )
+
+
+def _app_checks(type_name: str | None) -> bool:
+    return type_name in APP_TYPES or (
+        type_name == "Plan" and os.environ.get("TBHBDEV_PLAN_ISSUE_CHECK_EVENTS") == "1"
+    )
 
 
 def lint_draft(
@@ -315,7 +321,7 @@ def _evaluate(
     kind = (type_name or "").casefold()
     if kind not in vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
-    if (set_readiness or comment) and type_name not in APP_TYPES:
+    if (set_readiness or comment) and not _app_checks(type_name):
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     body = (raw_body or "").rstrip()
     lint = lint_draft(body, kind, schemas, title=issue["title"], check_metadata=False)
@@ -392,7 +398,7 @@ def skip_other_type(source: str, prog: str) -> int | None:
         print(f"{prog}: cannot read the issue type: {detail}", file=sys.stderr)
         return 2
     type_name = issue_type_name(found)
-    if type_name in APP_TYPES:
+    if _app_checks(type_name):
         return None
     print(f"skipped: {type_name or 'untyped'} issues are not checked")
     return 0
