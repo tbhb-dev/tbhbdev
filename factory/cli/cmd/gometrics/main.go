@@ -49,6 +49,14 @@ var errUsage = errors.New("usage: gometrics WORKSPACE_OR_MODULE_DIR")
 // where abstractness plus instability is one.
 type Metrics map[string]float64
 
+// DependencyGraph records the external module paths reachable in the workspace.
+type DependencyGraph struct {
+	// Dependencies lists the paths reachable from each direct dependency.
+	Dependencies map[string][]string `json:"dependencies"`
+	// Modules includes direct and transitive dependencies.
+	Modules []string `json:"modules"`
+}
+
 // Report is the JSON the Python design report reads in place of a source tree.
 type Report struct {
 	Totals  map[string]int     `json:"totals"`
@@ -56,9 +64,10 @@ type Report struct {
 	// Layers names the go-arch-lint component that holds each package.
 	Layers map[string]string `json:"layers"`
 	// Dependencies lists the external modules that the workspace requires directly.
-	Dependencies        []string `json:"dependencies"`
-	Chain               []string `json:"chain,omitempty"`
-	InterfaceViolations []string `json:"violations,omitempty"`
+	Dependencies        []string        `json:"dependencies"`
+	Graph               DependencyGraph `json:"graph"`
+	Chain               []string        `json:"chain,omitempty"`
+	InterfaceViolations []string        `json:"violations,omitempty"`
 }
 
 func main() {
@@ -184,6 +193,7 @@ func begin(dir string) (Report, []*packages.Package, error) {
 	report := Report{
 		Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil, Chain: nil,
 		Dependencies:        nil,
+		Graph:               DependencyGraph{Dependencies: nil, Modules: nil},
 		InterfaceViolations: checkInterfaces(loaded),
 	}
 

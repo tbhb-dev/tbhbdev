@@ -19,7 +19,9 @@ from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
+from tbhbdev.agent import credentials
 from tbhbdev.content import issues, org_fields
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, visibility
 from tbhbdev.issue_check import issue_type_name
@@ -50,10 +52,27 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def private_issue(
-    app: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    app: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> Iterator[str]:
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # Actions mints real App tokens in place of the host vault. The private
+        # issue command validates agent attribution but does not post the trailer.
+        mocker.patch.object(issue_creation.close, "trailer", autospec=True)
+        mocker.patch.object(
+            credentials,
+            "issues_write_token",
+            autospec=True,
+            return_value=os.environ["TBHBDEV_LIVE_ISSUES_WRITE_TOKEN"],
+        )
+        mocker.patch.object(
+            credentials,
+            "requests_write_token",
+            autospec=True,
+            return_value=os.environ["TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN"],
+        )
+    # Keep GH_TOKEN as a read credential for every case.
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     assert visibility(GitHubClient(), PRIVATE_REPO) == "PRIVATE"
     title = f"Check private issue integration {uuid4().hex}"

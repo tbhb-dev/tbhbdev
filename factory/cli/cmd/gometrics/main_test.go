@@ -323,6 +323,15 @@ func TestMeasureDependencies(t *testing.T) {
 	if report.Totals["direct_dependencies"] != 1 || report.Totals["transitive_dependencies"] != 2 {
 		t.Errorf("totals = %v, want 1 direct and 2 transitive", report.Totals)
 	}
+
+	if want := []string{"example.test/direct", "example.test/indirect"}; !slices.Equal(report.Graph.Modules, want) {
+		t.Errorf("transitive modules = %v, want %v", report.Graph.Modules, want)
+	}
+
+	direct := report.Graph.Dependencies["example.test/direct"]
+	if want := []string{"example.test/indirect"}; !slices.Equal(direct, want) {
+		t.Errorf("dependencies of the direct module = %v, want %v", direct, want)
+	}
 }
 
 // A module without requirements reports explicit zeros, not missing data.
