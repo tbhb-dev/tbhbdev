@@ -287,10 +287,9 @@ def test_issue_create_dry_run(
 
 
 def test_markdown_plan_issue_is_schema_checked() -> None:
-    draft = "# Sequence the report rollout\n"
     with patch.object(close.vet, "lint", return_value=close.vet.CheckResult()) as lint:
-        close.validate_markdown_issue("Plan", "Sequence the report rollout", draft)
-    lint.assert_called_once_with(draft, "plan")
+        close.validate_markdown_issue("Plan", "Plan it", "# Plan it\n")
+    lint.assert_called_once_with("# Plan it\n", "plan")
 
 
 @pytest.mark.parametrize("parent", [None, "8", "example/public-parent#8"])
