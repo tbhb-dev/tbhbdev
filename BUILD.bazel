@@ -496,6 +496,7 @@ filegroup(
         ],
     ) + [
         "//docs/architecture/agent-capacity:repo_files",
+        "//docs/architecture/cli:repo_files",
         "//docs/architecture/metrics:repo_files",
         "//docs/models/pr-loop:repo_files",
         "//docs/standards:repo_files",
