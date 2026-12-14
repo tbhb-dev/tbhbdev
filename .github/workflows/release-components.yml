@@ -120,8 +120,9 @@ jobs:
             elif [[ $name == bff-ios || $name == bff-macos ]]; then
               bash factory/go-vanity/release_component.sh "$component" \
                 --source factory/bff "ops/apps/$name/compose.yaml"
-            elif [[ $name == metrics ]]; then
-              bash factory/go-vanity/release_component.sh "$component" "ops/apps/github-metrics/compose.yaml"
+            elif [[ $name == github-metrics ]]; then
+              bash factory/go-vanity/release_component.sh "$component" \
+                --source factory/metrics "ops/apps/github-metrics/compose.yaml"
             else
               bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
             fi
@@ -225,7 +226,9 @@ jobs:
       id-token: write
       packages: write
     env:
-      COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
+      COMPONENT: >-
+        factory/${{ matrix.service == 'bff-web' && 'bff' ||
+        (matrix.service == 'metrics' && 'github-metrics' || matrix.service) }}
       BUILD_DIR: >-
         factory/${{ startsWith(matrix.service, 'bff-') && 'bff' || matrix.service }}
       IMAGE_TARGET: >-
