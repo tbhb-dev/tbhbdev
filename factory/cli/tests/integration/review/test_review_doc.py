@@ -707,3 +707,16 @@ def test_scan_post_refuses_when_the_scanner_is_missing() -> None:
     with pytest.raises(review.ReviewError, match="no gitleaks"):
         review.reply(api, (REPO, DOC.pr, 942), "Retested.", identity_value=IDENTITY)
     assert api.calls == []
+
+
+@pytest.mark.usefixtures("review_cue")
+def test_check_scans_a_schema_two_document_body(
+    draft: Path, stub_gitleaks: MockType, capsys: pytest.CaptureFixture[str]
+) -> None:
+    draft.write_text(PREAMBLE + BODY)
+    flag_secret(stub_gitleaks)
+    assert cli.main(["check", "384", "--no-lint"], "review") == 1
+    line = PREAMBLE.count("\n") + 3
+    assert capsys.readouterr() == ("", f"{draft}:{line}: gitleaks: rule canary\n")
+    assert stub_gitleaks.call_args.args[0] == BODY
+    assert stub_gitleaks.call_args.kwargs["visibility"] == ""

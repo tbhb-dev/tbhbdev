@@ -40,6 +40,21 @@ def scan_secrets(
     )
 
 
+def scan_problems(text: str, first: int, what: str) -> list[tuple[int, str]]:
+    """Scan text under the full private config and map findings to draft lines."""
+    try:
+        scan_secrets(text, what, visibility="")
+    except secret_scan.FindingRefusal as exc:
+        return [
+            (first + line - 1, f"gitleaks: rule {rule}") for line, rule in exc.findings
+        ]
+    except SystemExit as exc:
+        return [(first, str(exc))]
+    except OSError, UnicodeError:
+        return [(first, f"cannot scan {what} for secrets")]
+    return []
+
+
 def post_text(
     title: str, body: str, visibility: str, *, scan: Callable[..., None] | None = None
 ) -> None:

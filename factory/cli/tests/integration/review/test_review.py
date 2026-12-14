@@ -615,3 +615,66 @@ def test_review_post_vale_ignores_only_vocabulary(world: World, check: str) -> N
 def test_review_post_vale_skips_missing_local_config(world: World) -> None:
     (world.root / ".vale.ini").unlink()
     assert review_doc.lint_post(BODY) == []
+
+
+def test_check_scans_the_review_body_with_sanitized_rule_and_line(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    flagged = "example-flagged-text"
+    draft = (
+        (FRONT + BODY)
+        .replace("event: COMMENT", "event: APPROVE")
+        .replace("The change passes.", f"The change quotes {flagged}.")
+    )
+    path = review.draft_path(7)
+    path.parent.mkdir()
+    path.write_text(draft)
+    world.fake(
+        "gitleaks",
+        rc=1,
+        stdout=json.dumps(
+            [
+                {
+                    "StartLine": 3,
+                    "RuleID": "tbhb-private-canary",
+                    "Secret": flagged,
+                    "Match": flagged,
+                }
+            ]
+        ),
+    )
+    assert run_main("check", "7", "--no-lint") == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == f"{path}:8: gitleaks: rule tbhb-private-canary\n"
+    assert flagged not in err
+    (call,) = world.calls("gitleaks")
+    assert call["stdin"] == draft.split("---\n", 2)[2]
+    assert "--redact" in cast("list[str]", call["argv"])
+    assert "tbhb-private-canary" in str(call["config"])
+
+    path.write_text(draft.replace(flagged, "safe prose"))
+    world.fake("gitleaks", rc=0, stdout="[]")
+    assert run_main("check", "7", "--no-lint") == 0
+    assert capsys.readouterr() == ("", "")
+
+
+def test_check_refuses_when_the_secret_scan_cannot_run(
+    world: World, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
+) -> None:
+    path = review.draft_path(7)
+    path.parent.mkdir()
+    path.write_text(FILLED)
+    world.fake("gitleaks", rc=2, stdout="", stderr="bad config")
+    assert run_main("check", "7", "--no-lint") == 1
+    assert capsys.readouterr().err.startswith(
+        f"{path}:6: cannot scan the review for secrets: gitleaks failed (exit 2):"
+    )
+    mocker.patch.object(
+        pr_prose.publish.secret_scan,
+        "scan",
+        autospec=True,
+        side_effect=OSError("exec format error"),
+    )
+    assert run_main("check", "7", "--no-lint") == 1
+    assert capsys.readouterr().err == f"{path}:6: cannot scan the review for secrets\n"

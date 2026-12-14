@@ -56,6 +56,11 @@ def scan_secrets(text: str, what: str, *, gitleaks: str | None = None) -> None:
     publish.scan_secrets(text, what, visibility="", gitleaks=gitleaks)
 
 
+def scan_problems(text: str, first: int, what: str) -> list[Problem]:
+    """Scan posted text under the full private config and return draft problems."""
+    return publish.scan_problems(text, first, what)
+
+
 def lint(
     rendered: Sequence[str],
     first: int,

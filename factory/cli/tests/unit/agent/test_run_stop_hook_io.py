@@ -3,21 +3,32 @@
 import io
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
+import httpx2
 import pytest
 
-from tbhbdev.agent import run_stop_hook, runfiles
+from tbhbdev.agent import host_tools, review_post, run_stop_hook, runfiles
 from tbhbdev.agent.run_stop_hook import main
+from tbhbdev.guard import secret_scan
+from tbhbdev.pull_request import publish as pr_publish
+from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.review import review, review_doc
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     git,
     repository,
     run_request,
 )
+from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+
+    from pytest_mock import MockerFixture
+
+    from tbhbdev.agent.run_host import state
 
 CLAUDE = {"session_id": "example", "hook_event_name": "Stop", "stop_hook_active": True}
 CODEX = {**CLAUDE, "turn_id": "turn", "transcript_path": None}
@@ -240,3 +251,124 @@ def test_start_ref_run_sizes_against_the_default_branch_when_it_is_known(
     assert context().get("default_ref") == "refs/remotes/origin/main"
     git(clone, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
     assert "default_ref" not in context()
+
+
+def _secret_scanner(flagged: str, scanned: list[str]) -> Callable[..., None]:
+    def fake_scan(text: str, what: str, **kwargs: object) -> None:
+        assert kwargs["visibility"] == ""
+        scanned.append(text)
+        found = [
+            (index, "tbhb-private-canary")
+            for index, line in enumerate(text.splitlines(), 1)
+            if flagged in line
+        ]
+        if found:
+            raise secret_scan.FindingRefusal(what, found)
+
+    return fake_scan
+
+
+def _github_poster(
+    head: str, posted: list[tuple[str, str, dict[str, object] | None]]
+) -> Callable[..., httpx2.Response]:
+    def fake_request(method: str, url: str, **options: object) -> httpx2.Response:
+        body = cast("dict[str, object] | None", options.get("json"))
+        posted.append((method, url, body))
+        data: dict[str, object] = (
+            {"head": {"sha": head}} if method == "GET" else {"id": 99}
+        )
+        return httpx2.Response(
+            200 if method == "GET" else 201,
+            json=data,
+            request=httpx2.Request(method, url),
+        )
+
+    return fake_request
+
+
+@pytest.mark.usefixtures("review_cue")
+def test_review_stop_blocks_a_flagged_draft_and_rewrite_keeps_its_verdict(
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
+) -> None:
+    _, clone = repository(tmp_path)
+    head = "a" * 40
+    flagged = "example-flagged-text"
+    draft = (
+        f"---\npr: 7\ncommit_id: '{head}'\nevent: APPROVE\n---\n"
+        f"## Summary\n\nThe change quotes {flagged}.\n\n"
+        "## Verification\n\n- Read the diff.\n"
+    )
+    draft_path = clone / ".git" / "tbhbdev-state" / "review-7.md"
+    draft_path.parent.mkdir(parents=True)
+    draft_path.write_text(draft)
+
+    scanned: list[str] = []
+    mocker.patch.object(pr_tools, "find_tool", return_value="gitleaks")
+    mocker.patch.object(host_tools, "account_tool", return_value="gitleaks")
+    mocker.patch.object(
+        pr_publish.secret_scan, "scan", side_effect=_secret_scanner(flagged, scanned)
+    )
+
+    monkeypatch.chdir(clone)
+    assert review.main(["check", "7", "--no-lint"], "tbhbdev review") == 1
+    err = capsys.readouterr().err
+    assert ":8: gitleaks: rule tbhb-private-canary" in err
+    assert flagged not in err
+
+    payload = {**CODEX, "last_assistant_message": f"Done\nVERDICT: GO {head}\n"}
+    blocked = json.loads(stop("codex", payload))
+    assert blocked["decision"] == "block"
+    assert "gitleaks: rule tbhb-private-canary" in blocked["reason"]
+    assert "line 8" in blocked["reason"]
+    assert flagged not in blocked["reason"]
+
+    def forbidden(*_args: object, **_kwargs: object) -> httpx2.Response:
+        raise AssertionError
+
+    monkeypatch.setattr(httpx2, "request", forbidden)
+    stamp = "Generated-by: LLM harness=codex;model=m1"
+    fake_run = cast(
+        "state.Run", SimpleNamespace(files=runfiles.RunFiles(tmp_path / "runs", "r1"))
+    )
+    with pytest.raises(review_doc.ReviewError, match="rule tbhb-private-canary"):
+        review_post.create(
+            review_post.Submission("github.com/o/r", 7, draft, head, stamp, clone),
+            "minted",
+            fake_run,
+        )
+
+    clean = draft.replace(flagged, "safe prose")
+    draft_path.write_text(clean)
+    assert review.main(["check", "7", "--no-lint"], "tbhbdev review") == 0
+    assert capsys.readouterr() == ("", "")
+    assert stop("codex", payload) == ""
+
+    posted: list[tuple[str, str, dict[str, object] | None]] = []
+    monkeypatch.setattr(httpx2, "request", _github_poster(head, posted))
+    assert (
+        review_post.create(
+            review_post.Submission("github.com/o/r", 7, clean, head, stamp, clone),
+            "minted",
+            fake_run,
+        )
+        == 99
+    )
+    assert posted[-1][0] == "POST"
+    assert posted[-1][2] is not None
+    assert posted[-1][2]["event"] == "APPROVE"
+    assert stamp in scanned[-1]
+
+
+def test_review_stop_ignores_an_unparseable_draft(
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+) -> None:
+    state_dir = tmp_path / "clone" / ".git" / "tbhbdev-state"
+    state_dir.mkdir(parents=True)
+    (state_dir / "review-7.md").write_text("---\npr: [\n---\n")
+    payload = {**CODEX, "last_assistant_message": f"Done\nVERDICT: GO {'a' * 40}\n"}
+    assert stop("codex", payload) == ""

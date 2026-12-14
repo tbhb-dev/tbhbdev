@@ -259,6 +259,17 @@ def check_document(text: str, number: int, *, lint: bool) -> list[pr_body.Proble
     return lint_body(doc.body, first) if lint and not problems else problems
 
 
+def scan_draft(text: str, *, document: bool = False) -> list[pr_body.Problem]:
+    """Scan a parsed review draft's body under the post secret-scan policy."""
+    body = (
+        review_doc.parse(text).body
+        if document
+        else frontmatter.parse_frontmatter(text)[1]
+    )
+    first = text.count("\n") - body.count("\n") + 1
+    return pr_prose.scan_problems(body, first, "the review")
+
+
 def post_document(text: str, number: int, author: str | None) -> tuple[str, int | None]:
     doc = parse_document(text, number)
     repo = pr_repository.origin_repository()
@@ -379,7 +390,9 @@ def main(argv: list[str], prog: str) -> int:
         problems = [(1, f"cannot read draft: {exc}")]
     else:
         check_draft = check_document if document else check_text
-        problems = check_draft(text, args.number, lint=not args.no_lint)
+        problems = check_draft(text, args.number, lint=not args.no_lint) or scan_draft(
+            text, document=document
+        )
     for line, why in problems:
         print(f"{path}:{line}: {why}", file=sys.stderr)
     return 1 if problems else 0
