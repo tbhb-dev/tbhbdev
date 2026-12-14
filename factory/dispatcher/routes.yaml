@@ -11,3 +11,44 @@ rules:
     provider: derived
     events: [grafana_alert]
     live: false
+
+  # GitHub starts and Plan routing. Plan rules stay off until tested against a
+  # real Plan-type issue.
+  - name: issue-open
+    provider: github
+    events: [issues]
+    actions: [opened]
+    exclude_issue_type: Plan
+    workflow_type: Issue
+    workflow_id: "issue/{{.repository}}/{{.number}}"
+    signal: issue_opened
+    live: false
+
+  - name: pr-open
+    provider: github
+    events: [pull_request]
+    actions: [opened]
+    empty_build_key: true
+    workflow_type: PR
+    workflow_id: "pr/{{.repository}}/{{.number}}"
+    signal: pr_opened
+    live: false
+
+  - name: plan-open
+    provider: github
+    events: [issues]
+    actions: [opened]
+    issue_type: Plan
+    workflow_type: Plan
+    workflow_id: "plan/{{.issue.node_id}}"
+    signal: plan_opened
+    live: false
+
+  - name: plan-event
+    provider: github
+    exclude_action: opened
+    issue_type: Plan
+    workflow_id: "plan/{{.issue.node_id}}"
+    signal: plan_event
+    drop_not_found: true
+    live: false
