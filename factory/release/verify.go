@@ -107,7 +107,7 @@ type VerifyRequest struct {
 	Prior    []Mismatch
 }
 
-// Report records the result of verifying selected release kinds.
+// Report records findings for the requested release kinds, including partial runs.
 type Report struct {
 	CheckedAt  time.Time  `json:"checkedAt"`
 	Kinds      []Kind     `json:"kinds"`
@@ -132,6 +132,7 @@ var (
 )
 
 // Verify checks the requested kinds independently against their destinations.
+// An incomplete check returns an error alongside any findings it could verify.
 func (verifier *Verifier) Verify(ctx context.Context, req VerifyRequest) (Report, error) {
 	if len(req.Kinds) == 0 {
 		return Report{}, errEmptyKinds
@@ -145,6 +146,8 @@ func (verifier *Verifier) Verify(ctx context.Context, req VerifyRequest) (Report
 	now := req.Now.UTC()
 	mismatches := slices.Clone(req.Prior)
 
+	var failures []error
+
 	for idx := range mismatches {
 		mismatches[idx].DetectedAt = mismatches[idx].DetectedAt.UTC()
 	}
@@ -152,18 +155,20 @@ func (verifier *Verifier) Verify(ctx context.Context, req VerifyRequest) (Report
 	for _, kind := range kinds {
 		dest := verifier.destinations[kind]
 		if dest == nil {
-			return Report{}, fmt.Errorf("%w: %s", errUnknownKind, kind)
+			failures = append(failures, fmt.Errorf("%w: %s", errUnknownKind, kind))
+
+			continue
 		}
 
 		found, err := verifyKind(ctx, dest, kind, req.Receipts, now)
-		if err != nil {
-			return Report{}, err
-		}
-
 		mismatches = append(mismatches, found...)
+
+		if err != nil {
+			failures = append(failures, err)
+		}
 	}
 
-	return Report{CheckedAt: now, Kinds: kinds, Mismatches: mismatches}, nil
+	return Report{CheckedAt: now, Kinds: kinds, Mismatches: mismatches}, errors.Join(failures...)
 }
 
 func verifyKind(
@@ -190,7 +195,10 @@ func verifyKind(
 
 	invKeys = slices.Compact(slices.SortedFunc(slices.Values(invKeys), compareKey))
 
-	var mismatches []Mismatch
+	var (
+		mismatches []Mismatch
+		failures   []error
+	)
 
 	addDestMismatch := func(key Key, dir Direction, expected, actual string) {
 		mismatches = append(mismatches, Mismatch{
@@ -208,7 +216,9 @@ func verifyKind(
 
 		obs, fetchErr := dest.Fetch(ctx, key)
 		if fetchErr != nil {
-			return nil, fmt.Errorf("fetch %s %s/%s: %w", kind, key.Target, key.ID, fetchErr)
+			failures = append(failures, fmt.Errorf("fetch %s %s/%s: %w", kind, key.Target, key.ID, fetchErr))
+
+			continue
 		}
 
 		mismatches = append(mismatches, compareState(receipts[key], obs, now)...)
@@ -220,7 +230,7 @@ func verifyKind(
 		}
 	}
 
-	return mismatches, nil
+	return mismatches, errors.Join(failures...)
 }
 
 func compareKey(left, right Key) int {

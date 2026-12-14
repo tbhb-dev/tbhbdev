@@ -59,3 +59,11 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/support:state_store"],
 )
+
+cli_py_library(
+    name = "leases",
+    srcs = ["leases.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:leases"],
+)

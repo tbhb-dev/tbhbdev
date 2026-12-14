@@ -137,3 +137,61 @@ func TestVerifyChecksKindsIndependentlyAndErrors(t *testing.T) {
 		t.Fatalf("expected errors for unknown/fetch/inv, got (%v, %v, %v)", unknownErr, fetchErr, invErr)
 	}
 }
+
+func TestVerifyKeepsFindingsWhenFetchFails(t *testing.T) {
+	t.Parallel()
+
+	const binaryTarget = "binaries"
+
+	now := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	missing := release.Key{Target: binaryTarget, ID: "a"}
+	matched := release.Key{Target: binaryTarget, ID: "b"}
+	unclaimed := release.Key{Target: binaryTarget, ID: "c"}
+	image := release.Key{Target: "img", ID: "a"}
+	prior := release.Mismatch{
+		DetectedAt: now.Add(-time.Hour), Kind: release.KindStoreApp, Key: release.Key{Target: "store", ID: "a"},
+		Direction: release.DirectionReceiptToDestination, Field: release.FieldStoreAvailability,
+		Expected: "true", Actual: "false",
+	}
+
+	var claimed, wrong release.State
+
+	claimed.Version, wrong.Version = "v1.0.0", "v1.0.1"
+
+	dests := make(map[release.Kind]release.Destination)
+	dests[release.KindBinary] = &fakeDest{
+		invErr: nil, fetchErr: errBoom, calls: 0,
+		items: map[release.Key]release.State{matched: claimed, unclaimed: claimed},
+	}
+	dests[release.KindImage] = &fakeDest{
+		invErr: nil, fetchErr: nil, items: map[release.Key]release.State{image: wrong}, calls: 0,
+	}
+	verifier := release.NewVerifier(dests)
+	report, err := verifier.Verify(t.Context(), release.VerifyRequest{
+		Now: now, Kinds: []release.Kind{release.KindBinary, release.KindImage}, Prior: []release.Mismatch{prior},
+		Receipts: []release.Receipt{
+			{Kind: release.KindBinary, Key: missing, State: claimed},
+			{Kind: release.KindBinary, Key: matched, State: claimed},
+			{Kind: release.KindImage, Key: image, State: claimed},
+		},
+	})
+	want := []release.Mismatch{
+		prior,
+		{
+			DetectedAt: now, Kind: release.KindBinary, Key: missing, Direction: release.DirectionReceiptToDestination,
+			Field: release.FieldDestination, Expected: "present", Actual: "missing",
+		},
+		{
+			DetectedAt: now, Kind: release.KindBinary, Key: unclaimed, Direction: release.DirectionDestinationToReceipt,
+			Field: release.FieldDestination, Expected: "absent", Actual: "present",
+		},
+		{
+			DetectedAt: now, Kind: release.KindImage, Key: image, Direction: release.DirectionReceiptToDestination,
+			Field: release.FieldVersion, Expected: claimed.Version, Actual: wrong.Version,
+		},
+	}
+
+	if !errors.Is(err, errBoom) || !slices.Equal(report.Mismatches, want) {
+		t.Fatalf("Verify() = (%+v, %v), want mismatches %+v and error %v", report.Mismatches, err, want, errBoom)
+	}
+}

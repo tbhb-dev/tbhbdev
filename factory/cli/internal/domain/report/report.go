@@ -35,6 +35,7 @@ var (
 
 // Extract is an immutable snapshot of loop and workflow receipts.
 type Extract struct {
+	AsOf       time.Time   `json:"asOf,omitzero"`
 	Workflows  []Workflow  `json:"workflows"`
 	Runs       []Run       `json:"runs"`
 	Admissions []Admission `json:"admissions"`
@@ -56,29 +57,35 @@ type Run struct {
 
 // Event is a skeleton pr_ended event.
 type Event struct {
-	EventID string `json:"eventId"`
-	Engine  string `json:"engine"`
+	MergedAt time.Time `json:"mergedAt,omitzero"`
+	EventID  string    `json:"eventId"`
+	Engine   string    `json:"engine"`
+	MergeKey MergeKey  `json:"mergeKey,omitzero"`
 }
 
 // Admission pairs loop and workflow receipts for one admission check.
 type Admission struct {
-	ID             string `json:"id"`
-	LoopRunID      string `json:"loopRunId"`
-	WorkflowID     string `json:"workflowId"`
-	EventID        string `json:"eventId"`
-	LoopPassed     bool   `json:"loopPassed"`
-	WorkflowPassed bool   `json:"workflowPassed"`
+	FollowUp       FollowUp `json:"followUp,omitzero"`
+	ID             string   `json:"id"`
+	LoopRunID      string   `json:"loopRunId"`
+	WorkflowID     string   `json:"workflowId"`
+	EventID        string   `json:"eventId"`
+	LoopPassed     bool     `json:"loopPassed"`
+	WorkflowPassed bool     `json:"workflowPassed"`
 }
 
 // Report is the deterministic read-only cutover comparison output.
 type Report struct {
-	Discrepancies    []Discrepancy    `json:"discrepancies"`
-	Unknowns         UnknownSummary   `json:"unknowns"`
-	Admissions       AdmissionSummary `json:"admissions"`
-	Dedup            DedupSummary     `json:"dedup"`
-	SchemaVersion    int              `json:"schemaVersion"`
-	ReadOnly         bool             `json:"readOnly"`
-	HasDiscrepancies bool             `json:"hasDiscrepancies"`
+	EngineEvidence   map[string]EngineEvidence `json:"engineEvidence"`
+	Discrepancies    []Discrepancy             `json:"discrepancies"`
+	MergeWindow      MergeWindow               `json:"mergeWindow"`
+	Unknowns         UnknownSummary            `json:"unknowns"`
+	Admissions       AdmissionSummary          `json:"admissions"`
+	Dedup            DedupSummary              `json:"dedup"`
+	SchemaVersion    int                       `json:"schemaVersion"`
+	MatchedExposure  int                       `json:"matchedExposure"`
+	ReadOnly         bool                      `json:"readOnly"`
+	HasDiscrepancies bool                      `json:"hasDiscrepancies"`
 }
 
 // DedupSummary counts duplicate and conflicting IDs removed before comparison.
@@ -113,10 +120,13 @@ type Discrepancy struct {
 }
 
 type collector struct {
+	asOf          time.Time
+	evidence      map[string]EngineEvidence
 	counts        map[string]int
 	discrepancies []Discrepancy
 	items         []string
 	unknownTotal  int
+	exposure      int
 }
 
 func (c *collector) unknown(kind, item string) {
@@ -181,10 +191,20 @@ func DecodeEvents(raw []byte) ([]Event, error) {
 
 // Compare runs a deterministic read-only comparison over an extract and skeleton pr_ended events.
 func Compare(extract Extract, events []Event) Report {
-	state := collector{counts: make(map[string]int), discrepancies: nil, items: nil, unknownTotal: 0}
+	var state collector
+
+	var loopEvidence, workflowEvidence EngineEvidence
+
+	loopEvidence.GuardTrend = make(map[string]Guards)
+	workflowEvidence.GuardTrend = make(map[string]Guards)
+	state.asOf = extract.AsOf.UTC()
+	state.counts = make(map[string]int)
+	state.evidence = map[string]EngineEvidence{EngineLoop: loopEvidence, EngineWorkflow: workflowEvidence}
+
 	wfs, dupWf, badWf := dedup(extract.Workflows, func(w Workflow) string { return w.WorkflowID }, "workflow", &state)
 	runs, dupRun, badRun := dedup(extract.Runs, func(r Run) string { return r.RunID }, "run", &state)
 	evts, dupEvt, badEvt := dedup(events, func(e Event) string { return e.EventID }, "event", &state)
+	merges := state.compareMerges(evts)
 	adm := replayAdmissions(extract.Admissions, wfs, runs, evts, &state)
 
 	for runID, run := range runs {
@@ -199,9 +219,12 @@ func Compare(extract Extract, events []Event) Report {
 	})
 
 	return Report{
-		Discrepancies: state.discrepancies,
-		Unknowns:      UnknownSummary{Counts: state.counts, Items: state.items, Total: state.unknownTotal},
-		Admissions:    adm,
+		EngineEvidence:  state.evidence,
+		Discrepancies:   state.discrepancies,
+		MergeWindow:     merges,
+		Unknowns:        UnknownSummary{Counts: state.counts, Items: state.items, Total: state.unknownTotal},
+		Admissions:      adm,
+		MatchedExposure: state.exposure,
 		Dedup: DedupSummary{
 			DuplicateWorkflows: dupWf, DuplicateRuns: dupRun,
 			DuplicateEvents: dupEvt, ConflictingIDs: badWf + badRun + badEvt,
@@ -260,6 +283,8 @@ func replayAdmissions(
 		}
 
 		summary.Linked++
+
+		state.observeAdmission(adm)
 
 		if adm.LoopPassed && adm.WorkflowPassed {
 			summary.JointPasses++
