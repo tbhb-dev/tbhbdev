@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -267,7 +268,19 @@ def scan_draft(text: str, *, document: bool = False) -> list[pr_body.Problem]:
         else frontmatter.parse_frontmatter(text)[1]
     )
     first = text.count("\n") - body.count("\n") + 1
-    return pr_prose.scan_problems(body, first, "the review")
+    try:
+        pr_prose.scan_secrets(body, "the review")
+    except SystemExit as exc:
+        findings = getattr(exc, "findings", None)
+        if findings is not None:
+            return [
+                (first + line - 1, f"gitleaks: rule {rule}")
+                for line, rule in cast("tuple[tuple[int, str], ...]", findings)
+            ]
+        return [(first, str(exc))]
+    except OSError, UnicodeError, subprocess.TimeoutExpired:
+        return [(first, "cannot scan the review for secrets")]
+    return []
 
 
 def post_document(text: str, number: int, author: str | None) -> tuple[str, int | None]:
