@@ -17,6 +17,7 @@ genrule(
         "cue/core.cue",
         "cue/issue-comment.work-note.cue",
         "cue/issue-sections.cue",
+        "cue/issue.change.cue",
         "cue/issue.chore.cue",
         "cue/issue.cue",
         "cue/issue.defect.cue",

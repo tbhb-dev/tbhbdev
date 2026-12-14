@@ -336,7 +336,7 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
         msg = f"Refused issue: {args.type} requires a parent (count 0)"
         raise content.Refused(msg)
     title: str = " ".join(args.title.splitlines())
-    if body.lstrip().startswith(("#", "---\n")):
+    if args.type.casefold() == "change" or body.lstrip().startswith(("#", "---\n")):
         validate_markdown_issue(args.type, title, body)
     else:
         validate_staged_issue(args, title, body)
