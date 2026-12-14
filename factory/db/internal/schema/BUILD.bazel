@@ -21,6 +21,7 @@ exports_files(
     [
         "migrations/0001_schema_info.up.sql",
         "migrations/0002_users_and_sessions.up.sql",
+        "migrations/0003_write_receipts.up.sql",
     ],
     visibility = ["//factory/db:__pkg__"],
 )
@@ -31,6 +32,7 @@ go_library(
     embedsrcs = [
         "migrations/0001_schema_info.up.sql",
         "migrations/0002_users_and_sessions.up.sql",
+        "migrations/0003_write_receipts.up.sql",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/db/internal/schema",
     visibility = ["//factory/db:__subpackages__"],

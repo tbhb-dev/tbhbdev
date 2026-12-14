@@ -6,9 +6,9 @@ stdout '^migrated$'
 ! stderr .
 
 exec $DB_BINARY check
-stdout '^current \(schema version 2\)$'
+stdout '^current \(schema version 3\)$'
 ! stderr .
 
 exec $DB_BINARY check --json
-stdout '^\{"database_schema_version":2,"result":"current","schema_version":1\}$'
+stdout '^\{"database_schema_version":3,"result":"current","schema_version":1\}$'
 ! stderr .

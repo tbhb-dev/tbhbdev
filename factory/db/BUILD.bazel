@@ -58,6 +58,7 @@ go_fix_test(
     data = [
         "//factory/db/internal/schema:migrations/0001_schema_info.up.sql",
         "//factory/db/internal/schema:migrations/0002_users_and_sessions.up.sql",
+        "//factory/db/internal/schema:migrations/0003_write_receipts.up.sql",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
@@ -105,6 +106,7 @@ govulncheck_test(
     data = [
         "//factory/db/internal/schema:migrations/0001_schema_info.up.sql",
         "//factory/db/internal/schema:migrations/0002_users_and_sessions.up.sql",
+        "//factory/db/internal/schema:migrations/0003_write_receipts.up.sql",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
