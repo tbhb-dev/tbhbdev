@@ -31,6 +31,9 @@ NON_UPSTREAM_PULLS = {
     "ops/apps/db/compose.yaml": {
         "${IMAGE:?Set IMAGE to the db image pinned by SHA-256 digest}"
     },
+    "ops/apps/dispatcher/compose.yaml": {
+        "${IMAGE:?Set IMAGE to the dispatcher image pinned by SHA-256 digest}"
+    },
     "ops/apps/events/compose.yaml": {
         "${IMAGE:?Set IMAGE to the events image pinned by SHA-256 digest}"
     },

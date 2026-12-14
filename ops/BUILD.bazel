@@ -16,6 +16,11 @@ exports_files(
     visibility = ["//factory/db/internal/schema:__pkg__"],
 )
 
+exports_files(
+    ["apps/dispatcher/compose.yaml"],
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "postgres_image_files",
     srcs = [
