@@ -360,8 +360,9 @@ def validate_markdown_issue(issue_type: str, title: str, body: str) -> None:
         raise content.Refused(message)
     draft = text if text.lstrip().startswith("# ") else f"# {title}\n\n{text}"
     # Relationship keys alone are links for the filer, not metadata to vet.
-    vetted = {k: v for k, v in (meta or {}).items() if k not in RELATIONSHIP_KEYS}
-    if findings := vet.lint(draft, kind, metadata=vetted or None).refusals:
+    # Typed frontmatter is vetted whole: Task and Epic schemas require parent.
+    typed = meta if meta and not meta.keys() <= RELATIONSHIP_KEYS else None
+    if findings := vet.lint(draft, kind, metadata=typed).refusals:
         raise content.Refused("\n".join(map(vet.format_refusal, findings)))
 
 

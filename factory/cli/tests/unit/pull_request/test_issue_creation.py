@@ -606,6 +606,28 @@ def test_create_skips_the_schema_metadata_check_for_relationship_only_frontmatte
     assert "POST /issues" not in github.calls
 
 
+@pytest.mark.parametrize(("kind", "number"), [("Task", 3), ("Epic", 2645)])
+def test_create_keeps_the_parent_for_types_whose_schema_requires_it(
+    create_args: list[str], github: FakeGitHub, kind: str, number: int
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    body = tmp_path / "parented.md"
+    body.write_text(
+        f"---\ntype: {kind}\narea: area:factory\n"
+        f"fields: {{work-type: Planned}}\nassignees: []\n"
+        f"parent: {_REPO}#{number}\n---\n"
+        "# Raise the export queue limit\n\n## Description\n\nThe queue grows.\n",
+        encoding="utf-8",
+    )
+    args = [*create_args[:-1], "--dry-run", "--parent", f"{_REPO}#{number}"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = f"--type={kind}"
+    assert issue_creation.main(args, _PROG) == 0
+    assert lint.call_args.kwargs["metadata"]["parent"] == f"{_REPO}#{number}"
+    assert "POST /issues" not in github.calls
+
+
 def test_create_refuses_unterminated_frontmatter(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
