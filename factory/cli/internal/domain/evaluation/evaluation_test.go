@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package evaluation_test
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"testing"
+	"time"
+
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/evaluation"
+)
+
+const (
+	assignOne   = "a1"
+	assignTwo   = "a2"
+	assignThree = "a3"
+	sysID       = "sys-a"
+)
+
+func makeAssign(id string) evaluation.Assignment {
+	return evaluation.Assignment{
+		ID: id, TaskID: "t1", TaskVersion: "tv1", SystemID: sysID, SystemVersion: "sv1", SuiteVersion: "",
+	}
+}
+
+func makeRun(runID, aid string, status evaluation.RunStatus) evaluation.Run {
+	return evaluation.Run{RunID: runID, AssignmentID: aid, Status: status, Attempt: 0}
+}
+
+func makeRep(aid, runID, blindID string, rep int, score float64) evaluation.JudgeRepeat {
+	return evaluation.JudgeRepeat{
+		AssignmentID: aid, RunID: runID, JudgeVersion: "jv1",
+		BlindID: blindID, RawScore: score, Repeat: rep, Blinded: true,
+	}
+}
+
+func sampleCal(repeats int) evaluation.Calibration {
+	return evaluation.Calibration{
+		JudgeID: "j1", JudgeVersion: "jv1", RubricDigest: "rubric-sha",
+		ReferenceID: "ref-1", ReferenceScore: 0.7, Threshold: 0.1, Repeats: repeats, Blinded: true,
+	}
+}
+
+func assertErr(t *testing.T, err, want error) {
+	t.Helper()
+
+	if !errors.Is(err, want) {
+		t.Fatalf("got %v, want %v", err, want)
+	}
+}
+
+func TestFreezeAndReset(t *testing.T) {
+	t.Parallel()
+
+	var state evaluation.State
+
+	now := time.Unix(1700000000, 0).UTC()
+
+	_, err := state.RecordRun(makeRun("r1", assignOne, evaluation.RunCompleted))
+	assertErr(t, err, evaluation.ErrNotFrozen)
+	assertErr(t, state.RecordRepeat(makeRep(assignOne, "r1", "b1", 1, 0.8)), evaluation.ErrNotFrozen)
+
+	_, err = state.Pending()
+	assertErr(t, err, evaluation.ErrNotFrozen)
+
+	badCal := sampleCal(3)
+	badCal.Blinded = false
+
+	assertErr(t, state.Freeze("suite", "v1", badCal, []evaluation.Assignment{makeAssign(assignOne)}, now),
+		evaluation.ErrInvalid)
+
+	assigns := []evaluation.Assignment{makeAssign(assignOne), makeAssign(assignTwo), makeAssign(assignThree)}
+	assertErr(t, state.Freeze("suite", "v1", sampleCal(3), assigns, now), nil)
+	assertErr(t, state.Freeze("suite", "v1", sampleCal(3), assigns[:1], now), evaluation.ErrAlreadyFrozen)
+
+	_, err = state.RecordRun(makeRun("r1a", "missing", evaluation.RunCompleted))
+	assertErr(t, err, evaluation.ErrUnknownAssignment)
+
+	_, err = state.RecordRun(makeRun("r1a", assignOne, evaluation.RunFailed))
+	assertErr(t, err, nil)
+
+	saved, err := json.Marshal(state)
+	assertErr(t, err, nil)
+
+	var restored evaluation.State
+
+	assertErr(t, json.Unmarshal(saved, &restored), nil)
+
+	pending, err := restored.Pending()
+	assertErr(t, err, nil)
+
+	run1b, err := restored.RecordRun(makeRun("r1b", assignOne, evaluation.RunCompleted))
+	assertErr(t, err, nil)
+
+	if len(pending) != 3 || run1b.Attempt != 2 || restored.Frozen.Assignments[0].SuiteVersion != "v1" {
+		t.Fatalf("pending=%d attempt=%d assign=%+v", len(pending), run1b.Attempt, restored.Frozen.Assignments[0])
+	}
+
+	assertErr(t, restored.RecordRepeat(makeRep(assignOne, "missing", "b1", 1, 0.8)), evaluation.ErrUnknownRun)
+	assertErr(t, restored.RecordRepeat(makeRep(assignTwo, "r1b", "b1", 1, 0.8)), evaluation.ErrUnknownRun)
+	assertErr(t, restored.RecordRepeat(makeRep(assignOne, "r1b", sysID, 1, math.NaN())), evaluation.ErrInvalid)
+
+	for idx, score := range []float64{0.8, 0.7, 0.9} {
+		assertErr(t, restored.RecordRepeat(makeRep(assignOne, "r1b", "c1", idx+1, score)), nil)
+	}
+
+	pending, err = restored.Pending()
+	assertErr(t, err, nil)
+
+	if len(pending) != 2 || pending[0].ID != assignTwo || pending[1].ID != assignThree {
+		t.Fatalf("pending after completion = %+v", pending)
+	}
+}
+
+func TestStateProperty(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		must := func(err error) {
+			if err != nil {
+				draw.Fatal(err)
+			}
+		}
+		repeats := rapid.IntRange(1, 3).Draw(draw, "repeats")
+
+		var state evaluation.State
+
+		must(state.Freeze("suite", "v1", sampleCal(repeats), []evaluation.Assignment{makeAssign(assignOne)},
+			time.Unix(1700000000, 0).UTC()))
+
+		if rapid.Bool().Draw(draw, "didRun") {
+			_, err := state.RecordRun(makeRun("r-ok", assignOne, evaluation.RunCompleted))
+			must(err)
+
+			for rep := 1; rep <= repeats; rep++ {
+				must(state.RecordRepeat(makeRep(assignOne, "r-ok", "blind", rep,
+					float64(rapid.IntRange(0, 10).Draw(draw, "score"))/10)))
+			}
+		}
+
+		raw, err := json.Marshal(state)
+		must(err)
+
+		var restored evaluation.State
+
+		must(json.Unmarshal(raw, &restored))
+
+		pending, err := restored.Pending()
+		must(err)
+
+		if len(pending) > 1 {
+			draw.Fatalf("unexpected pending count %d", len(pending))
+		}
+	})
+}
+
+func FuzzStateJSON(f *testing.F) {
+	f.Add([]byte("{}"))
+	f.Add([]byte("not-json"))
+	f.Add([]byte(`{"frozen":{"digest":"d1","assignments":[]},"runs":[]}`))
+
+	f.Fuzz(func(_ *testing.T, data []byte) {
+		var state evaluation.State
+
+		err := json.Unmarshal(data, &state)
+		if err == nil {
+			_, pendErr := state.Pending()
+			if pendErr != nil {
+				return
+			}
+		}
+	})
+}

@@ -29,6 +29,8 @@ path = [
   "factory/go-vanity/worker-configuration.d.ts",
   "factory/metrics/go.mod",
   "factory/metrics/go.sum",
+  "factory/release/go.mod",
+  "factory/release/go.sum",
   "factory/support/go.mod",
   "factory/support/go.sum",
   "factory/x/go.mod",
