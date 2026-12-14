@@ -29,5 +29,5 @@ deps:
   wiring: {mayDependOn: [wiring, httpin, healthprobe, database], canUse: [auth, cobra, config, support, pq, eptest]}
   httpin: {mayDependOn: [database, generated], canUse: [auth]}
   healthprobe: {mayDependOn: [healthprobe]}
-  database: {mayDependOn: [database], canUse: [pq]}
+  database: {mayDependOn: [database], canUse: [pq, eptest]}
   generated: {mayDependOn: [generated]}

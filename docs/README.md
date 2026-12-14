@@ -9,8 +9,10 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Agent models](agent-models/README.md) — Model roster and observations.
 - [Agent capacity architecture](architecture/agent-capacity/index.md) — The arc42 architecture of the agent-capacity service.
 - [Constitution](constitution/README.md) — Full draft text of the factory constitution.
+- [CLI architecture](architecture/cli/index.md) — The architecture of the `tbhbdev-next` command-line tool.
 - [Decision records](decisions/index.md). Choices and their consequences.
 - [Models](models/README.md) — Formal and semi-formal system models.
+- [Web architecture](architecture/web/index.md) — The web app's architecture and design decisions.
 
 ### Designs
 
