@@ -517,29 +517,6 @@ def test_project_adopts_existing_item(
     assert receipt.data["project_item_id"] == "EXISTING"
 
 
-@pytest.mark.usefixtures("scans")
-def test_project_adopts_existing_item_after_a_wrapped_graphql_rejection(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    client = RecordingClient()
-    cause = subprocess.CalledProcessError(1, "gh", output=_UNPROCESSABLE)
-    wrapped = RuntimeError("GitHub GraphQL write failed")
-    wrapped.__cause__ = cause
-    page = {
-        "nodes": [{"id": "EXISTING", "project": {"id": "PROJECT"}}],
-        "pageInfo": {"hasNextPage": False, "endCursor": None},
-    }
-    graphql = Mock(side_effect=[wrapped, {"data": {"node": {"projectItems": page}}}])
-    monkeypatch.setattr(client, "graphql", graphql)
-    journal = IssueJournal(root=tmp_path / "journal")
-    with journal.request("wrapped"):
-        cw.add_to_project(REF, "PROJECT", None, client=client)
-
-    receipt = journal.receipt("wrapped")
-    assert receipt is not None
-    assert receipt.data["project_item_id"] == "EXISTING"
-
-
 @pytest.mark.parametrize(
     ("stdout", "lookup"),
     [

@@ -15,6 +15,7 @@ lazy from pytest_mock import MockerFixture
 
 from tbhbdev.content import issue_client
 from tbhbdev.content import issues as cw
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.pull_request import close
 from tbhbdev.support import gh_command
@@ -247,3 +248,23 @@ def test_single_blocker_refusal_reports_the_generated_request_id(
     argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
     assert run([*argv, "--request-id", "single"]) == 1
     assert capsys.readouterr().err == "no App token\nrequest ID single\n"
+
+
+def test_wrapped_graphql_rejection_adopts_the_existing_project_item(
+    mocker: MockerFixture,
+) -> None:
+    wrapped = RuntimeError("GitHub GraphQL write failed")
+    wrapped.__cause__ = subprocess.CalledProcessError(
+        1, "gh", output='{"errors":[{"type":"UNPROCESSABLE"}]}'
+    )
+    page = {"nodes": [{"id": "ITEM", "project": {"id": "P"}}], "pageInfo": {}}
+    client = mocker.Mock()
+    client.rest.return_value = {"node_id": "ISSUE"}
+    client.graphql.side_effect = [wrapped, {"data": {"node": {"projectItems": page}}}]
+    audit = mocker.Mock()
+    ref = issue_client.IssueRef("example", "demo", 7)
+
+    issue_journal.write_project(ref, "P", None, (client, "tbhbdev", audit))
+
+    assert client.graphql.call_count == 2
+    audit.assert_called_once_with(ref, "add_to_project", caller="tbhbdev")

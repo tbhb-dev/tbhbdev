@@ -414,11 +414,10 @@ def _adopt_project_item(
 ) -> str:
     # The client wraps a GraphQL rejection in RuntimeError and chains the gh
     # failure that holds the reply body.
-    source = error.__cause__ if isinstance(error, RuntimeError) else error
     errors: list[Json] = []
     with suppress(json.JSONDecodeError):
-        payload: object = json.loads(getattr(source, "stdout", None) or "{}")
-        if isinstance(payload, dict):
+        body = getattr(error.__cause__ or error, "stdout", None) or "{}"
+        if isinstance(payload := cast("object", json.loads(body)), dict):
             errors = cast("list[Json]", payload.get("errors", []))
     if not any(entry.get("type") == "UNPROCESSABLE" for entry in errors):
         raise error
