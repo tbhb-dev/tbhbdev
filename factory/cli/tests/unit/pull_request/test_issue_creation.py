@@ -500,9 +500,11 @@ def test_resumed_create_keeps_a_later_status(
     github.stale_id = "other"
     assert issue_creation.main(create_args, _PROG) == 1
     github.issue_status = github.work_status = "In progress"
+    github.values["Readiness"] = "Ready"
     github.stale_id = None
     assert issue_creation.main(create_args, _PROG) == 0
     assert github.issue_status == "In progress"
+    assert github.values["Readiness"] == "Ready"
 
 
 def _record_link_keys(keys: list[str]) -> Callable[..., None]:
@@ -567,6 +569,35 @@ def test_resumed_create_binds_the_old_blocker_key_to_the_last_blocker(
     assert issue_creation.main([*args, "--json"], _PROG) == 0
     assert _receipt(capsys)["pending_steps"] == []
     assert keys == [f"{_REQUEST}:blocker", f"{_REQUEST}:blocker:example/demo#5"]
+
+
+def test_resumed_create_finishes_a_pending_old_blocker_before_the_status(
+    create_args: list[str],
+    github: FakeGitHub,
+    mocker: MockerFixture,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github.fail_set = True
+    assert issue_creation.main(create_args, _PROG) == 1
+    capsys.readouterr()
+    journal = issue_journal.IssueJournal(root=tmp_path / "journal")
+    steps = ("resolve_endpoint", "link_dependency")
+    with journal.request(f"{_REQUEST}:blocker"):
+        old = journal.reserve("digest", steps, f"{_REPO}#7")
+
+    def write(*_args: object, **_kwargs: object) -> None:
+        receipt = old
+        for step in steps:
+            receipt = journal.advance(receipt, step, f"{_REPO}#7")
+
+    mocker.patch(
+        "tbhbdev.content.issues.link_dependency", autospec=True, side_effect=write
+    )
+    args = [*create_args, "--blocked-by", "example/demo#5", "--json"]
+    assert issue_creation.main(args, _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
+    assert github.issue_status == "Backlog"
 
 
 @pytest.mark.parametrize("flags", [["--dry-run"], ["--dry-run", "--json"]])

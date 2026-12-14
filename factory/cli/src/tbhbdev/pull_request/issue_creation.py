@@ -340,15 +340,53 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     if parent is not None:
         _link_created_issue((parent, ref), "parent", link_context, receipt)
         _finish(receipt, "link_parent")
+    # A pending blocker receipt from an earlier CLI holds the issue, so it must
+    # finish before the status write can reserve its own request.
+    blockers_first = _legacy_blocker_pending(journal, request_id)
+    if blockers_first:
+        _link_blockers(ref, args, link_context, receipt)
     if project is not None:
-        org_fields.set_org_fields(ref, values, client=api, caller=caller)
-        _set_native_status(
-            (ref, cast("str", current["node_id"]), status), link_context, receipt
+        written = _write_work_fields(
+            (ref, values, status),
+            (api, caller, journal),
+            receipt,
+            cast("str", current["node_id"]),
         )
         _finish(receipt, "set_fields")
-        _verify_fields(api, ref, values, (project, current["node_id"]))
+        _verify_fields(api, ref, written, (project, current["node_id"]))
         _finish(receipt, "read_back")
-    _link_blockers(ref, args, link_context, receipt)
+    if not blockers_first:
+        _link_blockers(ref, args, link_context, receipt)
+
+
+def _legacy_blocker_pending(
+    journal: issue_journal.IssueJournal | None, request_id: str | None
+) -> bool:
+    if journal is None:
+        return False
+    legacy = journal.receipt(f"{request_id}:blocker")
+    return legacy is not None and bool(legacy.pending_steps)
+
+
+def _write_work_fields(
+    issue: tuple[IssueRef, dict[str, str], str],
+    context: tuple[GitHubClient, str, issue_journal.IssueJournal | None],
+    receipt: Json | None,
+    node_id: str,
+) -> dict[str, str]:
+    ref, values, status = issue
+    api, caller, journal = context
+    done = cast("issue_journal.IssueJournal", journal).receipt(
+        f"{cast('Json', receipt)['request_id']}:status"
+    )
+    # The fields precede the status write, so a completed status receipt means a
+    # retry must not restore the initial Readiness over the operator's change,
+    # and only the ID is still expected to match.
+    rewrite = done is None or bool(done.pending_steps)
+    if rewrite:
+        org_fields.set_org_fields(ref, values, client=api, caller=caller)
+    _set_native_status((ref, node_id, status), context, receipt)
+    return values if rewrite else {"ID": values["ID"]}
 
 
 def _field(raw: str) -> tuple[str, str]:
