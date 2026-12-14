@@ -72,14 +72,13 @@ To stop the stack while keeping its volumes, run
 
 ## Backups and restore drill
 
-`pgbackrest.conf` configures the `main` stanza for write-ahead log archiving
-to the object store, with host-specific repository credentials and cipher
-settings mounted read-only from `.secrets/pgbackrest/`.
-`backup/postgres-pgbackrest.timer` triggers `backup/postgres-pgbackrest.service`
-nightly to ensure the stanza exists and run a full backup.
+`pgbackrest.conf` configures the `main` stanza for write-ahead log archiving,
+while host-specific repository credentials and cipher settings live under
+`.secrets/pgbackrest/`. Each night, `backup/postgres-pgbackrest.timer` triggers
+`backup/postgres-pgbackrest.service` to verify the stanza and run a full backup.
 
-`backup/restore-drill.sh` reads the dump private key from the `backup` vault
-(or `POSTGRES_BACKUP_VAULT`) and pulls the newest encrypted dump prefix. It
-decrypts those files into a temporary directory and starts a throwaway
-`shared-postgres:19` container. After restoring the roles and each database dump,
-it queries table row counts and removes the container.
+Run `backup/restore-drill.sh` to test recovery. The script fetches the dump
+private key from the `backup` vault (or `POSTGRES_BACKUP_VAULT`) and decrypts
+the newest dump prefix into a temporary directory. It then starts a throwaway
+`shared-postgres:19` container to restore each database and verify table row
+counts before cleanup.
