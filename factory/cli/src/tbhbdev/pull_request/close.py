@@ -340,12 +340,13 @@ def validate_issue(args: argparse.Namespace, body: str) -> None:
         raise content.Refused(msg)
     title: str = " ".join(args.title.splitlines())
     if args.type.casefold() == "change" or body.lstrip().startswith(("#", "---\n")):
-        validate_markdown_issue(args.type, title, body)
+        validate_markdown_issue(args, title, body)
     else:
         validate_staged_issue(args, title, body)
 
 
-def validate_markdown_issue(issue_type: str, title: str, body: str) -> None:
+def validate_markdown_issue(args: argparse.Namespace, title: str, body: str) -> None:
+    issue_type = args.type
     kind = issue_type.casefold()
     if kind not in vet.WORK_VARIANTS:
         print(f"no schema check for type {issue_type}", file=sys.stderr)
@@ -360,8 +361,11 @@ def validate_markdown_issue(issue_type: str, title: str, body: str) -> None:
         raise content.Refused(message)
     draft = text if text.lstrip().startswith("# ") else f"# {title}\n\n{text}"
     # Relationship keys alone are links for the filer, not metadata to vet.
-    # Typed frontmatter is vetted whole: Task and Epic schemas require parent.
+    # Typed frontmatter is vetted whole: Task and Epic schemas require parent,
+    # which filing takes from --parent when the frontmatter leaves it out.
     typed = meta if meta and not meta.keys() <= RELATIONSHIP_KEYS else None
+    if typed is not None and args.parent and "parent" not in typed:
+        typed = {**typed, "parent": f"{args.parent[0] or args.repo}#{args.parent[1]}"}
     if findings := vet.lint(draft, kind, metadata=typed).refusals:
         raise content.Refused("\n".join(map(vet.format_refusal, findings)))
 

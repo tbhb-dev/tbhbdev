@@ -628,6 +628,27 @@ def test_create_keeps_the_parent_for_types_whose_schema_requires_it(
     assert "POST /issues" not in github.calls
 
 
+@pytest.mark.parametrize(("kind", "number"), [("Task", 3), ("Epic", 2645)])
+def test_create_takes_the_parent_flag_for_typed_frontmatter_without_one(
+    create_args: list[str], github: FakeGitHub, kind: str, number: int
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    body = tmp_path / "flagged.md"
+    body.write_text(
+        f"---\ntype: {kind}\narea: area:factory\n"
+        "fields: {work-type: Planned}\nassignees: []\n---\n"
+        "# Raise the export queue limit\n\n## Description\n\nThe queue grows.\n",
+        encoding="utf-8",
+    )
+    args = [*create_args[:-1], "--dry-run", "--parent", f"{_REPO}#{number}"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = f"--type={kind}"
+    assert issue_creation.main(args, _PROG) == 0
+    assert lint.call_args.kwargs["metadata"]["parent"] == f"{_REPO}#{number}"
+    assert "POST /issues" not in github.calls
+
+
 def test_create_refuses_unterminated_frontmatter(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -721,9 +742,12 @@ def test_create_dry_run_warns_for_a_markdown_decision_without_a_schema(
     github: FakeGitHub,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     github.repo = "tbhb-dev/work-private"
     github.visibility = "private"
+    variants = issue_creation.close.vet.WORK_VARIANTS - {"decision"}
+    monkeypatch.setattr(issue_creation.close.vet, "WORK_VARIANTS", variants)
     (tmp_path / "body.md").write_text("# Keep weekly reports\n", encoding="utf-8")
     lint = cast("MockType", issue_creation.close.vet.lint)
     args = [*create_args[2:-3], f"--repo={github.repo}", "--type=Decision", "--dry-run"]
