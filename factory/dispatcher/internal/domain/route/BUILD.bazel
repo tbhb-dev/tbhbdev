@@ -9,7 +9,10 @@ repo_files(visibility = ["//factory/dispatcher:__subpackages__"])
 
 go_library(
     name = "route",
-    srcs = ["route.go"],
+    srcs = [
+        "github.go",
+        "route.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/dispatcher/internal/domain/route",
     visibility = ["//factory/dispatcher:__subpackages__"],
 )
