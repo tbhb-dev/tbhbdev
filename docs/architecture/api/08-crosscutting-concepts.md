@@ -17,4 +17,4 @@ When a command fails, shared support turns the error into a diagnostic and an ex
 
 At the listener, the HTTP adapter applies a zero-byte read limit to request bodies. It sets separate timeouts for headers, reads, writes, and idle connections.
 
-[Command wiring](../../../api/internal/cli/cli.go) · [Server limits](../../../api/internal/adapters/httpin/httpin.go)
+[Command wiring](../../../factory/api/internal/cli/cli.go) · [Server limits](../../../factory/api/internal/adapters/httpin/httpin.go)

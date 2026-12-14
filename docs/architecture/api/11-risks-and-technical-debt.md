@@ -15,4 +15,4 @@ The Traefik configuration sends requests under `/api` to port `8000` with the fu
 
 The API tests exercise the listener directly. A deployment that exposes these routes through Traefik needs to align the port and path and verify the routes through the proxy.
 
-[Proxy configuration](../../../../ops/apps/traefik/render.py) · [API Compose manifest](../../../../ops/apps/api/compose.yaml) · [Generated router](../../../api/internal/gen/api.gen.go)
+[Proxy configuration](../../../ops/apps/traefik/render.py) · [API Compose manifest](../../../ops/apps/api/compose.yaml) · [Generated router](../../../factory/api/internal/gen/api.gen.go)
