@@ -25,6 +25,7 @@ components:
   ids: {in: internal/ids}
   mode: {in: internal/mode}
   machine: {in: internal/machine}
+  pr_machine: {in: pr/machine}
 
 deps:
   wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support, temporal, testify]}
@@ -34,3 +35,4 @@ deps:
   ids: {mayDependOn: [ids, contracts]}
   mode: {mayDependOn: [mode]}
   machine: {mayDependOn: [machine]}  # External tests import the package under test.
+  pr_machine: {mayDependOn: [pr_machine, machine]}

@@ -7,10 +7,16 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 
 - [Project glossary](glossary.md) — Definitions of core terms used across the repository.
 - [Agent models](agent-models/README.md) — Model roster and observations.
+- [Agent capacity architecture](architecture/agent-capacity/index.md) — The arc42 architecture of the agent-capacity service.
 - [Workflows architecture](architecture/workflows/README.md) — The arc42 architecture of the `serve` worker.
 - [Constitution](constitution/README.md) — Full draft text of the factory constitution.
 - [Decision records](decisions/index.md). Choices and their consequences.
 - [Models](models/README.md) — Formal and semi-formal system models.
+
+### Designs
+
+- [Break-glass deploy](designs/break-glass-deploy.md) — Manual hotfix deployment during a pull request workflow outage.
+- [Factory database schema](designs/factory-database-schema.md) — PostgreSQL schema and backfill plan for factory records.
 
 ### Practices
 

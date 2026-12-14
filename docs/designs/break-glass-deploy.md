@@ -59,5 +59,5 @@ Automation that triggers the path, approval by a second person, and signing from
 
 ## Related
 
-- [Break-glass deploy runbook](../../../docs/runbooks/break-glass-deploy.md)
-- [Deploy agent](../../deploy/README.md)
+- [Break-glass deploy runbook](../runbooks/break-glass-deploy.md)
+- [Deploy agent](../../factory/deploy/README.md)
