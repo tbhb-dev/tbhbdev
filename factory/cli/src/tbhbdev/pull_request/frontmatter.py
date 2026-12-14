@@ -70,7 +70,9 @@ def parse_frontmatter(text: str) -> tuple[object, str]:
     return data, text[match.end() :]
 
 
-def typed_metadata(meta: dict[str, object] | None, parent: str | None) -> dict | None:
+def typed_metadata(
+    meta: dict[str, object] | None, parent: str | None
+) -> dict[str, object] | None:
     """Return the frontmatter to vet against a type schema, or None for links alone.
 
     Relationship keys alone are links for the filer, not metadata to vet. Typed
