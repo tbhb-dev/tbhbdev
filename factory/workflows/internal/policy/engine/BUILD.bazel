@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/workflows:__subpackages__"])
+
+exports_files(
+    [
+        "admission.cedar",
+        "admission.cedarschema",
+    ],
+    visibility = ["//factory/workflows:__pkg__"],
+)
+
+go_library(
+    name = "engine",
+    srcs = ["engine.go"],
+    embedsrcs = [
+        "admission.cedar",
+        "admission.cedarschema",
+    ],
+    importpath = "go.tbhb.dev/tbhbdev/factory/workflows/internal/policy/engine",
+    visibility = ["//factory/workflows:__subpackages__"],
+    deps = [
+        "//factory/workflows/internal/ownership",
+        "@com_github_cedar_policy_cedar_go//:cedar-go",
+        "@com_github_cedar_policy_cedar_go//x/exp/ast",
+        "@com_github_cedar_policy_cedar_go//x/exp/schema",
+        "@com_github_cedar_policy_cedar_go//x/exp/schema/validate",
+    ],
+)
+
+go_test(
+    name = "engine_test",
+    srcs = ["engine_test.go"],
+    visibility = ["//factory/workflows:__pkg__"],
+    deps = [":engine"],
+)

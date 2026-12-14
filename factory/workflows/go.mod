@@ -5,6 +5,7 @@ go 1.27
 toolchain go1.27.5
 
 require (
+	github.com/cedar-policy/cedar-go v1.8.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.tbhb.dev/tbhbdev/factory/support v0.0.0
@@ -41,6 +42,7 @@ require (
 	go.opentelemetry.io/proto/slim/otlp v1.11.1 // indirect
 	go.temporal.io/api v1.64.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
+	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect

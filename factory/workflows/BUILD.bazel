@@ -50,6 +50,15 @@ GO_TARGETS = [
     "//factory/workflows/internal/cmd/serve:serve_test",
     "//factory/workflows/internal/cmd/version",
     "//factory/workflows/internal/cmd/versioncheck",
+    "//factory/workflows/internal/ownership",
+    "//factory/workflows/internal/ownership:ownership_test",
+    "//factory/workflows/internal/policy/engine",
+    "//factory/workflows/internal/policy/engine:engine_test",
+]
+
+ADMISSION_POLICY_FILES = [
+    "//factory/workflows/internal/policy/engine:admission.cedar",
+    "//factory/workflows/internal/policy/engine:admission.cedarschema",
 ]
 
 golangci_lint_test(
@@ -68,6 +77,7 @@ go_deadcode_test(
 go_fix_test(
     name = "go_fix_test",
     srcs = GO_TARGETS,
+    data = ADMISSION_POLICY_FILES,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@workflows_go_mod_proxy//:proxy",
@@ -111,6 +121,7 @@ govulncheck_test(
     name = "govulncheck_test",
     srcs = GO_TARGETS,
     cacheable = True,
+    data = ADMISSION_POLICY_FILES,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@workflows_go_mod_proxy//:proxy",
