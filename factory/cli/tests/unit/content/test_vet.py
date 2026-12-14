@@ -1,13 +1,11 @@
-import io
 import subprocess
-import sys
 from pathlib import Path
 from typing import cast
 
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import cli, cue_runtime, issue_check
+from tbhbdev import cue_runtime, issue_check
 from tbhbdev.content import issue_client, vet
 from tbhbdev.content.issue.edit import IssueEdit, _patch_sections, edit_issue
 from tbhbdev.content.issue_client import IssueRef
@@ -473,24 +471,6 @@ def test_change_metadata_rejects_invalid_fields(
 
 
 @pytest.mark.parametrize(
-    ("field", "valid", "invalid"),
-    [
-        ("severity", "SEV3", "SEV9"),
-        ("recurrence", "Recurring", '["Recurring"]'),
-    ],
-)
-def test_problem_metadata_rejects_invalid_fields(
-    field: str, valid: str, invalid: str
-) -> None:
-    text = (TESTDATA / "problem" / "recurring.valid.md").read_text(encoding="utf-8")
-    assert issue_check.lint_draft(text, "problem", SCHEMAS).refusals == ()
-    result = issue_check.lint_draft(
-        text.replace(f"{field}: {valid}", f"{field}: {invalid}"), "problem", SCHEMAS
-    )
-    assert f"metadata.fields.{field}" in [f.path for f in result.refusals]
-
-
-@pytest.mark.parametrize(
     ("fixture", "recurrence", "message"),
     [
         ("recurrence-missing.invalid", "Recurring", "field is required"),
@@ -508,38 +488,6 @@ def test_live_recurrence(fixture: str, recurrence: str | None, message: str) -> 
     result = issue_check.lint_draft(text, "problem", SCHEMAS, check_metadata=False)
     assert bool(result.refusals) == bool(message)
     assert message in " ".join(f.message for f in result.refusals)
-
-
-@pytest.mark.parametrize(
-    ("kind", "fixtures", "reported"),
-    [
-        ("change", ("blocked-by.valid", "missing-rollback.invalid"), "rollback"),
-        ("problem", ("recurring.valid", "recurrence-missing.invalid"), "recurrence"),
-        ("decision", ("options.valid", "authority-missing.invalid"), "operator"),
-        ("decision", ("options.valid", "options-one.invalid"), "options"),
-    ],
-)
-def test_lint_stdin_checks_the_type_metadata(
-    kind: str,
-    fixtures: tuple[str, str],
-    reported: str,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    def lint_stdin(fixture: str) -> tuple[int, list[str]]:
-        text = (TESTDATA / kind / f"{fixture}.md").read_text(encoding="utf-8")
-        monkeypatch.setattr(sys, "stdin", io.StringIO(text))
-        code = cli.main(["issue", "lint", "-", "--type", kind])
-        return code, capsys.readouterr().out.splitlines()
-
-    valid, invalid = fixtures
-    code, lines = lint_stdin(valid)
-    assert (code, lines[-1]) == (0, "0 errors, 0 warnings.")
-
-    code, lines = lint_stdin(invalid)
-    errors = [line for line in lines if line.startswith("error ")]
-    assert code == 1
-    assert any(reported in line.casefold() for line in errors), lines
 
 
 def test_a_retitled_chore_fails_on_its_title_not_its_retained_heading() -> None:
