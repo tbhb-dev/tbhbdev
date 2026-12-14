@@ -32,6 +32,7 @@ func Issue(variant string, hasMetadata bool) (Selection, error) {
 		"incident",
 		"initiative",
 		"plan",
+		"problem",
 		"research",
 		"spike",
 		"task":
@@ -46,6 +47,8 @@ func Issue(variant string, hasMetadata bool) (Selection, error) {
 		definition = "#Draft & (#TypedIssue & #Variant)"
 	case name == "incident":
 		definition = "#Draft & (_IncidentBody)"
+	case name == "problem":
+		definition = "#Draft & (_ProblemBody)"
 	}
 
 	return withVariant("issue."+name+".cue", definition), nil

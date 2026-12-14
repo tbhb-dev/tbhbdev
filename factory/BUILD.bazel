@@ -33,6 +33,7 @@ package_group(
 filegroup(
     name = "repo_files",
     srcs = glob(["**"]) + [
+        "//docs/architecture/workflows:repo_files",
         "//factory/agent-capacity:repo_files",
         "//factory/api:repo_files",
         "//factory/api-clients:repo_files",
@@ -46,7 +47,6 @@ filegroup(
         "//factory/db:repo_files",
         "//factory/deploy:repo_files",
         "//factory/dispatcher:repo_files",
-        "//factory/docs/architecture/workflows:repo_files",
         "//factory/events:repo_files",
         "//factory/go-vanity:repo_files",
         "//factory/host-health:repo_files",

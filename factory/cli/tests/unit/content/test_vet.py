@@ -470,6 +470,26 @@ def test_change_metadata_rejects_invalid_fields(
     assert f"metadata.fields.{field}" in [f.path for f in result.refusals]
 
 
+@pytest.mark.parametrize(
+    ("fixture", "recurrence", "message"),
+    [
+        ("recurrence-missing.invalid", "Recurring", "field is required"),
+        ("recurring.valid", "One-off", "Omit the Recurrence section"),
+        ("recurrence-missing.invalid", "Often", ""),
+        ("recurrence-missing.invalid", None, ""),
+    ],
+)
+def test_live_recurrence(fixture: str, recurrence: str | None, message: str) -> None:
+    text = (TESTDATA / "problem" / f"{fixture}.md").read_text(encoding="utf-8")
+    if recurrence is None:
+        _, text = parse_frontmatter(text)
+    else:
+        text = text.replace("recurrence: Recurring", f"recurrence: {recurrence}")
+    result = issue_check.lint_draft(text, "problem", SCHEMAS, check_metadata=False)
+    assert bool(result.refusals) == bool(message)
+    assert message in " ".join(f.message for f in result.refusals)
+
+
 def test_a_retitled_chore_fails_on_its_title_not_its_retained_heading() -> None:
     posted = "# Retire the legacy report exporter\n\nRemove the exporter."
     result = issue_check.lint_draft(posted, "chore", SCHEMAS, title="Retire it")
