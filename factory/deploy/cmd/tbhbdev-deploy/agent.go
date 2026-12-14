@@ -55,6 +55,13 @@ type rollout struct {
 	Results  map[string]result
 	Rejected map[string]bool
 	Pending  *deployment
+	Receipts []pendingReceipt
+}
+
+type pendingReceipt struct {
+	Step       deployment
+	Outcome    string
+	FinishedAt string
 }
 
 type deployment struct {
@@ -147,10 +154,26 @@ func (a *agent) validateLock(lock lockPayload) (int, map[string]rolloutMeta, err
 	return attempt, metas, nil
 }
 
+func (a *agent) flushReceipts(state *rollout) error {
+	if len(state.Receipts) == 0 {
+		return nil
+	}
+	for _, r := range state.Receipts {
+		if err := recordReceipt(a.rejectedDir, r.Step, r.Outcome, r.FinishedAt); err != nil {
+			return fmt.Errorf("record receipt %s: %w", r.Step.Name, err)
+		}
+	}
+	state.Receipts = nil
+	return a.save(*state)
+}
+
 func (a *agent) reconcile() error {
 	state, err := a.load()
 	if err != nil {
 		return fmt.Errorf("read rollout state: %w", err)
+	}
+	if err := a.flushReceipts(&state); err != nil {
+		return err
 	}
 	if state.Pending != nil {
 		return a.rollback(state)
@@ -208,11 +231,14 @@ func (a *agent) reconcile() error {
 		}
 		state.Results[step.Name] = result{Image: step.Image, Check: "passed"}
 		state.Pending = nil
+		if step.Environment == "prd" && !step.Rehearsal {
+			state.Receipts = append(state.Receipts, pendingReceipt{Step: step, Outcome: "succeeded", FinishedAt: a.clock()})
+		}
 		if err := a.save(state); err != nil {
 			return err
 		}
-		if err := recordReceipt(a.rejectedDir, step, "succeeded", a.clock()); err != nil {
-			return fmt.Errorf("record receipt %s: %w", step.Name, err)
+		if err := a.flushReceipts(&state); err != nil {
+			return err
 		}
 	}
 	a.last = lockDigest

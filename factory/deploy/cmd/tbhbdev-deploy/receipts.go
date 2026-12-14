@@ -83,6 +83,15 @@ func validateRolloutMeta(meta rolloutMeta) (rolloutMeta, error) {
 	return meta, nil
 }
 
+func receiptKey(rec rolloutReceipt) string {
+	commits := rec.IncludedCommits
+	if commits == nil {
+		commits = []string{}
+	}
+	raw, _ := json.Marshal([]any{rec.V, rec.Service, rec.Digest, rec.Attempt, commits, rec.Purpose, rec.Intervention, rec.Incident, rec.Outcome})
+	return files.Digest(raw)
+}
+
 func recordReceipt(dir string, step deployment, outcome, finishedAt string) (retErr error) {
 	if step.Environment != "prd" || step.Rehearsal {
 		return nil
@@ -99,12 +108,11 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	if _, d, ok := strings.Cut(step.Image, "@"); ok {
 		digest = d
 	}
-	keyRaw, _ := json.Marshal([]any{receiptSchemaVersion, step.Environment, step.Name, digest, attempt, meta.Commits, meta.Purpose, meta.Intervention, meta.Incident, outcome})
 	if step.StartedAt == "" {
 		step.StartedAt = finishedAt
 	}
 	rec := rolloutReceipt{
-		V: receiptSchemaVersion, ID: files.Digest(keyRaw), Service: step.Name, Digest: digest,
+		V: receiptSchemaVersion, Service: step.Name, Digest: digest,
 		Attempt: attempt, IncludedCommits: meta.Commits, StartedAt: step.StartedAt,
 		FinishedAt: finishedAt, Outcome: outcome, Purpose: meta.Purpose,
 		Intervention: meta.Intervention, Incident: meta.Incident,
@@ -122,9 +130,23 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	defer func() { retErr = errors.Join(retErr, lock.Release()) }()
 	path := filepath.Join(dir, "receipts.jsonl")
 	existing, err := readReceipts(path)
-	if err != nil || slices.ContainsFunc(existing, func(c rolloutReceipt) bool { return c.ID == rec.ID }) {
+	if err != nil {
 		return err
 	}
+	key, lastKey, count := receiptKey(rec), "", 0
+	for _, c := range existing {
+		if c.Service == rec.Service {
+			lastKey = receiptKey(c)
+			if lastKey == key {
+				count++
+			}
+		}
+	}
+	if lastKey == key {
+		return nil
+	}
+	idRaw, _ := json.Marshal([]any{key, count})
+	rec.ID = files.Digest(idRaw)
 	line, err := json.Marshal(rec)
 	if err != nil {
 		return err
