@@ -5,25 +5,27 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { loadVersions, VersionPage } from "../src/version.tsx";
 
-const get = vi.hoisted(() => vi.fn());
+const getVersion = vi.hoisted(() => vi.fn());
 vi.mock("@tbhb-dev/bff-client", () => ({
-  createBffClient: () => ({ GET: get }),
+  getVersion,
 }));
 
 afterEach(() => vi.unstubAllGlobals());
 
 it("renders the web, frontend backend, and API versions", async () => {
-  get.mockResolvedValue({
+  getVersion.mockResolvedValue({
+    kind: "ok",
     data: { version: "bff-build", apiVersion: "api-build" },
   });
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(Response.json({ version: "web-build" })),
   );
+  const { signal } = new AbortController();
   const html = renderToStaticMarkup(
-    <VersionPage {...(await loadVersions())} />,
+    <VersionPage {...(await loadVersions(signal))} />,
   );
-  expect(get).toHaveBeenCalledWith("/api/v1/version");
+  expect(getVersion).toHaveBeenCalledWith(signal);
   for (const version of ["web-build", "bff-build", "api-build"]) {
     expect(html).toContain(`<dd>${version}</dd>`);
   }
@@ -34,10 +36,22 @@ it.each([
   new Response("invalid JSON"),
   ...[null, 3, {}, { version: 3 }].map((body) => Response.json(body)),
 ])("renders placeholders when versions are unavailable", async (response) => {
-  get.mockRejectedValue(new Error("Offline"));
+  getVersion.mockResolvedValue({ kind: "network-error" });
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
   const html = renderToStaticMarkup(
-    <VersionPage {...(await loadVersions())} />,
+    <VersionPage {...(await loadVersions(new AbortController().signal))} />,
   );
   expect(html.match(/<dd>Unavailable<\/dd>/g)).toHaveLength(3);
+});
+
+it("keeps the backend versions when the web version request fails", async () => {
+  getVersion.mockResolvedValue({
+    kind: "ok",
+    data: { version: "bff-build", apiVersion: "api-build" },
+  });
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+  expect(await loadVersions(new AbortController().signal)).toEqual({
+    web: undefined,
+    backend: { version: "bff-build", apiVersion: "api-build" },
+  });
 });

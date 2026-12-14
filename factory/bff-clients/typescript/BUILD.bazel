@@ -9,6 +9,7 @@ load("@npm_bff_client//factory/bff-clients/typescript:openapi-typescript/package
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
     "@tbhb_rules_typescript//:defs.bzl",
+    "eslint_test",
     "tsc_test",
     "vitest_test",
 )
@@ -21,6 +22,7 @@ repo_files(visibility = ["//factory/bff-clients:__pkg__"])
 npm_link_all_packages(name = "node_modules")
 
 CLIENT = glob(["src/**"]) + [
+    "eslint.config.mjs",
     "package.json",
     "pnpm-workspace.yaml",
     "tsconfig.json",
@@ -53,6 +55,13 @@ diff_test(
 
 tsc_test(
     name = "tsc_test",
+    srcs = CLIENT,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+eslint_test(
+    name = "eslint_test",
     srcs = CLIENT,
     node_modules = [":node_modules"],
     strip_prefix = package_name(),
