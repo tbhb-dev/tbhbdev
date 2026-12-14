@@ -5,6 +5,8 @@ load("@rules_go//go:def.bzl", "go_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory:go.bzl", "go_test")
 
+# gazelle:exclude receipts_test.go
+
 repo_files(visibility = ["//factory/api:__subpackages__"])
 
 go_library(
