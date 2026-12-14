@@ -25,6 +25,7 @@ repo_files(visibility = ["//factory:__pkg__"])
 go_library(
     name = "release",
     srcs = [
+        "attempts.go",
         "record.go",
         "verify.go",
     ],
@@ -36,6 +37,7 @@ go_library(
 go_test(
     name = "release_test",
     srcs = [
+        "attempts_test.go",
         "record_test.go",
         "verify_test.go",
     ],
