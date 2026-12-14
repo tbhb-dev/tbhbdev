@@ -252,13 +252,18 @@ def fake_lint(
     mocker: MockerFixture,
     refusals: tuple[object, ...] = (),
     warnings: tuple[object, ...] = (),
-) -> list[tuple[str, str, object, object]]:
-    calls: list[tuple[str, str, object, object]] = []
+) -> list[tuple[str, str, object, object, bool]]:
+    calls: list[tuple[str, str, object, object, bool]] = []
 
     def lint(
-        body: str, kind: str, schemas: object, *, metadata: object = None
+        body: str,
+        kind: str,
+        schemas: object,
+        *,
+        metadata: object = None,
+        check_metadata: bool = True,
     ) -> SimpleNamespace:
-        calls.append((body, kind, schemas, metadata))
+        calls.append((body, kind, schemas, metadata, check_metadata))
         return SimpleNamespace(refusals=refusals, warnings=warnings)
 
     mocker.patch("tbhbdev.content.vet.lint", autospec=True, side_effect=lint)
@@ -360,7 +365,7 @@ def test_lint_reads_a_reference_without_the_vault(
     assert calls[0][:2] == (f"# Readers can retry\n\n{prose}", "feature")
 
 
-def test_lint_checks_a_filed_issue_without_its_metadata(
+def test_lint_checks_metadata_only_on_the_draft(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     body = "---\nrelates_to:\n  - o/r#3\n---\n\n## Plan\n\nShip it."
@@ -376,11 +381,11 @@ def test_lint_checks_a_filed_issue_without_its_metadata(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert cli.main(["issue", "lint", "o/r#7"]) == 0
-    assert calls[0][3] is None
+    assert calls[0][3:] == ({"relates_to": ["o/r#3"]}, False)
     draft = tmp_path / "draft.md"
     draft.write_text(body, encoding="utf-8")
     assert cli.main(["issue", "lint", str(draft), "--type", "plan"]) == 0
-    assert calls[1][3] == {"relates_to": ["o/r#3"]}
+    assert calls[1][3:] == ({"relates_to": ["o/r#3"]}, True)
 
 
 def test_lint_checks_a_filed_issue_under_its_current_title(
