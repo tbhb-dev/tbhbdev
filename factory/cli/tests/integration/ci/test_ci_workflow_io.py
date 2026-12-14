@@ -789,3 +789,68 @@ def test_live_issue_target_has_network_and_scan_tools() -> None:
     assert "@tbhb_rules_gitleaks//:gitleaks" in target
     # Vale runs at its mise pin, which the resolver never takes from PATH.
     assert "@tbhb_rules_vale//:vale" not in target
+
+
+def _live_select_step() -> dict[object, object]:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    return next(step for step in steps if step.get("id") == "live-select")
+
+
+def test_ci_selects_the_live_issue_tests_before_minting_any_token() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    ids = [str(step.get("id", "")) for step in steps]
+    assert ids.index("live-select") < ids.index("live-issues")
+    assert ids.index("live-issues") < ids.index("live-requests")
+    select = steps[ids.index("live-select")]
+    assert "head.repo.full_name == github.repository" in str(select["if"])
+    assert "steps.live-select.outputs.run" in str(steps[ids.index("live-issues")]["if"])
+    assert "steps.live-issues.outcome" in str(steps[ids.index("live-requests")]["if"])
+
+
+_LIVE_TARGET = "//factory/cli/tests/integration/pull_request:test_issue_creation_live"
+_APP_CREDENTIALS = {
+    "ISSUES_CLIENT_ID": "id",
+    "ISSUES_PRIVATE_KEY": "key",
+    "REQUESTS_CLIENT_ID": "id",
+    "REQUESTS_PRIVATE_KEY": "key",
+}
+
+
+def _live_select_output(
+    tmp_path: Path, targets: str, credentials: dict[str, str]
+) -> str:
+    listing = tmp_path / "targets.txt"
+    listing.write_text(targets)
+    output = tmp_path / "output.txt"
+    output.write_text("")
+    run_shell(
+        _live_select_step(),
+        TARGETS=str(listing),
+        GITHUB_OUTPUT=str(output),
+        **{**dict.fromkeys(_APP_CREDENTIALS, ""), **credentials},
+    )
+    return output.read_text()
+
+
+@pytest.mark.parametrize(
+    "targets", [f"{_LIVE_TARGET}\n", "//...\n", f"@@{_LIVE_TARGET}\n"]
+)
+def test_ci_live_selection_runs_a_selected_live_target(
+    tmp_path: Path, targets: str
+) -> None:
+    output = _live_select_output(tmp_path, targets, _APP_CREDENTIALS)
+    assert output == "run=true\n"
+
+
+def test_ci_live_selection_skips_an_unrelated_target(tmp_path: Path) -> None:
+    output = _live_select_output(tmp_path, "//:tests\n", _APP_CREDENTIALS)
+    assert output == ""
+
+
+@pytest.mark.parametrize("missing", sorted(_APP_CREDENTIALS))
+def test_ci_live_selection_skips_a_missing_app_credential(
+    tmp_path: Path, missing: str
+) -> None:
+    credentials = {k: v for k, v in _APP_CREDENTIALS.items() if k != missing}
+    output = _live_select_output(tmp_path, f"{_LIVE_TARGET}\n", credentials)
+    assert output == ""

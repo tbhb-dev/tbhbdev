@@ -427,12 +427,39 @@ jobs:
       # change the key of every test in a shared run. They run apart from the
       # shards, on one, and skip everywhere the credentials are absent. A pull
       # request from a fork gets no secrets, so it never reaches this step.
-      - name: Mint the Issues App token
-        id: live-issues
+      #
+      # Select first, so an unrelated change, a fork or a missing App credential
+      # never reaches a token step, which fails when its key is empty.
+      - name: Select the live private-issue tests
+        id: live-select
         if: >-
           matrix.shard == 1 && needs.affected-targets.outputs.count != '0' &&
           (github.event_name != 'pull_request' ||
             github.event.pull_request.head.repo.full_name == github.repository)
+        shell: bash
+        env:
+          TARGETS: ${{ runner.temp }}/affected-targets.txt
+          ISSUES_CLIENT_ID: ${{ secrets.ISSUES_CLIENT_ID }}
+          ISSUES_PRIVATE_KEY: ${{ secrets.ISSUES_PRIVATE_KEY }}
+          REQUESTS_CLIENT_ID: ${{ secrets.REQUESTS_CLIENT_ID }}
+          REQUESTS_PRIVATE_KEY: ${{ secrets.REQUESTS_PRIVATE_KEY }}
+        run: |
+          target=//factory/cli/tests/integration/pull_request:test_issue_creation_live
+          pattern="(@@)?(${target}|//\.\.\.|//factory/cli/tests/integration/pull_request:(all|\.\.\.))"
+          if ! grep -Eqx "$pattern" "$TARGETS"; then
+            echo 'The live private-issue tests are not selected.'
+            exit 0
+          fi
+          if [[ -z $ISSUES_CLIENT_ID || -z $ISSUES_PRIVATE_KEY ||
+            -z $REQUESTS_CLIENT_ID || -z $REQUESTS_PRIVATE_KEY ]]; then
+            echo 'The live private-issue App credentials are absent.'
+            exit 0
+          fi
+          echo 'run=true' >>"$GITHUB_OUTPUT"
+
+      - name: Mint the Issues App token
+        id: live-issues
+        if: steps.live-select.outputs.run == 'true'
         # The action masks the installation token before publishing its output.
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         with:
@@ -468,7 +495,6 @@ jobs:
         if: steps.live-requests.outcome == 'success'
         shell: bash
         env:
-          TARGETS: ${{ runner.temp }}/affected-targets.txt
           TBHBDEV_LIVE_ISSUES_BOT: ${{ secrets.TBHBDEV_LIVE_ISSUES_BOT }}
           TBHBDEV_LIVE_REQUESTS_BOT: ${{ secrets.TBHBDEV_LIVE_REQUESTS_BOT }}
           GH_TOKEN: ${{ secrets.TBHBDEV_LIVE_GITHUB_READ_TOKEN }}
@@ -478,11 +504,6 @@ jobs:
           ISSUE_CHECKS_SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
         run: |
           target=//factory/cli/tests/integration/pull_request:test_issue_creation_live
-          pattern="(@@)?(${target}|//\.\.\.|//factory/cli/tests/integration/pull_request:(all|\.\.\.))"
-          if ! grep -Eqx "$pattern" "$TARGETS"; then
-            echo 'The live private-issue tests are not selected.'
-            exit 0
-          fi
           umask 077
           config="${HOME}/.config/gitleaks/private.toml"
           mkdir -p -- "${config%/*}"
