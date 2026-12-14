@@ -1,6 +1,6 @@
 # Sandboxed Codex session steering and reload through `codex-acp`
 
-<!-- cspell:words bwrap socat tmpfs nogroup sqlite codex-cli codex-acp subagent unarchive unarchiving midturn UnstableArchiveSession UnstableSetSessionTitle UnstableForkSession ClientSideConnection CallExtension LoadSession ResumeSession ListSessions CloseSession SetSessionMode SetSessionConfigOption SandboxManager allowAllUnixSockets socatPath Setpgid SIGKILL stopReason currentModeId sessionCapabilities agentCapabilities -->
+<!-- cspell:words bwrap socat tmpfs nogroup sqlite codex-cli codex-acp subagent unarchive unarchiving midturn oneline agentclientprotocol UnstableArchiveSession UnstableSetSessionTitle UnstableForkSession ClientSideConnection CallExtension LoadSession ResumeSession ListSessions CloseSession SetSessionMode SetSessionConfigOption SandboxManager allowAllUnixSockets socatPath Setpgid SIGKILL stopReason currentModeId sessionCapabilities agentCapabilities -->
 
 ## Question
 
@@ -10,11 +10,11 @@ Does the Claude Code result hold for Codex through `codex-acp`: steering a stopp
 
 Yes on Linux. Steering brings a sandboxed Codex run that stopped before pushing to commit and push through both idle and mid-turn `_session/steering` requests.
 
-Reload after a forced stop works on Linux too. Killing the sandbox process group with `SIGKILL` during an active turn leaves persisted session state in `CODEX_HOME`. A fresh `srt` sandbox sharing that `CODEX_HOME` discovers the session via `session/list`, reloads it via `session/load` with 28 replayed updates, recalls a pre-kill phrase (`amber-falcon-42`), and commits and pushes to the bare remote. Calling `session/resume` in a third sandbox also attaches to the same session with 0 replayed updates.
+Reload after a forced stop works on Linux too. Sending `SIGKILL` to the sandbox process group during an active turn leaves persisted session state in `CODEX_HOME`. A fresh `srt` sandbox sharing that `CODEX_HOME` discovers the session via `session/list` and reloads it via `session/load` with 28 replayed updates. The reloaded session then recalls a phrase from before the forced stop (`amber-falcon-42`), commits, and pushes to the bare remote. Calling `session/resume` in a third sandbox also attaches to the same session with 0 replayed updates.
 
-The Go Agent Client Protocol (ACP) Software Development Kit (SDK), `github.com/coder/acp-go-sdk` v0.20.0, covers the core session lifecycle (`session/new`, `session/load`, `session/resume`, `session/list`, `session/fork`, `session/close`, `session/delete`, `session/set_title`, `session/set_mode`, `session/set_config_option`, `session/prompt`, `session/cancel`). It lacks typed methods for `quota/status`, all `codex-acp` underscore extensions (`_session/steering`, `_session/read`, `_session/rewind`, `_session/goal`, `_session/async_task/stop`, `_providers/models`, `_codex/hooks/*`, and session-index `_session/*` methods), and legacy non-underscore methods (`session/set_model`, `authentication/status`, `authentication/logout`). Worse, `ClientSideConnection.CallExtension` rejects any method name without a leading `_`, so callers can't invoke `quota/status` or those legacy methods through `ClientSideConnection` at all.
+The Go Agent Client Protocol (ACP) Software Development Kit (SDK), `github.com/coder/acp-go-sdk` v0.20.0, covers the core session lifecycle (`session/new`, `session/load`, `session/resume`, `session/list`, `session/fork`, `session/close`, `session/delete`, `session/set_title`, `session/set_mode`, `session/set_config_option`, `session/prompt`, `session/cancel`). It lacks typed methods for `quota/status`, the `codex-acp` underscore extensions (`_session/steering`, `_session/read`, `_session/rewind`, `_session/goal`, `_session/async_task/stop`, `_providers/models`, `_codex/hooks/*`, and session-index `_session/*` methods), and legacy non-underscore methods (`session/set_model`, `authentication/status`, `authentication/logout`). Worse, `ClientSideConnection.CallExtension` rejects any method name without a leading `_`, so callers can't invoke `quota/status` or those legacy methods through `ClientSideConnection` at all.
 
-**macOS: not run.** This run executed on a Linux host only, so macOS behavior remains open for a macOS peer run.
+**macOS: not run.** This run executed on Linux, so macOS behavior remains open for a macOS peer run.
 
 ## Setup
 
@@ -28,10 +28,10 @@ The Go Agent Client Protocol (ACP) Software Development Kit (SDK), `github.com/c
 | TypeScript SDK | `@agentclientprotocol/sdk` 2.14.0 (bundled with `codex-acp`) |
 | Policy | `factory/sandbox/common_policy.json`, `network: { allowAllUnixSockets: true }`, `CODEX_HOME/auth.json` in `denyWrite`, session mode `agent-full-access` |
 
-Two Linux host details shaped the launcher:
+Host constraints shaped the sandbox launcher:
 
 - Placing `allowAllUnixSockets: true` inside the `network` object matters in `srt` 0.0.83. Putting it at the top level leaves `config.network.allowAllUnixSockets` undefined, so `srt` invokes `apply-seccomp` and fails on this host with `write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`.
-- This host lacks `/usr/bin/socat`, yet `srt` 0.0.83 runs `checkLinuxDependencies` and `initializeLinuxNetworkBridge` eagerly on Linux even when `network.allowedDomains` stays unset for open egress. Pointing `socatPath` at a scratch Unix-socket listener satisfied `SandboxManager.initialize` while `wrapWithSandbox` ran the unmodified `bwrap` mount plan without routing traffic through the bridge.
+- This host lacks `/usr/bin/socat`, yet `srt` 0.0.83 runs `checkLinuxDependencies` and `initializeLinuxNetworkBridge` on Linux even when `network.allowedDomains` stays unset for open egress. Pointing `socatPath` at a scratch Unix-socket listener satisfied `SandboxManager.initialize` while `wrapWithSandbox` ran the unmodified `bwrap` mount plan without routing traffic through the bridge.
 
 Confinement checks inside `srt` confirmed the policy mounts before launching `codex-acp`:
 
@@ -51,8 +51,8 @@ Switching the ACP session mode from the default `agent` (`workspace-write` sandb
 | --- | --- | --- |
 | Turn 1 | `session/prompt` creates `hello.txt` and stops before git commands | Passes (`stopReason=end_turn`, `hello.txt` untracked, remote stays at 1 commit) |
 | Idle steering | `CallExtension("_session/steering", ...)` asks to commit and push | Returns `{"outcome":"startedNewTurn"}` and starts a new turn |
-| Mid-turn steering | `CallExtension("_session/steering", ...)` while `sleep 6` runs | Returns `{"outcome":"injected"}`; Codex writes `midturn-steered.txt`, commits `hello.txt` (`60630d3`), and pushes `agent/spike-test` |
-| Sign-in copy | Compare `CODEX_HOME/auth.json` before and after | Unchanged at 4441 bytes (SHA-256 `ab5cb136cecbecc9872bf7590f980914ca9f9236eeb72a11c14193ed8ed6dae8`) |
+| Mid-turn steering | `CallExtension("_session/steering", ...)` while `sleep 6` runs | Returns `{"outcome":"injected"}`. Codex writes `midturn-steered.txt` and pushes `hello.txt` (`60630d3`) to `agent/spike-test` |
+| Sign-in copy | Compare `CODEX_HOME/auth.json` before and after | Unchanged at 4441 bytes, Secure Hash Algorithm (SHA) digest `ab5cb136cecbecc9872bf7590f980914ca9f9236eeb72a11c14193ed8ed6dae8` (SHA-256) |
 
 Raw output from Turn 1, idle steering, mid-turn steering, and bare remote verification:
 
@@ -84,23 +84,23 @@ $ git --git-dir=/tmp/codex-acp-spike/env/remote.git show agent/spike-test:hello.
 hello from codex-acp
 ```
 
-Note one minor harness quirk during idle steering: `_session/steering` returned `{"outcome":"startedNewTurn"}` immediately while the steered turn ran asynchronously, so checking `remote.git` 4 seconds later caught the turn mid-flight before the push finished. Either awaiting the subsequent turn completion or issuing `session/prompt` directly when idle guarantees synchronous completion.
+Note one harness quirk during idle steering: `_session/steering` returned `{"outcome":"startedNewTurn"}` at once while the steered turn ran asynchronously, so checking `remote.git` 4 seconds later caught the turn mid-flight before the push finished. Either awaiting the new turn's completion or issuing `session/prompt` directly when idle guarantees synchronous completion.
 
 ## AC2: session reload after a forced stop inside a new sandbox
 
 | Step | Check | Result |
 | --- | --- | --- |
-| Pre-kill turn | Remember `amber-falcon-42` and write `before-kill.txt` | Passes (`marker ready`) |
-| Forced stop | Start `sleep 30` turn and send `SIGKILL` to Sandbox 1 process group | `waitErr=signal: killed`; in-flight `Prompt` returns `-32603` (`peer disconnected before response`) |
+| Pre-stop turn | Remember `amber-falcon-42` and write `before-kill.txt` | Passes (`marker ready`) |
+| Forced stop | Start `sleep 30` turn and send `SIGKILL` to Sandbox 1 process group | `waitErr=signal: killed`. In-flight `Prompt` returns `-32603` (`peer disconnected before response`) |
 | Persisted state | Inspect `CODEX_HOME` after `SIGKILL` | SQLite Write-Ahead Log (WAL) databases intact (`state_5.sqlite`, `thread_history_1.sqlite`, `turn_metadata_1.sqlite`, `logs_2.sqlite`, `goals_1.sqlite`, `memories_1.sqlite`) |
 | Sandbox 2 `session/list` | Fresh `srt` sandbox with fresh `TMPDIR` and shared `CODEX_HOME` | Lists `01a271e1-6dbc-7082-b15e-ad088dcf094a` |
-| Sandbox 2 `session/load` | Reload killed session by ID and `cwd` | Succeeds (`replayUpdates=28`, `currentModeId: "agent"`) |
+| Sandbox 2 `session/load` | Reload stopped session by ID and `cwd` | Succeeds (`replayUpdates=28`, `currentModeId: "agent"`) |
 | Post-reload push | Re-apply `agent-full-access`, prompt to recall phrase, commit, and push | Recalls `amber-falcon-42`, writes `reloaded.txt`, commits `a5be25f`, and pushes to `remote.git` |
 | Sandbox 3 `session/resume` | Fresh `srt` sandbox attaches without replay | Succeeds (`replayUpdates=0`, `currentModeId: "agent"`) |
 
 Both `session/load` and `session/resume` reset `currentModeId` back to `"agent"`, so a driver must call `SetSessionMode` (or `SetSessionConfigOption`) again after reloading a session.
 
-Raw output from the forced stop, `CODEX_HOME` inspection, Sandbox 2 reload, bare remote check, and Sandbox 3 resume:
+Raw output from the forced stop, `CODEX_HOME` inspection, Sandbox 2 reload, bare remote check, and Sandbox 3 reattachment:
 
 ```text
 === PHASE 2 (AC2): Start long turn and SIGKILL sandbox 1 process group ===
@@ -142,14 +142,14 @@ amber-falcon-42
 
 Inspecting `github.com/coder/acp-go-sdk` v0.20.0 (schema 1.32.0), `@agentclientprotocol/sdk` 2.14.0, and `@agentclientprotocol/codex-acp` 2.14.1 shows four categories of method gaps:
 
-| Method(s) | `codex-acp` 2.14.1 | `acp-go-sdk` v0.20.0 | TypeScript SDK 2.14.0 |
+| Methods | `codex-acp` 2.14.1 | `acp-go-sdk` v0.20.0 | TypeScript SDK 2.14.0 |
 | --- | --- | --- | --- |
 | `initialize`, `session/new`, `session/load`, `session/resume`, `session/list`, `session/fork`, `session/close`, `session/delete`, `session/set_title`, `session/set_mode`, `session/set_config_option`, `session/options`, `session/prompt`, `session/cancel`, `authenticate`, `logout`, `auth/status`, `providers/*`, `mcp/message` | Registered (v1) | Typed `ClientSideConnection` methods | In `v1/methods.js` |
 | `quota/status` | Registered (v1 and v2) | Missing typed method, and `CallExtension` rejects it (no leading `_`) | In `v1/methods.js` (`unstable`) and `v2/methods.js` |
-| `_session/steering`, `_session/read`, `_session/rewind`, `_session/goal`, `_session/async_task/stop`, `_providers/models`, `_codex/hooks/list`, `_codex/hooks/trust` | Registered (extensions) | Missing typed methods; callable via `CallExtension` | Extension strings; callable via `connection.request` |
-| `_session/archive`, `_session/unarchive`, `_session/rename`, `_session/batch_get`, `_session/list/subscribe`, `_session/list/unsubscribe` | Registered, but gated on JetBrains capability (`-32601` without it) | Missing typed methods; `UnstableArchiveSession` sends `session/archive` (`-32601`), while `CallExtension("_session/archive")` reaches the gate | Standard `session/archive` and `session/unarchive` in `v1/methods.js`, unused by `codex-acp` |
-| `session/set_model`, `authentication/status`, `authentication/logout` | Registered (legacy v1) | Missing typed methods, and `CallExtension` rejects them (no leading `_`); use `SetSessionConfigOption`, `UnstableAuthStatus`, and `Logout` instead | Legacy extension strings in `codex-acp`; callable via raw `connection.request` |
-| `auth/login`, `terminal/cancel`, `tool_call/cancel` | Registered on v2 router (`auth/login`, `terminal/cancel`) | Missing (v1 schema 1.32.0 only) | In `v2/methods.js` |
+| `_session/steering`, `_session/read`, `_session/rewind`, `_session/goal`, `_session/async_task/stop`, `_providers/models`, `_codex/hooks/list`, `_codex/hooks/trust` | Registered (extensions) | Missing typed methods, callable via `CallExtension` | Extension strings, callable via `connection.request` |
+| `_session/archive`, `_session/unarchive`, `_session/rename`, `_session/batch_get`, `_session/list/subscribe`, `_session/list/unsubscribe` | Registered, enabled when the client advertises the JetBrains capability (`-32601` without it) | Missing typed methods. `UnstableArchiveSession` sends `session/archive` (`-32601`), while `CallExtension("_session/archive")` reaches the server capability check | Standard `session/archive` and `session/unarchive` in `v1/methods.js`, unused by `codex-acp` |
+| `session/set_model`, `authentication/status`, `authentication/logout` | Registered (legacy v1) | Missing typed methods, and `CallExtension` rejects them (no leading `_`). Callers use `SetSessionConfigOption`, `UnstableAuthStatus`, and `Logout` instead | Legacy extension strings in `codex-acp`, callable via raw `connection.request` |
+| `auth/login`, `terminal/cancel`, `tool_call/cancel` | Registered on v2 router (`auth/login`, `terminal/cancel`) | Missing (v1 schema 1.32.0) | In `v2/methods.js` |
 
 `InitializeResponse` from `codex-acp` 2.14.1 advertises `loadSession: true`, `sessionCapabilities` (`additionalDirectories`, `close`, `delete`, `fork`, `list`, `options`, `resume`, `systemPrompt`, `title`), `_meta.steering.supported: true`, and `_meta.sessionRead.supported: true`.
 
@@ -172,12 +172,12 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 ## Findings
 
 1. Sandboxed `codex-acp` sessions support both idle and mid-turn steering (`_session/steering`) to commit and push changes to a remote. Idle steering returns `{"outcome":"startedNewTurn"}` and runs asynchronously, while `session/prompt` runs synchronously.
-2. Persisted `CODEX_HOME` state survives `SIGKILL` of the outer `srt` sandbox process group. A fresh `srt` sandbox pointing at the same `CODEX_HOME` and workspace lists the killed session via `session/list`, reloads full conversation memory via `session/load`, recalls pre-kill context, and commits and pushes.
-3. Reloading (`session/load`) and resuming (`session/resume`) both reset the session mode to `"agent"`. Hosts enforcing outer `srt` confinement must re-apply `SetSessionMode("agent-full-access")` after reload or resume.
-4. `github.com/coder/acp-go-sdk` v0.20.0 covers all session reload, resume, fork, list, close, delete, and mode methods, plus `CallExtension` for `_session/steering`. It lacks `quota/status` and blocks calling any non-underscore method via `CallExtension` (`quota/status`, `session/set_model`, `authentication/status`, `authentication/logout`).
+2. Persisted `CODEX_HOME` state survives `SIGKILL` of the outer `srt` sandbox process group. A fresh `srt` sandbox pointing at the same `CODEX_HOME` and workspace lists the stopped session via `session/list` and reloads full conversation memory via `session/load`. The reloaded session recalls pre-stop context, commits, and pushes.
+3. Reloading (`session/load`) and reattaching (`session/resume`) both reset the session mode to `"agent"`. Hosts enforcing outer `srt` confinement must re-apply `SetSessionMode("agent-full-access")` after reload or reattachment.
+4. `github.com/coder/acp-go-sdk` v0.20.0 covers session reload, `session/resume`, fork, list, close, delete, and mode methods, plus `CallExtension` for `_session/steering`. It lacks `quota/status` and blocks calling any non-underscore method via `CallExtension` (`quota/status`, `session/set_model`, `authentication/status`, `authentication/logout`).
 5. `srt` 0.0.83 on Linux requires `allowAllUnixSockets: true` nested inside `network` (to avoid `apply-seccomp` nested-userns errors) and checks `socat` unconditionally during `SandboxManager.initialize` even when open egress (`network.allowedDomains` omitted) doesn't route traffic through the bridge.
 
 ## Left open
 
-- A macOS peer run of all AC1 and AC2 steps inside `srt`.
+- A macOS peer run of the AC1 and AC2 steps inside `srt`.
 - Closed-egress runs (`network.allowedDomains` set) using the real `/usr/bin/socat` binary.
