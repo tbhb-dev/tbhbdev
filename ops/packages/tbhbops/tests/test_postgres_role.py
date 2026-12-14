@@ -440,6 +440,7 @@ def test_the_specs_require_every_variable_the_tasks_check() -> None:
     assert not any(options[name].get("required") for name in optional)
     assert set(options) - required == optional | {
         *DOCKER_VOLUME_NAMES,
+        "postgres_archive_mode",
         "postgres_limits",
         "postgres_tailscale_enabled",
     }
@@ -863,3 +864,16 @@ def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
 def test_the_checks_refuse_bad_limits(bad: dict) -> None:
     assert _passes(INPUTS | {"postgres_limits": {"postgres": {"mem_limit": "2g"}}})
     assert not _passes(INPUTS | {"postgres_limits": bad})
+
+
+def test_archive_mode_renders_into_env_and_compose() -> None:
+    assert "archive_mode=off" in _services(_env_lines())["postgres"]["command"]
+    lines = _env_lines(postgres_archive_mode="on")
+    assert "POSTGRES_ARCHIVE_MODE=on" in lines
+    assert "archive_mode=on" in _services(lines)["postgres"]["command"]
+
+
+def test_the_checks_refuse_invalid_archive_mode() -> None:
+    assert _passes(INPUTS | {"postgres_archive_mode": "on"})
+    assert _passes(INPUTS | {"postgres_archive_mode": "off"})
+    assert not _passes(INPUTS | {"postgres_archive_mode": "always"})

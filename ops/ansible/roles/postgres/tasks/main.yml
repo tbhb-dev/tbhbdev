@@ -40,6 +40,7 @@
       - >-
         (postgres_limits | default({})).values() | map(attribute='oom_score_adj', default=0)
         | map('string') | reject('match', '^(-?([0-9]|[1-9][0-9]{1,2})|-?1000)\Z') | list | length == 0
+      - (postgres_archive_mode | default('off')) in ['off', 'on']
     quiet: true
 
 - name: Render the environment and secret files

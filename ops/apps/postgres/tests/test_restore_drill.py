@@ -47,6 +47,7 @@ def _setup_stubs(
     aws_ls: str = "                           PRE 20261211T023000Z/\n                           PRE 20261212T023000Z/\n",
     fail_query: str = "",
     has_complete: bool = True,
+    incomplete_prefix: str = "",
     complete_entries: str = "roles.sql.age\\nfactory.dump.age\\n",
 ) -> tuple[dict[str, str], Path, Path]:
     bin_dir = tmp_path / "bin"
@@ -54,9 +55,15 @@ def _setup_stubs(
     log = tmp_path / "calls.log"
     log.touch()
     roles_capture = tmp_path / "roles_restored.sql"
-    complete_clause = (
-        f'  printf "{complete_entries}" > "$dst"\n' if has_complete else "  exit 1\n"
-    )
+    if not has_complete:
+        complete_clause = "  exit 1\n"
+    elif incomplete_prefix:
+        complete_clause = (
+            f'  if [[ "$*" == *"/{incomplete_prefix}/COMPLETE "* ]]; then exit 1; fi\n'
+            f'  printf "{complete_entries}" > "$dst"\n'
+        )
+    else:
+        complete_clause = f'  printf "{complete_entries}" > "$dst"\n'
     stubs = {
         "tbhbdev": f'printf "tbhbdev %s\\n" "$*" >> "{log}"\n' + secret_body,
         "aws": (
@@ -163,6 +170,21 @@ def test_restore_drill_fails_when_complete_marker_missing(tmp_path: Path) -> Non
     assert "incomplete" in done.stderr
     calls = log.read_text(encoding="utf-8")
     assert "run -d" not in calls
+
+
+def test_restore_drill_falls_back_to_newest_complete_backup_when_latest_incomplete(
+    tmp_path: Path,
+) -> None:
+    env, log, _ = _setup_stubs(tmp_path, incomplete_prefix="20261212T023000Z")
+    done = _run(env)
+    assert done.returncode == 0, done.stderr
+    assert "backup=20261211T023000Z database=factory rows=42" in done.stdout
+    calls = log.read_text(encoding="utf-8")
+    assert "s3://pg-backups/dumps/20261211T023000Z/" in calls
+    assert (
+        "--recursive --only-show-errors s3://pg-backups/dumps/20261212T023000Z/"
+        not in calls
+    )
 
 
 def test_restore_drill_fails_when_manifest_entry_missing(tmp_path: Path) -> None:

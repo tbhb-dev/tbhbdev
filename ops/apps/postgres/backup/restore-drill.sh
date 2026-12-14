@@ -32,18 +32,25 @@ if ! tbhbdev secret read "${key_ref}" >"${key_file}" 2>/dev/null || [[ ! -s "${k
 fi
 chmod 0600 "${key_file}"
 
-latest=$(aws s3 ls --endpoint-url "${endpoint}" "s3://${bucket}/dumps/" |
+prefixes=$(aws s3 ls --endpoint-url "${endpoint}" "s3://${bucket}/dumps/" |
   awk '$1 == "PRE" { sub(/\/$/, "", $2); print $2 }' |
-  sort | tail -n 1)
-if [[ -z "${latest}" ]]; then
+  sort -r)
+if [[ -z "${prefixes}" ]]; then
   printf 'No backups found in s3://%s/dumps/\n' "${bucket}" >&2
   exit 1
 fi
 
 mkdir -p "${work}/encrypted" "${work}/plain"
-if ! aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
-  "s3://${bucket}/dumps/${latest}/COMPLETE" "${work}/COMPLETE" 2>/dev/null; then
-  printf 'Backup %s is incomplete (missing COMPLETE marker)\n' "${latest}" >&2
+latest=""
+for candidate in ${prefixes}; do
+  if aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
+    "s3://${bucket}/dumps/${candidate}/COMPLETE" "${work}/COMPLETE" 2>/dev/null; then
+    latest="${candidate}"
+    break
+  fi
+done
+if [[ -z "${latest}" ]]; then
+  printf 'No complete backup found in s3://%s/dumps/ (all prefixes incomplete)\n' "${bucket}" >&2
   exit 1
 fi
 
