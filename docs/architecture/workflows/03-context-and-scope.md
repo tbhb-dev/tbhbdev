@@ -21,7 +21,7 @@ The view `Context` in [workspace.dsl](workspace.dsl) shows a contributor who sta
 | Temporal | The worker connects out to it | gRPC to the frontend at `--address`, in the namespace `--namespace`. The worker polls the task queue `factory` and reports results. |
 | Deploy agent | Connects in to the service | HTTP `GET /healthz` and `GET /version` on `--listen`. |
 
-The `serve` flags are in the [README](../../../workflows/README.md) and in `tbhbdev-workflows serve --help`.
+The `serve` flags are in the [README](../../../factory/workflows/README.md) and in `tbhbdev-workflows serve --help`.
 
 ## Out of scope
 

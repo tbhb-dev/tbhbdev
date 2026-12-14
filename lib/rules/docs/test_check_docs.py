@@ -139,7 +139,7 @@ def test_standards_row_documents_exception_syntax(tmp_path: Path) -> None:
 def test_arc42(tmp_path: Path) -> None:
     good = tmp_path / "good"
     for i in range(1, 13):
-        _w(good, f"{i:02d}-s.md", f"# {i}. S\n[Design](../../factory/docs/d.md)\n")
+        _w(good, f"{i:02d}-s.md", f"# {i}. S\n[Design](../../docs/d.md)\n")
     _w(good, "appendix-a.md", "---\ntitle: A\n---\n# A\nBody.\n")
     _w(good, "README.md", "# Arch\n[S1](01-s.md)\n")
     assert check_docs.check_tree(good, "arc42", all_sec=True) == []
