@@ -10,9 +10,6 @@ import sys
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from fake_tool import (
-    pythonpath,
-)
 from jsonschema import Draft202012Validator
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import (
@@ -26,6 +23,9 @@ from unit.pull_request.pr_test_support import (
 from tbhbdev.pull_request import baseline as pr_baseline
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.testing.fixtures.fake_tool import (
+    pythonpath,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

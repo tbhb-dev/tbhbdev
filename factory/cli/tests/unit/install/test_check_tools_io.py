@@ -3,10 +3,10 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import write_fake
 
 from tbhbdev.install import check_tools, version_check
 from tbhbdev.support import process
+from tbhbdev.testing.fixtures.fake_tool import write_fake
 
 if TYPE_CHECKING:
     from pathlib import Path

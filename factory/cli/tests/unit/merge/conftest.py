@@ -11,19 +11,29 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import (
-    PRIVATE_CONFIG,
-    RULES_BEYOND_ONE,
-    link_git,
-    write_private_config,
-    write_test_hooks,
-)
 from unit.merge.fake_github import COG, GH, GITLEAKS, Tools, amend, queue_data
 
 from tbhbdev.testing.builders.merge_examples import SECTIONS
+from tbhbdev.testing.fixtures.fake_tool import (
+    link_git,
+    write_test_hooks,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+# A stand-in for the host's private gitleaks config: it extends the committed
+# config, defines the canary rule that marks it as the private one and adds one
+# repository rule and one host rule.
+PRIVATE_RULES = {
+    "tbhb-private-canary": "merge-canary",
+    "private-repo-1": "merge-repo",
+    "tailnet-host-1": "merge-host",
+}
+POLICY = '[extend]\npath = ".gitleaks.toml"\n' + "".join(
+    f'\n[[rules]]\nid = "{name}"\nregex = "{regex}"\n'
+    for name, regex in PRIVATE_RULES.items()
+)
 
 
 def write_isolated_tool(script: Path, body: str) -> None:
@@ -63,7 +73,9 @@ def tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Tools:
     monkeypatch.chdir(repo)
     subprocess.run(["git", "init", "-q", "--template="], check=True)
     write_test_hooks(repo / ".git/hooks")
-    write_private_config(tmp_path, PRIVATE_CONFIG + RULES_BEYOND_ONE)
+    private = tmp_path / ".config" / "gitleaks"
+    private.mkdir(parents=True)
+    (private / "private.toml").write_text(POLICY)
     made = Tools(bin_dir)
     made.view()
     return made
