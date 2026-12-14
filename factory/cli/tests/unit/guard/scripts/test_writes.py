@@ -6,7 +6,11 @@ import os
 from pathlib import Path
 
 import pytest
-from unit.guard.scripts.fixtures import (
+
+from tbhbdev.guard.scripts import writes
+from tbhbdev.guard.scripts.filesystem import first_refusal
+from tbhbdev.guard.scripts.paths import TMP_ROOT, Write
+from tbhbdev.testing.fixtures.guard_scripts import (
     SHEBANG,
     bash,
     env_of,
@@ -15,10 +19,6 @@ from unit.guard.scripts.fixtures import (
     places,
     tool,
 )
-
-from tbhbdev.guard.scripts import writes
-from tbhbdev.guard.scripts.filesystem import first_refusal
-from tbhbdev.guard.scripts.paths import TMP_ROOT, Write
 
 type Json = dict[str, object]
 

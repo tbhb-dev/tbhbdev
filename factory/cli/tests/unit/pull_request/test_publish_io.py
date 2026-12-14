@@ -9,8 +9,19 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import (
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
+from tbhbdev.identity import records, sessions
+from tbhbdev.identity.claude import commands
+from tbhbdev.identity.trailers import format_value, replace_trailer_fields
+from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import github as pr_github
+from tbhbdev.pull_request import opened
+from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.testing.builders.pr_draft_samples import GEN, SUBAGENT
+from tbhbdev.testing.fixtures import pr_test_support
+from tbhbdev.testing.fixtures.pr_test_support import (
     OPENER,
     POSTING,
     PR_COMMITS_CALL,
@@ -26,17 +37,6 @@ from unit.pull_request.pr_test_support import (
     seed_session,
     write_draft,
 )
-lazy from pytest_mock import MockerFixture
-
-from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
-from tbhbdev.identity import records, sessions
-from tbhbdev.identity.claude import commands
-from tbhbdev.identity.trailers import format_value, replace_trailer_fields
-from tbhbdev.pull_request import attribution as pr_attribution
-from tbhbdev.pull_request import github as pr_github
-from tbhbdev.pull_request import opened
-from tbhbdev.pull_request.draft import DRAFT
-from tbhbdev.testing.builders.pr_draft_samples import GEN, SUBAGENT
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world

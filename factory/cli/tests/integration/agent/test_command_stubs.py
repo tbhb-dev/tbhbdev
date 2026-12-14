@@ -3,7 +3,6 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import run_agent
 from tbhb_telemetry import exporter
 
 from tbhbdev import cli, secrets, userconfig
@@ -14,6 +13,7 @@ from tbhbdev.agent.launch import ship
 from tbhbdev.install import command as install_command
 from tbhbdev.testing.builders.agent import LINUX, noop, settings
 from tbhbdev.testing.builders.install_world import make_repo
+from tbhbdev.testing.fixtures.agent_cli_example import run_agent
 
 if TYPE_CHECKING:
     from pathlib import Path

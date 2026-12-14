@@ -6,15 +6,15 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import (
+
+from tbhbdev.testing.fixtures import pr_test_support
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
+from tbhbdev.testing.fixtures.pr_test_support import (
     World,
     gh_argvs,
     ready_cases,
     run_main,
 )
-
-from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
 
 if TYPE_CHECKING:
     from pathlib import Path

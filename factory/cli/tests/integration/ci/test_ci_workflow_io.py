@@ -399,9 +399,19 @@ def test_ci_lists_every_required_job_in_conclusion() -> None:
     assert set(as_list(mapping(jobs["conclusion"])["needs"])) == required
 
 
-@pytest.mark.parametrize("location", ["title", "body", "commit", "clean"])
+@pytest.mark.parametrize(
+    ("location", "reference"),
+    [
+        ("title", "#123"),
+        ("body", "owner/repo#123"),
+        ("body", "<https://github.com/owner/repo/issues/123>"),
+        ("commit", "https://github.com/owner/repo/issues/123"),
+        ("clean", ""),
+    ],
+    ids=["title", "body", "body-autolink", "commit", "clean"],
+)
 def test_ci_checks_pull_request_closing_references(
-    tmp_path: Path, location: str
+    tmp_path: Path, location: str, reference: str
 ) -> None:
     job = mapping(workflow_jobs()["closing-references"])
     assert job["if"] == "github.event_name == 'pull_request'"
@@ -422,11 +432,7 @@ def test_ci_checks_pull_request_closing_references(
     subprocess.run([*GIT, "commit", "--quiet", "-m", "Base"], cwd=tmp_path, check=True)
 
     checker.write_text("raise SystemExit(0)\n")
-    message = (
-        "Change\n\nResolve https://github.com/owner/repo/issues/123"
-        if location == "commit"
-        else "Change"
-    )
+    message = f"Change\n\nResolve {reference}" if location == "commit" else "Change"
     subprocess.run(
         [*GIT, "commit", "--quiet", "-am", message], cwd=tmp_path, check=True
     )
@@ -438,8 +444,8 @@ def test_ci_checks_pull_request_closing_references(
         json.dumps(
             {
                 "pull_request": {
-                    "title": "Close #123" if location == "title" else "Change",
-                    "body": "Fixes owner/repo#123" if location == "body" else None,
+                    "title": f"Close {reference}" if location == "title" else "Change",
+                    "body": f"Fixes {reference}" if location == "body" else None,
                     "base": {"sha": base},
                     "head": {"sha": head},
                 }

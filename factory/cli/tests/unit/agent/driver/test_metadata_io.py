@@ -7,7 +7,6 @@ import os
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import command, launch
 
 from tbhbdev.agent import metadata
 from tbhbdev.agent.driver import launch as coordinator
@@ -15,6 +14,7 @@ from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.launch.decisions.metadata import Outcome, TerminalReceipt
 from tbhbdev.agent.model import Invalid
 from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
+from tbhbdev.testing.fixtures.agent_cli_example import command, launch
 
 if TYPE_CHECKING:
     from pathlib import Path

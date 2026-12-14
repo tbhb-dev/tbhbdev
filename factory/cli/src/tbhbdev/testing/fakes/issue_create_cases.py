@@ -1,3 +1,5 @@
+"""Responses for issue creation recovery tests."""
+
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -24,6 +26,7 @@ RECOVERY_CASES = [
 
 REPO = "example/demo"
 CREATED: Json = {"number": 7, "node_id": "ISSUE"}
+SCAN_PAGES = 2
 
 
 def _page(nodes: list[object], *, next_page: bool = False) -> Json:
@@ -79,7 +82,7 @@ class RecoveryClient:
             return _page(
                 [{**candidate, "body": f"{self.marker_body} suffix"}], next_page=True
             )
-        assert len(self.cursors) == 2
+        assert len(self.cursors) == SCAN_PAGES
         if self.case == "query-error":
             raise TimeoutError
         if self.case in {"empty", "rejected", "post-error", "invalid-post"}:

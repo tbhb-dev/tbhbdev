@@ -8,7 +8,9 @@ from typing import cast
 from unittest.mock import call, patch
 
 import pytest
-from unit.merge.fake_github import (
+
+from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch
+from tbhbdev.testing.fakes.merge_github import (
     APPROVED_HEAD,
     OTHER_HEAD,
     REVIEWS,
@@ -21,8 +23,6 @@ from unit.merge.fake_github import (
     repo_reads,
     run_main,
 )
-
-from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch
 from tbhbdev.testing.files import read_jsonl
 
 

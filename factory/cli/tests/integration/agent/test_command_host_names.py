@@ -4,11 +4,11 @@ import socket
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import run_agent
 
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.builders.agent_driver import launch_arguments, setup
+from tbhbdev.testing.fixtures.agent_cli_example import run_agent
 
 if TYPE_CHECKING:
     from pathlib import Path

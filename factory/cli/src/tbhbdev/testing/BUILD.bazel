@@ -50,6 +50,8 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = [
         "//factory/cli/src/tbhbdev/testing/builders:__pkg__",
+        "//factory/cli/src/tbhbdev/testing/fakes:__pkg__",
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
         "//factory/cli/tests:__subpackages__",
     ],
 )

@@ -10,9 +10,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from agent_cli_example import run_agent
 
 from tbhbdev.agent import app_server
+from tbhbdev.testing.fixtures.agent_cli_example import run_agent
 
 THREAD = '{"type":"thread.started","thread_id":"thread"}\n'
 

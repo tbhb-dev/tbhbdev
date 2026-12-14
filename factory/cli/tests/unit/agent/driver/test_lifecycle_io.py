@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import command, launch
 
 from tbhbdev.agent import lifecycle, metadata, model, transport
 from tbhbdev.agent.decisions.remote import remote_run
@@ -14,6 +13,7 @@ from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.launch.decisions.metadata import Outcome, TerminalReceipt
 from tbhbdev.support import polling, ssh
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, kept, set_clock, ticking
+from tbhbdev.testing.fixtures.agent_cli_example import command, launch
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

@@ -8,7 +8,6 @@ from subprocess import CompletedProcess
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.pull_request import pr_test_support
 lazy from pytest_mock import MockerFixture
 
 import tbhbdev
@@ -22,6 +21,7 @@ from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support import tools as support_tools
 from tbhbdev.support.git import git
 from tbhbdev.testing.builders.pr_draft_samples import replace_once
+from tbhbdev.testing.fixtures import pr_test_support
 from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN
 
 if TYPE_CHECKING:
@@ -40,7 +40,15 @@ import os
 import subprocess
 import sys
 
-from unit.pull_request.pr_test_support import (
+from tbhbdev.identity.commit.policy import AGENT_EMAIL
+from tbhbdev.identity.trailers import replace_trailer_fields
+from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
+from tbhbdev.testing.fixtures.fake_tool import (
+    pythonpath,
+    write_fake,
+)
+from tbhbdev.testing.fixtures.pr_test_support import (
     OPENER,
     POSTING,
     SRC,
@@ -49,15 +57,6 @@ from unit.pull_request.pr_test_support import (
     pin_vale,
     run_main,
     write_draft,
-)
-
-from tbhbdev.identity.commit.policy import AGENT_EMAIL
-from tbhbdev.identity.trailers import replace_trailer_fields
-from tbhbdev.testing.builders.pr_draft_samples import BASE
-from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
-from tbhbdev.testing.fixtures.fake_tool import (
-    pythonpath,
-    write_fake,
 )
 
 agent = pr_test_support.agent

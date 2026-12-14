@@ -50,10 +50,10 @@ RULES_BEYOND_ONE = (
 )
 
 # Tests can run from the project or a copy made by mutmut.
-REAL = Path(__file__).resolve().parents[3]
+REAL = Path(__file__).resolve().parents[4]
 WORKSPACE = next(parent.parent for parent in REAL.parents if parent.name == "factory")
 SRC = Path(pr_tools.__file__).parents[2]
-DATA = Path(__file__).with_name("testdata")
+DATA = REAL / "tests/unit/pull_request/testdata"
 FIXTURE = DATA / "passing-draft.md"
 TEMPLATE = WORKSPACE / ".github" / "PULL_REQUEST_TEMPLATE.md"
 FAKE = """import json, os, sys

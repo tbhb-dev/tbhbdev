@@ -175,7 +175,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
-        "//factory/cli/tests:agent_cli_example",
+        "//factory/cli/src/tbhbdev/testing/fixtures:agent_cli_example",
         "//factory/cli/tests:conftest",
         "//lib/telemetry/src/tbhb_telemetry",
         "@cli_pip//pytest",
