@@ -1,105 +1,110 @@
 ---
 type: Design Draft
 title: Go port manifest
-description: Each retained Python command by migration wave, the binary test or issue that covers its Go port, and the scope, prerequisites and caller of each gap.
+description: The Go ports, outstanding work by migration wave, and evidence each caller needs to switch.
 tags: [design, go, python, port]
 status: draft
-generated:
-  - role: generated
-    harness: claude-code
-    model: anthropic:claude-sonnet-5-5
-    at: "2026-12-14T00:00:00Z"
 ---
 
 # Go port manifest
 
-## Summary
+This inventory uses the wave headings from the prior manifest. The approved factory command tree is unavailable in this checkout. Compare each command path and wave with that tree before starting a port. The Python registry and parsers show the live commands. The Go dispatcher and release workflow show which paths run through a binary. [Python entry point](../../src/tbhbdev/cli.py), [Python command registry](../../src/tbhbdev/command.py), [Go command registry](../../internal/cli/commands.go), [release workflow](../../../../.github/workflows/ci.yml), [migration coverage issue](https://github.com/tbhb-dev/tbhbdev/issues/3794).
 
-This manifest lists every command the Python `tbhbdev` tool serves, grouped by migration wave, with the evidence that its Go port exists. A command counts as delivered when the built `tbhbdev-next` binary runs it and a binary test covers it. A Go package that no binary registers doesn't count. The strategy of the port is in [Solution strategy](../../../../docs/architecture/cli/04-solution-strategy.md).
+**Delivered** means a test runs the command through the built binary. Registered gaps need that test. Wire the existing Go code to close a package gap. A port gap needs code for the command. Use one build per path in the table, including paths that share a row. Include dispatch and a binary test, and file a build issue for any gap that lacks one.
 
-The approved command tree isn't in this repository. The waves and the command list below come from the Python command table in `factory/cli/src/tbhbdev/cli.py` and `command.py` and from the Go packages under `factory/cli/internal/cmd`. Compare each row with the approved tree before building a gap, and correct the wave here when they differ.
+Root help lists `version` and the built-in help and completion commands. Verify `guard`, `memory` and `report` by direct invocation because their dispatch runs before root argument parsing. [Go root](../../internal/cli/root.go).
 
-## Delivered state
+## Wave 0: root and dispatch
 
-On the current build, `tbhbdev-next --help` lists `version`, `completion` and `help`. `guard memory <harness>` runs ahead of argument parsing in the root command, so help doesn't list it. `issue`, `pr` and `review` return `unknown command`. `tbhbdev-next` doesn't register `merge` or `release` either. The `release draft` command runs only in the separate CI release binary `tbhbdev-next-release-ci`.
-
-## Waves
-
-Status values: `delivered` has a binary test, `package` has Go code and package tests but no registration in `tbhbdev-next`, and `gap` has neither. A registered command with no binary script is also a `gap`.
-
-### Wave 0: root and dispatch
-
-| Command | Status | Evidence |
-| --- | --- | --- |
-| `version view` | delivered | `factory/cli/internal/e2e/testdata/root.txtar` and `stamped.txtar` run the binary. |
-| `--version`, `-V`, `--help` | delivered | `root.txtar` and `stamped.txtar`. |
-| `guard memory <harness>` | gap | Registered in `cli.Commands()` and covered by `TestGuardMemoryIsRegistered` in `factory/cli/internal/cli`. A binary script doesn't run it, and the Python `guard-*` hooks are separate commands. |
-
-### Wave 1: checked GitHub writes
-
-| Command | Status | Evidence |
-| --- | --- | --- |
-| `issue create`, `edit`, `comment` | package | `factory/cli/internal/cmd/issue` tests. The built binary rejects `issue`. |
-| `issue check` | package | `factory/cli/internal/cmd/issue/check_test.go`. |
-| `pr create`, `edit`, `title` | package | `factory/cli/internal/cmd/pr` tests. |
-| `review reply`, `dismiss` | package | `factory/cli/internal/cmd/review` tests. |
-| `review draft`, `review check` | gap | The Go review package has reply and dismiss only. The review prompt runs both commands, and [Review drafts](../reference/agent-tools/review-drafts.md) describes them. |
-| `merge message` | package | `factory/cli/internal/cmd/merge` tests. |
-| `merge N` | gap | The Go merge package builds a message only. The merge guard directs agents to `tbhbdev merge N`, and [merge](../reference/agent-tools/commands/merge.md) describes it. |
-| `release draft` | package | the HTTP tests under `factory/cli/internal/cmd`. Runs in `tbhbdev-next-release-ci` only. |
-
-### Wave 2: hooks and guards
-
-| Command | Status |
-| --- | --- |
-| `guard-gh-pr`, `guard-op`, `guard-gh-poll`, `guard-gh-config-dir`, `guard-scripts`, `guard-agent-model`, `state-guard`, `pre-push-guard` | gap |
-| `session-context`, `run-stop-hook` | gap |
-| `identity`, `verify-range` | gap |
-
-### Wave 3: agent and host operation
-
-| Command | Status |
-| --- | --- |
-| `agent`, `brief`, `host`, `install`, `version-check`, `host-version-repair` (Python: `host version repair`) | gap |
-| `gh-shim`, `agent-env`, `quota-protocol`, `gh-app` | gap |
-| `monorepo`, `worktree-sweep`, `repo`, `run`, `merge-queue-remove` | gap |
-
-### Wave 4: remaining tools
-
-| Command | Status |
-| --- | --- |
-| `admin`, `secret`, `session-archive`, `tool-call`, `cue`, `bazel-wrapper` | gap |
-
-## Gaps
-
-Every gap is one build: a command or a group that shares one Python module, with its tests. The prerequisite for every gap is the dispatch registration in `cli.Commands()` or the root command, and a binary script under `factory/cli/internal/e2e/testdata` that runs it.
-
-| Slice | Scope of one build | Prerequisites | Caller or owner needed for cutover |
+| Command | Coverage or evidence | One-build scope and prerequisites | Caller or owner |
 | --- | --- | --- | --- |
-| Wave 0 `guard memory` | Add the binary script for each of `claude`, `codex` and `antigravity`. | None. | The harness hook configuration written by `tbhbdev install`. |
-| Wave 1 registration | Register one of `issue`, `pr`, `review`, `merge message` in the binary per build, with its binary script. | The Go package already exists. The command needs the GitHub client and repository reader contract in [GitHub read commands](gh-read-commands.md). | The agent and the pull request tooling that call `tbhbdev pr` and `tbhbdev issue` today. |
-| Wave 1 `review draft`, `review check`, `merge N` | One command per build, each with a binary script. The review commands keep the draft location in [Review drafts](../reference/agent-tools/review-drafts.md). `merge N` builds on the Go `merge message` package. | The Wave 1 registration contract. The Go `pr` commands read the draft from stdin, but the Python `pr edit` takes a path, so each build records which input form callers use. | The review prompt that runs the two review commands, and the merge guard that directs agents to `tbhbdev merge N`. |
-| Wave 1 `release draft` | Register in `tbhbdev-next` or keep the CI binary as the retained form, and record which. | Decision on the retained form. | The CI release job. |
-| Wave 2 guards | One guard per build, each with a hook-payload script like `hook.txtar`. | hook I/O support for the harness payload, and Wave 0 `guard memory` delivered first. | The harness hook entry for that guard. |
-| Wave 2 `identity`, `verify-range` | One command per build. | Commit trailer rules ported to a domain package. | The Git hooks and CI that call them. |
-| Wave 3 agent and host | One command per build. | The Python state directory and config readers have Go equivalents. `gh-shim`, `agent-env` and `quota-protocol` also retire the quota bridge in [Risks and technical debt](../../../../docs/architecture/cli/11-risks-and-technical-debt.md). | The operator for `host` and `install`, and the harness for `agent` and `brief`. |
-| Wave 4 tools | One tool per build. | The configuration loader and secret access from `factory/cli/internal`. | The operator or CI job that runs the tool. |
+| `--help`, `--version`, `-V`, `version view` | Delivered. [Root script](../../internal/e2e/testdata/root.txtar), [stamped script](../../internal/e2e/testdata/stamped.txtar). | Verify the stamped version and documented output mode at cutover. | The installer and version consumers. |
+| `guard memory <harness>` | Registered gap. `TestGuardMemoryIsRegistered` calls the Go dispatcher in process. [Guard code](https://github.com/tbhb-dev/tbhbdev/pull/2424), [hook withdrawal](https://github.com/tbhb-dev/tbhbdev/issues/2957). | Test allow, deny, and malformed payloads for the three harnesses through the built binary. Test each command printed in a denial. The installer removes managed memory guard entries. | The command owner can add coverage. The installer removes the managed hook during refresh. |
+| `memory create` | Registered gap. `TestMemoryCreateRecordsTheNoteTheGuardNames` tests dispatch. [Memory create issue](https://github.com/tbhb-dev/tbhbdev/issues/3795). | Test stdin, the returned ID, and the matching pending record in an isolated home. Cover empty input and write failure. | The command owner can test the guard's suggested invocation. |
+| `memory edit` | Port gap. The guard suggests this path on a store edit. The memory command rejects it. [Guard redirect](../../internal/cmd/guard/redirect.go). | Port the replacement of one named note from stdin. Confirm the note path and revision contract with the memory store owner first. | The store owner must confirm the edit contract the guard advertises. |
 
-State the caller owner in the build issue for each slice before starting it. This manifest can't state them, because most callers are in configuration outside this repository's code.
+## Wave 1: checked GitHub commands
 
-## Evidence for cutover and retirement
+The Go GitHub writes need credential, quota, content validation, and transport adapters at the entry point. Each build must preserve the Python caller's input form and refusal behavior. [Port boundaries](../../../../docs/architecture/cli/04-solution-strategy.md), [GitHub read contracts](gh-read-commands.md).
 
-Cut a caller over to `tbhbdev-next` for a command only when these hold, and record each in the pull request that changes the caller:
+| Command | Coverage or evidence | One-build scope and prerequisites | Caller or owner |
+| --- | --- | --- | --- |
+| `issue create`, `issue edit`, `issue comment` | Package gaps ([Issue golden tests](../../internal/cmd/issue/issue_test.go)). | Wire one write to the binary. Keep the typed draft or section inputs, or the comment's note input, and check the repository and caller identity before writing. | Issue authors and factory issue automation using the [issue contract](../reference/agent-tools/commands/issue.md). |
+| `issue check` | Package gap ([Issue check tests](../../internal/cmd/issue/check_test.go)). | Wire the check after matching live issue references, snapshot data and the relation and status checks to the Python entry point. | Issue closure and validation callers. |
+| `issue lint`, `issue relations-audit` | Port gaps ([Issue parser](../../src/tbhbdev/issue/command.py)). | Port one validation. Use the declared draft schema and prose checks for linting, or the snapshot's relation graph for auditing. | Issue authors and issue validation automation. |
+| `issue view`, `issue list`, `issue show`, `issue render`, `issue refresh` | Port gaps ([Issue parser](../../src/tbhbdev/issue/command.py)). | Port one path. Use the live reader for view. List, show, and render read the snapshot. Refresh advances the event cursor. Preserve filters and output modes. | Issue readers and the automation that refreshes or renders issue snapshots. |
+| `issue decision show`, `issue decision view`, `issue decision search`, `issue decision list`, `issue decision precedent`, `issue decision graph`, `issue decision lint`, `issue decision index` | Port gaps ([Decision reader](../../src/tbhbdev/content/issue/read_snapshot.py)). | Port one decision verb after the issue snapshot reader. Keep the effective date and repository filters, and the exit status for the index's check mode. | Decision readers and the owner of the decision index. |
+| `issue close`, `issue reopen`, `issue update`, `issue transition` | Port gaps. [Close command](../../src/tbhbdev/pull_request/close.py), [issue parser](../../src/tbhbdev/issue/command.py). | Port one state change with the relevant identity, explicit reason, live-state, and Work status checks. | Factory issue automation and the GitHub command guard. |
+| `issue amend`, `issue expire`, `issue supersede`, `issue withdraw` | Port gaps ([Issue parser](../../src/tbhbdev/issue/command.py)). | Port one ruling change after the typed Decision reader and issue writer. Preserve the checks on the prior ruling and new state. | Decision authors and the command owner. |
+| `issue link`, `issue link-sub`, `issue unlink-sub`, `issue block`, `issue unblock` | Port gaps ([Issue contract](../reference/agent-tools/commands/issue.md)). | Port one relation change with relation lookup and the existing parent, blocker, or duplicate constraints. | Issue coordinators and the factory issue writer. |
+| `issue move`, `issue rehearse` | Port gaps ([Issue parser](../../src/tbhbdev/issue/command.py)). | Port the transfer check with source and destination reads, or the writer rehearsal with its scenario and audit inputs. | Issue transfer and writer migration operators. |
+| `pr create`, `pr edit`, `pr retitle` | Package gaps. The Go package exposes `title` for the Python `retitle` operation. [PR command tests](../../internal/cmd/pr/pr_test.go). | Wire one write. Preserve the draft path, base, issue link, and head checks where used. Confirm which caller supplies a path and which supplies stdin. | Build and fix runs, and the GitHub command guard that offers the [PR commands](../reference/agent-tools/commands/pr.md). |
+| `pr check` | Port gap ([PR contract](../reference/agent-tools/commands/pr.md)). | Port the non-writing draft check with section rules, size counter, and frontmatter validation. | Agents and the draft-check callers before publication. |
+| `pr ready`, `pr reopen`, `pr close`, `pr delete-branch`, `pr delete-orphan-branch` | Port gaps ([PR contract](../reference/agent-tools/commands/pr.md)). | Port one state change. Keep the authorization, opened-ledger and current-head checks each verb uses. | PR operators and the runs that clean up branches. |
+| `pr rebase`, `pr update-branch`, `pr checks`, `pr rerun` | Port gaps ([PR contract](../reference/agent-tools/commands/pr.md)). | Port one verb with repository and head resolution, and preserve the API paging contract for check runs. Check the `run rerun` entry point before cutting over reruns. | PR fix and review automation, and the GitHub command guard. |
+| `review reply`, `review dismiss` | Package gaps ([Review command tests](../../internal/cmd/review/review_test.go)). | Wire one write with the review ID, required text or reason, and checked GitHub transport. | Reviewers and the factory review workflow. |
+| `review draft`, `review check`, `review post` | Port gaps ([Review drafts](../reference/agent-tools/review-drafts.md)). | Port one step using the same draft path and head. Posting also needs the verdict rules and the identity of the posting session. | The [review prompts](../../src/tbhbdev/review/prompt_data/common.txt) and the run host that posts the review. |
+| `review threads`, `review resolve`, `review unresolve` | Port gaps ([Review contract](../reference/agent-tools/commands/review.md)). | Port one operation using the GitHub thread reader and comment-to-thread lookup for writes. Preserve unresolved filtering and thread identifiers. | Fix and review runs, and the GitHub command guard. |
+| `review policy check` | Port gap ([Review contract](../reference/agent-tools/commands/review.md)). | Port worktree policy verification with the existing rules and JSON findings. | Repository policy maintainers and review automation. |
+| `merge message` | Package gap ([Merge message tests](../../internal/cmd/merge/merge_test.go)). | Wire message generation for the exact PR head using the PR reader, section rules, and trailer validation. | The factory merge owner. This package supports `merge N`. |
+| `merge N` | Port gap ([Merge contract](../reference/agent-tools/commands/merge.md)). | Port the checked merge after message generation, review and head validation, and merge queue state are available. Preserve dry-run and queue behavior. | Factory merge automation, which calls the command after review. |
+| `release draft` | Registered gap in the separate Go release binary. [HTTPS command tests](../../internal/cmd/releasehttps/releasehttps_test.go). | Test the CI binary with a release fixture and a local transport. Preserve the checkout argument, tag, and target commit. Check that refusals leave the remote release state intact. | The [CI release job](../../../../.github/workflows/ci.yml) already calls the Go target. |
 
-- A binary script in `factory/cli/internal/e2e/testdata` runs the command through the built binary and compares stdout, stderr and exit status with the Python command on the same input.
-- The command appears in `tbhbdev-next --help`, or its dispatch entry is in `cli.Commands()` for a hook or raw-argument command.
-- Every caller listed for the command in the Gaps table now invokes `tbhbdev-next`, found with a search of the repository and the harness hook configuration.
-- The Python command's own tests still pass until retirement, so a rollback is one caller change.
+## Wave 2: hooks and guards
 
-Retire a Python command in a separate change after cutover when:
+| Command | Coverage or evidence | One-build scope and prerequisites | Caller or owner |
+| --- | --- | --- | --- |
+| `guard-gh-pr` | Port gap ([GitHub command guard](../reference/agent-tools/commands/guard-gh-pr.md)). | Port the operation matching and refusal replies with the harness payload adapter and current command guidance. | PreToolUse in the [harness installer](../../src/tbhbdev/install/hooks.py). |
+| `guard-op` | Port gap ([Operator account guard](../reference/agent-tools/commands/guard-op.md)). | Port the account and edit checks with hook payload and identity readers. | Shell and edit handlers in the harness installer. |
+| `guard-gh-poll` | Port gap ([Polling guard](../reference/agent-tools/commands/guard-gh-poll.md)). | Port the polling and Git hook checks with harness payload and worktree resolution. | User and managed-run PreToolUse hooks, and the installer probe. |
+| `guard-gh-config-dir` | Port gap ([GitHub config guard](../reference/agent-tools/commands/guard-gh-config-dir.md)). | Port the shell command check with the existing GitHub configuration policy and denial output. | The harness installer attaches this to shell calls. |
+| `guard-scripts` | Port gap ([Scripts guard](../reference/agent-tools/commands/guard-scripts.md)). | Port the command and file checks with existing checkout policy and hook payloads. | The installer attaches this to commands and file edits. |
+| `guard-agent-model` | Port gap ([Agent model guard](../reference/agent-tools/commands/guard-agent-model.md)). | Port the model check with the configured model policy and hook denial reply. | The Agent PreToolUse hook in user and managed Claude settings. |
+| `state-guard` | Port gap ([State guard](../reference/agent-tools/commands/state-guard.md)). | Port protected-state checks with the state directory and worktree contract. | Claude SessionStart and PreToolUse in the harness installer. |
+| `pr hook` | Port gap ([PR hook arguments](../../src/tbhbdev/pull_request/arguments.py)). | Port draft-on-edit checking after `pr check` and preserve the hook reply for each harness. | PostToolUse in the harness installer. |
+| `session-context` | Port gap ([Session context contract](../reference/agent-tools/commands/session-context.md)). | Port the SessionStart response with the caller's settings and guidance for the installed commands. | Claude's SessionStart hook prints this context. |
+| `run-stop-hook` | Port gap ([Stop hook contract](../reference/agent-tools/commands/run-stop-hook.md)). | Port the Stop decision with run state, per-harness response and retry limit. | User and managed-run Stop hooks in the harness installer. |
+| `identity record` | Port gap ([Identity contract](../reference/agent-tools/commands/identity.md)). | Port hook identity capture with the event payload and session state stores. | SessionStart and tool hooks in the harness installer. |
+| `identity trailer`, `identity check`, `identity consume`, `identity stamp-docs` | Port gaps ([Identity dispatcher](../../src/tbhbdev/identity/dispatcher.py)). | Port one verb after session capture. Preserve the commit message, state receipt, or document metadata contract it consumes. | Git hook installer for the first three verbs and the command owner for document stamping. |
+| `pre-push-guard` | Port gap ([Pre-push guard contract](../reference/agent-tools/commands/pre-push-guard.md)). | Read Git ref updates and check preflight receipts for the head Git intends to push. Keep the fail-closed behavior. | The [pre-push shim](../../src/tbhbdev/install/scripts.py) installed by the Git hook installer. |
+| `verify-range` | Port gap ([Range verification contract](../reference/agent-tools/commands/verify-range.md)). | Port commit-by-commit verification after the identity validator and repository reader. Preserve `--identity-only` and first-failure output. | Commit-range verification callers and the command owner. |
 
-- No caller in the repository or in an installed hook configuration invokes the Python name.
-- The Go command has run in place of it for the soak period the coordinator sets, with no rollback.
-- The change removes the entry from the command table and the module and its tests together.
+## Wave 3: agent and host operation
 
-Retire the Python `tbhbdev` package when its command table is empty.
+| Command | Coverage or evidence | One-build scope and prerequisites | Caller or owner |
+| --- | --- | --- | --- |
+| `agent`, `agent launch`, `agent run`, `agent heal` | Port gaps ([Agent contract](../reference/agent-tools/commands/agent.md)). | Port config validation or one verb. Launch and run need the settings, brief and bundle formats, remote handoff, and admission checks. Heal needs the version and install contract. | Run coordinator for launch, run host for execution, and operator for configuration and healing. |
+| `agent check-slot`, `agent admitted`, `agent sweep` | Port gaps ([Agent dispatcher](../../src/tbhbdev/agent/command.py)). | Port one admission query or sweep. Preserve slot state for admission and live runs, worktree ownership, and Bazel process checks for cleanup. | Launch admission and the host's idle cleanup. |
+| `agent send`, `agent send-host`, `agent ssh-serve` | Port gaps ([Agent dispatcher](../../src/tbhbdev/agent/command.py)). | Port one side of the remote handoff after the run identity and transport contracts are available. Cover refused targets and unsupported harnesses. | The run coordinator and host launcher. |
+| `agent wait`, `agent status`, `agent collect`, `agent kill`, `agent clean`, `agent keep`, `agent log`, `agent diff` | Port gaps ([Coordinator arguments](../../src/tbhbdev/agent/driver/arguments.py)). | Port one verb with the current run state, authorization, and remote output. | The run coordinator and operator. |
+| `brief new`, `brief check` | Port gaps ([Brief contract](../reference/agent-tools/commands/brief.md)). | Port generation or validation using the same brief inputs and launch rules. | The build coordinator and `agent launch`. |
+| `build-ledger start`, `build-ledger join` | Port gaps ([Ledger command](../../src/tbhbdev/build_launch/ledger.py)). | Port append and assigned-arm output for `start`. Port the atomic outcome rewrite for `join` after matching the build record and PR export formats. | The build loop for `start` and the nightly outcome job for `join`. |
+| `host check`, `host probe`, `host repair`, `host version repair` | Port gaps. [Host command](../../src/tbhbdev/host/command.py), [version repair](../../src/tbhbdev/install/version_repair.py). | Port one host verb. Check and repair use the fitness result schema, probe uses the SSH contract, and version repair needs the verified installer. | Operator and host automation that consume the fitness report. |
+| `version-check` | Port gap ([Version check contract](../reference/agent-tools/commands/version-check.md)). | Port the version probe with the installed-build and target-reference rules. | Operator and agent launcher checking host versions. |
+| `install`, `install --hook`, `install cli`, `install supervise` | Port gaps ([Install contract](../reference/agent-tools/commands/install.md)). | Port one mode with the hook ownership and path rules, verified build activation, or supervisor exit and retry contract, as applicable. | Operator, Claude SessionStart, and host deployment. |
+| `gh-app` | Port gap ([App token contract](../reference/agent-tools/commands/gh-app.md)). | Port token issuance with permission-scoped caching and cooldown state. | GitHub App owner and credential maintainers. |
+| `gh-shim`, `gh-shim --reserve-only`, `quota-protocol`, `agent-env` | Port gaps. [Quota bridge contract](../../../../docs/architecture/cli/11-risks-and-technical-debt.md), [agent environment contract](../reference/agent-tools/commands/agent-env.md). | Port one path with consistent budget state and protocol checks. The environment launcher must preserve shim placement on PATH. | The Go repository reader, the shim installer, and the agent launcher. |
+| `repo bootstrap` | Port gap ([Repository setup contract](../reference/agent-tools/commands/repo.md)). | Port the settings operation once the repository reader and checked GitHub writes are available. | Repository setup operator. |
+| `run rerun` | Port gap ([Rerun command](../../src/tbhbdev/pull_request/rerun.py)). | Build with the same head and run selection contract as `pr rerun` and test this entry point. | CI triage and the command owner. |
+| `merge-queue-remove` | Port gap ([Queue removal command](../../src/tbhbdev/merge/remove.py)). | Port queue removal with live queue state and the existing actor checks. | Merge coordinator and the merge queue owner. |
+| `monorepo map`, `monorepo import`, `monorepo verify` | Port gaps ([Monorepo import contract](../reference/agent-tools/commands/monorepo.md)). | Port one import step using the source commit and the same path-map schema and verification rules. | Monorepo import operator. |
+| `worktree-sweep` | Port gap ([Daily sweep command](../../src/tbhbdev/monorepo/worktree_sweep.py)). | Port the daily wrapper with the classifier and apply tool contracts and the same plan and output files. | The daily sweep job owner. |
+
+## Wave 4: remaining tools
+
+| Command | Coverage or evidence | One-build scope and prerequisites | Caller or owner |
+| --- | --- | --- | --- |
+| `admin call`, `admin secret-repos add`, `admin environment`, `admin variable`, `admin env-secret` | Port gaps ([Admin contract](../reference/admin.md)). | Port one call with the administrator App, scoped token, policy, and audit prerequisites. | Administrator App operator. |
+| `secret read`, `secret get`, `secret list`, `secret create`, `secret edit`, `secret delete`, `secret move` | Port gaps ([Secret command](../../src/tbhbdev/secret.py)). | Port one operation after the secret client preserves metadata, input formats, and access rules. Test each operation with a fake store. | Secret operator and credential maintainer. |
+| `session-archive fetch`, `session-archive upload` | Port gaps ([Archive command](../../src/tbhbdev/session_archive/fetch.py)). | Port fetch with the ended-run state and manifest schema, or upload with the repeat-upload guard, compatible manifest, and bucket credentials. | Session archive job owner. |
+| `tool-call` | Port gap ([Telemetry hook](../../src/tbhbdev/run_telemetry/tool_calls.py)). | Port the hook decoder and existing telemetry output, including empty or malformed events. | PostToolUse in managed Claude settings. |
+| `cue path` | Port gap ([CUE runtime resolver](../../src/tbhbdev/cue_runtime.py)). | Port pinned executable resolution and install fallback. Preserve path output and missing-tool behavior. | The maintainers of content validation and the scripts that resolve the pinned binary. |
+| `bazel-wrapper` | Port gap ([Bazel wrapper](../../src/tbhbdev/bazel/wrapper.py)). | Port the launcher call and build event summary, preserving the Bazel exit status. | The managed-run [Bazel launchers](../../src/tbhbdev/bazel/bazel_launchers.py). |
+
+The Go registry also exposes `report EXTRACT EVENTS`. This command has dispatcher coverage in `TestReportReadsFiles`. Its binary coverage is open, and its migration wave is unconfirmed. The command owner can verify it using a local extract and an event log fixture, checking that repeated runs produce the same JSON. [Report issue](https://github.com/tbhb-dev/tbhbdev/issues/3015), [dispatcher tests](../../internal/cli/commands_test.go).
+
+## Evidence for cutover and Python retirement
+
+- **Binary parity.** Record the Go binary target and head, exact arguments, and fixture inputs. Compare stdout, stderr, exit status, and side effects with the Python entry point on the same input, including a failure case. Include each harness's hook payload, reply, and installed command. Verify zero writes on validation errors. Use an isolated fixture for a command without a Python counterpart.
+- **Caller cutover.** Record each caller and its owner. Compare the checked-in invocation with the deployed job, launcher, or hook configuration, then record an observed run at the new executable path. Check the flags, streams, environment, permissions, and state paths the caller depends on. Keep the Python tests passing and record how to restore the caller during the soak.
+- **Retirement.** In a separate change, record a completed soak at the agreed duration and look for Python invocations in the repository and in deployed hooks, jobs, and run bundles. Confirm that direct imports and shared modules still used by other commands have owners. Remove the retired registration and its dedicated code and tests together. Retire the Python distribution after the last command, import, installed entry point, and quota bridge dependency is gone.
