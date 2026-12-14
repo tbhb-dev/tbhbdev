@@ -4,7 +4,12 @@
 // Package contracts holds the payload schemas recorded in Temporal histories.
 package contracts
 
-import "go.tbhb.dev/tbhbdev/factory/workflows/internal/events"
+import (
+	"encoding/json/v2"
+	"fmt"
+
+	"go.tbhb.dev/tbhbdev/factory/workflows/internal/events"
+)
 
 // PRID identifies a pull request within a GitHub repository.
 type PRID struct {
@@ -28,18 +33,28 @@ const (
 )
 
 // PRIntake is the dispatcher's bounded routing projection for a PR start.
-//
-//nolint:tagliatelle // The dispatcher encodes these keys in snake case.
 type PRIntake struct {
 	Fields        map[string]string `json:"fields"`
 	Provider      string            `json:"provider"`
 	Event         events.Name       `json:"event"`
 	Delivery      string            `json:"delivery"`
 	Repository    string            `json:"repository"`
-	ReceivedAt    string            `json:"received_at"`
+	ReceivedAt    string            `json:"receivedAt"`
 	Rule          string            `json:"rule"`
-	FieldsDropped []string          `json:"fields_dropped"`
+	FieldsDropped []string          `json:"fieldsDropped"`
 	Seq           uint64            `json:"seq"`
+}
+
+// UnmarshalJSON accepts both the dispatcher's snake-case keys and this contract's camel-case keys.
+func (intake *PRIntake) UnmarshalJSON(data []byte) error {
+	type payload PRIntake
+
+	err := json.Unmarshal(data, (*payload)(intake), json.MatchCaseInsensitiveNames(true))
+	if err != nil {
+		return fmt.Errorf("decode PR intake: %w", err)
+	}
+
+	return nil
 }
 
 // PRHeadChanged records the head after a synchronize delivery.

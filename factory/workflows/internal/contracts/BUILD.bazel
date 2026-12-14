@@ -18,9 +18,9 @@ go_library(
 go_test(
     name = "contracts_test",
     srcs = ["pr_test.go"],
-    embed = [":contracts"],
     visibility = ["//factory/workflows:__pkg__"],
     deps = [
+        ":contracts",
         "@com_github_stretchr_testify//require",
         "@io_temporal_go_sdk//converter",
     ],

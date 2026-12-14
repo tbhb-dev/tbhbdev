@@ -17,6 +17,6 @@ go_library(
 go_test(
     name = "events_test",
     srcs = ["events_test.go"],
-    embed = [":events"],
     visibility = ["//factory/workflows:__pkg__"],
+    deps = [":events"],
 )

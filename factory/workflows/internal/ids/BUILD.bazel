@@ -18,6 +18,6 @@ go_library(
 go_test(
     name = "ids_test",
     srcs = ["pr_test.go"],
-    embed = [":ids"],
     visibility = ["//factory/workflows:__pkg__"],
+    deps = [":ids"],
 )

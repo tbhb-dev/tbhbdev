@@ -17,6 +17,6 @@ go_library(
 go_test(
     name = "mode_test",
     srcs = ["mode_test.go"],
-    embed = [":mode"],
     visibility = ["//factory/workflows:__pkg__"],
+    deps = [":mode"],
 )
