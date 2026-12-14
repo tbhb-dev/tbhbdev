@@ -71,7 +71,9 @@ with (
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout) == {"id": 42}
+    result = json.loads(done.stdout)
+    assert result["id"] == 42
+    assert result["receipt"]["completed_steps"] == ["add_comment"]
 
 
 def test_create_change_dry_run_from_an_installed_build(tmp_path: Path) -> None:
@@ -238,6 +240,7 @@ def test_issue_lint_rejects_an_invalid_problem_severity() -> None:
     [
         ("issue", "request", "#TypedIssue & #Variant"),
         ("issue-comment", "transition", "#Variant"),
+        ("issue-comment", "work-note", "#Variant"),
     ],
 )
 @pytest.mark.parametrize(("outcome", "expected"), [("valid", 0), ("invalid", 1)])

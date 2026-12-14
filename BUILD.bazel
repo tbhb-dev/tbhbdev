@@ -312,6 +312,7 @@ sh_test(
     data = [
         ".github/release-image.sh",
         ".github/workflows/release-components.yml",
+        "//ops:apps/dispatcher/compose.yaml",
     ],
 )
 

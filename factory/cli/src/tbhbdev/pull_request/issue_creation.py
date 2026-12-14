@@ -20,7 +20,7 @@ from tbhbdev.content.issues import (
     issue_create,
     issue_journal,
 )
-from tbhbdev.pull_request import close
+from tbhbdev.pull_request import close, relationship
 from tbhbdev.support.gh_command import GHCommandError
 lazy from tbhbdev.support.json import Json
 
@@ -248,7 +248,7 @@ def _check_payload(
         *((label, "issue label") for label in args.label),
     ):
         content.check_text(api, text, what, visibility_name, repo=repo)
-    parent = close.issue_ref(args.parent, repo) if args.parent else None
+    parent = relationship.issue_ref(args.parent, repo) if args.parent else None
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
     values, status = (
@@ -267,7 +267,7 @@ def _link_blockers(
 ) -> None:
     journal = context[2]
     request_id = receipt["request_id"] if receipt is not None else None
-    blockers = [close.issue_ref(raw, args.repo) for raw in args.blocked_by]
+    blockers = [relationship.issue_ref(raw, args.repo) for raw in args.blocked_by]
     legacy = f"{request_id}:blocker"
     # The issue admits one pending journal request at a time, so an old receipt
     # for the last blocker must finish before any other blocker is written.

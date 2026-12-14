@@ -1,7 +1,8 @@
 """Record each build's arm when it starts and join builds into the outcome ledger.
 
-The build loop calls ``start`` once for each build it launches. The nightly job
-calls ``join`` with the pull request data it fetched from GitHub.
+Use ``assign`` before launch to choose the arm from the issue key. Once the
+build starts, call ``start`` with the same key and pass ``--ran`` if it ran on
+a fallback arm. Run ``join`` nightly with the pull request snapshot from GitHub.
 """
 
 import argparse
@@ -70,6 +71,8 @@ def join(args: argparse.Namespace) -> int:
 def main(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    choose = commands.add_parser("assign", help="print the assigned arm before launch")
+    choose.add_argument("issue_key", metavar="ISSUE_KEY")
     begin = commands.add_parser("start", help="record a build and print its arm")
     begin.add_argument("issue_key", metavar="ISSUE_KEY")
     begin.add_argument("run", metavar="RUN")
@@ -84,4 +87,7 @@ def main(argv: list[str], prog: str) -> int:
     nightly.add_argument("--pulls", type=Path, required=True, metavar="FILE")
     nightly.add_argument("--ledger", type=Path, required=True, metavar="FILE")
     args = parser.parse_args(argv)
+    if args.command == "assign":
+        sys.stdout.write(f"{arm.assign(args.issue_key)}\n")
+        return 0
     return start(args) if args.command == "start" else join(args)

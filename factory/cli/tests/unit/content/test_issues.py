@@ -472,11 +472,7 @@ def test_issue_relationship(
 ) -> None:
     argv, write, lookup_repo, preview, origin_calls = case
     client = RecordingClient(visibility="public")
-    lookups: list[str] = []
-
-    def origin() -> str:
-        lookups.append("example/demo")
-        return "example/demo"
+    origin = Mock(return_value="example/demo")
 
     def client_factory() -> RecordingClient:
         return client
@@ -487,7 +483,7 @@ def test_issue_relationship(
     if dry_run:
         cmd.append("--dry-run")
     assert close_main(cmd, prog="tbhbdev issue") == 0
-    assert len(lookups) == origin_calls
+    assert origin.call_count == origin_calls
     reads: list[Call] = [("GET", f"/repos/{lookup_repo}/issues/9", None)]
     if argv[0] in ("link-sub", "block"):
         reads.insert(0, ("GET", REF.path, None))
@@ -506,7 +502,10 @@ def test_issue_relationship(
     else:
         method, suffix, body = write
         assert client.calls == [*reads, (method, f"{REF.path}{suffix}", body)]
-        assert output.out == ""
+        if method == "DELETE":
+            assert output.out == ""
+        else:
+            assert json.loads(output.out)["receipt"]["status"] == "completed"
         (entry,) = audit(tmp_path)
         assert entry["caller"] == "tbhbdev issue"
 
