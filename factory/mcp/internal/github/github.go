@@ -50,7 +50,7 @@ type Subscription struct {
 	Event        string   `json:"event,omitempty"`
 	Repository   string   `json:"repository,omitempty"`
 	Name         string   `json:"name,omitempty"`
-	WorkflowPath string   `json:"workflow_path,omitempty"` //nolint:tagliatelle // matches awrel field
+	WorkflowPath string   `json:"workflowPath,omitempty"`
 	Action       []string `json:"action,omitempty"`
 	Conclusion   []string `json:"conclusion,omitempty"`
 }
