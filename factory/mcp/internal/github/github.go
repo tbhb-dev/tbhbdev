@@ -307,17 +307,11 @@ func simplify(val any, key string) any {
 }
 
 func shouldSkipField(entryKey string, allow []string) bool {
-	if allow != nil && !slices.Contains(allow, entryKey) {
-		return true
-	}
-
-	if entryKey == "url" || (strings.HasSuffix(entryKey, "_url") && entryKey != "html_url") {
-		return true
-	}
-
-	return slices.Contains([]string{
-		"node_id", "gravatar_id", "_links", "performed_via_github_app", "reactions", "author_association",
-	}, entryKey)
+	return (allow != nil && !slices.Contains(allow, entryKey)) ||
+		entryKey == "url" || (strings.HasSuffix(entryKey, "_url") && entryKey != "html_url") ||
+		slices.Contains([]string{
+			"node_id", "gravatar_id", "_links", "performed_via_github_app", "reactions", "author_association",
+		}, entryKey)
 }
 
 func keptFields(key string) []string {
