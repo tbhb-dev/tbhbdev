@@ -8,8 +8,13 @@ allow:
   depOnAnyVendor: false
   deepScan: false
 
+vendors:
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+
 components:
   release: {in: "."}
 
 deps:
-  release: {mayDependOn: [release]}
+  release:
+    mayDependOn: [release]
+    canUse: [support]

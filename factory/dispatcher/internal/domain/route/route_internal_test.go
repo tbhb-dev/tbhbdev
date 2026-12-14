@@ -45,22 +45,24 @@ func (f fakeParks) Park(_ context.Context, seq uint64, rule, reason string) erro
 	return nil
 }
 
-func event(provider, name, payload string) Event {
+func event(name, payload string) Event {
 	return Event{
-		Provider: provider, Name: name, Delivery: "d1", Repository: "tbhb-dev/tbhbdev", ReceivedAt: "now",
+		Provider: github, Name: name, Delivery: "d1", Repository: "tbhb-dev/tbhbdev", ReceivedAt: "now",
 		Payload: []byte(payload), Seq: 7,
 	}
 }
 
 func prEvent() Event {
-	return event(github, pullReq, `{"action":"synchronize","number":12,"sender":{"login":"octo"}}`)
+	return event(pullReq, `{"action":"synchronize","number":12,"sender":{"login":"octo"}}`)
 }
 
 func prRule() Rule {
 	return Rule{
 		Name: "pr-activity", Provider: github, WorkflowID: "pr/{{.repository}}/{{.number}}",
-		WorkflowType: "", Events: []string{pullReq}, Actions: []string{"synchronize"},
-		IDFromWorkflowID: false, DropNotFound: true, RejectDuplicate: false, Live: true,
+		WorkflowType: "", Signal: "", IssueType: "", ExcludeIssueType: "", ExcludeAction: "",
+		Events: []string{pullReq}, Actions: []string{"synchronize"},
+		IDFromWorkflowID: false, DropNotFound: true, RejectDuplicate: false,
+		EmptyBuildKey: false, Live: true,
 	}
 }
 
@@ -148,7 +150,7 @@ func TestProjectedPullRequestKeepsItsNumber(t *testing.T) {
 
 	payload := `{"truncated":true,"action":"synchronize","pull_request":{"number":34},"sender":{"login":"octo"}}`
 	temporal := &fakeTemporal{err: nil, calls: nil}
-	newDispatcher(temporal, fakeParks{}, prRule()).Handle(t.Context(), event(github, pullReq, payload), 1)
+	newDispatcher(temporal, fakeParks{}, prRule()).Handle(t.Context(), event(pullReq, payload), 1)
 
 	if len(temporal.calls) != 1 || temporal.calls[0].WorkflowID != "pr/tbhb-dev/tbhbdev/34" {
 		t.Fatalf("calls = %v, want one call with workflow ID pr/tbhb-dev/tbhbdev/34", temporal.calls)
@@ -171,7 +173,7 @@ func TestInputStaysSmallAndWithoutPayload(t *testing.T) {
 
 	payload := `{"action":"synchronize","ref":"refs/heads/main","sender":{"login":"` + strings.Repeat("x", 5000) + `"}}`
 	temporal := &fakeTemporal{err: nil, calls: nil}
-	newDispatcher(temporal, fakeParks{}, prRule()).Handle(t.Context(), event(github, pullReq, payload), 1)
+	newDispatcher(temporal, fakeParks{}, prRule()).Handle(t.Context(), event(pullReq, payload), 1)
 
 	input := temporal.calls[0].Input
 
@@ -186,5 +188,283 @@ func TestInputStaysSmallAndWithoutPayload(t *testing.T) {
 
 	if len(input.FieldsDropped) != 1 || input.FieldsDropped[0] != "sender" || input.Fields["branch"] != "main" {
 		t.Fatalf("fields = %v, dropped = %v", input.Fields, input.FieldsDropped)
+	}
+}
+
+const bodySentinel = "SECRET_SENTINEL_PAYLOAD_BODY"
+
+type startFixture struct {
+	name         string
+	eventName    string
+	payload      string
+	wantID       string
+	wantType     string
+	wantSignal   string
+	wantRule     string
+	wantNumber   string
+	wantNodeID   string
+	wantIssueTyp string
+	wantBranch   string
+}
+
+func liveGitHubRules() []Rule {
+	rules := GitHubRules()
+	for i := range rules {
+		rules[i].Live = true
+	}
+
+	return rules
+}
+
+func issuePayload(action, issueType, nodeID string, number int) string {
+	typeJSON := "null"
+	if issueType != "" {
+		typeJSON = fmt.Sprintf(`{"name":%q}`, issueType)
+	}
+
+	nodeJSON := ""
+	if nodeID != "" {
+		nodeJSON = fmt.Sprintf(`"node_id":%q,`, nodeID)
+	}
+
+	bigBody := bodySentinel + strings.Repeat("a", 10<<10)
+
+	return fmt.Sprintf(
+		`{"action":%q,"issue":{"number":%d,%s"type":%s,"body":%q},`+
+			`"repository":{"full_name":"tbhb-dev/tbhbdev"},"sender":{"login":"octo"}}`,
+		action,
+		number,
+		nodeJSON,
+		typeJSON,
+		bigBody,
+	)
+}
+
+func prPayload(number int, branch, extra string) string {
+	bigBody := bodySentinel + strings.Repeat("b", 10<<10)
+
+	return fmt.Sprintf(
+		`{"action":"opened","number":%d,%s"pull_request":{"number":%d,`+
+			`"head":{"ref":%q,"sha":"deadbeef"},"body":%q},`+
+			`"repository":{"full_name":"tbhb-dev/tbhbdev"},"sender":{"login":"octo"}}`,
+		number,
+		extra,
+		number,
+		branch,
+		bigBody,
+	)
+}
+
+func assertSmallInputWithoutBody(t *testing.T, input Input) {
+	t.Helper()
+
+	data, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(data) >= maxInput || strings.Contains(string(data), bodySentinel) {
+		t.Fatalf("input is %d bytes or contains body sentinel", len(data))
+	}
+}
+
+func assertStartFixture(t *testing.T, fixture startFixture) {
+	t.Helper()
+
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	delivery := Event{
+		Provider: github, Name: fixture.eventName, Delivery: "d-start",
+		Repository: "", ReceivedAt: "2026-12-13T00:00:00Z",
+		Payload: []byte(fixture.payload), Seq: 11,
+	}
+
+	decision := newDispatcher(temporal, fakeParks{}, liveGitHubRules()...).Handle(t.Context(), delivery, 1)
+	if !decision.Ack || len(temporal.calls) != 1 {
+		t.Fatalf("ack = %v, calls = %+v; want 1 call", decision.Ack, temporal.calls)
+	}
+
+	call := temporal.calls[0]
+	if call.WorkflowID != fixture.wantID || call.WorkflowType != fixture.wantType ||
+		call.Signal != fixture.wantSignal {
+		t.Fatalf("got (%q, %q, %q), want (%q, %q, %q)",
+			call.WorkflowID, call.WorkflowType, call.Signal, fixture.wantID, fixture.wantType, fixture.wantSignal)
+	}
+
+	input := call.Input
+	if input.Delivery != "d-start" || input.Rule != fixture.wantRule || input.Seq != 11 ||
+		input.Repository != "tbhb-dev/tbhbdev" {
+		t.Fatalf("unexpected input metadata: %+v", input)
+	}
+
+	if input.Fields["number"] != fixture.wantNumber || input.Fields["issue_node_id"] != fixture.wantNodeID ||
+		input.Fields["issue_type"] != fixture.wantIssueTyp || input.Fields["branch"] != fixture.wantBranch ||
+		input.Fields["build_key"] != "" {
+		t.Fatalf("unexpected routing fields: %+v", input.Fields)
+	}
+
+	assertSmallInputWithoutBody(t, input)
+}
+
+func TestGitHubStartFixtures(t *testing.T) {
+	t.Parallel()
+
+	cases := []startFixture{
+		{
+			name: "issue opened", eventName: issuesEvent,
+			payload: issuePayload(openedAction, "", "I_ord42", 42),
+			wantID:  "issue/tbhb-dev/tbhbdev/42", wantType: "Issue", wantSignal: "issue_opened",
+			wantRule: "issue-open", wantNumber: "42", wantNodeID: "I_ord42", wantIssueTyp: "", wantBranch: "",
+		},
+		{
+			name: "standalone pull_request opened", eventName: pullReq,
+			payload: prPayload(31, "renovate/tbhb_rules", ""),
+			wantID:  "pr/tbhb-dev/tbhbdev/31", wantType: "PR", wantSignal: "pr_opened",
+			wantRule: "pr-open", wantNumber: "31", wantNodeID: "", wantIssueTyp: "",
+			wantBranch: "renovate/tbhb_rules",
+		},
+		{
+			name: "plan issue opened", eventName: issuesEvent,
+			payload: issuePayload(openedAction, planIssueType, "I_plan99", 99),
+			wantID:  "plan/I_plan99", wantType: planIssueType, wantSignal: "plan_opened",
+			wantRule: "plan-open", wantNumber: "99", wantNodeID: "I_plan99",
+			wantIssueTyp: planIssueType, wantBranch: "",
+		},
+	}
+
+	for _, fixture := range cases {
+		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertStartFixture(t, fixture)
+		})
+	}
+}
+
+func TestBuildOwnedPRAndOrdinaryIssuesDoNotStartPlan(t *testing.T) {
+	t.Parallel()
+
+	t.Run("build-owned pull requests do not start PR or Plan", func(t *testing.T) {
+		t.Parallel()
+
+		payloads := []string{
+			prPayload(51, "agent/tbhbdev-gh3000tb-ac49", ""),
+			prPayload(52, "feature/x", `"build_key":"bk-1",`),
+			`{"action":"opened","number":53,"pull_request":{"number":53,` +
+				`"build_key":"bk-2","head":{"ref":"feature/y","sha":"abc"}},` +
+				`"repository":{"full_name":"tbhb-dev/tbhbdev"}}`,
+		}
+
+		for _, payload := range payloads {
+			temporal := &fakeTemporal{err: nil, calls: nil}
+			newDispatcher(
+				temporal,
+				fakeParks{},
+				liveGitHubRules()...,
+			).Handle(t.Context(), event(pullReq, payload), 1)
+
+			if len(temporal.calls) != 0 {
+				t.Fatalf("expected 0 calls for build-owned PR, got %+v", temporal.calls)
+			}
+		}
+	})
+
+	t.Run("ordinary issues start Issue and not Plan", func(t *testing.T) {
+		t.Parallel()
+
+		for _, issueType := range []string{"", "Task"} {
+			temporal := &fakeTemporal{err: nil, calls: nil}
+			delivery := event(issuesEvent, issuePayload(openedAction, issueType, "I_task7", 7))
+			newDispatcher(temporal, fakeParks{}, liveGitHubRules()...).Handle(t.Context(), delivery, 1)
+
+			if len(temporal.calls) != 1 || temporal.calls[0].WorkflowType != "Issue" {
+				t.Fatalf("issue type %q: calls = %+v, want 1 Issue call", issueType, temporal.calls)
+			}
+		}
+	})
+}
+
+func TestPlanIssueEventsSignalAndBypassIssueWorkflow(t *testing.T) {
+	t.Parallel()
+
+	issueActivity := Rule{
+		Name: "issue-activity", Provider: github, WorkflowID: "issue/{{.repository}}/{{.number}}",
+		WorkflowType: "", Signal: "issue_event", IssueType: "", ExcludeIssueType: planIssueType,
+		ExcludeAction: openedAction, Events: []string{issuesEvent, "issue_comment"}, Actions: nil,
+		IDFromWorkflowID: false, DropNotFound: true, RejectDuplicate: false, EmptyBuildKey: false, Live: true,
+	}
+	rules := append(liveGitHubRules(), issueActivity)
+
+	for _, delivery := range []Event{
+		event(issuesEvent, issuePayload("edited", planIssueType, "I_plan99", 99)),
+		event(issuesEvent, issuePayload("closed", planIssueType, "I_plan99", 99)),
+		event("issue_comment", issuePayload("created", planIssueType, "I_plan99", 99)),
+	} {
+		temporal := &fakeTemporal{err: nil, calls: nil}
+		newDispatcher(temporal, fakeParks{}, rules...).Handle(t.Context(), delivery, 1)
+
+		if len(temporal.calls) != 1 {
+			t.Fatalf("%s: calls = %+v, want 1 call", delivery.Name, temporal.calls)
+		}
+
+		call := temporal.calls[0]
+		if call.WorkflowID != "plan/I_plan99" || call.WorkflowType != "" ||
+			call.Signal != "plan_event" || call.Input.Rule != "plan-event" {
+			t.Fatalf("%s: got %+v, want signal to plan/I_plan99", delivery.Name, call)
+		}
+	}
+
+	for _, delivery := range []Event{
+		event(issuesEvent, issuePayload("edited", "", "I_ord42", 42)),
+		event("issue_comment", issuePayload("created", "Task", "I_ord42", 42)),
+	} {
+		temporal := &fakeTemporal{err: nil, calls: nil}
+		newDispatcher(temporal, fakeParks{}, rules...).Handle(t.Context(), delivery, 1)
+
+		if len(temporal.calls) != 1 || temporal.calls[0].WorkflowID != "issue/tbhb-dev/tbhbdev/42" ||
+			temporal.calls[0].Input.Rule != "issue-activity" {
+			t.Fatalf("%s: got %+v, want 1 issue-activity call", delivery.Name, temporal.calls)
+		}
+	}
+
+	// Missing issue.node_id on a Plan-type issue fails template rendering and parks.
+	parks := fakeParks{}
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	delivery := event(issuesEvent, issuePayload(openedAction, planIssueType, "", 100))
+
+	decision := newDispatcher(temporal, parks, rules...).Handle(t.Context(), delivery, 1)
+	if !decision.Ack || len(temporal.calls) != 0 || len(parks) != 1 {
+		t.Fatalf("missing node_id: ack = %v, calls = %+v, parks = %v", decision.Ack, temporal.calls, parks)
+	}
+}
+
+func TestGitHubRulesDefaultNotLive(t *testing.T) {
+	t.Parallel()
+
+	rules := GitHubRules()
+	if len(rules) != 4 {
+		t.Fatalf("len(GitHubRules()) = %d, want 4", len(rules))
+	}
+
+	for _, rule := range rules {
+		if rule.Live {
+			t.Fatalf("rule %s defaults to Live = true", rule.Name)
+		}
+	}
+
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	dispatcher := newDispatcher(temporal, fakeParks{}, rules...)
+
+	for _, delivery := range []Event{
+		event(issuesEvent, issuePayload(openedAction, "", "I_1", 1)),
+		event(pullReq, prPayload(2, "main", "")),
+		event(issuesEvent, issuePayload(openedAction, planIssueType, "I_3", 3)),
+	} {
+		if !dispatcher.Handle(t.Context(), delivery, 1).Ack {
+			t.Fatalf("event %s not acked", delivery.Name)
+		}
+	}
+
+	if len(temporal.calls) != 0 {
+		t.Fatalf("expected 0 calls when rules are not live, got %+v", temporal.calls)
 	}
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package release verifies published release kinds independently against destination state.
 package release
 
 import (
