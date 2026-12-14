@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: live-private-issues
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  live-private-issues:
+    name: Live private-issue suite
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check required repository secrets
+        shell: bash
+        env:
+          TBHBDEV_LIVE_ISSUES_BOT: ${{ secrets.TBHBDEV_LIVE_ISSUES_BOT }}
+          TBHBDEV_LIVE_REQUESTS_BOT: ${{ secrets.TBHBDEV_LIVE_REQUESTS_BOT }}
+          AWREL_ENDPOINT: ${{ secrets.AWREL_ENDPOINT }}
+          AWREL_CONNECT_TOKEN: ${{ secrets.AWREL_CONNECT_TOKEN }}
+          TBHBDEV_LIVE_GITHUB_READ_TOKEN: ${{ secrets.TBHBDEV_LIVE_GITHUB_READ_TOKEN }}
+          ISSUES_CLIENT_ID: ${{ secrets.ISSUES_CLIENT_ID }}
+          ISSUES_PRIVATE_KEY: ${{ secrets.ISSUES_PRIVATE_KEY }}
+          REQUESTS_CLIENT_ID: ${{ secrets.REQUESTS_CLIENT_ID }}
+          REQUESTS_PRIVATE_KEY: ${{ secrets.REQUESTS_PRIVATE_KEY }}
+          ISSUE_CHECKS_SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
+        run: |
+          missing=0
+          for secret in TBHBDEV_LIVE_ISSUES_BOT TBHBDEV_LIVE_REQUESTS_BOT \
+              AWREL_ENDPOINT AWREL_CONNECT_TOKEN TBHBDEV_LIVE_GITHUB_READ_TOKEN \
+              ISSUES_CLIENT_ID ISSUES_PRIVATE_KEY REQUESTS_CLIENT_ID REQUESTS_PRIVATE_KEY \
+              ISSUE_CHECKS_SCAN_CONFIG; do
+            if [[ -z ${!secret} ]]; then
+              printf '::error::Missing required repository secret %s\n' "$secret"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+          install_args: cue gitleaks node uv vale
+
+      - name: Prepare pytest and Vale
+        shell: bash
+        run: |
+          uv sync --locked --package tbhbdev --no-default-groups --group test
+          vale sync
+
+      # The action masks each installation token before publishing its output.
+      - name: Mint the Issues App token
+        id: issues
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.ISSUES_CLIENT_ID }}
+          private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
+          repositories: tbhbdev-testing-private
+          permission-issues: write
+          permission-issue-fields: write
+          permission-organization-projects: write
+
+      - name: Mint the Requests App token
+        id: requests
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.REQUESTS_CLIENT_ID }}
+          private-key: ${{ secrets.REQUESTS_PRIVATE_KEY }}
+          repositories: tbhbdev-testing-private
+          permission-issues: write
+
+      - name: Run the live private-issue cases
+        shell: bash
+        env:
+          TBHBDEV_LIVE_PRIVATE_ISSUES: "1"
+          TBHBDEV_LIVE_ISSUES_BOT: ${{ secrets.TBHBDEV_LIVE_ISSUES_BOT }}
+          TBHBDEV_LIVE_REQUESTS_BOT: ${{ secrets.TBHBDEV_LIVE_REQUESTS_BOT }}
+          AWREL_ENDPOINT: ${{ secrets.AWREL_ENDPOINT }}
+          AWREL_CONNECT_TOKEN: ${{ secrets.AWREL_CONNECT_TOKEN }}
+          GH_TOKEN: ${{ secrets.TBHBDEV_LIVE_GITHUB_READ_TOKEN }}
+          TBHBDEV_LIVE_ISSUES_WRITE_TOKEN: ${{ steps.issues.outputs.token }}
+          TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN: ${{ steps.requests.outputs.token }}
+          ISSUE_CHECKS_SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
+        run: |
+          umask 077
+          config="${HOME}/.config/gitleaks/private.toml"
+          mkdir -p -- "${config%/*}"
+          trap 'rm -f -- "$config"' EXIT
+          printf '%s\n' "$ISSUE_CHECKS_SCAN_CONFIG" >"$config"
+          unset ISSUE_CHECKS_SCAN_CONFIG
+          uv run --no-sync --package tbhbdev pytest --noconftest -vv --tb=short \
+            --show-capture=no -p no:cacheprovider \
+            factory/cli/tests/integration/pull_request/test_issue_creation_live.py
