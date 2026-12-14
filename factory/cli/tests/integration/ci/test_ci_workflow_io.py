@@ -827,7 +827,10 @@ def _live_select_output(
         _live_select_step(),
         TARGETS=str(listing),
         GITHUB_OUTPUT=str(output),
-        **{**dict.fromkeys(_APP_CREDENTIALS, ""), **credentials},
+        ISSUES_CLIENT_ID=credentials.get("ISSUES_CLIENT_ID", ""),
+        ISSUES_PRIVATE_KEY=credentials.get("ISSUES_PRIVATE_KEY", ""),
+        REQUESTS_CLIENT_ID=credentials.get("REQUESTS_CLIENT_ID", ""),
+        REQUESTS_PRIVATE_KEY=credentials.get("REQUESTS_PRIVATE_KEY", ""),
     )
     return output.read_text()
 
