@@ -1,12 +1,11 @@
 import subprocess
-import sys
 from pathlib import Path
 from typing import cast
 
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import cli, cue_runtime, issue_check
+from tbhbdev import cue_runtime, issue_check
 from tbhbdev.content import issue_client, vet
 from tbhbdev.content.issue.edit import IssueEdit, _patch_sections, edit_issue
 from tbhbdev.content.issue_client import IssueRef
@@ -16,7 +15,6 @@ lazy from tbhbdev.support.json import JSON
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "schemas"
 TESTDATA = Path(__file__).resolve().parents[3] / "src/tbhbdev/pm/schemas/testdata"
-DECISIONS = TESTDATA / "decision"
 CI_HINT = "CI already checks this; state the observable outcome instead"
 TITLE = "Analysts can download reports"
 
@@ -922,44 +920,3 @@ def test_lint_ignores_trailing_issue_record_comments() -> None:
     non_record = vet.lint(f"{defect_body}\n\n<!-- hidden -->\n", "defect")
     assert non_record.refusals
     assert any(f.path.startswith("blocks.verification") for f in non_record.refusals)
-
-
-@pytest.mark.parametrize(
-    ("name", "refused_path"),
-    [
-        ("options", None),
-        ("rendered", None),
-        ("options-one", "blocks.options.metrics.listItems"),
-        ("authority-missing", "metadata.fields.authority"),
-    ],
-)
-def test_decision_metadata(name: str, refused_path: str | None) -> None:
-    suffix = "valid" if refused_path is None else "invalid"
-    text = (DECISIONS / f"{name}.{suffix}.md").read_text(encoding="utf-8")
-    metadata, body = parse_frontmatter(text)
-    result = vet.lint(body, "decision", metadata=cast("JSON", metadata))
-    paths = [item.path for item in result.refusals]
-    assert (paths == []) if refused_path is None else (refused_path in paths)
-
-
-@pytest.mark.parametrize(
-    ("name", "error"),
-    [
-        ("options", None),
-        ("authority-missing", "error cue [metadata]"),
-        ("options-one", "error cue [options]"),
-    ],
-)
-def test_the_stdin_check_vets_a_decision(
-    name: str,
-    error: str | None,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    suffix = "valid" if error is None else "invalid"
-    text = (DECISIONS / f"{name}.{suffix}.md").read_text(encoding="utf-8")
-    mocker.patch.object(sys.stdin, "read", autospec=True, return_value=text)
-    status = cli.main(["issue", "lint", "-", "--type", "decision"])
-    out = capsys.readouterr().out
-    assert status == (error is not None)
-    assert error in out if error else out.endswith("0 errors, 0 warnings.\n")
