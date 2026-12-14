@@ -258,10 +258,10 @@ def test_wrapped_graphql_rejection_adopts_the_existing_project_item(
         1, "gh", output='{"errors":[{"type":"UNPROCESSABLE"}]}'
     )
     page = {"nodes": [{"id": "ITEM", "project": {"id": "P"}}], "pageInfo": {}}
-    client = mocker.Mock()
+    client = mocker.create_autospec(issue_client.Client, instance=True)
     client.rest.return_value = {"node_id": "ISSUE"}
     client.graphql.side_effect = [wrapped, {"data": {"node": {"projectItems": page}}}]
-    audit = mocker.Mock()
+    audit = mocker.create_autospec(issue_client.audit)
     ref = issue_client.IssueRef("example", "demo", 7)
 
     issue_journal.write_project(ref, "P", None, (client, "tbhbdev", audit))
