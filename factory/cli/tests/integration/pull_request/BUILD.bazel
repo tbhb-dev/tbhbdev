@@ -63,10 +63,7 @@ cli_py_test(
     name = "test_issue_creation_live",
     srcs = ["test_issue_creation_live.py"],
     imports = ["../.."],
-    path_tools = [
-        "@tbhb_rules_gitleaks//:gitleaks",
-        "@tbhb_rules_vale//:vale",
-    ],
+    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
     pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     tags = ["requires-network"],
     deps = [

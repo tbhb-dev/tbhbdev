@@ -760,6 +760,20 @@ def test_ci_runs_the_live_issue_tests_in_bazel_without_fork_secrets() -> None:
     assert "AWREL" not in script
 
 
+def test_ci_gives_the_live_issue_test_writable_data_and_pinned_vale() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    install = next(
+        step for step in steps if step.get("name") == "Install the pinned Vale"
+    )
+    assert install["with"]["install_args"] == "vale"
+    live = next(
+        step for step in steps if step.get("name") == "Run the live private-issue tests"
+    )
+    script = str(live["run"])
+    assert '--sandbox_writable_path="$XDG_DATA_HOME"' in script
+    assert "--test_env=MISE_DATA_DIR" in script
+
+
 def test_live_issue_target_has_network_and_scan_tools() -> None:
     build = (
         WORKSPACE / "factory/cli/tests/integration/pull_request/BUILD.bazel"
@@ -767,4 +781,5 @@ def test_live_issue_target_has_network_and_scan_tools() -> None:
     target = build.split('name = "test_issue_creation_live"', 1)[1]
     assert 'tags = ["requires-network"]' in target
     assert "@tbhb_rules_gitleaks//:gitleaks" in target
-    assert "@tbhb_rules_vale//:vale" in target
+    # Vale runs at its mise pin, which the resolver never takes from PATH.
+    assert "@tbhb_rules_vale//:vale" not in target

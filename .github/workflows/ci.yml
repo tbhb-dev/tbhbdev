@@ -453,6 +453,17 @@ jobs:
           repositories: tbhbdev-testing-private
           permission-issues: write
 
+      # Vale runs at its mise pin, which the resolver reads from the mise data
+      # directory and never from PATH. Nothing is cached, so a restore cannot
+      # supply a stale tool.
+      - name: Install the pinned Vale
+        if: steps.live-requests.outcome == 'success'
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+          install_args: vale
+
       - name: Run the live private-issue tests
         if: steps.live-requests.outcome == 'success'
         shell: bash
@@ -478,17 +489,23 @@ jobs:
           trap 'rm -f -- "$config"' EXIT
           printf '%s\n' "$ISSUE_CHECKS_SCAN_CONFIG" >"$config"
           unset ISSUE_CHECKS_SCAN_CONFIG
-          # Vale copies its packaged configuration under the XDG data directory,
-          # and the runner home is read-only in the sandbox, so give it a writable one.
+          # Vale copies its packaged configuration under the XDG data directory.
+          # The sandbox mounts the filesystem read-only, so name that directory
+          # as writable. The mise data directory keeps the home default, where
+          # the step above installed the pinned Vale, since the resolver looks
+          # for the pin under XDG_DATA_HOME otherwise.
           mkdir -p -- "$XDG_DATA_HOME"
-          # The target supplies Gitleaks and Vale through its path_tools, and its
+          export MISE_DATA_DIR="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+          # The target supplies Gitleaks through its path_tools, and its
           # requires-network tag lets the sandbox reach GitHub and sync Vale's styles.
           # Inherit each value from this step's environment, so no secret is on
           # a command line. The values reach the test's action, so keep it off
           # the remote cache and never reuse a cached result.
           bazel test --config=ci --remote_cache= --nocache_test_results \
+            --sandbox_writable_path="$XDG_DATA_HOME" \
             --test_env=HOME \
             --test_env=XDG_DATA_HOME \
+            --test_env=MISE_DATA_DIR \
             --test_env=GH_TOKEN \
             --test_env=TBHBDEV_LIVE_ISSUES_BOT \
             --test_env=TBHBDEV_LIVE_REQUESTS_BOT \
