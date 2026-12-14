@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, NoReturn, cast
 from uuid import uuid4
 
 from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue import work_notes as issue_work_notes
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
@@ -17,41 +18,12 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 OPEN_WORK_STATUSES = ("Backlog", "Todo", "In progress", "In review")
-_ORG_WORK_FIELDS_QUERY = (
-    "query($owner: String!) { organization(login: $owner) { issueFields(first: 50) "
-    "{ nodes { ... on IssueFieldSingleSelect "
-    "{ id name dataType options { id name } } } } } }"
-)
 _ISSUE_FIELD_VALUES_QUERY = (
     "query($owner: String!, $repo: String!, $number: Int!) { repository(owner: $owner, "
     "name: $repo) { issue(number: $number) { issueFieldValues(first: 50) { nodes { "
     "... on IssueFieldSingleSelectValue { selected: name field { ... on "
     "IssueFieldSingleSelect { name } } } } } } } }"
 )
-_SET_ORG_FIELDS_MUTATION = (
-    "mutation($issue: ID!, $fields: [IssueFieldCreateOrUpdateInput!]!) { "
-    "setIssueFieldValue(input: {issueId: $issue, issueFields: $fields}) "
-    "{ issue { id } } }"
-)
-_WORK_ITEM_QUERY = """query($issue: ID!, $cursor: String) {
-  node(id: $issue) { ... on Issue {
-    projectItems(first: 100, after: $cursor, includeArchived: true) {
-      nodes {
-        id
-        project {
-          id title owner { ... on Organization { login } }
-          field(name: "Status") { ... on ProjectV2SingleSelectField {
-            id options { id name }
-          } }
-        }
-        fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue {
-          name
-        } }
-      }
-      pageInfo { hasNextPage endCursor }
-    }
-  } }
-}"""
 
 
 @dataclass(frozen=True)
@@ -67,10 +39,8 @@ class TransitionContext:
 
 @dataclass(frozen=True)
 class _StatusWrite:
-    org: Json
-    project: Json
-    current_org: str | None
-    current_project: object
+    status_id: str
+    current: str | None
 
 
 def _refuse(msg: str) -> NoReturn:
@@ -108,93 +78,29 @@ def _check_entry_gates(values: dict[str, str], issue: Json, status: str) -> None
         _refuse(f"Verification must be Verified to move a Defect to {status}")
 
 
-def _is_work_project(project: Json, owner: str) -> bool:
-    login = cast("Json", project["owner"]).get("login")
-    return (
-        project["title"] == "Work"
-        and isinstance(login, str)
-        and login.casefold() == owner.casefold()
-    )
-
-
-def _work_item(api: Client, ref: IssueRef, issue_id: object) -> Json:
-    cursor: object = None
-    while True:
-        response = api.graphql(_WORK_ITEM_QUERY, {"issue": issue_id, "cursor": cursor})
-        data = cast("Json", response.get("data") or {})
-        node = cast("Json", data.get("node") or {})
-        items = cast("Json", node.get("projectItems") or {})
-        for item in cast("list[Json | None]", items.get("nodes") or []):
-            if item is not None and _is_work_project(
-                cast("Json", item["project"]), ref.owner
-            ):
-                return item
-        page = cast("Json", items.get("pageInfo") or {})
-        cursor = page.get("endCursor")
-        if not (page.get("hasNextPage") and cursor):
-            _refuse(f"issue {ref.issue_id} is not on its organization's Work project")
-
-
-def _status_option(field: Json, name: str, status: str) -> object:
-    options = cast("list[Json]", field.get("options") or [])
-    opt = next((o for o in options if o.get("name") == status), None)
-    if opt is None:
-        _refuse(f"{name} has no option {status!r}")
-    return opt["id"]
-
-
-def _project_value(item: Json) -> object:
-    return cast("Json", item.get("fieldValueByName") or {}).get("name")
-
-
 def _validate_work_status(
     api: Client, ref: IssueRef, issue: Json, status: str
 ) -> _StatusWrite:
+    """Check the move and return the native issue status to set."""
     if status not in OPEN_WORK_STATUSES:
         _refuse(f"invalid Work status: {status!r}")
-    resp = api.graphql(_ORG_WORK_FIELDS_QUERY, {"owner": ref.owner})
-    nodes = _graphql_nodes(resp, "organization", "issueFields", "nodes")
-    field = next((n for n in nodes if n.get("name") == "Work status"), None)
-    if field is None:
-        _refuse(f"organization {ref.owner} has no Work status field")
-    option = _status_option(field, "Work status", status)
-    values = _read_field_values(api, ref)
+    status_id = native_status.status_option_id(api, ref.owner, status)
     if status != "Backlog":
-        _check_entry_gates(values, issue, status)
-    item = _work_item(api, ref, issue["node_id"])
-    project = cast("Json", item["project"])
-    project_field = cast("Json", project.get("field") or {})
-    project_option = _status_option(project_field, "Work project Status", status)
-    return _StatusWrite(
-        org={
-            "issue": issue["node_id"],
-            "fields": [{"fieldId": field["id"], "singleSelectOptionId": option}],
-        },
-        project={
-            "project": project["id"],
-            "item": item["id"],
-            "field": project_field["id"],
-            "value": {"singleSelectOptionId": project_option},
-        },
-        current_org=values.get("Work status"),
-        current_project=_project_value(item),
-    )
+        _check_entry_gates(_read_field_values(api, ref), issue, status)
+    # An unset status belongs in Backlog and follows the same entry gates.
+    # Keep the native value so an explicit move to Backlog still sets it.
+    return _StatusWrite(status_id, native_status.read_status(api, ref))
 
 
 def _apply_work_status(
-    api: Client, ref: IssueRef, plan: _StatusWrite, status: str, caller: str
+    api: Client, ref: IssueRef, issue: Json, plan: _StatusWrite, ctx: tuple[str, str]
 ) -> None:
-    if plan.current_org != status:
-        api.graphql(_SET_ORG_FIELDS_MUTATION, plan.org)
+    status, caller = ctx
+    if plan.current != status:
+        native_status.set_status(api, cast("str", issue["node_id"]), plan.status_id)
         _audit(ref, "set_work_status", caller=caller)
-    if plan.current_project != status:
-        api.graphql(issue_journal.SET_FIELD, plan.project)
-        _audit(ref, "set_project_field", caller=caller)
-    if _read_field_values(api, ref).get("Work status") != status:
+    if native_status.read_status(api, ref) != status:
         msg = "GitHub issue read-back failed for Work status"
-        raise RuntimeError(msg)
-    if _project_value(_work_item(api, ref, plan.org["issue"])) != status:
-        msg = "GitHub issue read-back failed for Work project Status"
         raise RuntimeError(msg)
 
 
@@ -272,7 +178,9 @@ def _execute_step(
                 raise RuntimeError(msg)
             _audit(ref, "reopen_issue", caller=opts.caller)
         return {"state": "open"}
-    _apply_work_status(api, ref, cast("_StatusWrite", plan), status, opts.caller)
+    _apply_work_status(
+        api, ref, issue, cast("_StatusWrite", plan), (status, opts.caller)
+    )
     return (
         {"work_status": status}
         if reopen

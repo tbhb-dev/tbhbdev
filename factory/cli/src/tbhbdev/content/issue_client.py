@@ -75,7 +75,12 @@ def _repo_from_path(path: str) -> str | None:
             return None
 
 
-_ISSUE_MUTATIONS = ("closeIssue(", "reopenIssue(", "unmarkIssueAsDuplicate(")
+_ISSUE_MUTATIONS = (
+    "closeIssue(",
+    "reopenIssue(",
+    "setIssueStatus(",
+    "unmarkIssueAsDuplicate(",
+)
 
 
 class GitHubClient:

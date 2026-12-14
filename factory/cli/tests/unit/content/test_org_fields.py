@@ -62,6 +62,8 @@ class OrgClient:
     declared: list[Json] = field(default_factory=lambda: list(ORG_FIELDS))
     issue_type: str = "Task"
     mutations: list[Json] = field(default_factory=list)
+    native: str | None = None
+    status_writes: list[Json] = field(default_factory=list)
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         assert payload is None
@@ -76,6 +78,15 @@ class OrgClient:
         if query == of.ISSUE_FIELD_VALUES:
             issue = {"issueFieldValues": {"nodes": self.nodes}}
             return {"data": {"repository": {"issue": issue}}}
+        if "{ status { id name } }" in query:
+            status = {"id": "PS", "name": self.native} if self.native else None
+            return {"data": {"repository": {"issue": {"status": status}}}}
+        if "planningStatuses" in query:
+            nodes = [{"id": f"PS_{n}", "name": n} for n in ("Backlog", "Todo")]
+            return {"data": {"organization": {"planningStatuses": {"nodes": nodes}}}}
+        if "setIssueStatus" in query:
+            self.status_writes.append(variables)
+            return {"data": {}}
         assert query == of.SET_ORG_FIELDS
         self.mutations.append(variables)
         return {"data": {}}
@@ -466,28 +477,24 @@ def test_defect_status_requires_verified(status: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("current", "readiness", "expected"),
+    ("current", "readiness", "moved"),
     [
-        ("Todo", "Parked", "Backlog"),
-        ("Todo", "Ready", "Todo"),
-        ("In progress", "Parked", "In progress"),
+        ("Todo", "Parked", True),
+        ("Todo", "Ready", False),
+        ("In progress", "Parked", False),
+        (None, "Parked", False),
     ],
 )
-def test_readiness_updates_work_status(
-    current: str, readiness: str, expected: str
+def test_readiness_moves_todo_status_to_backlog(
+    current: str | None, readiness: str, moved: bool
 ) -> None:
-    client = OrgClient()
+    client = OrgClient(native=current)
     fields = WorkFields({"Readiness": FieldValue("Ready")})
-    of.set_work_field(REF, "Work status", current, fields, client=client)
     of.set_work_field(REF, "Readiness", readiness, fields, client=client)
-    assert fields.read_org_fields(REF, client=client) == {
-        "Readiness": FieldValue(readiness),
-        "Work status": FieldValue(expected),
-    }
-    update = {"Readiness": readiness}
-    if current != expected:
-        update["Work status"] = expected
-    assert fields.writes == [{"Work status": current}, update]
+    assert fields.writes == [{"Readiness": readiness}]
+    assert client.status_writes == (
+        [{"issue": "ISSUE", "status": "PS_Backlog"}] if moved else []
+    )
 
 
 def test_backlog_move_needs_no_readiness() -> None:
@@ -502,7 +509,6 @@ def test_backlog_move_needs_no_readiness() -> None:
     [
         ("Readiness", "Work status", "Todo"),
         ("Verification", "Work status", "Todo"),
-        ("Work status", "Readiness", "Parked"),
     ],
 )
 def test_work_transition_requires_readable_fields(
@@ -634,17 +640,20 @@ def test_edit_issue_refusals_and_conflicts(
 
 
 READY: Json = {"selected": "Ready", "field": {"name": "Readiness"}}
-OPTIONS = [{"id": status, "name": status} for status in issues.OPEN_WORK_STATUSES]
-WORK_STATUS: Json = {"id": "F_WS", "name": "Work status", "options": OPTIONS}
+PLANNING_STATUSES: list[Json] = [
+    {"id": f"PS_{name}", "name": name}
+    for name in ("Draft", "Backlog", "Todo", "In progress", "In review", "Done")
+]
 
 
 @dataclass
 class TransitionClient:
     issue: Json = field(default_factory=lambda: {"state": "open"})
-    fields: list[Json] = field(default_factory=lambda: [WORK_STATUS])
+    statuses: list[Json] = field(default_factory=lambda: list(PLANNING_STATUSES))
     values: list[Json] = field(default_factory=list)
+    set_statuses: list[tuple[str, str]] = field(default_factory=list)
     comments: list[Json] = field(default_factory=list)
-    project_status: object = None
+    status: str | None = None
     patch_state: str = "open"
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
@@ -660,39 +669,22 @@ class TransitionClient:
         return {"node_id": "ISSUE", **repo, **self.issue}
 
     def graphql(self, query: str, variables: Json) -> Json:
-        if "issueFields(" in query and variables["owner"] == REF.owner:
-            return {"data": {"organization": {"issueFields": {"nodes": self.fields}}}}
+        if "planningStatuses(" in query and variables["owner"] == REF.owner:
+            nodes = {"nodes": self.statuses}
+            return {"data": {"organization": {"planningStatuses": nodes}}}
+        if "setIssueStatus(" in query:
+            status = cast("str", variables["status"])
+            self.set_statuses.append((cast("str", variables["issue"]), status))
+            self.status = status.removeprefix("PS_")
+            return {"data": {"setIssueStatus": {"issue": {"id": variables["issue"]}}}}
         if "issueFieldValues(" in query:
             issue = {"issueFieldValues": {"nodes": self.values}}
             return {"data": {"repository": {"issue": issue}}}
-        if "projectItems(" in query:
-            project = {
-                "id": "P",
-                "title": "Work",
-                "owner": {"login": REF.owner},
-                "field": {"id": "F_STATUS", "options": OPTIONS},
-            }
-            item = {
-                "id": "ITEM",
-                "project": project,
-                "fieldValueByName": {"name": self.project_status},
-            }
-            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
-        if "updateProjectV2ItemFieldValue" in query:
-            self.project_status = cast("Json", variables["value"])[
-                "singleSelectOptionId"
-            ]
-        else:
-            entry = cast("list[Json]", variables["fields"])[0]
-            if self.values and self.values[-1].get("field") == {"name": "Work status"}:
-                self.values.pop()
-            self.values.append(
-                {
-                    "selected": entry["singleSelectOptionId"],
-                    "field": {"name": "Work status"},
-                }
-            )
-        return {}
+        status_value = (
+            None if self.status is None else {"id": "PS", "name": self.status}
+        )
+        issue = {"status": status_value}
+        return {"data": {"repository": {"issue": issue}}}
 
 
 def _retry(
@@ -727,7 +719,7 @@ def test_move_retries(monkeypatch: pytest.MonkeyPatch, failed_step: str) -> None
         monkeypatch, failed_step, lambda: issues.move_issue(REF, "Todo", "R", ctx=ctx)
     )
     assert (result["work_status"], len(client.comments)) == ("Todo", 1)
-    assert client.project_status == "Todo"
+    assert client.status == "Todo"
 
 
 @pytest.mark.parametrize(
@@ -743,7 +735,7 @@ def test_reopen_retries(monkeypatch: pytest.MonkeyPatch, failed_step: str) -> No
     )
     assert result["state"] == client.issue["state"] == "open"
     assert (result["work_status"], len(client.comments)) == ("Backlog", 1)
-    assert client.project_status == "Backlog"
+    assert client.status == "Backlog"
 
 
 def test_reopen_stops_if_github_still_reports_closed() -> None:
@@ -751,7 +743,7 @@ def test_reopen_stops_if_github_still_reports_closed() -> None:
     with pytest.raises(RuntimeError, match="read-back failed for reopened state"):
         issues.reopen_issue(REF, ctx=TransitionContext(client=client))
     assert client.values == client.comments == []
-    assert client.project_status is None
+    assert client.status is None
 
 
 def test_move_request_modes() -> None:
@@ -761,14 +753,32 @@ def test_move_request_modes() -> None:
         assert issues.move_issue(REF, "Backlog", "R", ctx=ctx)["dry_run"] == dry_run
 
 
+@pytest.mark.parametrize("initial_status", ["Backlog", None], ids=["backlog", "unset"])
+def test_move_sets_the_native_issue_status(initial_status: str | None) -> None:
+    client = TransitionClient(values=[READY], status=initial_status)
+    ctx = TransitionContext(client=client)
+    assert issues.move_issue(REF, "In progress", "R", ctx=ctx)["dry_run"] is False
+    assert client.status == "In progress"
+    assert client.set_statuses == [("ISSUE", "PS_In progress")]
+
+
+def test_defect_without_verified_stays_in_backlog() -> None:
+    client = TransitionClient(
+        issue={"type": {"name": "Defect"}},
+        values=[READY, {"selected": "Unverified", "field": {"name": "Verification"}}],
+    )
+    with pytest.raises(Refused, match="Verification must be Verified"):
+        issues.move_issue(REF, "Todo", "R", ctx=TransitionContext(client=client))
+    assert client.set_statuses == []
+
+
 def test_transition_refusals() -> None:
-    no_option = TransitionClient(fields=[{**WORK_STATUS, "options": []}])
+    no_option = TransitionClient(statuses=[])
     defect = TransitionClient(issue={"type": {"name": "Defect"}}, values=[READY])
     for status, client, message in [
         ("Backlog", TransitionClient(issue={"state": "closed"}), "closed"),
         ("Done", TransitionClient(), "invalid Work status"),
-        ("Backlog", TransitionClient(fields=[]), "no Work status field"),
-        ("Todo", no_option, "no option"),
+        ("Todo", no_option, "has no issue status 'Todo'"),
         ("Todo", TransitionClient(), "Readiness must be Ready"),
         ("Todo", defect, "Verification"),
     ]:

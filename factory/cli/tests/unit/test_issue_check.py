@@ -278,6 +278,9 @@ def _readiness_run(
             assert method == "GET"
             return responses[path]
 
+        def graphql(self, *_a: object) -> dict[str, object]:
+            return {}  # the issue has no native status
+
     def read(*_a: object, **_kw: object) -> dict[str, SimpleNamespace]:
         current = fields | state
         return {k: SimpleNamespace(value=v, readable=True) for k, v in current.items()}
@@ -375,15 +378,6 @@ def test_set_readiness_skips_closed_issue(
     assert code == 0
     assert writes == []
     assert "closed" in capsys.readouterr().out
-
-
-def test_set_readiness_drafting_a_todo_issue_returns_it_to_backlog(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    fields = {"Readiness": "Ready", "Work status": "Todo"}
-    code, writes = _readiness_run(monkeypatch, _payload("task"), fields, refused=True)
-    assert code == 1
-    assert writes == [("issues", {"Readiness": "Draft", "Work status": "Backlog"})]
 
 
 def test_check_without_the_flag_never_writes(monkeypatch: pytest.MonkeyPatch) -> None:
