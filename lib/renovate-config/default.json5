@@ -238,12 +238,11 @@
       enabled: false,
     },
 
-    // .vale.ini packages and their MODULE.bazel http_file twins are the same
-    // upstream. The group name template resolves to the same branch for both,
-    // so one PR moves .vale.ini and the Bazel pin together.
+    // The Vale configs and the MODULE.bazel http_file pins use the same
+    // upstream package names so each package update lands in one PR.
     {
-      description: "Vale packages: .vale.ini and the MODULE.bazel twins in one PR",
-      matchFileNames: [".vale.ini"],
+      description: "Group Vale package updates across the root, bundled and Bazel pins",
+      matchFileNames: [".vale.ini", "factory/cli/src/tbhbdev/support/vale_root/vale.ini"],
       groupName: "{{{packageName}}}",
       rebaseWhen: "conflicted",
     },
@@ -319,8 +318,11 @@
     // The Bazel twins in MODULE.bazel are the `bazel` manager's.
     {
       customType: "regex",
-      description: "Vale packages in .vale.ini",
-      managerFilePatterns: ["/(^|/)\\.vale\\.ini$/"],
+      description: "Vale packages in the root and bundled configs",
+      managerFilePatterns: [
+        "/(^|/)\\.vale\\.ini$/",
+        "/^factory/cli/src/tbhbdev/support/vale_root/vale\\.ini$/",
+      ],
       matchStrings: [
         "https://github\\.com/(?<packageName>[^/\\s]+/[^/\\s]+)/releases/download/(?<currentValue>[^/\\s]+)/",
       ],

@@ -5,6 +5,7 @@
 
 # cspell:ignore bazelbuild
 
+import re
 import unittest
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -35,6 +36,7 @@ def matches(rule, update):
             "matchPackageNames": "packageName",
             "matchDepNames": "depName",
             "matchDatasources": "datasource",
+            "matchFileNames": "fileName",
         }.get(key)
         if field is None or field not in update:
             return False
@@ -143,6 +145,43 @@ class GroupingTest(unittest.TestCase):
             }
             resolved = self.check(BAZEL, update, "ast-grep", schedule=None)
             self.assertEqual(resolved["rebaseWhen"], "conflicted")
+
+    def test_vale_packages_group_root_bundled_and_bazel_pins(self):
+        default = parse_preset((ROOT / "default.json5").read_text())
+        manager = next(
+            manager
+            for manager in default["customManagers"]
+            if manager.get("depNameTemplate") == "{{{packageName}}}"
+        )
+        self.assertEqual(manager["datasourceTemplate"], "github-releases")
+        expression = manager["matchStrings"][0].replace("(?<", "(?P<")
+        package = "errata-ai/proselint"
+        url = f"https://github.com/{package}/releases/download/v0.4.0/proselint.zip"
+        self.assertEqual(
+            [pin.groupdict() for pin in re.finditer(expression, url)],
+            [{"packageName": package, "currentValue": "v0.4.0"}],
+        )
+        update = {
+            "packageName": package,
+            "datasource": "github-releases",
+            "updateType": "patch",
+        }
+        group = "{{{packageName}}}"
+        for path in [".vale.ini", "factory/cli/src/tbhbdev/support/vale_root/vale.ini"]:
+            self.assertTrue(
+                any(
+                    re.search(pattern[1:-1], path)
+                    for pattern in manager["managerFilePatterns"]
+                ),
+                path,
+            )
+            self.check(
+                BAZEL,
+                {**update, "manager": "regex", "fileName": path},
+                group,
+                schedule=None,
+            )
+        self.check(BAZEL, {**update, "manager": "bazel"}, group, schedule=None)
 
     def test_separate_groups(self):
         major = {
