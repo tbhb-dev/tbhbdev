@@ -13,11 +13,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 type receiptHarness struct {
+	mu          sync.Mutex
 	key         ed25519.PrivateKey
 	agent       agent
 	lock        signedLock
@@ -29,10 +31,13 @@ func newReceiptHarness(t *testing.T, env string) *receiptHarness {
 	t.Helper()
 	h := &receiptHarness{key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), checkStatus: 200, now: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		lock, status := h.lock, h.checkStatus
+		h.mu.Unlock()
 		if r.URL.Path == "/lock" {
-			_ = json.NewEncoder(w).Encode(h.lock)
+			_ = json.NewEncoder(w).Encode(lock)
 		} else {
-			w.WriteHeader(h.checkStatus)
+			w.WriteHeader(status)
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -46,7 +51,9 @@ func newReceiptHarness(t *testing.T, env string) *receiptHarness {
 
 func (h *receiptHarness) apply(p lockPayload, status int) error {
 	raw, _ := json.Marshal(p)
+	h.mu.Lock()
 	h.checkStatus, h.lock = status, signedLock{Payload: raw, Signature: ed25519.Sign(h.key, raw)}
+	h.mu.Unlock()
 	return h.agent.reconcile()
 }
 
@@ -118,4 +125,11 @@ func TestReceipts(t *testing.T) {
 	u.agent.docker = func(string, ...string) ([]byte, error) { return []byte(img1), nil }
 	p.agent.last = ""
 	check(h.agent.reconcile() == nil && len(h.receipts(t)) == 10 && u.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}, 200) == nil && len(u.receipts(t)) == 0 && p.agent.reconcile() == nil && len(p.receipts(t)) == 3, "retry dedup, unchanged, and persisted last")
+	f1, failSrv := newReceiptHarness(t, "prd"), httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
+	t.Cleanup(failSrv.Close)
+	f1.agent.Compose["web"], f1.agent.Checks["web"] = "web.yaml", failSrv.URL
+	l1 := lockPayload{Environment: "prd", Images: map[string]string{"api": img1}}
+	check(f1.apply(l1, 200) == nil && f1.apply(lockPayload{Environment: "prd", Images: map[string]string{"api": img2, "web": img3}}, 200) != nil, "partial promotion")
+	f1.agent.last = ""
+	check(f1.apply(l1, 200) == nil && len(f1.receipts(t)) == 4, "reissue after partial promotion")
 }

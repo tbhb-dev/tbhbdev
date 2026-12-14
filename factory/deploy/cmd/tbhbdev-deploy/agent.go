@@ -220,7 +220,7 @@ func (a *agent) reconcile() error {
 	for _, step := range plan {
 		step.StartedAt = a.clock()
 		// Save the rollback target before Compose can replace the running image.
-		state.Pending = &step
+		a.last, state.Last, state.Pending = "", "", &step
 		if err := a.save(state); err != nil {
 			return err
 		}
