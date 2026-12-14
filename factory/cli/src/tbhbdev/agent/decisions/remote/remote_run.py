@@ -14,15 +14,8 @@ def session(name: str, command: str, sockets_dir: str) -> str:
     return owned(name) + socket_root(sockets_dir) + f"tmux_state {command} ag-{name}\n"
 
 
-def read(
-    name: str,
-    sockets_dir: str,
-    *,
-    answer: bool = False,
-    reason: bool = False,
-    end_fields: bool = False,
-) -> str:
-    header = (
+def _header(name: str, sockets_dir: str) -> str:
+    return (
         owned(name)
         + socket_root(sockets_dir)
         + f"tmux_state has-session ag-{name}\n"
@@ -34,6 +27,26 @@ if test -f "$d/{name}{files.LAUNCHED}"; then printf '1\\n'; else printf '0\\n'; 
 printf '%s\\n' "$present"
 """
     )
+
+
+def terminal(name: str, sockets_dir: str) -> str:
+    receipt = f'"$d/{name}{files.TERMINAL}"'
+    return (
+        _header(name, sockets_dir)
+        + f"safe_file {receipt}\n"
+        + f"if test -f {receipt}; then head -c 4096 {receipt}; fi\n"
+    )
+
+
+def read(
+    name: str,
+    sockets_dir: str,
+    *,
+    answer: bool = False,
+    reason: bool = False,
+    end_fields: bool = False,
+) -> str:
+    header = _header(name, sockets_dir)
     log = f'"$d/{name}{files.LOG}"'
     if end_fields:
         # A missing file reads as "-", the hex of nothing the run could write.
