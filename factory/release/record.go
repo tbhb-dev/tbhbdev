@@ -53,7 +53,7 @@ type Record struct {
 	Receipts    []string     `json:"receipts,omitempty"`
 	Withdrawals []Withdrawal `json:"withdrawals,omitempty"`
 	Decisions   []Decision   `json:"decisions,omitempty"`
-	Repairs     []Repair     `json:"repairs,omitempty"`
+	Repairs     []repairLink `json:"repairs,omitempty"`
 	Version     int          `json:"version"`
 }
 

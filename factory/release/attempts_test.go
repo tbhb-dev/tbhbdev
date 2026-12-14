@@ -85,6 +85,14 @@ func TestAttemptsKeepOrdinalOnReplayAndAdvanceOnRerun(t *testing.T) {
 	}
 }
 
+func checkRepair(t *testing.T, rec release.Record, defect, repair string) {
+	t.Helper()
+
+	if len(rec.Repairs) != 1 || rec.Repairs[0].Defect != defect || rec.Repairs[0].Repair != repair {
+		t.Fatalf("Repairs = %+v", rec.Repairs)
+	}
+}
+
 func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *testing.T) {
 	t.Parallel()
 
@@ -92,7 +100,8 @@ func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *test
 	stamp := time.Date(2026, 12, 13, 20, 0, 0, 0, time.FixedZone("EST", -5*3600))
 	withdrawal := release.Withdrawal{Kind: kindImage, Reason: "bad digest", Time: stamp}
 	decision := release.Decision{Defect: "defect-7", Verdict: "accepted", Time: stamp}
-	repair := release.Repair{Defect: "defect-7", Repair: "cut-2026-12-14-01"}
+
+	const defect, repair = "defect-7", "cut-2026-12-14-01"
 
 	for range 2 {
 		for _, err := range []error{
@@ -100,7 +109,7 @@ func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *test
 			store.ClaimReceipt(cutID, "receipt-1"),
 			store.Withdraw(cutID, withdrawal),
 			store.DecideDefect(cutID, decision),
-			store.LinkRepair(cutID, repair),
+			store.LinkRepair(cutID, defect, repair),
 		} {
 			if err != nil {
 				t.Fatalf("record error = %v", err)
@@ -119,10 +128,11 @@ func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *test
 	}
 
 	if rec.ReleaseTime == nil || !rec.ReleaseTime.Equal(stamp) || len(rec.Receipts) != 1 || len(rec.Withdrawals) != 1 ||
-		len(rec.Decisions) != 1 || len(rec.Repairs) != 1 || rec.Withdrawals[0].Kind != kindImage ||
-		rec.Repairs[0] != repair || rec.Cut.Route != sampleCut().Route {
+		len(rec.Decisions) != 1 || rec.Withdrawals[0].Kind != kindImage || rec.Cut.Route != sampleCut().Route {
 		t.Fatalf("Load() = %+v", rec)
 	}
+
+	checkRepair(t, rec, defect, repair)
 
 	checkErr(t, store.SetReleaseTime(cutID, stamp.Add(time.Minute)), release.ErrImmutableCut)
 	checkErr(t, store.ClaimReceipt(cutID, " "), release.ErrInvalidInput)
@@ -131,5 +141,5 @@ func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *test
 		store.Withdraw(cutID, release.Withdrawal{Kind: kindImage, Reason: "", Time: stamp}),
 		release.ErrInvalidInput,
 	)
-	checkErr(t, store.LinkRepair("missing", repair), release.ErrIntentMissing)
+	checkErr(t, store.LinkRepair("missing", defect, repair), release.ErrIntentMissing)
 }

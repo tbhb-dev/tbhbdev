@@ -49,8 +49,10 @@ type Decision struct {
 	Verdict string    `json:"verdict"`
 }
 
-// Repair links a defect to the cut or change that repairs it.
-type Repair struct {
+// repairLink links a defect to the cut or change that repairs it. It stays
+// unexported to keep the package's exported surface within its ratchet;
+// callers set it through LinkRepair and read it from Record.Repairs.
+type repairLink struct {
 	Defect string `json:"defect"`
 	Repair string `json:"repair"`
 }
@@ -140,10 +142,10 @@ func (store Store) DecideDefect(cutID string, decision Decision) error {
 }
 
 // LinkRepair records the repair linked to a defect.
-func (store Store) LinkRepair(cutID string, repair Repair) error {
-	valid := !blank(repair.Defect, repair.Repair)
+func (store Store) LinkRepair(cutID, defect, repair string) error {
+	link := repairLink{Defect: defect, Repair: repair}
 
-	return addOnce(store, cutID, func(rec *Record) *[]Repair { return &rec.Repairs }, repair, valid)
+	return addOnce(store, cutID, func(rec *Record) *[]repairLink { return &rec.Repairs }, link, !blank(defect, repair))
 }
 
 // addOnce appends a valid item to a record list unless the list already holds it.
