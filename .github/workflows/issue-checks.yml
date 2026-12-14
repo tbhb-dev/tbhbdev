@@ -84,8 +84,8 @@ jobs:
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
 
-      # The token is scoped to this repository and holds only what the check
-      # writes: issue comments and the organization's issue fields.
+      # The check reads native issue fields, writes issue comments, and sets
+      # Readiness in the organization's project.
       - name: Mint the issues app token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -94,7 +94,7 @@ jobs:
           private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
-          permission-issue-fields: write
+          permission-issue-fields: read
           permission-organization-projects: write
 
       # The command resolves the checkout's pinned cue and raw gitleaks from
