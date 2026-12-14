@@ -172,9 +172,9 @@ def _link_created_issue(
     api, caller, journal = context
     request_id = receipt["request_id"] if receipt is not None else None
     link = content.link_sub_issue if kind == "parent" else content.link_dependency
-    with journal.request(f"{request_id}:{kind}") if journal else nullcontext():
+    key = f"{request_id}:{kind}:{refs[1].issue_id}"
+    with journal.request(key) if journal else nullcontext():
         link(*refs, client=api if journal else None, caller=caller)
-    _finish(receipt, f"link_{kind}")
 
 
 def _preview(
@@ -280,14 +280,17 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     link_context = (api, caller, journal)
     if parent is not None:
         _link_created_issue((parent, ref), "parent", link_context, receipt)
+        _finish(receipt, "link_parent")
     if project is not None:
         org_fields.set_org_fields(ref, values, client=api, caller=caller)
         _finish(receipt, "set_fields")
         _verify_fields(api, ref, values, (project, current["node_id"]), status)
         _finish(receipt, "read_back")
-    blocker = close.issue_ref(args.blocked_by, repo) if args.blocked_by else None
-    if blocker is not None:
+    for blocked_by in args.blocked_by:
+        blocker = close.issue_ref(blocked_by, repo)
         _link_created_issue((ref, blocker), "blocker", link_context, receipt)
+    if args.blocked_by:
+        _finish(receipt, "link_blocker")
 
 
 def _field(raw: str) -> tuple[str, str]:
@@ -303,7 +306,7 @@ def _new_receipt(args: argparse.Namespace, request_id: UUID) -> Json:
     if args.parent is not None:
         pending.append("link_parent")
     pending.extend(("set_fields", "read_back"))
-    if args.blocked_by is not None:
+    if args.blocked_by:
         pending.append("link_blocker")
     return {
         "request_id": str(request_id),

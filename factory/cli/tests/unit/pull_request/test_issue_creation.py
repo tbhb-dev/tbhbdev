@@ -304,6 +304,29 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
     )
 
 
+def test_create_links_every_repeated_blocker(
+    create_args: list[str],
+    github: FakeGitHub,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    link_blocker = mocker.patch("tbhbdev.content.issues.link_dependency", autospec=True)
+    args = [*create_args, "--blocked-by", "example/demo#5", "--blocked-by", "#6"]
+    assert issue_creation.main(args, _PROG) == 0
+    receipt = _receipt(capsys)
+    assert receipt["pending_steps"] == []
+    assert cast("list[str]", receipt["completed_steps"]).count("link_blocker") == 1
+    issue = IssueRef("tbhb-dev", "tbhbdev", 7)
+    caller = "tbhbdev issue create"
+    assert link_blocker.call_args_list == [
+        mocker.call(issue, blocker, client=github, caller=caller)
+        for blocker in (
+            IssueRef("example", "demo", 5),
+            IssueRef("tbhb-dev", "tbhbdev", 6),
+        )
+    ]
+
+
 def test_create_reserves_a_version_7_id_by_default(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
