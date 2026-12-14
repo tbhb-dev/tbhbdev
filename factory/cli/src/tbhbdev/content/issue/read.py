@@ -70,12 +70,10 @@ def qualified_ref(source: str) -> IssueRef | None:
 
 def resolve_ref(source: str, repo: str | None) -> IssueRef | None:
     """Read an owner/repo#N reference, or #N and N against the repository REPO."""
-    if (ref := qualified_ref(source)) is not None:
-        return ref
     if repo and (match := _LOCAL_REFERENCE.fullmatch(source)):
         owner, name = repo.split("/", 1)
         return IssueRef(owner, name, int(match["number"]))
-    return None
+    return qualified_ref(source)
 
 
 def _at(value: object, *path: str) -> object:

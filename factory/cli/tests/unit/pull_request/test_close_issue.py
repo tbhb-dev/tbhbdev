@@ -13,7 +13,7 @@ from unittest.mock import ANY, Mock, call, patch
 import pytest
 import unit.content.test_issues as issue_support
 from unit.content.test_issues import CHILD, ITEM, REF, RecordingClient, create_demo
-from unit.pull_request.test_close import ENV
+from unit.pull_request.test_close import ENV, Gh
 from unit.pull_request.test_close import gh as close_gh
 
 from tbhbdev.agent import credentials as agent_credentials
@@ -905,3 +905,11 @@ class TestDefaultIssueClient:
         with pytest.raises(RuntimeError, match="GitHub GraphQL write failed"):
             cw.add_to_project(REF, "PROJECT")
         assert not (tmp_path / "audit.jsonl").exists()
+
+
+def test_close_issue_accepts_a_hash_number_for_the_named_repo(gh: Gh) -> None:
+    gh.view = {"state": "OPEN", "url": "x"}
+    argv = ["issue", "close", "#3", "--repo", "example/other", "--reason", "completed"]
+    assert close.main(argv, env=ENV) == 0
+    pin = ["3", "--repo", "github.com/example/other"]
+    assert gh.calls[-1][:5] == ["issue", "close", *pin]
