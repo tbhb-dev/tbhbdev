@@ -489,12 +489,40 @@ def test_edit_adds_the_issue_before_the_trailer_paragraph(
     )
 
 
+@pytest.mark.parametrize("note_in_draft", [False, True])
+def test_edit_places_the_issue_after_the_preserved_note(
+    world: World, agent: dict[str, str], note_in_draft: bool
+) -> None:
+    note = "Issue note `example.md`"
+    answer = pr_test_support.view_case(
+        pr_test_support.pr_page(pr_test_support.TARGET), f"## Why\n\nw\n\n{note}\n"
+    )
+    world.fake("gh", cases={"pr view": answer})
+    write_draft(world, f"{BASE}\n{note}\n" if note_in_draft else BASE)
+    assert run_main("edit", str(DRAFT), "--pr", "7", "--issue", "o/r#5", env=agent) == 0
+    _, _, call = world.calls("gh")
+    body = str(call["stdin"])
+    assert body.endswith(
+        f"v\n\n{note}\n\nIssue: o/r#5\n\nAssisted-by: {built(POSTING)}\n"
+    )
+    assert body.count(note) == 1
+
+
 def test_edit_keeps_one_issue_line_with_the_new_value(world: World) -> None:
     write_draft(world, "---\nbase: main\n---\n" + BASE + "\nIssue: o/r#1\n")
-    assert run_main("edit", str(DRAFT), "--pr", "7", "--issue", "o/r#2") == 0
+    edit = ("edit", str(DRAFT), "--pr", "7", "--issue")
+    assert run_main(*edit, "o/r#2") == 0
     _, _, call = world.calls("gh")
     assert str(call["stdin"]).endswith("v\n\nIssue: o/r#2\n")
-    assert str(call["stdin"]).count("Issue:") == 1
+    answer = pr_test_support.view_case(
+        pr_test_support.pr_page(pr_test_support.TARGET), call["stdin"]
+    )
+    world.fake("gh", cases={"pr view": answer})
+    assert run_main(*edit, "o/r#3") == 0
+    body = str(world.calls("gh")[-1]["stdin"])
+    assert [line for line in body.splitlines() if line.startswith("Issue:")] == [
+        "Issue: o/r#3"
+    ]
 
 
 def test_edit_keeps_the_live_issue_line_without_the_flag(world: World) -> None:

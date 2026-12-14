@@ -4,6 +4,7 @@
 
 import os
 import sys
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
@@ -116,10 +117,12 @@ def _edit(args: argparse.Namespace, checked: Checked, env: Mapping[str, str]) ->
         return 1
     line, note, url, live_issue = live_pr(args.pr)
     target = target_of_pr(url)
+    if note and note not in checked.rendered:
+        checked = replace(checked, rendered=[*checked.rendered, "", note])
     issue = args.issue if args.issue is not None else live_issue
     if issue is not None:
         checked = pr_attribution.with_issue_paragraph(checked, issue)
-    body = description(checked, env, pr_trailers(args.pr, target), line, note)
+    body = description(checked, env, pr_trailers(args.pr, target), line)
     pr_publish.post_text(checked.title, body, repo_visibility(target))
     argv = [
         GH,
