@@ -163,8 +163,7 @@ func scanReceipts(path string) ([]rolloutReceipt, int64, bool, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return []rolloutReceipt{}, -1, false, nil
-	}
-	if err != nil {
+	} else if err != nil {
 		return nil, -1, false, err
 	}
 	out, seen, offset, truncateTo := []rolloutReceipt{}, map[string]bool{}, int64(0), int64(-1)

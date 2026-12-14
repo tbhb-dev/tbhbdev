@@ -315,19 +315,16 @@ func (a *agent) rollback(state rollout) error {
 	} else {
 		err = a.up(step.Name, previous)
 	}
-	recErr := recordReceipt(a.rejectedDir, *step, "failed", a.clock())
-	if recErr != nil {
-		recErr = fmt.Errorf("record receipt %s: %w", step.Name, recErr)
+	if err != nil {
+		err = fmt.Errorf("restore %s: %w", step.Name, err)
 	}
-	if err == nil && recErr == nil {
+	if recErr := recordReceipt(a.rejectedDir, *step, "failed", a.clock()); recErr != nil {
+		err = errors.Join(err, fmt.Errorf("record receipt %s: %w", step.Name, recErr))
+	}
+	if err == nil {
 		state.Results[step.Name] = result{Image: previous, Check: step.Failure}
-		state.Rejected[step.Rejection] = true
-		state.Pending = nil
+		state.Rejected[step.Rejection], state.Pending = true, nil
 	} else {
-		if err != nil {
-			err = fmt.Errorf("restore %s: %w", step.Name, err)
-		}
-		err = errors.Join(err, recErr)
 		state.Results[step.Name] = result{Check: step.Failure + "; " + err.Error()}
 	}
 	return errors.Join(err, a.save(state))
