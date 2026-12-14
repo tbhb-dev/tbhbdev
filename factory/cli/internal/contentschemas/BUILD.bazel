@@ -27,6 +27,7 @@ genrule(
         "cue/issue.incident.cue",
         "cue/issue.initiative.cue",
         "cue/issue.plan.cue",
+        "cue/issue.problem.cue",
         "cue/issue.research.cue",
         "cue/issue.spike.cue",
         "cue/issue.task.cue",
@@ -43,12 +44,14 @@ sh_test(
     args = [
         "$(rootpath :cue/core.cue)",
         "$(rootpaths //factory/cli:content_schemas)",
+        "$(rootpath //factory/cli/src/tbhbdev:schemas/issue.problem.cue)",
     ],
     data = [
         ":cue/core.cue",
         ":schemas",
         "//factory/cli:content_schemas",
         "//factory/cli:schemas",
+        "//factory/cli/src/tbhbdev:schemas/issue.problem.cue",
     ],
 )
 
