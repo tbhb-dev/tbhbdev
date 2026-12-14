@@ -28,7 +28,9 @@ def test_issue_edit_calls_edit_issue(
     mocker.patch("tbhbdev.issue.edit.edit_issue", autospec=True, side_effect=fake)
     argv = ["issue", "edit", "o/r#7", "--title", "New", "--section", "Outcome=Done."]
     argv += ["--clear-field", "Severity", "--if-version", "3"]
-    code = cli.main([*argv, "--dry-run"] if dry_run else argv)
+    if dry_run:
+        argv += ["--clear-preamble", "--dry-run"]
+    code = cli.main(argv)
 
     ref, patch, seen_dry = calls[0]
     assert (code, len(calls), seen_dry) == (0, 1, dry_run)
@@ -39,6 +41,7 @@ def test_issue_edit_calls_edit_issue(
         3,
     )
     assert patch.clear_fields == ["Severity"]
+    assert patch.clear_preamble is dry_run
     assert json.loads(capsys.readouterr().out)["dry_run"] is dry_run
 
 
