@@ -241,6 +241,7 @@ filegroup(
         "//factory/cli/tests/unit/session_archive:package_files",
         "//factory/cli/tests/unit/support:package_files",
         "//factory/cli/tests/unit/testing:package_files",
+        "//factory/cli/tests/unit/testing/fakes:package_files",
         "//factory/cli/tests/unit/testing/plugins:package_files",
         "//factory/cli/tests/unit/webhook_relay:package_files",
     ],
