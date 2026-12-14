@@ -532,8 +532,6 @@ def test_create_dry_run_accepts_a_markdown_body_from_outside_the_repository(
     assert payload["type"] == kind
     assert payload["body"].startswith(text)
     assert "POST /issues" not in github.calls
-    if kind == "Plan":
-        issue_creation.close.vet.lint.assert_called_once_with(text, "plan")
 
 
 def test_create_dry_run_accepts_a_markdown_body_with_frontmatter(
@@ -627,13 +625,18 @@ def test_create_refuses_invalid_options(
 
 
 def test_create_dry_run_checks_a_markdown_plan_draft(
-    create_args: list[str], mocker: MockerFixture
+    create_args: list[str],
+    github: FakeGitHub,
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     body = Path(create_args[create_args.index("--body-file") + 1])
+    monkeypatch.chdir(body.parent.parent)
     body.write_text("# Sequence the rollout\n", encoding="utf-8")
-    lint = mocker.patch.object(issue_creation.close.vet, "lint", autospec=True)
-    lint.return_value = issue_creation.close.vet.CheckResult()
+    result = issue_creation.close.vet.CheckResult()
+    lint = mocker.patch.object(issue_creation.close.vet, "lint", return_value=result)
     args = [*create_args[:-1], "--dry-run"]
     args[1] = "--type=Plan"
     assert issue_creation.main(args, _PROG) == 0
     lint.assert_called_once_with("# Sequence the rollout\n", "plan")
+    assert "POST /issues" not in github.calls
