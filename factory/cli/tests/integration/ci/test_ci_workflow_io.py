@@ -807,6 +807,20 @@ def test_ci_selects_the_live_issue_tests_before_minting_any_token() -> None:
     assert "steps.live-issues.outcome" in str(steps[ids.index("live-requests")]["if"])
 
 
+def test_ci_live_issue_app_requests_the_cli_write_permissions() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    mint = next(step for step in steps if step.get("id") == "live-issues")
+    permissions = {
+        key: value
+        for key, value in mapping(mint["with"]).items()
+        if isinstance(key, str) and key.startswith("permission-")
+    }
+    assert permissions == {
+        "permission-issues": "write",
+        "permission-organization-projects": "write",
+    }
+
+
 _LIVE_TARGET = "//factory/cli/tests/integration/pull_request:test_issue_creation_live"
 _APP_CREDENTIALS = {
     "ISSUES_CLIENT_ID": "id",
