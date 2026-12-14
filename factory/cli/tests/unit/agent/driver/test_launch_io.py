@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
 import pytest
-from agent_cli_example import command, launch, run_agent
 
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, metadata, model, transport
@@ -25,6 +24,7 @@ from tbhbdev.testing.builders.agent_driver import (
     setup,
 )
 from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
+from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agent
 
 if TYPE_CHECKING:
     from collections.abc import Callable

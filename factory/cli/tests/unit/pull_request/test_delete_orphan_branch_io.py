@@ -9,17 +9,17 @@ from subprocess import CompletedProcess
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import (
+
+from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.testing.fixtures import pr_test_support
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
+from tbhbdev.testing.fixtures.pr_test_support import (
     BRANCH_LOOKUP,
     World,
     branch_cases,
     gh_argvs,
     run_main,
 )
-
-from tbhbdev.pull_request import tools as pr_tools
-from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

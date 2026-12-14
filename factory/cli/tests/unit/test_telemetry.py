@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, override
 from unittest.mock import Mock
 
 import pytest
-from agent_cli_example import run_agent
 from tbhb_telemetry import exporter, instrumentation
 
 from tbhbdev import telemetry
@@ -24,6 +23,7 @@ from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.builders.agent_driver import launch_arguments, setup
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures.agent_cli_example import run_agent
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

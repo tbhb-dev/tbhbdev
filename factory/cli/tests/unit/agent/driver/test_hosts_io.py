@@ -6,7 +6,6 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import run_agent
 
 from tbhbdev import secrets, telemetry, userconfig, version
 from tbhbdev.agent import admission, cli_bundle, metadata, transport
@@ -22,6 +21,7 @@ from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import LINUX, MARKER, noop, settings
 from tbhbdev.testing.builders.agent_driver import Remote, setup
 from tbhbdev.testing.builders.driver_scenarios import set_clock
+from tbhbdev.testing.fixtures.agent_cli_example import run_agent
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -69,7 +69,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/src/tbhbdev/testing/builders:remote_script",
-        "//factory/cli/tests:agent_cli_example",
+        "//factory/cli/src/tbhbdev/testing/fixtures:agent_cli_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",

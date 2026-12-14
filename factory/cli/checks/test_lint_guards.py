@@ -35,6 +35,7 @@ LEGACY_JSON_ALIASES = {
     [
         ("cli-layers", "runner", "tbhbdev.cli", "from tbhbdev import cli"),
         ("cli-layers", "runner", "tbhbdev.testing", "from tbhbdev import testing"),
+        ("cli-layers", "cli", "tbhbdev.testing", "from tbhbdev import testing"),
         (
             "cli-decisions",
             "agent.decisions.run_state",

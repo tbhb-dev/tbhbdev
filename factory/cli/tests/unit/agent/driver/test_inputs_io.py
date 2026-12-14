@@ -3,7 +3,6 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import launch, run_agent
 
 from tbhbdev import telemetry
 from tbhbdev.agent import metadata
@@ -13,6 +12,7 @@ from tbhbdev.testing.builders.agent_driver import (
     write_standalone_fake,
 )
 from tbhbdev.testing.builders.driver_scenarios import COMMIT, arguments
+from tbhbdev.testing.fixtures.agent_cli_example import launch, run_agent
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
