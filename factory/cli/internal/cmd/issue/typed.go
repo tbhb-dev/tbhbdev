@@ -19,10 +19,13 @@ const (
 // A Decision that leaves out --verification gets this check, so older invocations keep working.
 const defaultVerification = "The chosen option is recorded on the issue and applied."
 
+// A Decision that leaves out --outcome gets this lead-in ahead of its title.
+const defaultOutcomeLead = "Make this decision: "
+
 // A Decision lists between minOptions and maxOptions options.
 const (
 	minOptions = 2
-	maxOptions = 6
+	maxOptions = 5
 )
 
 // ErrType reports a --type value that is neither Decision nor Request.
@@ -70,11 +73,12 @@ func (t typed) draft() ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
-// withDecisionDefaults fills a blank --outcome with the title and a blank --verification with a standard
+// withDecisionDefaults fills a blank --outcome with the title behind a lead-in, which keeps it past the schema's
+// four-word minimum for any title, and a blank --verification with a standard
 // check, so a Decision filed with only the original flags still passes the schema.
 func (t typed) withDecisionDefaults() typed {
 	if strings.TrimSpace(t.outcome) == "" {
-		t.outcome = t.title
+		t.outcome = defaultOutcomeLead + t.title
 	}
 
 	if strings.TrimSpace(t.verification) == "" {
@@ -92,7 +96,7 @@ func (t typed) decisionFailures() []string {
 	})
 
 	if len(t.options) < minOptions || len(t.options) > maxOptions {
-		failures = append(failures, fmt.Sprintf("a Decision takes two to six options, got %d", len(t.options)))
+		failures = append(failures, fmt.Sprintf("a Decision takes two to five options, got %d", len(t.options)))
 	}
 
 	if !slices.Contains(t.options, t.recommend) {

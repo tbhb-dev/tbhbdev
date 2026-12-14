@@ -161,7 +161,7 @@ func subcommand(ctx context.Context, deps Deps, name string) *cobra.Command {
 			"",
 			"how to show a Decision was made and recorded (default: a standard check)",
 		)
-		flags.StringArrayVar(&got.typed.options, "option", nil, "option of a Decision, two to six times")
+		flags.StringArrayVar(&got.typed.options, "option", nil, "option of a Decision, two to five times")
 		flags.StringVar(&got.typed.recommend, "recommend", "", "the recommended option of a Decision")
 		flags.StringVar(&got.typed.reason, "reason", "", "why the recommended option is best")
 		flags.StringVar(&got.typed.undo, "undo", "", "how to undo the Decision")

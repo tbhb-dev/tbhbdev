@@ -304,7 +304,7 @@ func TestTypedCreate(t *testing.T) {
 		{
 			"decision without outcome or verification", typeDecision,
 			[]string{
-				"## Outcome\n\nPick the cache for builds\n",
+				"## Outcome\n\nMake this decision: Pick the cache for builds\n",
 				"## Verification\n\n- V1: The chosen option is recorded on the issue and applied.\n",
 			},
 			withoutFlags(decisionFlags(reasonText), "--outcome", "--verification"),
@@ -354,7 +354,7 @@ func TestTypedRefusals(t *testing.T) {
 		args []string
 	}{
 		{"one option", []string{
-			"a Decision takes two to six options, got 1", "--recommend must repeat", "--reason is required",
+			"a Decision takes two to five options, got 1", "--recommend must repeat", "--reason is required",
 		}, oneOption},
 		{
 			"request with options",
