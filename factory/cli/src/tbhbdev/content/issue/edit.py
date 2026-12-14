@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from markdown_it import MarkdownIt
 
-from tbhbdev.content import issues
+from tbhbdev.content import issues, org_fields
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue_client import Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 __all__ = ["IssueEdit", "edit_issue"]
 
 _REQUIRED_PARENT = {"feature": "Epic", "epic": "Initiative", "research": "Epic"}
+_WORKFLOW_FIELDS = frozenset({"Work status", "Readiness", "Verification"})
 
 
 def _item_names(items: object, key: str) -> list[str]:
@@ -117,7 +118,7 @@ class IssueEdit:
     assignees: Sequence[str] | None = None
     sections: Mapping[str, str] | None = None
     clear_preamble: bool = False
-    fields: Mapping[str, object] | None = None
+    fields: Mapping[str, str | float] | None = None
     clear_fields: Sequence[str] = ()
     expected_version: int | None = None
 
@@ -125,10 +126,9 @@ class IssueEdit:
 def _edited_body(raw_body: str, patch: IssueEdit) -> str:
     prose, existing = split_issue_record(raw_body)
     record = dict(existing or {})
-    record.update(patch.fields or {})
     for key in patch.clear_fields:
         record.pop(key, None)
-    record_changed = bool(patch.fields) or record != (existing or {})
+    record_changed = record != (existing or {})
     new_prose = (
         _patch_sections(
             prose, patch.sections or {}, clear_preamble=patch.clear_preamble
@@ -138,11 +138,7 @@ def _edited_body(raw_body: str, patch: IssueEdit) -> str:
     )
     if not record_changed and new_prose == prose:
         return raw_body
-    return (
-        render_issue_body(new_prose, record)
-        if existing is not None or record
-        else new_prose
-    )
+    return render_issue_body(new_prose, record) if existing is not None else new_prose
 
 
 def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str]:
@@ -163,7 +159,7 @@ def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str
 
 
 def _scan_edit(api: Client, repo: str, payload: Json, *, prose_edited: bool) -> None:
-    # Only pass "issue body" when prose sections changed; field-only edits rewrite
+    # Only pass "issue body" when prose sections changed; clear-field edits rewrite
     # the trailing record fence and must still scan for secrets and private paths
     # without running Vale on unchanged issue prose.
     body_label = "issue body" if prose_edited else "issue record"
@@ -185,6 +181,66 @@ def _revision(issue: Json) -> tuple[object, ...]:
     return tuple(issue.get(key) for key in keys)
 
 
+def _version(issue: Json, default: int) -> int:
+    raw_ver = issue.get("version")
+    return raw_ver if type(raw_ver) is int else default
+
+
+def _validate_edit(
+    api: Client,
+    ref: IssueRef,
+    patch: IssueEdit,
+    plan: tuple[Json, Json, str, str, Mapping[str, str | float]],
+    pending: Sequence[str],
+) -> Json | None:
+    current, payload, eff_title, new_body, fields = plan
+    if blocked := sorted(name for name in fields if name in _WORKFLOW_FIELDS):
+        names = ", ".join(blocked)
+        msg = (
+            f"cannot set workflow field(s) via issue edit: {names}; "
+            "use issue check or issue move"
+        )
+        raise Refused(msg)
+    if patch.issue_type is not None:
+        _validate_type_change(api, current, patch.issue_type, eff_title, new_body)
+    if "edit_issue" in pending:
+        _scan_edit(
+            api, f"{ref.owner}/{ref.repo}", payload, prose_edited=bool(patch.sections)
+        )
+    if "set_org_fields" in pending:
+        return org_fields.preview_org_fields(
+            ref, fields, client=api, issue_type=patch.issue_type
+        )
+    return None
+
+
+def _apply_edit(
+    ref: IssueRef,
+    ops: tuple[Client, str],
+    writes: tuple[Json, Mapping[str, str | float], tuple[str, ...]],
+    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
+    current: Json,
+) -> Json:
+    api, caller = ops
+    payload, fields, steps = writes
+    latest = api.rest("GET", ref.path)
+    if _revision(latest) != _revision(current):
+        msg = f"stale revision for {ref.issue_id}: issue changed before write"
+        raise issue_journal.JournalConflict(msg)
+    pending = state[1].pending_steps if state is not None else steps
+    updated = latest
+    if "edit_issue" in pending:
+        updated = api.rest("PATCH", ref.path, payload)
+        _audit(ref, "edit_issue", "pass", caller=caller)
+        if state is not None:
+            state = (state[0], state[0].advance(state[1], "edit_issue", ref.issue_id))
+    if "set_org_fields" in pending:
+        org_fields.set_org_fields(ref, fields, client=api, caller=caller)
+        if state is not None:
+            state[0].advance(state[1], "set_org_fields", ref.issue_id)
+    return updated
+
+
 def edit_issue(
     ref: IssueRef,
     patch: IssueEdit,
@@ -194,52 +250,50 @@ def edit_issue(
     dry_run: bool = False,
 ) -> Json:
     """Patch selected fields and sections of a GitHub issue with revision checks."""
-    repo = f"{ref.owner}/{ref.repo}"
-    api = issues.resolve_client(client, repo)
+    fields: dict[str, str | float] = dict(patch.fields or {})
+    api = issues.resolve_client(
+        client, f"{ref.owner}/{ref.repo}", projects=bool(fields)
+    )
     current = api.rest("GET", ref.path)
-    raw_ver = current.get("version")
-    cur_ver = raw_ver if type(raw_ver) is int else 0
+    cur_ver = _version(current, 0)
     if patch.expected_version is not None and cur_ver != patch.expected_version:
         msg = f"stale revision: expected {patch.expected_version}, got {cur_ver}"
         raise issue_journal.JournalConflict(msg)
     payload, eff_title, new_body = _build_edit_payload(current, patch)
-
-    def validate(_pending: Sequence[str]) -> None:
-        if patch.issue_type is not None:
-            _validate_type_change(api, current, patch.issue_type, eff_title, new_body)
-        _scan_edit(api, repo, payload, prose_edited=bool(patch.sections))
-
+    steps = tuple(
+        step
+        for step, active in (("edit_issue", payload), ("set_org_fields", fields))
+        if active
+    )
+    org_extra: Json = {"org_fields": fields} if fields else {}
     out: Json = {
         "dry_run": dry_run,
         "issue": ref.issue_id,
-        "changed_keys": sorted(payload),
+        "changed_keys": sorted((*payload, *org_extra)),
     }
+    plan = (current, payload, eff_title, new_body, fields)
     if dry_run:
-        validate(("edit_issue",))
+        org_preview = _validate_edit(api, ref, patch, plan, steps)
+        preview_extra: Json = (
+            {"org_fields": org_preview} if org_preview is not None else {}
+        )
         return {
             **out,
-            "proposed_version": cur_ver + (1 if payload else 0),
+            "proposed_version": cur_ver + int(bool(steps)),
             "payload": payload,
+            **preview_extra,
         }
-    if not payload:
+    if not steps:
         return {**out, "version": cur_ver}
+
+    def _check(pending: Sequence[str]) -> None:
+        _validate_edit(api, ref, patch, plan, pending)
+
     with issue_journal.write_request(
-        (ref,), "edit_issue", payload, ("edit_issue",), validate
+        (ref,), "edit_issue", {**payload, **org_extra}, steps, _check
     ) as st:
-        journal, receipt = st or (None, None)
-        if receipt is not None and not receipt.pending_steps:
+        if st is not None and not st[1].pending_steps:
             return {**out, "version": cur_ver}
-        latest = api.rest("GET", ref.path)
-        if _revision(latest) != _revision(current):
-            msg = f"stale revision for {ref.issue_id}: issue changed before write"
-            raise issue_journal.JournalConflict(msg)
-        updated = api.rest("PATCH", ref.path, payload)
-        _audit(ref, "edit_issue", "pass", caller=caller)
-        if journal is not None and receipt is not None:
-            journal.advance(receipt, "edit_issue", ref.issue_id)
-    raw_new = updated.get("version")
-    return {
-        **out,
-        "version": raw_new if type(raw_new) is int else cur_ver + 1,
-        "issue_data": updated,
-    }
+        updated = _apply_edit(ref, (api, caller), (payload, fields, steps), st, current)
+    version = _version(updated, cur_ver + 1) if payload else cur_ver + 1
+    return {**out, "version": version, "issue_data": updated, **org_extra}

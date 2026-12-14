@@ -172,11 +172,17 @@ def org_field_specs(api: Client, owner: str) -> dict[str, Json]:
 
 
 def _plan_org_fields(
-    api: Client, ref: IssueRef, values: Mapping[str, str | float], *, create: bool
+    api: Client,
+    ref: IssueRef,
+    values: Mapping[str, str | float],
+    *,
+    create: bool,
+    issue_type: str | None = None,
 ) -> tuple[Json, list[tuple[Json, Json]]]:
     declared = org_field_specs(api, ref.owner)
     issue = api.rest("GET", ref.path)
-    incident = _issue_type(issue) == "Incident"
+    effective_type = issue_type if issue_type is not None else _issue_type(issue)
+    incident = (effective_type or "").casefold() == "incident"
     if unknown := sorted(set(values) - set(declared)):
         message = f"unknown organization fields: {', '.join(unknown)}"
         raise Refused(message)
@@ -207,13 +213,14 @@ def preview_org_fields(
     *,
     create: bool = False,
     client: Client | None = None,
+    issue_type: str | None = None,
 ) -> Json:
     """List each field ID, option ID, and audience; send no mutation.
 
     The audience is GitHub's field visibility, `ALL` or `RESTRICTED`.
     """
     api = client if client is not None else GitHubClient()
-    _, chosen = _plan_org_fields(api, ref, values, create=create)
+    _, chosen = _plan_org_fields(api, ref, values, create=create, issue_type=issue_type)
     return {
         "query": SET_ORG_FIELDS,
         "fields": [
