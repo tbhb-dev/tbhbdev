@@ -550,11 +550,10 @@ func TestPlanReceiptsAfterCloseAreDroppedOnce(t *testing.T) {
 
 	// Later receipts find no workflow. Each is recorded once as a signal, dropped without a
 	// retry or a park, and never starts a second Plan workflow, as for a closed Issue.
-	for _, late := range []Event{
-		event(issuesEvent, issuePayload("closed", planIssueType, "I_plan99", 99)),
-		event(issuesEvent, issuePayload("reopened", planIssueType, "I_plan99", 99)),
-		event("issue_comment", issuePayload("deleted", planIssueType, "I_plan99", 99)),
+	for _, step := range []struct{ name, action string }{
+		{issuesEvent, "closed"}, {issuesEvent, "reopened"}, {"issue_comment", "deleted"},
 	} {
+		late := event(step.name, issuePayload(step.action, planIssueType, "I_plan99", 99))
 		temporal.err, temporal.calls = ErrNotFound, []Call{}
 
 		decision := dispatcher.Handle(t.Context(), late, 1)
