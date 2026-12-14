@@ -14,7 +14,10 @@ filegroup(
 )
 
 exports_files(
-    ["schemas/issue.problem.cue"],
+    [
+        "schemas/issue.decision.cue",
+        "schemas/issue.problem.cue",
+    ],
     visibility = ["//factory/cli/internal/contentschemas:__pkg__"],
 )
 

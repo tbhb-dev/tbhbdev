@@ -41,6 +41,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/content/issue:plans",
         "//factory/cli/src/tbhbdev/content/issue:read",
+        "//factory/cli/src/tbhbdev/content/issue:read_filters",
         "//factory/cli/src/tbhbdev/content/issue:read_snapshot",
         "//factory/cli/src/tbhbdev/content/issue:relations",
         "//factory/cli/src/tbhbdev/content/issue:render",

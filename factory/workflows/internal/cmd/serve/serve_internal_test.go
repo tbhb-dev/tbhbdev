@@ -9,12 +9,32 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
 var errRefused = errors.New("connection refused")
+
+func TestRegisterRejectsInvalidAdmissionPolicy(t *testing.T) {
+	t.Parallel()
+
+	schema := new(fstest.MapFile)
+	schema.Data = []byte(`entity Author; entity PullRequest;
+		action AdmitPR appliesTo { principal: Author, resource: PullRequest, context: {} };`)
+
+	policy := new(fstest.MapFile)
+	policy.Data = []byte(`permit(principal, action == Action::"AdmitPR", resource) when { context.unknown };`)
+
+	files := fstest.MapFS{"admission.cedarschema": schema, "admission.cedar": policy}
+
+	err := Register(func(any) { t.Error("registered an activity with an invalid policy") }, files)
+	if err == nil || !strings.Contains(err.Error(), "unknown") {
+		t.Fatalf("Register = %v, want a validation error for context.unknown", err)
+	}
+}
 
 // TestRetryAfterAFailedDial fails the first dial and expects a second attempt to succeed.
 func TestRetryAfterAFailedDial(t *testing.T) {

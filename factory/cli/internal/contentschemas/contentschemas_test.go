@@ -45,6 +45,7 @@ func TestPathsFindEveryFileASelectionNames(t *testing.T) {
 		"issue-comment.work-note.cue",
 		"issue.change.cue",
 		"issue.chore.cue",
+		"issue.decision.cue",
 		"issue.defect.cue",
 		"issue.epic.cue",
 		"issue.feature.cue",

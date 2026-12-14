@@ -14,6 +14,7 @@ go_library(
     visibility = ["//factory/workflows:__subpackages__"],
     deps = [
         "//factory/workflows/internal/mode",
+        "//factory/workflows/internal/policy/engine",
         "@io_temporal_go_sdk//client",
         "@io_temporal_go_sdk//worker",
         "@io_temporal_go_sdk//workflow",

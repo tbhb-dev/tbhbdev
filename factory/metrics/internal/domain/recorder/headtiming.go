@@ -42,7 +42,7 @@ type deliveryBody struct {
 		DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
 	} `json:"repository"`
 	WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
-	// Issue reads the same fields as a pull request: node ID, created and closed times.
+	// Issue uses the issue and pull request fields shared by the recorder.
 	Issue pullRequest `json:"issue"`
 }
 
@@ -60,13 +60,16 @@ type headEvent struct {
 	PullRequest pullRequest `json:"pull_request"`
 }
 
-// pullRequest is the part of a pull request that the recorder reads.
+// pullRequest holds the fields the recorder reads from a pull request or issue.
 //
 //nolint:tagliatelle // GitHub uses these field names.
 type pullRequest struct {
 	Head struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
+	Type struct {
+		Name string `json:"name"`
+	} `json:"type"`
 	Body           string `json:"body"`
 	NodeID         string `json:"node_id"`
 	MergeCommitSHA string `json:"merge_commit_sha"`

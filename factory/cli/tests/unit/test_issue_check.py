@@ -21,6 +21,7 @@ type IssueMap = dict[str, dict[str, object]]
 
 ISSUE = "/repos/example/demo/issues/7"
 COMMENT = ["comment", "example/demo#7", "--body", "Read the report."]
+SKIP_WRITES = ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"]
 VIEWER = {"data": {"viewer": {"login": "build-duty[bot]"}}}
 REPO = {"full_name": "example/demo", "visibility": "public"}
 
@@ -838,7 +839,9 @@ def _skip_run(
     return paths
 
 
-@pytest.mark.parametrize("kind", ["Incident", "Problem", "Request", "Decision", None])
+@pytest.mark.parametrize(
+    "kind", ["Incident", "Problem", "Request", "Decision", "Plan", None]
+)
 def test_skip_other_types_leaves_other_issue_types_alone(
     kind: str | None,
     monkeypatch: pytest.MonkeyPatch,
@@ -848,9 +851,7 @@ def test_skip_other_types_leaves_other_issue_types_alone(
     check = Mock(side_effect=AssertionError("must not check"))
     monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
-    code = issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev")
-
-    assert code == 0
+    assert issue.main(SKIP_WRITES, "tbhbdev") == 0
     assert paths == ["/repos/o/r/issues/1"]
     check.assert_not_called()
     assert "skipped" in capsys.readouterr().out
@@ -863,8 +864,7 @@ def test_skip_other_types_checks_the_issues_app_types(
     check = Mock(return_value=0)
     monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
-    argv = ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"]
-    assert issue.main(argv, "tbhbdev") == 0
+    assert issue.main(SKIP_WRITES, "tbhbdev") == 0
     check.assert_called_once_with(
         "o/r#1",
         json_output=False,
