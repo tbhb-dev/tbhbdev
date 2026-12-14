@@ -520,11 +520,9 @@ def test_github_title_update_refuses_when_vale_cannot_run(
 
 uses_env = pytest.mark.usefixtures("private_issue_scans")
 
-WORK_STATUS: Json = {
-    "id": "F_WS",
-    "name": "Work status",
-    "options": [{"id": status, "name": status} for status in issues.OPEN_WORK_STATUSES],
-}
+PLANNING_STATUSES: list[Json] = [
+    {"id": f"PS_{name}", "name": name} for name in issues.OPEN_WORK_STATUSES
+]
 
 API = "https://api.github.com/repos/example/demo/issues"
 # number: (type, parent, state, Work status, Readiness)
@@ -553,7 +551,6 @@ class TreeClient:
     )
     moves: list[tuple[int, str]] = field(default_factory=list)
     comments: list[int] = field(default_factory=list)
-    project_status: dict[int, str] = field(default_factory=dict)
 
     def _issue(self, number: int) -> Json:
         kind, parent, state, _, _ = self.tree[number]
@@ -586,38 +583,20 @@ class TreeClient:
         return {"id": 900, **self._issue(number)}
 
     def graphql(self, query: str, variables: Json) -> Json:
-        if "issueFields(" in query:
-            return {"data": {"organization": {"issueFields": {"nodes": [WORK_STATUS]}}}}
+        if "planningStatuses(" in query:
+            nodes = {"nodes": PLANNING_STATUSES}
+            return {"data": {"organization": {"planningStatuses": nodes}}}
         if "issueFieldValues(" in query:
-            _, _, _, work, ready = self.tree[cast("int", variables["number"])]
-            nodes = [
-                {"selected": ready, "field": {"name": "Readiness"}},
-                {"selected": work, "field": {"name": "Work status"}},
-            ]
+            ready = self.tree[cast("int", variables["number"])][4]
+            nodes = [{"selected": ready, "field": {"name": "Readiness"}}]
             issue = {"issueFieldValues": {"nodes": nodes}}
             return {"data": {"repository": {"issue": issue}}}
-        if "updateProjectV2ItemFieldValue" in query:
-            number = int(cast("str", variables["item"])[1:])
-            self.project_status[number] = cast(
-                "str", cast("Json", variables["value"])["singleSelectOptionId"]
-            )
-            return {}
+        if "setIssueStatus(" not in query:
+            work = self.tree[cast("int", variables["number"])][3]
+            issue = {"status": {"id": f"PS_{work}", "name": work}}
+            return {"data": {"repository": {"issue": issue}}}
         number = int(cast("str", variables["issue"])[1:])
-        if "projectItems(" in query:
-            project = {
-                "id": "P",
-                "title": "Work",
-                "owner": {"login": "example"},
-                "field": WORK_STATUS,
-            }
-            item = {
-                "id": f"P{number}",
-                "project": project,
-                "fieldValueByName": {"name": self.project_status.get(number)},
-            }
-            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
-        entry = cast("list[Json]", variables["fields"])[0]
-        status = cast("str", entry["singleSelectOptionId"])
+        status = cast("str", variables["status"]).removeprefix("PS_")
         self.moves.append((number, status))
         kind, parent, state, _, ready = self.tree[number]
         self.tree[number] = (kind, parent, state, status, ready)
@@ -643,7 +622,6 @@ def test_starting_or_closing_a_sub_issue_rolls_up_ready_ancestors(how: str) -> N
     _start_task(client, how)
     expected = [(4, "In progress")] if how == "move" else []
     assert client.moves == [*expected, (2, "In progress"), (1, "In progress")]
-    assert client.project_status == dict(client.moves)
     assert client.comments[-2:] == [2, 1]
 
 

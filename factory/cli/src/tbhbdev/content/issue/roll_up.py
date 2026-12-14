@@ -3,6 +3,7 @@
 import re
 from typing import cast
 
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue import transitions as issue_transitions
 from tbhbdev.content.issue.link_checks import _issue_type
 from tbhbdev.content.issue.transitions import (
@@ -31,10 +32,11 @@ def _roll_up(
     target: Target, ref: IssueRef, issue: Json, values: dict[str, str]
 ) -> bool:
     """Move a Ready Epic or Initiative to In progress; report whether it moved."""
-    ready = values.get("Readiness") == "Ready" and values.get("Work status") == "Todo"
-    if _issue_type(issue) not in _ROLL_UP_TYPES or not ready:
-        return False
     api, check_text, caller = target
+    if _issue_type(issue) not in _ROLL_UP_TYPES or values.get("Readiness") != "Ready":
+        return False
+    if native_status.read_status(api, ref) != "Todo":
+        return False
     ctx = TransitionContext(client=api, caller=caller)
     reason = "An issue under this one started or closed."
     issue_transitions.move_issue(ref, "In progress", reason, (api, check_text), ctx=ctx)
@@ -78,10 +80,11 @@ def _repair(target: Target, ref: IssueRef, moved: list[str]) -> bool:
     issue = api.rest("GET", ref.path)
     closed = issue.get("state") == "closed"
     values = dict[str, str]() if closed else _read_field_values(api, ref)
+    status = None if closed else native_status.read_status(api, ref)
     below = [_repair(target, child, moved) for child in sub_issues(api, ref)]
     if any(below) and _roll_up(target, ref, issue, values):
         moved.append(ref.issue_id)
-    return closed or values.get("Work status") in _STARTED_STATUSES or any(below)
+    return closed or status in _STARTED_STATUSES or any(below)
 
 
 def repair_roll_up(

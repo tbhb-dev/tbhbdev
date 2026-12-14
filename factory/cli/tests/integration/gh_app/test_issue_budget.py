@@ -126,43 +126,24 @@ def _field_values(status: str) -> object:
     return {"repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}}
 
 
-def _project_items(status: str) -> object:
-    item = {
-        "id": "ITEM",
-        "project": {
-            "id": "PROJECT",
-            "title": "Work",
-            "owner": {"login": ISSUE.owner},
-            "field": {
-                "id": "STATUS",
-                "options": [{"id": "review", "name": "In review"}],
-            },
-        },
-        "fieldValueByName": {"name": status},
-    }
-    return {"node": {"projectItems": {"nodes": [item]}}}
+def _native_status(status: str) -> object:
+    return {"data": {"repository": {"issue": {"status": {"name": status}}}}}
 
 
 def _transition_calls() -> list[tuple[list[object], object]]:
-    field = {
-        "id": "WORK",
-        "name": "Work status",
-        "options": [{"id": "review", "name": "In review"}],
-    }
+    statuses = {"nodes": [{"id": "review", "name": "In review"}]}
     repo = {"full_name": "example/demo", "visibility": "private"}
     return [
         ([f"GET {ISSUE.path}"], _issue(ISSUE)),
         (
-            ["POST graphql", "issueFields("],
-            {"data": {"organization": {"issueFields": {"nodes": [field]}}}},
+            ["POST graphql", "planningStatuses("],
+            {"data": {"organization": {"planningStatuses": statuses}}},
         ),
         (["POST graphql", "issueFieldValues("], {"data": _field_values("Todo")}),
-        (["POST graphql", "projectItems("], {"data": _project_items("Todo")}),
+        (["POST graphql", "{ status {"], _native_status("Todo")),
         (["GET /repos/example/demo"], repo),
-        (["POST graphql", "setIssueFieldValue("], {"data": {}}),
-        (["POST graphql", "updateProjectV2ItemFieldValue("], {"data": {}}),
-        (["POST graphql", "issueFieldValues("], {"data": _field_values("In review")}),
-        (["POST graphql", "projectItems("], {"data": _project_items("In review")}),
+        (["POST graphql", "setIssueStatus("], {"data": {}}),
+        (["POST graphql", "{ status {"], _native_status("In review")),
         (["GET /repos/example/demo"], repo),
         ([f"POST {ISSUE.path}/comments"], {"id": 42}),
     ]

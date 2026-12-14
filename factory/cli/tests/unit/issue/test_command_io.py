@@ -122,86 +122,33 @@ class TransitionGitHub:
     def __init__(self, status: str, failure: str) -> None:
         self.status = status
         self.failure = failure
-        self.stored_status = {"org": "Before", "project": "Before"}
-        self.writes: list[str] = []
-        self.field = {
-            "id": "F1",
-            "name": "Work status",
-            "options": [{"name": status, "id": status}],
-        }
+        self.stored_status = "Before"
+        self.writes = 0
 
     def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
-        if "issueFields(" in query:
-            return {"data": {"organization": {"issueFields": {"nodes": [self.field]}}}}
+        if "planningStatuses(" in query:
+            nodes = {"nodes": [{"id": f"PS_{self.status}", "name": self.status}]}
+            return {"data": {"organization": {"planningStatuses": nodes}}}
         if "issueFieldValues(" in query:
-            nodes = [
-                {"selected": "Ready", "field": {"name": "Readiness"}},
-                {
-                    "selected": self.stored_status["org"],
-                    "field": {"name": "Work status"},
-                },
-            ]
-            return {
-                "data": {
-                    "repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}
-                }
-            }
-        if "projectItems(" in query:
-            page = self._project_page(variables["cursor"])
-            return {"data": {"node": {"projectItems": page}}}
-        if "setIssueFieldValue" in query:
-            assert variables == {
-                "issue": "I1",
-                "fields": [{"fieldId": "F1", "singleSelectOptionId": self.status}],
-            }
-            self._write("org")
-        else:
-            assert "updateProjectV2ItemFieldValue" in query
-            assert variables == {
-                "project": "P1",
-                "item": "ITEM",
-                "field": "F2",
-                "value": {"singleSelectOptionId": self.status},
-            }
-            self._write("project")
-            if self.failure == "lost reply":
-                raise TimeoutError(self.failure)
+            nodes = [{"selected": "Ready", "field": {"name": "Readiness"}}]
+            issue = {"issueFieldValues": {"nodes": nodes}}
+            return {"data": {"repository": {"issue": issue}}}
+        if "setIssueStatus(" not in query:
+            issue = {"status": {"id": "PS", "name": self.stored_status}}
+            return {"data": {"repository": {"issue": issue}}}
+        assert variables == {"issue": "I1", "status": f"PS_{self.status}"}
+        self.writes += 1
+        if self.failure != "stale read-back" or self.writes == 2:
+            self.stored_status = self.status
+        if self.failure == "lost reply":
+            raise TimeoutError(self.failure)
         return {}
-
-    def _project_page(self, cursor: object) -> dict[str, object]:
-        if cursor is None:
-            return {
-                "nodes": [None],
-                "pageInfo": {"hasNextPage": True, "endCursor": "next"},
-            }
-        assert cursor == "next"
-        login = "other" if self.failure == "missing project" else "example"
-        return {
-            "nodes": [
-                {
-                    "id": "ITEM",
-                    "project": {
-                        "id": "P1",
-                        "title": "Work",
-                        "field": {**self.field, "id": "F2"},
-                        "owner": {"login": login},
-                    },
-                    "fieldValueByName": {"name": self.stored_status["project"]},
-                }
-            ]
-        }
-
-    def _write(self, destination: str) -> None:
-        self.writes.append(destination)
-        stale = self.failure == f"stale {destination} read-back"
-        if not stale or self.writes.count(destination) == 2:
-            self.stored_status[destination] = self.status
 
 
 @pytest.fixture
 def transition_github(
     status: str, failure: str, mocker: MockerFixture
-) -> tuple[MockType, dict[str, str], list[str], list[str]]:
+) -> tuple[MockType, TransitionGitHub, list[str]]:
     api = mocker.patch(
         "tbhbdev.content.issues.GitHubClient", autospec=True
     ).return_value
@@ -223,7 +170,7 @@ def transition_github(
     github = TransitionGitHub(status, failure)
     api.rest.side_effect = rest
     api.graphql.side_effect = github.graphql
-    return api, github.stored_status, github.writes, rest_methods
+    return api, github, rest_methods
 
 
 TRANSITION = [
@@ -246,24 +193,23 @@ TRANSITION = [
         ("In progress", ""),
         ("In review", ""),
         ("In review", "lost reply"),
-        ("In review", "stale project read-back"),
-        ("In review", "stale org read-back"),
+        ("In review", "stale read-back"),
     ],
 )
 def test_transition_previews_and_returns_a_durable_receipt(
     status: str,
     failure: str,
-    transition_github: tuple[MockType, dict[str, str], list[str], list[str]],
+    transition_github: tuple[MockType, TransitionGitHub, list[str]],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    api, stored_status, writes, rest_methods = transition_github
+    api, github, rest_methods = transition_github
     assert cli.main([*TRANSITION, "--status", "Done"]) == 64
     capsys.readouterr()
     argv = [*TRANSITION, "--status", status]
     assert cli.main([*argv, "--dry-run"]) == 0
     assert json.loads(capsys.readouterr().out)["dry_run"] is True
     assert IssueJournal().receipt("req") is None
-    assert stored_status == {"org": "Before", "project": "Before"}
+    assert github.stored_status == "Before"
     assert set(rest_methods) == {"GET"}
 
     if failure:
@@ -275,12 +221,8 @@ def test_transition_previews_and_returns_a_durable_receipt(
         assert set(rest_methods) == {"GET"}
 
     assert cli.main(argv) == 0
-    assert stored_status == {"org": status, "project": status}
-    extra_writes = {
-        "stale project read-back": ["project"],
-        "stale org read-back": ["org"],
-    }
-    assert writes == ["org", "project", *extra_writes.get(failure, [])]
+    assert github.stored_status == status
+    assert github.writes == (2 if failure == "stale read-back" else 1)
     result = json.loads(capsys.readouterr().out)
     receipt = result["receipt"]
     stored = IssueJournal().receipt("req")
@@ -296,21 +238,6 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert json.loads(capsys.readouterr().out) == result
     api.graphql.assert_not_called()
     assert rest_methods == (["GET"] if status == "In progress" else [])
-
-
-@pytest.mark.usefixtures("private_issue_scans")
-@pytest.mark.parametrize(("status", "failure"), [("In review", "missing project")])
-def test_transition_requires_membership_in_the_owners_project(
-    status: str,
-    transition_github: tuple[MockType, dict[str, str], list[str], list[str]],
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _, _, writes, rest_methods = transition_github
-    assert cli.main([*TRANSITION, "--status", status]) == 1
-    assert "is not on its organization's Work project" in capsys.readouterr().err
-    assert not writes
-    assert set(rest_methods) == {"GET"}
-    assert IssueJournal().receipt("req") is None
 
 
 @pytest.mark.usefixtures("private_issue_scans")
