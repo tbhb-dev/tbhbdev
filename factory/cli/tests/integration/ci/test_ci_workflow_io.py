@@ -737,3 +737,137 @@ def test_ci_has_no_ruff_format_job() -> None:
     workflow = workflow_jobs()
     assert "ruff-format" not in workflow
     assert "ruff-format" not in as_list(mapping(workflow["conclusion"])["needs"])
+
+
+def test_live_private_issues_have_no_workflow_of_their_own() -> None:
+    names = {path.name for path in (WORKSPACE / ".github/workflows").glob("*.yml")}
+    assert "live-private-issues.yml" not in names
+
+
+def test_ci_runs_the_live_issue_tests_in_bazel_without_fork_secrets() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    live = next(
+        step for step in steps if step.get("name") == "Run the live private-issue tests"
+    )
+    condition = " ".join(
+        str(step.get("if", "")) for step in steps if "live-" in str(step.get("id", ""))
+    )
+    assert "head.repo.full_name == github.repository" in condition
+    script = str(live["run"])
+    assert "test_issue_creation_live" in script
+    for name in (
+        "GH_TOKEN",
+        "TBHBDEV_LIVE_ISSUES_BOT",
+        "TBHBDEV_LIVE_REQUESTS_BOT",
+        "TBHBDEV_LIVE_ISSUES_WRITE_TOKEN",
+        "TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN",
+    ):
+        assert f"--test_env={name}" in script
+    assert "AWREL" not in script
+
+
+def test_ci_gives_the_live_issue_test_writable_data_and_pinned_vale() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    install = next(
+        step for step in steps if step.get("name") == "Install the pinned Vale"
+    )
+    assert mapping(install["with"])["install_args"] == "vale"
+    live = next(
+        step for step in steps if step.get("name") == "Run the live private-issue tests"
+    )
+    script = str(live["run"])
+    assert '--sandbox_writable_path="$XDG_DATA_HOME"' in script
+    assert "--test_env=MISE_DATA_DIR" in script
+
+
+def test_live_issue_target_has_network_and_scan_tools() -> None:
+    build = (
+        WORKSPACE / "factory/cli/tests/integration/pull_request/BUILD.bazel"
+    ).read_text()
+    target = build.split('name = "test_issue_creation_live"', 1)[1]
+    assert 'tags = ["requires-network"]' in target
+    assert "@tbhb_rules_gitleaks//:gitleaks" in target
+    # Vale runs at its mise pin, which the resolver never takes from PATH.
+    assert "@tbhb_rules_vale//:vale" not in target
+
+
+def _live_select_step() -> dict[object, object]:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    return next(step for step in steps if step.get("id") == "live-select")
+
+
+def test_ci_selects_the_live_issue_tests_before_minting_any_token() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    ids = [str(step.get("id", "")) for step in steps]
+    assert ids.index("live-select") < ids.index("live-issues")
+    assert ids.index("live-issues") < ids.index("live-requests")
+    select = steps[ids.index("live-select")]
+    assert "head.repo.full_name == github.repository" in str(select["if"])
+    assert "steps.live-select.outputs.run" in str(steps[ids.index("live-issues")]["if"])
+    assert "steps.live-issues.outcome" in str(steps[ids.index("live-requests")]["if"])
+
+
+def test_ci_live_issue_app_requests_the_cli_write_permissions() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    mint = next(step for step in steps if step.get("id") == "live-issues")
+    permissions = {
+        key: value
+        for key, value in mapping(mint["with"]).items()
+        if isinstance(key, str) and key.startswith("permission-")
+    }
+    assert permissions == {
+        "permission-issues": "write",
+        "permission-organization-projects": "write",
+    }
+
+
+_LIVE_TARGET = "//factory/cli/tests/integration/pull_request:test_issue_creation_live"
+_APP_CREDENTIALS = {
+    "ISSUES_CLIENT_ID": "id",
+    "ISSUES_PRIVATE_KEY": "key",
+    "REQUESTS_CLIENT_ID": "id",
+    "REQUESTS_PRIVATE_KEY": "key",
+}
+
+
+def _live_select_output(
+    tmp_path: Path, targets: str, credentials: dict[str, str]
+) -> str:
+    listing = tmp_path / "targets.txt"
+    listing.write_text(targets)
+    output = tmp_path / "output.txt"
+    output.write_text("")
+    run_shell(
+        _live_select_step(),
+        TARGETS=str(listing),
+        GITHUB_OUTPUT=str(output),
+        ISSUES_CLIENT_ID=credentials.get("ISSUES_CLIENT_ID", ""),
+        ISSUES_PRIVATE_KEY=credentials.get("ISSUES_PRIVATE_KEY", ""),
+        REQUESTS_CLIENT_ID=credentials.get("REQUESTS_CLIENT_ID", ""),
+        REQUESTS_PRIVATE_KEY=credentials.get("REQUESTS_PRIVATE_KEY", ""),
+    )
+    return output.read_text()
+
+
+@pytest.mark.parametrize(
+    "targets", [f"{_LIVE_TARGET}\n", "//...\n", f"@@{_LIVE_TARGET}\n"]
+)
+def test_ci_live_selection_runs_a_selected_live_target(
+    tmp_path: Path, targets: str
+) -> None:
+    output = _live_select_output(tmp_path, targets, _APP_CREDENTIALS)
+    assert output == "run=true\n"
+
+
+def test_ci_live_selection_skips_an_unrelated_target(tmp_path: Path) -> None:
+    output = _live_select_output(tmp_path, "//:tests\n", _APP_CREDENTIALS)
+    assert output == ""
+
+
+@pytest.mark.parametrize("missing", sorted(_APP_CREDENTIALS))
+def test_ci_live_selection_skips_a_missing_app_credential(
+    tmp_path: Path, missing: str
+) -> None:
+    credentials = {k: v for k, v in _APP_CREDENTIALS.items() if k != missing}
+    output = _live_select_output(tmp_path, f"{_LIVE_TARGET}\n", credentials)
+    assert output == ""
