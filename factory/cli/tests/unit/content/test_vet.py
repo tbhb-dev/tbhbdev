@@ -422,6 +422,16 @@ def test_a_posted_plan_body_passes_the_live_check_with_or_without_its_heading() 
         assert issue_check.lint_draft(draft, "plan", SCHEMAS).refusals == ()
 
 
+def test_a_plan_with_only_relates_to_frontmatter_passes_the_live_check() -> None:
+    text = (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
+    _, body = parse_frontmatter(text)
+    posted = f"---\nrelates_to:\n  - owner/repo#12\n---\n\n{body}"
+    draft = issue_check.titled_draft("Sequence the report rollout", posted)
+    assert issue_check.lint_draft(draft, "plan", SCHEMAS).refusals != ()
+    live = issue_check.lint_draft(draft, "plan", SCHEMAS, check_metadata=False)
+    assert live.refusals == ()
+
+
 def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:
     parsed, body = parse_frontmatter(
         (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")

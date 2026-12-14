@@ -49,8 +49,14 @@ def titled_draft(title: str, body: str) -> str:
     return f"{body[:end]}# {title}\n\n{body[end:]}"
 
 
-def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
-    """Lint issue text with optional YAML frontmatter."""
+def lint_draft(
+    text: str, kind: str, schemas: Path, *, check_metadata: bool = True
+) -> vet.CheckResult:
+    """Lint issue text with optional YAML frontmatter.
+
+    Without `check_metadata`, retained frontmatter is parsed but not checked,
+    as `issue create` checks only the body.
+    """
     try:
         metadata, body = parse_frontmatter(text)
     except FrontmatterError as exc:
@@ -65,7 +71,7 @@ def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
         lines = body.rstrip().splitlines(keepends=True)
         footer_lines = len(footer.splitlines())
         body = "".join(lines[:-footer_lines]).rstrip()
-    return vet.lint(body, kind, schemas, metadata=metadata)
+    return vet.lint(body, kind, schemas, metadata=metadata if check_metadata else None)
 
 
 @dataclass(frozen=True)
@@ -300,7 +306,9 @@ def _evaluate(
     if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     body = (raw_body or "").rstrip()
-    lint = lint_draft(titled_draft(issue["title"], body), kind, schemas)
+    lint = lint_draft(
+        titled_draft(issue["title"], body), kind, schemas, check_metadata=False
+    )
     findings = [
         CheckFinding(f.code, vet.section(f), "error", f.message) for f in lint.refusals
     ]
