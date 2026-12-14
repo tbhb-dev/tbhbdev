@@ -83,12 +83,12 @@ def test_the_workflow_does_not_run_on_closed_issues() -> None:
 
 
 def _check_step_status(
-    tmp_path: Path, exit_code: int
+    tmp_path: Path, exit_code: int, output: str = ""
 ) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(parents=True)
     fake = bin_dir / "bazelisk"
-    fake.write_text(f"#!/bin/sh\nexit {exit_code}\n")
+    fake.write_text(f"#!/bin/sh\necho '{output}'\nexit {exit_code}\n")
     fake.chmod(0o755)
     env = {
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
@@ -114,7 +114,7 @@ def _check_step_status(
     )
 
 
-def test_a_failed_check_on_a_closed_issue_leaves_main_green(
+def test_a_failed_check_on_an_open_issue_leaves_main_green(
     tmp_path: Path,
 ) -> None:
     path = WORKSPACE / ".github/workflows/issue-checks.yml"
@@ -129,11 +129,17 @@ def test_a_failed_check_on_a_closed_issue_leaves_main_green(
     assert "continue-on-error" not in job
     assert "continue-on-error" not in _steps()["Check the issue"]
 
-    failed = _check_step_status(tmp_path / "fail", 1)
+    failed = _check_step_status(tmp_path / "fail", 1, "outcome: fail")
     assert failed.returncode == 0, failed.stderr
     assert "::notice::" in failed.stdout
 
 
 def test_a_check_error_still_fails_the_job(tmp_path: Path) -> None:
     assert _check_step_status(tmp_path / "error", 2).returncode == 2
+    # Bazel exits 1 on a build failure, with no outcome line from the command.
+    build = _check_step_status(tmp_path / "build", 1, "ERROR: build failed")
+    assert build.returncode == 1
+    assert "::notice::" not in build.stdout
+    # An exit 2 is an error even when the output mentions a failed outcome.
+    assert _check_step_status(tmp_path / "api", 2, "outcome: fail").returncode == 2
     assert _check_step_status(tmp_path / "pass", 0).returncode == 0
