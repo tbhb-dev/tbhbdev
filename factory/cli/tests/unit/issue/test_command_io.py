@@ -131,13 +131,9 @@ def test_transition_previews_and_returns_a_durable_receipt(
         "full_name": "example/demo",
         "id": 3,
     }
-    field = {
-        "id": "F1",
-        "name": "Work status",
-        "options": [{"name": "Backlog", "id": "B"}],
-    }
+    statuses = {"nodes": [{"name": "Backlog", "id": "B"}]}
     api.graphql.return_value = {
-        "data": {"organization": {"issueFields": {"nodes": [field]}}}
+        "data": {"organization": {"planningStatuses": statuses}}
     }
     argv = [
         "issue",
