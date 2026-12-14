@@ -4,6 +4,7 @@ import importlib.metadata
 import json
 import os
 import re
+import shlex
 import subprocess  # nosec B404
 import sys
 from dataclasses import asdict, dataclass
@@ -92,6 +93,14 @@ class _CheckError(Exception):
 
 def _fail(rule: str, section: str, message: str) -> NoReturn:
     raise _CheckError(CheckFinding(rule, section, "error", message))
+
+
+def _api_error_message(exc: Exception) -> str:
+    if isinstance(exc, subprocess.CalledProcessError):
+        command = shlex.join(exc.cmd)
+        detail = " ".join((exc.stderr or "").split()) or f"exit {exc.returncode}"
+        return f"{command}: {detail}"
+    return str(exc)
 
 
 def _emit(
@@ -360,7 +369,7 @@ def run(
     ) as exc:
         return _emit(
             "error",
-            [CheckFinding("api-error", "api", "error", str(exc))],
+            [CheckFinding("api-error", "api", "error", _api_error_message(exc))],
             json_output=json_output,
             schemas=schemas,
         )
@@ -376,7 +385,8 @@ def skip_other_type(source: str, prog: str) -> int | None:
     try:
         found = GitHubClient().rest("GET", ref.path)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
+        detail = _api_error_message(exc)
+        print(f"{prog}: cannot read the issue type: {detail}", file=sys.stderr)
         return 2
     type_name = issue_type_name(found)
     if type_name in APP_TYPES:
