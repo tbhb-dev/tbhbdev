@@ -8,10 +8,10 @@ import re
 from typing import cast
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import World, gh_object, run_main
 
 from tbhbdev.pull_request import checks as pr_checks
+from tbhbdev.testing.fixtures import pr_test_support
+from tbhbdev.testing.fixtures.pr_test_support import World, gh_object, run_main
 
 host_names = pr_test_support.host_names
 world = pr_test_support.world

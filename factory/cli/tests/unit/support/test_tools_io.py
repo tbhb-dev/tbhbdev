@@ -10,11 +10,11 @@ from pathlib import Path
 lazy from collections.abc import Callable
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import TOOL_VERSIONS, World, pin_vale
 
 from tbhbdev.support import gh_command, tools, vale
+from tbhbdev.testing.fixtures import pr_test_support
 from tbhbdev.testing.fixtures.fake_tool import write_fake
+from tbhbdev.testing.fixtures.pr_test_support import TOOL_VERSIONS, World, pin_vale
 
 draft_world = pr_test_support.draft_world
 host_names = pr_test_support.host_names

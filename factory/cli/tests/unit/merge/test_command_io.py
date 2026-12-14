@@ -14,19 +14,6 @@ from typing import cast
 lazy from collections.abc import Mapping
 
 import pytest
-from unit.merge.fake_github import (
-    APPROVED_HEAD,
-    OTHER_HEAD,
-    TARGET,
-    Tools,
-    amend,
-    commit,
-    queue_data,
-    queue_rules,
-    read_back,
-    repo_reads,
-    run_main,
-)
 
 from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
@@ -42,6 +29,19 @@ from tbhbdev.testing.builders.merge_examples import (
     RENOVATE_AUTHOR,
     RENOVATE_BODY,
     SECTIONS,
+)
+from tbhbdev.testing.fakes.merge_github import (
+    APPROVED_HEAD,
+    OTHER_HEAD,
+    TARGET,
+    Tools,
+    amend,
+    commit,
+    queue_data,
+    queue_rules,
+    read_back,
+    repo_reads,
+    run_main,
 )
 from tbhbdev.testing.files import read_jsonl
 from tbhbdev.testing.fixtures.fake_tool import pythonpath

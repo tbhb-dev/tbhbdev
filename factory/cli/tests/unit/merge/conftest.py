@@ -11,9 +11,16 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.merge.fake_github import COG, GH, GITLEAKS, Tools, amend, queue_data
 
 from tbhbdev.testing.builders.merge_examples import SECTIONS
+from tbhbdev.testing.fakes.merge_github import (
+    COG,
+    GH,
+    GITLEAKS,
+    Tools,
+    amend,
+    queue_data,
+)
 from tbhbdev.testing.fixtures.fake_tool import (
     link_git,
     write_test_hooks,

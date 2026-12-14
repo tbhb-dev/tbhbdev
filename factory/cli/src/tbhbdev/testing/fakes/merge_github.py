@@ -12,7 +12,9 @@ from typing import cast
 from tbhbdev.merge.command import main
 from tbhbdev.testing.files import read_jsonl
 
-FIXTURE = Path(__file__).parents[1] / "pull_request" / "testdata" / "passing-draft.md"
+FIXTURE = (
+    Path(__file__).parents[4] / "tests/unit/pull_request/testdata/passing-draft.md"
+)
 
 
 TARGET = "tbhb-dev/public-target"

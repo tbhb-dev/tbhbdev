@@ -9,22 +9,6 @@ import subprocess
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import (
-    OPENER,
-    POSTING,
-    PR_COMMITS_CALL,
-    ROOT,
-    TARGET,
-    World,
-    as_mock,
-    ledgers,
-    pr_page,
-    run_main,
-    seed_session,
-    view_case,
-    write_draft,
-)
 
 from tbhbdev.identity import attribution as identity_attribution
 from tbhbdev.identity import sessions
@@ -47,6 +31,22 @@ from tbhbdev.testing.builders.pr_draft_samples import (
     GEN_LINE,
     OTHER,
     H,
+)
+from tbhbdev.testing.fixtures import pr_test_support
+from tbhbdev.testing.fixtures.pr_test_support import (
+    OPENER,
+    POSTING,
+    PR_COMMITS_CALL,
+    ROOT,
+    TARGET,
+    World,
+    as_mock,
+    ledgers,
+    pr_page,
+    run_main,
+    seed_session,
+    view_case,
+    write_draft,
 )
 
 if TYPE_CHECKING:

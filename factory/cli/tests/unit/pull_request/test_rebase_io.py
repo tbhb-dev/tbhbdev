@@ -9,13 +9,6 @@ import subprocess
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import (
-    World,
-    pr_page,
-    ready_cases,
-    run_main,
-)
 
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import repository as pr_repository
@@ -28,6 +21,13 @@ from tbhbdev.testing.builders.pr_draft_samples import (
     REBASE_LINE,
     TICKED_REBASE_BODY,
     TICKED_REBASE_LINE,
+)
+from tbhbdev.testing.fixtures import pr_test_support
+from tbhbdev.testing.fixtures.pr_test_support import (
+    World,
+    pr_page,
+    ready_cases,
+    run_main,
 )
 
 if TYPE_CHECKING:

@@ -4,7 +4,6 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import command, launch, run_agent
 
 from tbhbdev import version
 from tbhbdev.agent import metadata, process_group, runfiles, transport
@@ -15,6 +14,7 @@ from tbhbdev.agent.launch import ship
 from tbhbdev.install import version_check
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, set_clock
+from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agent
 
 if TYPE_CHECKING:
     from pathlib import Path

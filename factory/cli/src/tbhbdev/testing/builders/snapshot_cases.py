@@ -1,3 +1,5 @@
+"""Issue snapshot examples for project field tests."""
+
 from typing import TYPE_CHECKING
 
 from tbhbdev.testing.fakes.snapshot_graphql import snap_issue, snap_repo, sp

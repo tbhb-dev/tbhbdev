@@ -3,13 +3,13 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import launch
 
 from tbhbdev.agent import metadata, transport
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import startup
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, PREPARE
+from tbhbdev.testing.fixtures.agent_cli_example import launch
 lazy from tbhbdev.agent import model
 
 if TYPE_CHECKING:
