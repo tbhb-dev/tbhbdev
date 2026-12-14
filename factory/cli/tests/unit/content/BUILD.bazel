@@ -165,6 +165,7 @@ cli_py_test(
     data = [
         "//factory/cli:schemas",
         "//factory/cli/src/tbhbdev/pm:schema_testdata",
+        "//factory/cli/src/tbhbdev/sm:schema_testdata",
     ],
     imports = ["../.."],
     tags = ["io"],
