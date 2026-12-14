@@ -160,24 +160,18 @@ def test_receipt_round_trip(outcome: Outcome, code: int, cause: str) -> None:
 
 
 def test_unknown_and_invalid_receipts() -> None:
-    assert (
-        receipt_fields(R("r1", ENDED, Outcome.UNKNOWN, "lost", 137))["ended_at"] is None
-    )
-    raw: dict[str, object] = {
-        "run_id": "r1",
-        "ended_at": END_S,
-        "outcome": "unknown",
-        "cause": "lost",
-    }
-    assert receipt_from_dict(raw) == R("r1", None, Outcome.UNKNOWN, "lost")
-    bad_rows: list[dict[str, object]] = [
+    fields, parse = receipt_fields, receipt_from_dict
+    assert fields(R("r1", ENDED, Outcome.UNKNOWN, "lost", 137))["ended_at"] is None
+    assert parse(
+        {"run_id": "r1", "ended_at": END_S, "outcome": "unknown", "cause": "lost"}
+    ) == R("r1", None, Outcome.UNKNOWN, "lost")
+    for bad in (
         {"run_id": "", "outcome": "success", "ended_at": END_S},
         {"run_id": "r1", "outcome": "success", "ended_at": None, "cause": "ok"},
         {"run_id": "r1", "outcome": "failure", "ended_at": END_S, "cause": None},
-    ]
-    for bad in bad_rows:
+    ):
         with pytest.raises(ValueError, match="terminal receipt requires"):
-            receipt_from_dict(bad)
+            parse(bad)
 
 
 def test_reduce_receipts_and_elapsed() -> None:
@@ -186,30 +180,20 @@ def test_reduce_receipts_and_elapsed() -> None:
     missing = R("r2", None, Outcome.UNKNOWN, "lost")
     unk = R("r2", None, Outcome.UNKNOWN, "lost", 137)
     upg = R("r2", ENDED, Outcome.FAILURE, "exit 7", 7)
-    assert (upgrades_receipt(missing, unk), upgrades_receipt(unk, missing)) == (
-        True,
-        False,
-    )
-    assert (
-        upgrades_receipt(unk, R("r2", None, Outcome.UNKNOWN, "lost", 99)),
-        upgrades_receipt(ok, unk),
-    ) == (False, False)
+    up = upgrades_receipt
+    assert (up(missing, unk), up(unk, missing), up(ok, unk)) == (True, False, False)
+    assert not up(unk, R("r2", None, Outcome.UNKNOWN, "lost", 99))
     rows = (ok, late, missing, unk, unk, upg, R("r1", None, Outcome.UNKNOWN, "x"))
     lines = "\n".join(["", *(json.dumps(receipt_fields(r)) for r in rows)])
     assert reduce_receipts(lines) == {"r1": ok, "r2": upg}
-    assert reduce_receipts(
-        "\n".join(json.dumps(receipt_fields(r)) for r in (missing, unk))
-    ) == {"r2": unk}
+    only_unk = "\n".join(json.dumps(receipt_fields(r)) for r in (missing, unk))
+    assert reduce_receipts(only_unk) == {"r2": unk}
 
-    run = Run("sample", LINUX, BUILD, T0_S, "owner")
+    run, done, legacy = (Run("sample", LINUX, BUILD, T0_S, "owner") for _ in range(3))
     assert (run.terminal_outcome, run.elapsed) == (Outcome.UNKNOWN, None)
-    run.receipt = unk
+    run.receipt, done.receipt, legacy.ended = unk, ok, (ENDED, 2)
     assert (run.terminal_outcome, run.elapsed) == (Outcome.UNKNOWN, None)
-    done = Run("sample", LINUX, BUILD, T0_S, "owner")
-    done.receipt = ok
     assert (done.terminal_outcome, done.elapsed) == (Outcome.SUCCESS, M30)
-    legacy = Run("sample", LINUX, BUILD, T0_S, "owner")
-    legacy.ended = (ENDED, 2)
     assert (legacy.terminal_outcome, legacy.elapsed) == (Outcome.FAILURE, M30)
 
 
@@ -218,8 +202,8 @@ def test_receipt_from_host_cases() -> None:
     raw = json.dumps(receipt_fields(ok))
     assert receipt_from_host("r1", raw, exit_code=0, session=False) == ok
     unk = R("r1", None, Outcome.UNKNOWN, "lost", 1)
-    assert receipt_from_host("r1", "{bad", exit_code=1, session=False) == unk
-    assert receipt_from_host("r1", "[]", exit_code=1, session=False) == unk
+    for bad_raw in ("{bad", "[]"):
+        assert receipt_from_host("r1", bad_raw, exit_code=1, session=False) == unk
     assert receipt_from_host("r1", "", exit_code=None, session=True) is None
     lost = R("r1", None, Outcome.UNKNOWN, "lost", 137)
     assert receipt_from_host("r1", "", exit_code=137, session=False) == lost

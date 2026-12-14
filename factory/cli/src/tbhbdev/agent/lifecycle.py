@@ -302,17 +302,20 @@ def _print_receipt(
     run: Run, outcome: str, receipt: TerminalReceipt | None = None
 ) -> None:
     elapsed, end = run.elapsed, None if receipt is None else receipt.ended_at
-    row = {
-        "run_id": run.run_id,
-        "run": run.name,
-        "started_at": run.started,
-        "ended_at": None if end is None else end.isoformat(),
-        "outcome": outcome,
-        "cause": None if receipt is None else receipt.cause,
-        "exit_code": None if receipt is None else receipt.exit_code,
-        "elapsed_seconds": None if elapsed is None else elapsed.total_seconds(),
-    }
-    print(json.dumps(row))
+    print(
+        json.dumps(
+            {
+                "run_id": run.run_id,
+                "run": run.name,
+                "started_at": run.started,
+                "ended_at": None if end is None else end.isoformat(),
+                "outcome": outcome,
+                "cause": None if receipt is None else receipt.cause,
+                "exit_code": None if receipt is None else receipt.exit_code,
+                "elapsed_seconds": None if elapsed is None else elapsed.total_seconds(),
+            }
+        )
+    )
 
 
 def collect(settings: Settings, run: Run) -> int:

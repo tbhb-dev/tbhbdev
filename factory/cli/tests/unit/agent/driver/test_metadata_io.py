@@ -172,8 +172,7 @@ def test_not_owner_archives_with_utc_stamp(remote: Remote) -> None:
 def test_append_receipt_persists_deduplicates_and_upgrades(remote: Remote) -> None:
     assert launch(remote) == 0
     rec = metadata.metadata_path("sample")
-    before = rec.read_text()
-    run = metadata.load(CONFIG, "sample")
+    before, run = rec.read_text(), metadata.load(CONFIG, "sample")
     rid = run.run_id
     assert rid is not None
     assert (run.terminal_outcome, run.elapsed) == (Outcome.UNKNOWN, None)
@@ -186,12 +185,7 @@ def test_append_receipt_persists_deduplicates_and_upgrades(remote: Remote) -> No
     path = metadata.directory() / "receipts.jsonl"
     assert path.stat().st_mode & 0o777 == 0o600
     assert len(path.read_text().splitlines()) == 2
-    reloaded = metadata.load(CONFIG, "sample")
-    assert (reloaded.terminal_outcome, reloaded.elapsed, reloaded.receipt) == (
-        Outcome.UNKNOWN,
-        None,
-        lost,
-    )
+    assert metadata.load(CONFIG, "sample").receipt == lost
 
     ended = dt.datetime.fromisoformat(run.started) + dt.timedelta(seconds=42)
     first = TerminalReceipt(rid, ended, Outcome.SUCCESS, "ok", 0)

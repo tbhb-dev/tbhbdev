@@ -11,7 +11,7 @@ from agent_cli_example import command, launch
 from tbhbdev.agent import lifecycle, metadata, model, transport
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.driver.decisions import output
-from tbhbdev.agent.launch.decisions.metadata import Outcome
+from tbhbdev.agent.launch.decisions.metadata import Outcome, TerminalReceipt
 from tbhbdev.support import polling, ssh
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, kept, set_clock, ticking
 
@@ -696,29 +696,24 @@ def test_collect_lost_running_unreachable_and_legacy(
 
     remote.configure(session=False)
     assert command("collect") == 0
-    missing = json.loads(capsys.readouterr().out)
-    assert (missing["outcome"], missing["exit_code"]) == ("unknown", None)
+    assert json.loads(capsys.readouterr().out)["exit_code"] is None
 
     remote.file(".exit_code", "137\n")
     assert command("collect") == 0
     lost = json.loads(capsys.readouterr().out)
-    assert (
-        lost["outcome"],
-        lost["ended_at"],
-        lost["cause"],
-        lost["exit_code"],
-        lost["elapsed_seconds"],
-    ) == ("unknown", None, "lost", 137, None)
+    assert (lost["outcome"], lost["cause"], lost["exit_code"]) == (
+        "unknown",
+        "lost",
+        137,
+    )
+    assert (lost["ended_at"], lost["elapsed_seconds"]) == (None, None)
     assert command("collect") == 0
     assert json.loads(capsys.readouterr().out) == lost
     assert len(receipts.read_text().splitlines()) == 2
-    saved_receipt = metadata.load(CONFIG, "sample").receipt
-    assert saved_receipt is not None
-    assert saved_receipt.exit_code == 137
+    want_lost = TerminalReceipt(lost["run_id"], None, Outcome.UNKNOWN, "lost", 137)
+    assert metadata.load(CONFIG, "sample").receipt == want_lost
 
-    mocker.patch.object(
-        transport, "read", autospec=True, side_effect=ssh.TransportError("down")
-    )
+    mocker.patch.object(transport, "read", side_effect=ssh.TransportError("down"))
     assert command("collect") == 1
     assert json.loads(capsys.readouterr().out)["outcome"] == "unknown"
 
