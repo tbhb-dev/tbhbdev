@@ -135,7 +135,9 @@ def run_harness(
         else None
     )
     streams = (
-        stack.enter_context(run.files.path("prompt").open()),
+        stack.enter_context(
+            (run.tmpdir / "plan.prompt" if plan else run.files.path("prompt")).open()
+        ),
         events if events is not None else out,
         stack.enter_context(open_log(run.files.path("log"))),
     )
