@@ -41,7 +41,17 @@ def _build_parser(prog: str) -> _Parser:
         "--section", action="append", type=_pair, default=[], metavar="NAME=TEXT"
     )
     parser.add_argument(
-        "--field", action="append", type=_pair, default=[], metavar="NAME=VALUE"
+        "--clear-preamble",
+        action="store_true",
+        help="Remove text preceding the first section.",
+    )
+    parser.add_argument(
+        "--field",
+        action="append",
+        type=_pair,
+        default=[],
+        metavar="NAME=VALUE",
+        help="Set an organization field; repeat for more.",
     )
     parser.add_argument("--clear-field", action="append", default=[], metavar="NAME")
     parser.add_argument("--if-version", type=int)
@@ -60,6 +70,7 @@ def _parse(argv: list[str], prog: str) -> tuple[IssueRef, IssueEdit, bool]:
         labels=args.label,
         assignees=args.assignee,
         sections=dict(args.section) or None,
+        clear_preamble=args.clear_preamble,
         fields=dict(args.field) or None,
         clear_fields=args.clear_field,
         expected_version=args.if_version,

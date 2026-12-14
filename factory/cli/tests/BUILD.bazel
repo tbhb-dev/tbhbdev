@@ -240,6 +240,7 @@ filegroup(
         "//factory/cli/tests/unit/support:package_files",
         "//factory/cli/tests/unit/testing:package_files",
         "//factory/cli/tests/unit/testing/plugins:package_files",
+        "//factory/cli/tests/unit/webhook_relay:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )

@@ -24,4 +24,9 @@ A window of 0 and a closed pull request go out at once and send the key's open b
 `Cursor` never passes the first event of an open batch. Callers pass the time in, so tests use a fake clock.
 The NATS consumer, the tools, the `awrel` import and `check_delivery` follow in a later change.
 
+`internal/github` holds the GitHub subscription store, filter validation, durable consumer naming, and generic payload compaction for the `github` toolset.
+`Store.Subscribe` and `Store.Unsubscribe` manage per-session filters on event, action, repository, conclusion, name, and workflow path.
+`Compact` drops URL and metadata fields while reducing user and repository objects. It trims strings past 2 KiB on a character boundary.
+The JetStream consumer, MCP tools, per-event keep-lists, and embedded JetStream test follow in a later change.
+
 Licensed under the [Apache License 2.0](../../LICENSE).

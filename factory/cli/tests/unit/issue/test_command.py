@@ -538,3 +538,22 @@ def test_work_note_needs_a_qualified_reference(
         cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
     )
     assert "GitHub writes require owner/repo#N" in capsys.readouterr().err
+
+
+def test_work_note_resolves_a_hash_reference_against_repo(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add = mocker.patch(
+        "tbhbdev.issue.command.content.add_comment", autospec=True, return_value={}
+    )
+    argv = ["issue", "comment", "#7", "--repo", "example/repo", "--body", "Note"]
+    assert cli.main(argv) == 0
+    assert add.call_args.args[0].issue_id == "example/repo#7"
+    assert capsys.readouterr().out == "{}\n"
+
+
+def test_work_note_refuses_a_hash_reference_without_repo(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["issue", "comment", "#7", "--body", "Note"]) == 64
+    assert "GitHub writes require owner/repo#N" in capsys.readouterr().err

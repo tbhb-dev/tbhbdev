@@ -615,6 +615,7 @@ class _EditIssueClient:
     def __init__(self, issue_data: JSON) -> None:
         self.patched = False
         self.issue = issue_data
+        self.mutations: list[JSON] = []
 
     def rest(self, method: str, path: str, payload: JSON | None = None) -> JSON:
         if method == "GET":
@@ -629,14 +630,33 @@ class _EditIssueClient:
             self.issue["version"] = version + 1
         return dict(self.issue)
 
-    def graphql(self, *_args: object, **_kwargs: object) -> JSON:
+    def graphql(self, query: str, variables: JSON) -> JSON:
+        if "issueFields(" in query:
+            opts = [
+                {"id": "O_PLANNED", "name": "Planned"},
+                {"id": "O_UNPLANNED", "name": "Unplanned"},
+            ]
+            wt = {
+                "id": "F_WORK",
+                "name": "Work type",
+                "dataType": "SINGLE_SELECT",
+                "visibility": "RESTRICTED",
+                "options": opts,
+            }
+            return {"data": {"organization": {"issueFields": {"nodes": [wt]}}}}
+        if "setIssueFieldValue(" in query:
+            self.mutations.append(variables)
+            iid = variables["issue"]
+            return {"data": {"setIssueFieldValue": {"issue": {"id": iid}}}}
         return {}
 
 
 def _legacy_defect() -> JSON:
     return {
         "number": 12,
+        "node_id": "ISSUE_12",
         "title": "Legacy defect",
+        "type": {"name": "Defect"},
         "body": (
             "## Outcome\n\nOld.\n\n"
             '```json tbhbdev-record\n{"version": 1, '
@@ -660,15 +680,16 @@ def test_edit_issue_field_only_skips_prose_check(
         return_value=[(1, "project.Rule: Avoid it.")],
     )
     dry = edit_issue(
-        ref, IssueEdit(fields={"Work status": "Todo"}), client=client, dry_run=True
+        ref, IssueEdit(fields={"Work type": "Planned"}), client=client, dry_run=True
     )
-    assert dry["changed_keys"] == ["body"]
-    assert '"Work status": "Todo"' in str(cast("JSON", dry["payload"])["body"])
+    assert dry["changed_keys"] == ["org_fields"]
+    assert dry["payload"] == {}
     vale.assert_not_called()
 
-    res = edit_issue(ref, IssueEdit(fields={"Work status": "Todo"}), client=client)
-    assert res["changed_keys"] == ["body"]
-    assert client.patched
+    res = edit_issue(ref, IssueEdit(fields={"Work type": "Planned"}), client=client)
+    assert res["changed_keys"] == ["org_fields"]
+    assert not client.patched
+    assert len(client.mutations) == 1
     vale.assert_not_called()
 
     cleared = edit_issue(
@@ -679,9 +700,9 @@ def test_edit_issue_field_only_skips_prose_check(
 
     vale.side_effect = FileNotFoundError
     outside_repo = edit_issue(
-        ref, IssueEdit(fields={"Work status": "Done"}), client=client, dry_run=True
+        ref, IssueEdit(fields={"Work type": "Unplanned"}), client=client, dry_run=True
     )
-    assert outside_repo["changed_keys"] == ["body"]
+    assert outside_repo["changed_keys"] == ["org_fields"]
     vale.assert_not_called()
 
 
@@ -712,11 +733,80 @@ def test_edit_issue_body_edit_runs_prose_check(
         edit_issue(
             ref,
             IssueEdit(
-                sections={"Outcome": "Bad; prose."}, fields={"Work status": "Todo"}
+                sections={"Outcome": "Bad; prose."}, fields={"Work type": "Planned"}
             ),
             client=client,
         )
     assert not client.patched
+    assert not client.mutations
+
+
+def test_patch_sections_clears_preamble() -> None:
+    prose = (
+        "# Heading\n\n"
+        "Intro text.\n\n"
+        "```\n## Not a heading\n```\n\n"
+        "## Outcome\n\nDone.\n"
+    )
+    assert _patch_sections(prose, {}, clear_preamble=True) == "## Outcome\n\nDone.\n"
+    assert _patch_sections(prose, {"Outcome": "New."}, clear_preamble=True) == (
+        "## Outcome\n\nNew.\n"
+    )
+    assert _patch_sections("# Heading only\n", {}, clear_preamble=True) == ""
+    no_preamble = "## Outcome\n\nDone."
+    assert _patch_sections(no_preamble, {}, clear_preamble=True) == no_preamble
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_edit_issue_clear_preamble_passes_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
+    ref = IssueRef("example", "demo", 7)
+    prose = (
+        "# Extra heading\n\n"
+        "## Outcome\n\n"
+        "Build configuration stays current across targets.\n\n"
+        "## Verification\n\n"
+        "- V1: Run `bazelisk test //factory/cli/...` and confirm it passes.\n"
+    )
+    chore: JSON = {
+        "number": 7,
+        "title": "Update build configuration",
+        "type": {"name": "Chore"},
+        "labels": [{"name": "area:cli"}],
+        "assignees": [],
+        "version": 1,
+        "body": (
+            f"{prose}\n"
+            '```json tbhbdev-record\n{"version": 1, '
+            '"values": {"Priority": "P1"}}\n```\n'
+        ),
+    }
+    before = vet.lint(f"# {chore['title']}\n\n{chore['body']}", "chore")
+    assert [(vet.section(r), r.message) for r in before.refusals] == [
+        ("preamble", "field not allowed")
+    ]
+
+    client = _EditIssueClient(chore)
+    res = edit_issue(ref, IssueEdit(clear_preamble=True), client=client)
+    assert res["changed_keys"] == ["body"]
+    assert client.patched
+    assert "# Extra heading" not in str(client.issue["body"])
+    assert '"Priority": "P1"' in str(client.issue["body"])
+
+    after = vet.lint(f"# {chore['title']}\n\n{client.issue['body']}", "chore")
+    assert after.refusals == ()
+    assert (
+        edit_issue(ref, IssueEdit(clear_preamble=True), client=client)["changed_keys"]
+        == []
+    )
+
+    plain_client = _EditIssueClient({**chore, "body": prose})
+    plain_res = edit_issue(ref, IssueEdit(clear_preamble=True), client=plain_client)
+    assert plain_res["changed_keys"] == ["body"]
+    assert "# Extra heading" not in str(plain_client.issue["body"])
+    assert plain_client.issue["body"] == prose.removeprefix("# Extra heading\n\n")
 
 
 def test_lint_ignores_trailing_issue_record_comments() -> None:
