@@ -182,9 +182,10 @@ def _receipt(capsys: pytest.CaptureFixture[str]) -> Json:
 
 @pytest.fixture
 def feature_args(
-    create_args: list[str], github: FakeGitHub, tmp_path: Path
+    create_args: list[str],
+    github: FakeGitHub,  # noqa: ARG001 - patches the client before the create runs
+    tmp_path: Path,
 ) -> list[str]:
-    del github
     (tmp_path / "body.md").write_text(
         "criteria:\n- Reports reach readers\n- Readers can check delivery times\n"
         "verification:\n- Check the delivery timestamp\n",
@@ -219,7 +220,7 @@ def test_create_preserves_template_and_reads_back_org_fields(
     (tmp_path / "body.md").write_text(body, encoding="utf-8")
     args = [*create_args[:-3], "--repo", repository]
     expected = {"Readiness": "Draft", "Priority": "Low"}
-    status = "Backlog"
+    status = "Todo" if explicit_fields else "Backlog"
     if explicit_fields:
         args += [
             "--status",
@@ -230,7 +231,6 @@ def test_create_preserves_template_and_reads_back_org_fields(
             "Readiness=Ready",
         ]
         expected = {"Priority": "High", "Readiness": "Ready"}
-        status = "Todo"
     assert issue_creation.main(args, _PROG) == 0
     assert capsys.readouterr().out == f"https://github.com/{repository}/issues/7\n7\n"
     stored = github.rest("GET", f"/repos/{repository}/issues/7")
