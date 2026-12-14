@@ -30,6 +30,11 @@ filegroup(
     visibility = ["//ops:__pkg__"],
 )
 
+exports_files(
+    ["molecule/image/Dockerfile"],
+    visibility = ["//ops/packages/tbhbops/tests:__pkg__"],
+)
+
 exports_files([
     "playbooks/registry-proof.yml",
     "roles/nats/defaults/main.yml",
@@ -54,6 +59,8 @@ exports_files([
     "roles/registry/tasks/main.yml",
     "roles/registry/templates/registry-renew.service.j2",
     "roles/registry/templates/registry-renew.timer.j2",
+    "roles/sandbox_runtime/files/package-lock.json",
+    "roles/sandbox_runtime/files/package.json",
     "pyproject.toml",
     "requirements.lock.json",
     "requirements.yml",
