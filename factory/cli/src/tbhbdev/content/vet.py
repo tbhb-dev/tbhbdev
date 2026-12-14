@@ -273,9 +273,21 @@ def section(finding: Finding) -> str:
     return rest.partition(".")[0] if top == "blocks" else top or "draft"
 
 
-def _reversibility(metadata: JSON | None) -> object:
+# Retained values that change a body rule: (kind, value) -> CUE literal.
+_BOUND = {
+    ("change", "Irreversible"): '"Irreversible"',
+    ("problem", "Recurring"): '"Recurring"',
+    ("problem", "One-off"): '"One-off"',
+}
+
+
+def _retained(metadata: JSON | None, kind: str) -> tuple[str, object] | None:
+    """The metadata field a body-only check must keep, as (name, value)."""
+    name = {"change": "reversibility", "problem": "recurrence"}.get(kind)
     fields = metadata.get("fields") if isinstance(metadata, dict) else None
-    return fields.get("reversibility") if isinstance(fields, dict) else None
+    if name is None or not isinstance(fields, dict):
+        return None
+    return (name, fields.get(name))
 
 
 def lint(
@@ -305,10 +317,10 @@ def lint(
     else:
         variant = SCHEMAS / f"issue.{kind}.cue"
         body_schema = "_IncidentBody" if kind == "incident" else _BODY
-        if kind == "change" and _reversibility(metadata) == "Irreversible":
-            variant_type = (
-                '#Variant & {metadata: fields: reversibility: "Irreversible"}'
-            )
+        retained = _retained(metadata, kind)
+        if retained and (kind, retained[1]) in _BOUND:
+            literal = _BOUND[kind, retained[1]]
+            variant_type = f"#Variant & {{metadata: fields: {retained[0]}: {literal}}}"
             body_schema = _BODY.replace("#Variant", f"({variant_type})")
         result = check(draft, schemas, variant_schema=variant, definition=body_schema)
     return CheckResult(
