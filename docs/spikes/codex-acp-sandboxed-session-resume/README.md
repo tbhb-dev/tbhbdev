@@ -8,7 +8,7 @@ Does the Claude Code result hold for Codex through `codex-acp`: steering a stopp
 
 ## Answer
 
-Yes on Linux. Steering brings a sandboxed Codex run that stopped before pushing to commit and push through both idle and mid-turn `_session/steering` requests.
+Yes on Linux for the combined sequence: an idle `_session/steering` request started a new turn, and a subsequent mid-turn `_session/steering` request injected instructions that committed and pushed `hello.txt`. An idle-only `_session/steering` push without a follow-up mid-turn steering request is unverified.
 
 Reload after a forced stop works on Linux too. Sending `SIGKILL` to the sandbox process group during an active turn leaves persisted session state in `CODEX_HOME`. A fresh `srt` sandbox sharing that `CODEX_HOME` discovers the session via `session/list` and reloads it via `session/load` with 28 replayed updates. The reloaded session then recalls a phrase from before the forced stop (`amber-falcon-42`), commits, and pushes to the bare remote. Calling `session/resume` in a third sandbox also attaches to the same session with 0 replayed updates.
 
@@ -50,8 +50,8 @@ Switching the ACP session mode from the default `agent` (`workspace-write` sandb
 | Check | Action | Result |
 | --- | --- | --- |
 | Turn 1 | `session/prompt` creates `hello.txt` and stops before git commands | Passes (`stopReason=end_turn`, `hello.txt` untracked, remote stays at 1 commit) |
-| Idle steering | `CallExtension("_session/steering", ...)` asks to commit and push | Returns `{"outcome":"startedNewTurn"}` and starts a new turn |
-| Mid-turn steering | `CallExtension("_session/steering", ...)` while `sleep 6` runs | Returns `{"outcome":"injected"}`. Codex writes `midturn-steered.txt` and pushes `hello.txt` (`60630d3`) to `agent/spike-test` |
+| Idle steering | `CallExtension("_session/steering", ...)` asks to commit and push | Returns `{"outcome":"startedNewTurn"}` and starts a new turn; idle-only push completion is unverified |
+| Mid-turn steering | `CallExtension("_session/steering", ...)` during the active turn | Returns `{"outcome":"injected"}`. Codex writes `midturn-steered.txt` and pushes `hello.txt` (`60630d3`) to `agent/spike-test` |
 | Sign-in copy | Compare `CODEX_HOME/auth.json` before and after | Unchanged at 4441 bytes, Secure Hash Algorithm (SHA) digest `ab5cb136cecbecc9872bf7590f980914ca9f9236eeb72a11c14193ed8ed6dae8` (SHA-256) |
 
 Raw output from Turn 1, idle steering, mid-turn steering, and bare remote verification:
@@ -171,7 +171,7 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 
 ## Findings
 
-1. Sandboxed `codex-acp` sessions support both idle and mid-turn steering (`_session/steering`) to commit and push changes to a remote. Idle steering returns `{"outcome":"startedNewTurn"}` and runs asynchronously, while `session/prompt` runs synchronously.
+1. Sandboxed `codex-acp` sessions support idle `_session/steering` (returning `{"outcome":"startedNewTurn"}` and running asynchronously, whereas `session/prompt` runs synchronously) and mid-turn `_session/steering` (returning `{"outcome":"injected"}`). In the observed run, the combined sequence—idle steering followed by mid-turn steering—committed and pushed changes to the remote; an idle-only push without follow-up mid-turn steering is unverified.
 2. Persisted `CODEX_HOME` state survives `SIGKILL` of the outer `srt` sandbox process group. A fresh `srt` sandbox pointing at the same `CODEX_HOME` and workspace lists the stopped session via `session/list` and reloads full conversation memory via `session/load`. The reloaded session recalls pre-stop context, commits, and pushes.
 3. Reloading (`session/load`) and reattaching (`session/resume`) both reset the session mode to `"agent"`. Hosts enforcing outer `srt` confinement must re-apply `SetSessionMode("agent-full-access")` after reload or reattachment.
 4. `github.com/coder/acp-go-sdk` v0.20.0 covers session reload, `session/resume`, fork, list, close, delete, and mode methods, plus `CallExtension` for `_session/steering`. It lacks `quota/status` and blocks calling any non-underscore method via `CallExtension` (`quota/status`, `session/set_model`, `authentication/status`, `authentication/logout`).
@@ -179,5 +179,6 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 
 ## Left open
 
+- Idle-only `_session/steering` completion to commit and push without a subsequent mid-turn steering request.
 - A macOS peer run of the AC1 and AC2 steps inside `srt`.
 - Closed-egress runs (`network.allowedDomains` set) using the real `/usr/bin/socat` binary.
