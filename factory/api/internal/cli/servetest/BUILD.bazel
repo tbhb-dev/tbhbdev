@@ -16,6 +16,7 @@ go_test(
     tags = ["requires-network"],
     visibility = ["//factory/api:__pkg__"],
     deps = [
+        "//factory/api/internal/adapters/database",
         "//factory/api/internal/cli",
         "@com_github_fergusstrange_embedded_postgres_v2//eptest",
         "@com_github_lib_pq//:pq",

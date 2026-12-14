@@ -23,18 +23,7 @@ go_library(
 
 go_test(
     name = "database_test",
-    size = "large",
-    timeout = "long",
-    srcs = [
-        "database_test.go",
-        "receipts_test.go",
-    ],
-    data = ["//factory/db/internal/schema:migrations"],
-    tags = ["requires-network"],
+    srcs = ["database_test.go"],
     visibility = ["//factory/api:__pkg__"],
-    deps = [
-        ":database",
-        "@com_github_fergusstrange_embedded_postgres_v2//eptest",
-        "@com_github_lib_pq//:pq",
-    ],
+    deps = [":database"],
 )
