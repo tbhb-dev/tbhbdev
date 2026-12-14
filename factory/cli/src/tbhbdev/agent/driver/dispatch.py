@@ -56,7 +56,12 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
         run = metadata.load(settings, args.name)
     except FileNotFoundError as missing:
         return dispatch_without_record(settings, args, missing)
-    verbs = {"wait": life.wait, "kill": life.kill, "keep": keep}
+    verbs = {
+        "wait": life.wait,
+        "collect": life.collect,
+        "kill": life.kill,
+        "keep": keep,
+    }
     try:
         if args.verb == "diff" and args.patch:
             result = export_patch(run)

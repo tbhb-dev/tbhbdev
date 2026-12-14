@@ -698,6 +698,17 @@ def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
     assert end_row(run)["error_tail"] == ["x" * 300]
 
 
+def test_finish_writes_terminal_receipt(tmp_path: Path) -> None:
+    for rc, outcome, cause in ((0, "success", "ok"), (7, "failure", "exit 7")):
+        root = tmp_path / str(rc)
+        root.mkdir()
+        run = make_run(root)
+        assert host_completion.finish(run, None, None, rc) == rc
+        receipt = json.loads(run.files.path("terminal.json").read_text())
+        assert isinstance(receipt.pop("ended_at"), str)
+        assert receipt == {"outcome": outcome, "cause": cause, "exit_code": rc}
+
+
 _P, _B = ("plan", "claude-opus-4-6"), ("build", "claude-sonnet-4-6")
 _SP = {"harness": "claude", "claude_profile": "primary", "reason": "split"}
 
@@ -806,10 +817,10 @@ def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None
     if case == "stop":
         _before_stop(mocker, lambda: time.sleep(1.1))
     elif case == "version":
+        assert not host_harness.launch_version("x", deadline=-1.0)
         extra = (" time.sleep(0.5)\n", "", f"{v} ")
     elif case.startswith("cred"):
-        r, gh = tmp_path / "runs", host_harness.gh_refresh
-        s = r / "example.stop"
+        gh, s = host_harness.gh_refresh, (r := tmp_path / "runs") / "example.stop"
 
         def _s(*_a: object, **_kw: object) -> ExitStack:
             if (r / "example.plans/plan-0.md").exists():

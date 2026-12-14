@@ -10,6 +10,8 @@ const DEFAULT_FILES = [
   "ops/ansible/roles/codex_cli/defaults/main.yml",
   "ops/ansible/roles/claude_code/defaults/main.yml",
   "ops/ansible/roles/agent_reconverge/defaults/main.yml",
+  "ops/ansible/roles/codex_acp/defaults/main.yml",
+  "ops/ansible/roles/claude_agent_acp/defaults/main.yml",
 ];
 const CODEX_PLATFORMS = ["aarch64-apple-darwin", "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"];
 const CLAUDE_PLATFORMS = ["darwin-arm64", "linux-x64", "linux-arm64"];
@@ -36,6 +38,13 @@ function replaceBlockDigests(source, blockKey, digests) {
 function requireSha256(value, label) {
   if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {
     throw new Error(`Invalid sha256 digest for ${label}`);
+  }
+  return value;
+}
+
+function requireSha512Sri(value, label) {
+  if (typeof value !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(value)) {
+    throw new Error(`Invalid sha512 SRI digest for ${label}`);
   }
   return value;
 }
@@ -99,11 +108,24 @@ async function refreshMacosPython(source, { githubBase }) {
     .replace(/^(agent_reconverge_macos_python_sha256:[ \t]*).*$/m, `$1${best.sha256}`);
 }
 
+async function refreshNpmIntegrity(source, prefix, { npmRegistryBase }) {
+  const pkg = source.match(new RegExp(`^${prefix}_package:[ \\t]*"?([^"\\s]+)"?[ \\t]*$`, "m"))?.[1];
+  if (!pkg) throw new Error(`Missing ${prefix}_package`);
+  const version = source.match(new RegExp(`^${prefix}_version:[ \\t]*(\\d+\\.\\d+\\.\\d+)[ \\t]*$`, "m"))?.[1];
+  if (!version) throw new Error(`Missing ${prefix}_version`);
+  const metadata = await (await fetchOrThrow(`${npmRegistryBase}/${pkg}/${version}`)).json();
+  const integrity = requireSha512Sri(metadata.dist?.integrity, `${pkg}@${version}`);
+  const linePattern = new RegExp(`^(${prefix}_integrity:[ \\t]*(?:>-[ \\t]*\\n[ \\t]+)?)[^\\n]+`, "m");
+  if (!linePattern.test(source)) throw new Error(`Missing ${prefix}_integrity`);
+  return source.replace(linePattern, `$1${integrity}`);
+}
+
 export async function refreshFile(filePath, options = {}) {
   const bases = {
     githubApiBase: options.githubApiBase || process.env.GITHUB_API_URL || "https://api.github.com",
     claudeBase: options.claudeBase || "https://downloads.claude.ai",
     githubBase: options.githubBase || "https://github.com",
+    npmRegistryBase: options.npmRegistryBase || "https://registry.npmjs.org",
   };
   const normalized = filePath.split(path.sep).join("/");
   const source = await readFile(filePath, "utf8");
@@ -111,6 +133,8 @@ export async function refreshFile(filePath, options = {}) {
   if (normalized.endsWith("codex_cli/defaults/main.yml")) updated = await refreshCodex(source, bases);
   else if (normalized.endsWith("claude_code/defaults/main.yml")) updated = await refreshClaude(source, bases);
   else if (normalized.endsWith("agent_reconverge/defaults/main.yml")) updated = await refreshMacosPython(source, bases);
+  else if (normalized.endsWith("codex_acp/defaults/main.yml")) updated = await refreshNpmIntegrity(source, "codex_acp", bases);
+  else if (normalized.endsWith("claude_agent_acp/defaults/main.yml")) updated = await refreshNpmIntegrity(source, "claude_agent_acp", bases);
   else throw new Error(`Unsupported defaults file: ${filePath}`);
   if (updated !== source) await writeFile(filePath, updated, "utf8");
 }

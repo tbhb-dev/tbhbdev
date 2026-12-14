@@ -27,6 +27,7 @@ BRANCH = ".branch"
 PR = ".pr"
 PUBLICATION = ".publication"
 EXIT_PRODUCER = ".exit_producer"
+TERMINAL = ".terminal.json"
 REVIEW = ".review"
 BASE = ".base"
 FETCHED_BASES = ".fetched_bases"
@@ -66,6 +67,7 @@ SUFFIXES = (
     PR,
     PUBLICATION,
     EXIT_PRODUCER,
+    TERMINAL,
     REVIEW,
     BASE,
     FETCHED_BASES,

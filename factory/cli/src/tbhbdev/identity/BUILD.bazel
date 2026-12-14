@@ -31,6 +31,7 @@ cli_py_library(
         ":models",
         ":payload",
         ":records",
+        ":sessions",
         ":storage",
         "//factory/cli/src/tbhbdev/identity/antigravity:session",
         "//factory/cli/src/tbhbdev/identity/claude:hooks",
@@ -40,6 +41,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/documents:hooks",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:hook_input",
+        "//factory/cli/src/tbhbdev/support:model",
     ],
 )
 

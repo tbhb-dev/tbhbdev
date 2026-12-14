@@ -6,7 +6,7 @@ import argparse
 def parser(prog: str) -> argparse.ArgumentParser:
     command = argparse.ArgumentParser(prog=prog)
     verbs = command.add_subparsers(dest="verb", required=True)
-    for verb in ("wait", "status", "kill", "clean", "keep", "log", "diff"):
+    for verb in ("wait", "status", "collect", "kill", "clean", "keep", "log", "diff"):
         sub = verbs.add_parser(verb)
         sub.add_argument("name")
         if verb == "status":

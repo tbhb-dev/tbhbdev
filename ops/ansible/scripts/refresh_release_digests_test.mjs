@@ -44,6 +44,23 @@ agent_reconverge_macos_python_url: "https://github.com/astral-sh/python-build-st
 agent_reconverge_macos_python_sha256: ${hex("0")}
 `;
 
+const sri = (char) => `sha512-${char.repeat(86)}==`;
+
+const CODEX_ACP_FIXTURE = `---
+codex_acp_package: "@agentclientprotocol/codex-acp"
+codex_acp_version: 2.15.0
+# Comment preserved
+codex_acp_integrity: ${sri("A")}
+`;
+
+const CLAUDE_AGENT_ACP_FIXTURE = `---
+claude_agent_acp_package: "@agentclientprotocol/claude-agent-acp"
+claude_agent_acp_version: 0.118.0
+# Comment preserved
+claude_agent_acp_integrity: >-
+  ${sri("B")}
+`;
+
 async function withMockServer(handler, fn) {
   const server = http.createServer(handler);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -130,6 +147,30 @@ try {
     (_req, res) => res.end(`${hex("9")}  cpython-3.15.0+20261205-aarch64-apple-darwin-install_only.tar.gz\n`),
     (baseUrl) => assert.rejects(() => refreshFile(pythonPath, { githubBase: baseUrl })),
   );
+
+  for (const [role, pkg, version, fixture, prefix, newChar] of [
+    ["codex_acp", "@agentclientprotocol/codex-acp", "2.15.0", CODEX_ACP_FIXTURE, "codex_acp", "C"],
+    ["claude_agent_acp", "@agentclientprotocol/claude-agent-acp", "0.118.0", CLAUDE_AGENT_ACP_FIXTURE, "claude_agent_acp", "D"],
+  ]) {
+    const acpPath = path.join(workdir, role, "defaults", "main.yml");
+    await mkdir(path.dirname(acpPath), { recursive: true });
+    await writeFile(acpPath, fixture, "utf8");
+    await withMockServer(
+      (req, res) => {
+        assert.equal(req.url, `/${pkg}/${version}`);
+        res.end(JSON.stringify({ dist: { integrity: sri(newChar) } }));
+      },
+      (baseUrl) => refreshFile(acpPath, { npmRegistryBase: baseUrl }),
+    );
+    const acpUpdated = await readFile(acpPath, "utf8");
+    assert.ok(acpUpdated.includes("# Comment preserved"));
+    assert.ok(acpUpdated.includes(`${prefix}_integrity:`));
+    assert.ok(acpUpdated.includes(sri(newChar)));
+    await withMockServer(
+      (_req, res) => res.end(JSON.stringify({ dist: { integrity: "sha512-invalid" } })),
+      (baseUrl) => assert.rejects(() => refreshFile(acpPath, { npmRegistryBase: baseUrl })),
+    );
+  }
 
   console.log("refresh_release_digests_test: all assertions passed");
 } finally {

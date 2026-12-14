@@ -46,14 +46,16 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
-def _timeout_expired(run: Run, *, check_deadline: bool = False) -> bool:
+def _timeout_expired(run: Run, *, deadline: bool = False, skip: bool = False) -> bool:
+    if skip:
+        return False
     if run.files.path("stop").exists(follow_symlinks=False):
         raise RunInterruptedError
     if run.timeout_deadline is not None and time.monotonic() >= run.timeout_deadline:
         with suppress(OSError):
             run.files.write("log", f"harness exited {TIMEOUT_EXIT}\n")
         return True
-    if check_deadline and time.monotonic() >= run.deadline:
+    if deadline and time.monotonic() >= run.deadline:
         raise TimeoutError
     return False
 
@@ -68,6 +70,13 @@ def _phase_inputs(
     return req, paths, None, "plan.out"
 
 
+def _command(
+    run: Run, prep: Prepared, val: Policy, exe: str, plan: tuple[str, Path] | None
+) -> tuple[str, ...]:
+    args = (run, prep, val, exe)
+    return harness_command(*args, plan=plan) if plan else harness_command(*args)
+
+
 def run_harness(
     run: Run,
     prepared: Prepared,
@@ -77,7 +86,7 @@ def run_harness(
     plan: tuple[str, Path] | None = None,
 ) -> int:
     starting = time.monotonic()
-    if not preflight_only and _timeout_expired(run):
+    if _timeout_expired(run, skip=preflight_only):
         return TIMEOUT_EXIT
     active_request, paths, stop_start, out_name = _phase_inputs(run, prepared, plan)
     value, executable = preflight.resolve_harness(run, paths, install=not run.sub_runs)
@@ -97,15 +106,11 @@ def run_harness(
         )
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: active_request.model}
-        | launch_version(run.request.harness, executable, deadline=run.timeout_deadline)
+        | launch_version(executable, deadline=run.timeout_deadline)
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
-    command = (
-        harness_command(run, prepared, value, executable, plan=plan)
-        if plan
-        else harness_command(run, prepared, value, executable)
-    )
+    command = _command(run, prepared, value, executable, plan)
     if preflight_only:
         log_hook_tools(run, prepared.paths)
         run.files.write("log", f"preflight ok: {executable}\n")
@@ -134,7 +139,7 @@ def run_harness(
         events if events is not None else out,
         stack.enter_context(open_log(run.files.path("log"))),
     )
-    if _timeout_expired(run, check_deadline=True):
+    if _timeout_expired(run, deadline=True):
         return TIMEOUT_EXIT
     child, launched, rc = None, 0.0, 143
 
@@ -152,12 +157,16 @@ def run_harness(
         account = next(c for c in creds if c.account == run.request.account)
         gh = run.tmpdir / environment.GH_CONFIG_SUBDIR
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
-        if _timeout_expired(run, check_deadline=True):
-            return TIMEOUT_EXIT
+    if _timeout_expired(run, deadline=True, skip=not token):
+        return TIMEOUT_EXIT
     start = time.time_ns()
     try:
         with process_group.defer_signals():
-            _record_run(run, Path(prepared.paths.worktree))
+            _record_run(
+                run,
+                Path(prepared.paths.worktree),
+                env.get(LAUNCH_VERSION_ENV),
+            )
             child = process_group.launch_owned(
                 process_group.Launch(command, env, prepared.paths.worktree, streams),
                 started=started,
@@ -166,8 +175,8 @@ def run_harness(
         rc = wait_harness(run, child)
         return rc
     finally:
-        sig = process_group.defer_signals if plan else process_group.ignore_signals
-        stack.enter_context(sig())
+        sig = {False: process_group.ignore_signals, True: process_group.defer_signals}
+        stack.enter_context(sig[plan is not None]())
         if child is not None:
             run.waited, end = time.monotonic(), time.time_ns()
             run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
@@ -183,16 +192,10 @@ def run_harness(
                 )
 
 
-def launch_version(
-    harness: Harness, executable: str, *, deadline: float | None = None
-) -> dict[str, str]:
-    """The version of the harness binary about to launch, for its hooks.
-
-    Claude and Antigravity do not export their version to hooks, and the review
-    post needs it. Codex does export one.
-    """
+def launch_version(executable: str, *, deadline: float | None = None) -> dict[str, str]:
+    """Read the version of the harness binary about to launch for its hooks."""
     wait = 15.0 if deadline is None else min(15.0, deadline - time.monotonic())
-    if harness is Harness.CODEX or wait <= 0:
+    if wait <= 0:
         return {}
     try:
         out = subprocess.run(  # nosec B603
@@ -208,7 +211,7 @@ def launch_version(
     return {LAUNCH_VERSION_ENV: found.group()} if found else {}
 
 
-def _record_run(run: Run, workspace: Path) -> None:
+def _record_run(run: Run, workspace: Path, harness_version: str | None) -> None:
     """Make the run available for the workspace's first root session to claim."""
     state = storage.state_dir(workspace)
     if state is None:
@@ -216,10 +219,13 @@ def _record_run(run: Run, workspace: Path) -> None:
             message = "review workspace has no git identity store"
             raise Invalid(message)
         return
-    storage.write_json(
-        state / LAUNCH_FILE,
-        {"run": sha256_64(run.files.name), "started_at": utc(time.time())},
-    )
+    record: dict[str, object] = {
+        "run": sha256_64(run.files.name),
+        "started_at": utc(time.time()),
+    }
+    if harness_version:
+        record["harness_version"] = harness_version
+    storage.write_json(state / LAUNCH_FILE, record)
 
 
 def harness_command(

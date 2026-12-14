@@ -1,6 +1,7 @@
 """The run request: a table over literal fields, and the JSON round trip."""
 
 import dataclasses
+import hashlib
 import json
 
 import pytest
@@ -489,6 +490,47 @@ def test_job_kind_round_trips_and_validates() -> None:
     assert request.to_dict(parsed)["job_kind"] == "mech-fix"
     assert refused(made(BUILD, job_kind="bad value")).startswith(
         "request job_kind must match"
+    )
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (
+            CLAUDE | {"model": "claude-opus-5-5", "effort": "high"},
+            (
+                "effort=high;harness=claude-code;model=anthropic:claude-opus-5-5;"
+                "run=sha-256-64:{run};surface=exec"
+            ),
+        ),
+        (
+            BUILD | {"model": "gpt-6.2-sol", "effort": "medium"},
+            (
+                "effort=medium;harness=codex;model=openai:gpt-6.2-sol;"
+                "run=sha-256-64:{run};surface=exec"
+            ),
+        ),
+        (
+            AGY | {"model": "gemini-4-argon-high", "effort": "low"},
+            (
+                "effort=high;harness=antigravity;model=gcp.gemini:gemini-4-argon;"
+                "run=sha-256-64:{run};surface=exec"
+            ),
+        ),
+        (
+            AGY | {"model": "gemini-pro-orchestrator", "effort": "high"},
+            (
+                "harness=antigravity;model=gcp.gemini:gemini-pro-orchestrator;"
+                "run=sha-256-64:{run};surface=exec"
+            ),
+        ),
+    ],
+    ids=["claude", "codex", "agy", "agy-no-effort"],
+)
+def test_maker_trailer(data: Data, expected: str) -> None:
+    run_hash = hashlib.sha256(b"run-1").hexdigest()[:16]
+    assert request.maker_trailer(request.parse(data), "run-1") == (
+        f"Generated-by: LLM {expected.format(run=run_hash)}"
     )
 
 
