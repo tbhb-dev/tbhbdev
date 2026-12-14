@@ -7,6 +7,24 @@
 set -euo pipefail
 umask 077
 
+allow_no_complete=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+  --allow-no-complete)
+    allow_no_complete=1
+    shift
+    ;;
+  -h | --help)
+    printf 'Usage: %s [--allow-no-complete]\n' "$0"
+    exit 0
+    ;;
+  *)
+    printf 'Unknown argument: %s\n' "$1" >&2
+    exit 1
+    ;;
+  esac
+done
+
 bucket=${POSTGRES_DUMP_BUCKET:?Set the bucket}
 endpoint=${POSTGRES_DUMP_S3_ENDPOINT:?Set the S3 endpoint}
 vault=${POSTGRES_BACKUP_VAULT:-backup}
@@ -52,7 +70,12 @@ for candidate in ${prefixes}; do
 done
 if [[ -z "${latest}" ]]; then
   rm -f "${work}/COMPLETE"
-  latest=$(printf '%s\n' "${prefixes}" | head -n 1)
+  if ((allow_no_complete == 1)); then
+    latest=$(printf '%s\n' "${prefixes}" | head -n 1)
+  else
+    printf 'No complete backup found in s3://%s/dumps/ (pass --allow-no-complete for pre-rollout dumps)\n' "${bucket}" >&2
+    exit 1
+  fi
 fi
 
 aws s3 cp --endpoint-url "${endpoint}" --recursive --only-show-errors \

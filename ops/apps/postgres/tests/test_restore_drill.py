@@ -112,9 +112,13 @@ def _setup_stubs(
     return env, log, roles_capture
 
 
-def _run(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _run(env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", str(SCRIPT)], env=env, check=False, capture_output=True, text=True
+        ["bash", str(SCRIPT), *args],
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -164,11 +168,23 @@ def test_restore_drill_removes_container_when_query_fails(tmp_path: Path) -> Non
     assert "rm -fv postgres-restore-drill-" in log.read_text(encoding="utf-8")
 
 
-def test_restore_drill_restores_pre_rollout_dump_without_complete_marker(
+def test_restore_drill_fails_when_no_complete_marker_exists(
     tmp_path: Path,
 ) -> None:
     env, log, _ = _setup_stubs(tmp_path, has_complete=False)
     done = _run(env)
+    assert done.returncode == 1
+    assert "--allow-no-complete" in done.stderr
+    calls = log.read_text(encoding="utf-8")
+    assert "--recursive" not in calls
+    assert "run -d" not in calls
+
+
+def test_restore_drill_restores_pre_rollout_dump_without_complete_marker(
+    tmp_path: Path,
+) -> None:
+    env, log, _ = _setup_stubs(tmp_path, has_complete=False)
+    done = _run(env, "--allow-no-complete")
     assert done.returncode == 0, done.stderr
     assert "backup=20261212T023000Z database=factory rows=42" in done.stdout
     calls = log.read_text(encoding="utf-8")
