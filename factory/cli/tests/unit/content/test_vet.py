@@ -568,31 +568,23 @@ def test_unverified_defect_still_needs_the_failure() -> None:
 
 
 @pytest.mark.parametrize(
-    ("reproduction", "check", "path"),
+    ("status", "reproduction", "check", "path"),
     [
-        ("", REGRESSION, "blocks.reproduction"),
-        (STEPS, OPEN_CHECK, "blocks.verification"),
+        ("Ready", "", REGRESSION, "blocks.reproduction"),
+        ("Draft", "", REGRESSION, "blocks.reproduction"),
+        ("Ready", STEPS, OPEN_CHECK, "blocks.verification"),
     ],
 )
-def test_ready_defect_needs_steps_and_a_regression_test(
-    reproduction: str, check: str, path: str
+def test_verified_defect_needs_steps_and_a_regression_test(
+    status: str, reproduction: str, check: str, path: str
 ) -> None:
-    draft = defect("Ready", reproduction=reproduction, check=check)
+    draft = defect(status, reproduction=reproduction, check=check)
     result = vet.check(draft, SCHEMAS)
     assert any(item.path.startswith(path) for item in result.refusals)
 
 
 def test_ready_defect_with_steps_and_a_regression_test() -> None:
     draft = defect("Ready", reproduction=STEPS, check=REGRESSION)
-    assert vet.check(draft, SCHEMAS) == vet.CheckResult()
-
-
-@pytest.mark.parametrize("status", ["Draft", "Ready"])
-def test_verified_defect_without_reproduction_is_refused(status: str) -> None:
-    draft = defect(status, reproduction="", check=REGRESSION)
-    result = vet.check(draft, SCHEMAS)
-    assert any(item.path.startswith("blocks.reproduction") for item in result.refusals)
-    draft = defect(status, reproduction=STEPS, check=REGRESSION)
     assert vet.check(draft, SCHEMAS) == vet.CheckResult()
 
 
