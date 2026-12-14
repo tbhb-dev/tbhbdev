@@ -42,9 +42,9 @@ Comment on the tracking epic with the run name, the UTC range, and a list of the
 
 ## Review of the December 13 run
 
-The review followed `tbhbdev-2722-ci-fc04` from setup through a clean exit. The review window ran from `2026-12-13T04:35Z` to `2026-12-13T05:15Z`. The daily fleet checks covered December 12 and 13 in UTC. The run also published a pull request. [Pull request #2722](https://github.com/tbhb-dev/tbhbdev/pull/2722)
+`tbhbdev-2722-ci-fc04` exited cleanly after publishing a pull request. To include setup and exit, the review used `2026-12-13T04:35Z` through `2026-12-13T05:15Z`. Daily fleet checks covered December 12 and 13 in UTC. [Published pull request](https://github.com/tbhb-dev/tbhbdev/pull/2722)
 
-The deployed Grafana dashboard returned HTTP 404. A local copy of the dashboard from `3cf3a4b96` used live Loki and Tempo data. The Run picker was empty because its label-values query misses run IDs in Loki's structured metadata. The review supplied the run ID directly.
+Grafana returned HTTP 404 for the deployed dashboard. A local copy from `3cf3a4b96` used live Loki and Tempo data. Loki stores run IDs as structured metadata, which the Run picker's label-values query misses. Supplying the run ID let the panel review proceed.
 
 | Panel | Difference from the source |
 | --- | --- |
@@ -55,4 +55,4 @@ The deployed Grafana dashboard returned HTTP 404. A local copy of the dashboard 
 
 The end, phase, push and PR, exit code, Bazel invocation, Bazel cache totals, and Bazel wide command panels matched their sources. Tool calls, both Claude panels, and Refusals by rule had no matching events for this run.
 
-The epic comment and Defect issues are pending. The issue tool lacked credentials to post the comment, and GitHub denied access to the organization fields needed to create the Defects. [Epic #934](https://github.com/tbhb-dev/tbhbdev/issues/934)
+The epic comment and Defect issues are pending. The issue tool lacked credentials to post the comment, and GitHub denied access to the organization fields needed to create the Defects. [Tracking epic](https://github.com/tbhb-dev/tbhbdev/issues/934)
