@@ -16,6 +16,9 @@ const (
 	typeRequest  = "Request"
 )
 
+// A Decision that leaves out --verification gets this check, so older invocations keep working.
+const defaultVerification = "The chosen option is recorded on the issue and applied."
+
 // A Decision lists between minOptions and maxOptions options.
 const (
 	minOptions = 2
@@ -44,6 +47,7 @@ func (t typed) draft() ([]byte, error) {
 
 	switch t.kind {
 	case typeDecision:
+		t = t.withDecisionDefaults()
 		failures = t.decisionFailures()
 
 		fmt.Fprintf(&out, "# %s\n\n## Outcome\n\n%s\n\n", t.title, t.outcome)
@@ -66,13 +70,25 @@ func (t typed) draft() ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
+// withDecisionDefaults fills a blank --outcome with the title and a blank --verification with a standard
+// check, so a Decision filed with only the original flags still passes the schema.
+func (t typed) withDecisionDefaults() typed {
+	if strings.TrimSpace(t.outcome) == "" {
+		t.outcome = t.title
+	}
+
+	if strings.TrimSpace(t.verification) == "" {
+		t.verification = defaultVerification
+	}
+
+	return t
+}
+
 func (t typed) decisionFailures() []string {
 	failures := missing(map[string]string{
 		"--title":        t.title,
-		"--outcome":      t.outcome,
-		"--verification": t.verification,
-		"--reason":       t.reason,
-		"--undo":         t.undo,
+		"--reason": t.reason,
+		"--undo":   t.undo,
 	})
 
 	if len(t.options) < minOptions || len(t.options) > maxOptions {

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -262,6 +263,23 @@ func decisionFlags(reason string) []string {
 	}
 }
 
+// withoutFlags drops each named flag and its value.
+func withoutFlags(args []string, names ...string) []string {
+	var kept []string
+
+	for i := 0; i < len(args); i++ {
+		if slices.Contains(names, args[i]) {
+			i++
+
+			continue
+		}
+
+		kept = append(kept, args[i])
+	}
+
+	return kept
+}
+
 // TestTypedCreate checks that a Decision and a Request pass the write path's checks and reach the courier
 // with their sections, and that nothing is read from standard input.
 func TestTypedCreate(t *testing.T) {
@@ -282,6 +300,14 @@ func TestTypedCreate(t *testing.T) {
 				"## Recommendation\n\nUse the shared cache\n", "## Undo\n\nPoint", "## Decisions checked\n\n- o/r#9\n",
 			},
 			decisionFlags(reasonText),
+		},
+		{
+			"decision without outcome or verification", typeDecision,
+			[]string{
+				"## Outcome\n\nPick the cache for builds\n",
+				"## Verification\n\n- V1: The chosen option is recorded on the issue and applied.\n",
+			},
+			withoutFlags(decisionFlags(reasonText), "--outcome", "--verification"),
 		},
 		{
 			"request", typeRequest,
@@ -329,7 +355,6 @@ func TestTypedRefusals(t *testing.T) {
 	}{
 		{"one option", []string{
 			"a Decision takes two to six options, got 1", "--recommend must repeat", "--reason is required",
-			"--outcome is required", "--verification is required",
 		}, oneOption},
 		{
 			"request with options",
