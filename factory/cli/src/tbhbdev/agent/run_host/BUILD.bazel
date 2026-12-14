@@ -73,6 +73,7 @@ cli_py_library(
         ":run_usage",
         ":state",
         ":trace",
+        ":usage_slices",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:rescue",
