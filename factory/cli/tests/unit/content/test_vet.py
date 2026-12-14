@@ -715,3 +715,35 @@ def test_edit_issue_body_edit_runs_prose_check(
         )
     assert not client.patched
     assert not client.mutations
+
+
+def test_lint_ignores_trailing_issue_record_comments() -> None:
+    feature_body = (
+        f"# {TITLE}\n\n"
+        "## Outcome\n\nReaders can download CSV reports.\n\n"
+        "## Context\n\nReports need CSV export.\n\n"
+        "## Acceptance criteria\n\n"
+        "- AC1: Report downloads as CSV.\n"
+        "- AC2: Columns match the preview.\n\n"
+        "## Verification\n\n- V1: Download a report and inspect the CSV.\n"
+    )
+    defect_body = INTAKE.format(actual=ACTUAL, reproduction=STEPS, check=REGRESSION)
+    record_comments = (
+        "\n\n<!-- tbhbdev-issue-id:01a271b3-eea7-742b-ba52-d28354bb4e8f -->\n\n"
+        "<!-- tbhbdev-issue:bd0d278ab21651a50e2a7ee87da4de8d -->"
+    )
+    assert vet.lint(feature_body + record_comments, "feature").refusals == ()
+    assert vet.lint(defect_body + record_comments, "defect").refusals == ()
+
+    record_fence = (
+        "\n\n```json tbhbdev-record\n"
+        '{"version": 1, "values": {"Severity": "SEV2"}}\n'
+        "```\n"
+    )
+    assert (
+        vet.lint(defect_body + record_comments + record_fence, "defect").refusals == ()
+    )
+
+    non_record = vet.lint(f"{defect_body}\n\n<!-- hidden -->\n", "defect")
+    assert non_record.refusals
+    assert any(f.path.startswith("blocks.verification") for f in non_record.refusals)
