@@ -100,6 +100,12 @@ def _delivery(event: Json) -> Delivery | None:
     if isinstance(item, dict) and isinstance(item.get("node_id"), str):
         return Delivery(delivery_id, "work_item", item["node_id"])
     if isinstance(issue, dict) and isinstance(repo, dict):
+        # Leave Plan refreshes to a full read until its event consumer is enabled.
+        if (
+            isinstance(issue_type := issue.get("type"), dict)
+            and issue_type.get("name") == "Plan"
+        ):
+            return None
         return Delivery(delivery_id, "issue", f"{repo['full_name']}#{issue['number']}")
     return None
 

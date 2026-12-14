@@ -13,14 +13,19 @@ lazy from pathlib import Path
 import pytest
 lazy from pytest_mock import MockerFixture, MockType
 
+from tbhbdev import issue_check
 from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.issue import command as issue
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support.gh_command import GHCommandError
+from tbhbdev.testing.fixtures import issue_lifecycle as issue_fixtures
+from tbhbdev.testing.fixtures.issue_lifecycle import REPO as _REPO
+from tbhbdev.testing.fixtures.issue_lifecycle import REQUEST as _REQUEST
 lazy from tbhbdev.content.issue_client import IssueRef
 lazy from tbhbdev.support.json import Json
 
-_REPO = "tbhb-dev/tbhbdev"
-_REQUEST = "12345678-1234-4234-8234-123456789abc"
+create_args = issue_fixtures.create_args
+
 _CLIENT = "tbhbdev.pull_request.issue_creation.GitHubClient"
 _PROG = "tbhbdev issue"
 _FIELDS: dict[str, tuple[str, str, list[str]]] = {
@@ -167,39 +172,6 @@ def github(mocker: MockerFixture) -> FakeGitHub:
     fake = FakeGitHub()
     mocker.patch(_CLIENT, autospec=True, return_value=fake)
     return fake
-
-
-@pytest.fixture
-def create_args(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
-) -> list[str]:
-    monkeypatch.delenv("TBHBDEV_RUN_LOG", raising=False)
-    monkeypatch.delenv("TBHBDEV_RUN_STAMP_DIR", raising=False)
-    body = tmp_path / "body.md"
-    body.write_text("criteria:\n- Reports reach readers\n", encoding="utf-8")
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.delenv("TBHBDEV_ISSUE_WRITER", raising=False)
-    mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
-    mocker.patch.object(issue_creation.close, "trailer", autospec=True)
-    mocker.patch.object(
-        issue_creation.close.vet,
-        "lint",
-        autospec=True,
-        return_value=issue_creation.close.vet.CheckResult(),
-    )
-    return [
-        f"--repo={_REPO}",
-        "--type=Chore",
-        "--title=Send reports to readers",
-        "--body-file",
-        str(body),
-        "--label=reports",
-        "--label=delivery",
-        "--request-id",
-        _REQUEST,
-        "--json",
-    ]
 
 
 def _receipt(capsys: pytest.CaptureFixture[str]) -> Json:
@@ -740,6 +712,38 @@ def test_create_dry_run_checks_a_markdown_plan_draft(
     assert issue_creation.main(args, _PROG) == 0
     lint.assert_called_once_with("# Sequence the rollout\n", "plan")
     assert "POST /issues" not in github.calls
+
+
+def test_plan_create_check_read_and_replay_while_refresh_is_idle(
+    create_args: list[str],
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
+) -> None:
+    args, store = issue_fixtures.prepare_plan(create_args, monkeypatch, _REPO)
+    assert issue.main(["create", *args, "--label=area:reports"], "tbhbdev") == 0
+    ref = f"{_REPO}#7"
+    assert _receipt(capsys)["issue_id"] == ref
+    mocker.patch.object(issue_check, "GitHubClient", autospec=True, return_value=github)
+    assert issue.main(["check", ref, "--json"], "tbhbdev") == 0
+    assert _receipt(capsys)["outcome"] == "pass"
+
+    issue_fixtures.stub_issue_reads(mocker, github.issue, github.values["ID"])
+    list_args = ["list", "--repo", _REPO, "--type", "Plan", "--json"]
+    assert issue.main(list_args, "tbhbdev") == 0
+    assert [
+        row["address"] for row in cast("list[Json]", _receipt(capsys)["issues"])
+    ] == [ref]
+    assert issue.main(["view", ref, "--json"], "tbhbdev") == 0
+    assert cast("Json", _receipt(capsys)["issue"])["type"] == "Plan"
+
+    fetch = issue_fixtures.replay_plan_deliveries(mocker, github.issue, _REPO)
+    for _ in range(2):
+        assert issue.main(["refresh", "--repo", _REPO], "tbhbdev") == 0
+        assert _receipt(capsys) == {"cursor": 3}
+    fetch.assert_not_called()
+    assert store.list_rows("issue") == []
 
 
 @pytest.mark.usefixtures("create_args")
