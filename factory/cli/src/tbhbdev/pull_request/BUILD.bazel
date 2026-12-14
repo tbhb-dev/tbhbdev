@@ -270,6 +270,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":close",
+        ":relationship",
         "//factory/cli/src/tbhbdev:issue_check",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
@@ -498,6 +499,7 @@ cli_py_library(
         ":opened",
         ":prose",
         ":publish",
+        ":relationship",
         ":repository",
         ":tools",
         "//factory/cli/src/tbhbdev:issue_import",
@@ -524,5 +526,18 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/antigravity:session",
+    ],
+)
+
+cli_py_library(
+    name = "relationship",
+    srcs = ["relationship.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":repository",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
     ],
 )

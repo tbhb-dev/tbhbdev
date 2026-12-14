@@ -40,6 +40,7 @@ py_test(
         "tests/test_issue_certificates.py",
         "tests/test_namespaces_job.py",
         "tests/test_postgres_gate.py",
+        "tests/test_restore_drill.py",
         "tests/test_schema_job.py",
     ],
     args = [
@@ -53,6 +54,7 @@ py_test(
         "issue-certificates.py",
         "namespaces-job.sh",
         "postgres19-gate.sh",
+        "restore-drill.sh",
         "schema-job.sh",
         "serve.json",
         "tests/postgres19-ping.Dockerfile",

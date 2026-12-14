@@ -2,8 +2,9 @@
 {% set checks = {} %}
 {% for name, component in deploy_agent_components.items() %}
 {% set _ = compose.update({name: deploy_agent_dir ~ '/compose/' ~ name ~ '.yaml'}) %}
-{% if component.check is defined %}
-{% set _ = checks.update({name: component.check}) %}
+{% set check = component.check | default(deploy_agent_app_checks[component.app]) %}
+{% if check is defined %}
+{% set _ = checks.update({name: check}) %}
 {% endif %}
 {% endfor %}
 {{ {

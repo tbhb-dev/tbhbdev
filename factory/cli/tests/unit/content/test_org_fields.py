@@ -10,7 +10,6 @@ lazy from collections.abc import Callable, Mapping
 lazy from pathlib import Path
 
 import pytest
-from unit.content import snapshot_cases as sc
 
 from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client, issues
@@ -21,6 +20,7 @@ from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content.model import Refused
 from tbhbdev.content.vet import Finding
+from tbhbdev.testing.builders import snapshot_cases as sc
 from tbhbdev.testing.fakes.snapshot_graphql import SnapClient
 from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.support.json import Json

@@ -218,6 +218,12 @@ class IssueJournal:
             state.update(active_request_id=spec.request_id, pending_steps=list(steps))
             self._save(key, state)
 
+    def release(self, receipt: IssueReceipt, issue_id: str) -> None:
+        """Drop a reservation whose first write GitHub rejected."""
+        key, req = self._key("issue", issue_id), self._key("req", receipt.request_id)
+        self._save(key, {**(self._load(key) or {}), "active_request_id": None})
+        (self.root / f"{req}.json").unlink(missing_ok=True)
+
     def advance(
         self,
         receipt: IssueReceipt,

@@ -121,8 +121,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/support:vale",
         "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
+        "//factory/cli/src/tbhbdev/testing/fixtures:pr_test_support",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/pull_request:pr_test_support",
         "@cli_pip//pytest",
     ],
 )

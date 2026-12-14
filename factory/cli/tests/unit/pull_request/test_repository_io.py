@@ -6,8 +6,14 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import (
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.pull_request import attribution as pr_attribution
+from tbhbdev.pull_request import repository as pr_repository
+from tbhbdev.pull_request import size_gate
+from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.fixtures import pr_test_support
+from tbhbdev.testing.fixtures.pr_test_support import (
     TARGET,
     VISIBILITY_READ,
     World,
@@ -21,12 +27,6 @@ from unit.pull_request.pr_test_support import (
     run_main,
     write_draft,
 )
-lazy from pytest_mock import MockerFixture
-
-from tbhbdev.pull_request import attribution as pr_attribution
-from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import size_gate
-from tbhbdev.testing.builders.pr_draft_samples import BASE
 
 if TYPE_CHECKING:
     from pathlib import Path

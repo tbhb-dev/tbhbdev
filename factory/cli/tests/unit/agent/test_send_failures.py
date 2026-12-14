@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from agent_cli_example import run_agent
 
 from tbhbdev.agent import app_server, transport
 from tbhbdev.agent import settings as agent_settings
@@ -18,6 +17,7 @@ from tbhbdev.agent.metadata import save
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.builders.agent_driver import launch_arguments
+from tbhbdev.testing.fixtures.agent_cli_example import run_agent
 
 if TYPE_CHECKING:
     from pathlib import Path

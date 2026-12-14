@@ -8,7 +8,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.guard.scripts.fixtures import (
+
+from tbhbdev.guard.scripts import filesystem as guard
+from tbhbdev.guard.scripts import writes
+from tbhbdev.guard.scripts.filesystem import first_refusal
+from tbhbdev.guard.scripts.paths import TMP_ROOT, normalize
+from tbhbdev.testing.fixtures.guard_scripts import (
     PLACE,
     SHEBANG,
     bash,
@@ -17,11 +22,6 @@ from unit.guard.scripts.fixtures import (
     patch,
     tool,
 )
-
-from tbhbdev.guard.scripts import filesystem as guard
-from tbhbdev.guard.scripts import writes
-from tbhbdev.guard.scripts.filesystem import first_refusal
-from tbhbdev.guard.scripts.paths import TMP_ROOT, normalize
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -20,7 +20,7 @@ from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client as github_client
 from tbhbdev.content import issues as cw
 from tbhbdev.content.issue.journal import IssueJournal, JournalConflict
-from tbhbdev.pull_request import close, issue_creation
+from tbhbdev.pull_request import close, issue_creation, relationship
 from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.support.json import Json
 
@@ -62,7 +62,7 @@ def test_issue_relationship_reports_refusal(
     def refuse(*_args: object, **_kwargs: object) -> None:
         raise close.content.Refused(message)
 
-    monkeypatch.setitem(close.RELATIONSHIP_WRITES, "link-sub", refuse)
+    monkeypatch.setitem(relationship.RELATIONSHIP_WRITES, "link-sub", refuse)
     assert close.main(["issue", "link-sub", "example/parent#7", "example/child#9"]) == 1
     assert capsys.readouterr() == ("", f"{message}\n")
 
@@ -94,7 +94,7 @@ def test_issue_blocks_using_local_references(
     result, dry_run, code = case
     error = subprocess.CalledProcessError(code, "gh", stderr="API error\n")
     write = Mock(return_value=result, side_effect=error if code else None)
-    monkeypatch.setitem(close.RELATIONSHIP_WRITES, "block", write)
+    monkeypatch.setitem(relationship.RELATIONSHIP_WRITES, "block", write)
     argv = ["issue", "block", "#7", "--blocking", "#9"]
     assert close.main([*argv, "--dry-run"] if dry_run else argv) == code
     expected = ("{}\n" if result is not None else "", error.stderr if code else "")
@@ -132,7 +132,7 @@ def test_issue_link_matches_old_spellings(
 ) -> None:
     verb, old, new = case
     write = Mock(return_value={"id": 5} if dry_run else None)
-    monkeypatch.setitem(close.RELATIONSHIP_WRITES, verb, write)
+    monkeypatch.setitem(relationship.RELATIONSHIP_WRITES, verb, write)
     flags = ["--dry-run"] if dry_run else []
     outputs = []
     for argv in (["issue", verb, *old, *flags], ["issue", "link", *new, *flags]):

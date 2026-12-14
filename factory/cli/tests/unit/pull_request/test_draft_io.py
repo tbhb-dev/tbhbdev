@@ -4,8 +4,6 @@
 """Tests for pull request draft io."""
 
 import pytest
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import FIXTURE, World, run_main
 
 from tbhbdev.identity.commit.grammar import LINE
 from tbhbdev.pull_request import body as pr_body
@@ -13,6 +11,8 @@ from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import frontmatter
 from tbhbdev.testing import cue as cue_fixture
 from tbhbdev.testing.builders.pr_draft_samples import structure
+from tbhbdev.testing.fixtures import pr_test_support
+from tbhbdev.testing.fixtures.pr_test_support import FIXTURE, World, run_main
 
 pr_cue = cue_fixture.pr_cue
 

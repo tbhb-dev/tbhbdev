@@ -19,10 +19,8 @@ human's is refused. Either supported identity may close an issue with a reason.
 """
 
 import argparse
-import json
 import os
 import shlex
-import subprocess  # nosec B404
 import sys
 import urllib.parse
 from pathlib import Path
@@ -41,7 +39,7 @@ from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import frontmatter as pr_frontmatter
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
-from tbhbdev.pull_request import opened
+from tbhbdev.pull_request import opened, relationship
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import publish as pr_publish
 from tbhbdev.pull_request import repository as pr_repository
@@ -55,12 +53,6 @@ if TYPE_CHECKING:
 CLOSE_COMMENT_PATH = Path(".github") / "PULL_REQUEST_CLOSE_COMMENT.md"
 REASONS = {"completed": "completed", "not-planned": "not planned"}
 ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision", "Plan"}
-RELATIONSHIP_WRITES = {
-    "link-sub": content.link_sub_issue,
-    "unlink-sub": content.unlink_sub_issue,
-    "block": content.link_dependency,
-    "unblock": content.unlink_dependency,
-}
 
 
 def view(kind: str, number: int, repo: str | None = None) -> JSON:
@@ -308,13 +300,6 @@ def non_blank(text: str) -> str:
     return text
 
 
-def issue_ref(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
-    """Resolve a parsed reference against the command's default repository."""
-    repo, number = ref
-    owner, name = (repo or default_repo).split("/")
-    return content.IssueRef(owner, name, number)
-
-
 def issue_number(text: str) -> int:
     """A positive issue number, written N or #N."""
     digits = text.removeprefix("#")
@@ -401,78 +386,6 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--dry-run", action="store_true")
 
 
-def relationship_edges(
-    args: argparse.Namespace,
-) -> list[tuple[str, tuple[str, int], tuple[str, int]]]:
-    """Normalize the verb and direction of each edge a relationship command writes."""
-    verb = args.verb
-    first, second = args.first, args.second
-    if args.blocking is not None:
-        first, second = args.blocking, first
-    if verb == "link" and args.parent is not None:
-        return [("unlink-sub" if args.remove else "link-sub", args.parent, first)]
-    if verb == "link":
-        if args.duplicate_of is not None:
-            return [("duplicate", first, args.duplicate_of)]
-        verb = "unblock" if args.remove else "block"
-        return [(verb, first, blocker) for blocker in args.blockers]
-    return [(verb, first, second)]
-
-
-def write_relationship(args: argparse.Namespace) -> int:
-    """Send each relationship write to content."""
-    for verb, first, second in relationship_edges(args):
-        repo = pr_repository.origin_repository() if "" in (first[0], second[0]) else ""
-        refs = issue_ref(first, repo), issue_ref(second, repo)
-        if status := write_edge(args, verb, refs):
-            return status
-    return 0
-
-
-def write_edge(
-    args: argparse.Namespace, verb: str, refs: tuple[content.IssueRef, content.IssueRef]
-) -> int:
-    """Send one relationship write to content."""
-    first_ref, second_ref = refs
-    try:
-        if verb == "duplicate":
-            edge = content.write_duplicate(
-                first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
-            )
-            result = None
-        else:
-            result = RELATIONSHIP_WRITES[verb](
-                first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
-            )
-            edge = (
-                content.Edge.between(content.EdgeKind.PARENT, second_ref, first_ref)
-                if verb.endswith("-sub")
-                else content.Edge.between(
-                    content.EdgeKind.BLOCKER, first_ref, second_ref
-                )
-            )
-    except subprocess.CalledProcessError as exc:
-        print(exc.stderr, end="", file=sys.stderr)
-        return exc.returncode
-    except (content.Refused, RuntimeError) as exc:
-        print(exc, file=sys.stderr)
-        return 1
-    if result is not None:
-        print(json.dumps(result))
-    elif args.verb == "link":
-        print(
-            json.dumps(
-                {
-                    "issue": edge.issue.issue_id,
-                    "target": edge.target.issue_id,
-                    "forward": edge.forward,
-                    "reverse": edge.reverse,
-                }
-            )
-        )
-    return 0
-
-
 def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     """The command line."""
     parser = argparse.ArgumentParser(
@@ -502,7 +415,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
             closing.add_argument("--reason", required=True, choices=sorted(REASONS))
             closing.add_argument("--comment", type=non_blank)
             closing.add_argument("--repo", type=issue_repository, metavar="OWNER/REPO")
-            issue_link.add_arguments(one.add_parser)
+            issue_link.add_arguments(one.add_parser, non_blank)
     return parser
 
 
@@ -514,7 +427,7 @@ def main(
     """Run the close or issue write the arguments name."""
     args = build_parser(prog).parse_args(argv)
     if args.verb != "close":
-        return write_relationship(args)
+        return relationship.write_relationship(args)
     env = os.environ if env is None else env
     line = closer(env, args.worker_workflow)
     repo = getattr(args, "repo", None) or pr_repository.origin_repository()

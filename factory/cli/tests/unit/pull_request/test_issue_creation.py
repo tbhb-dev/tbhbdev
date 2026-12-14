@@ -56,7 +56,6 @@ class FakeGitHub:
         self.issue_status: str | None = None
         self.fail_set = False
         self.stale_id: str | None = None
-        self.stale_status: str | None = None
         self.work_title = "Work"
         self.work_options = ["Backlog", "Todo"]
 
@@ -107,7 +106,7 @@ class FakeGitHub:
             "projectsV2": self._work_project,
             "addProjectV2ItemById": self._add_item,
             "updateProjectV2ItemFieldValue": self._set_status,
-            'fieldValueByName(name: "Status")': self._read_status,
+            "projectItems": self._read_status,
         }
         return next(h for marker, h in handlers.items() if marker in query)(variables)
 
@@ -121,10 +120,7 @@ class FakeGitHub:
         return {}
 
     def _read_status(self, _variables: Json) -> Json:
-        item = {
-            "project": {"id": "PVT_work"},
-            "fieldValueByName": {"name": self.stale_status or self.work_status},
-        }
+        item = {"project": {"id": "PVT_work"}}
         return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
 
     def _add_item(self, _variables: Json) -> Json:
@@ -455,7 +451,7 @@ def test_create_refuses_a_markdown_body_with_an_empty_title(
 
 @pytest.mark.parametrize(
     "case",
-    [("id", "other", "ID"), ("status", "Done", "Work project Status")],
+    [("id", "other", "ID")],
 )
 def test_create_stays_pending_when_the_read_back_differs(
     create_args: list[str],
@@ -500,9 +496,10 @@ def test_resumed_create_finishes_the_pending_steps(
 def test_resumed_create_keeps_a_later_status(
     create_args: list[str], github: FakeGitHub
 ) -> None:
-    github.stale_status = "Done"
+    github.stale_id = "other"
     assert issue_creation.main(create_args, _PROG) == 1
-    github.issue_status, github.stale_status = "In progress", None
+    github.issue_status = github.work_status = "In progress"
+    github.stale_id = None
     assert issue_creation.main(create_args, _PROG) == 0
     assert github.issue_status == "In progress"
 

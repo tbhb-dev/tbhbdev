@@ -696,7 +696,7 @@ def test_work_notes_recover_a_lost_reply_and_keep_attribution(
     assert "response lost after append (request ID verify-7)" in capsys.readouterr().err
     for _ in range(2):
         assert _run_comment([*command, *evidence]) == 0
-        assert json.loads(capsys.readouterr().out) == {"id": posted[0]["id"]}
+        assert json.loads(capsys.readouterr().out)["id"] == posted[0]["id"]
     assert len(posted) == 1
     body = str(posted[0]["body"])
     assert "Work note kind: evidence" in body
@@ -707,7 +707,7 @@ def test_work_notes_recover_a_lost_reply_and_keep_attribution(
         --original-time 2026-12-05T12:00:00Z --body 'Use corrected `report.json`.'"""
     )
     assert _run_comment([*command, *correction]) == 0
-    assert json.loads(capsys.readouterr().out) == {"id": 102}
+    assert json.loads(capsys.readouterr().out)["id"] == 102
     body = str(posted[1]["body"])
     assert "issues/7#issuecomment-101" in body
     assert "Original author: <code>Riley</code>" in body

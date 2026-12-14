@@ -131,7 +131,10 @@ cli_py_library(
     srcs = ["driver_scenarios.py"],
     imports = ["../../.."],
     pyi_deps = ["@cli_pip//pytest"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
+    visibility = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
+        "//factory/cli/tests:__subpackages__",
+    ],
     deps = [
         ":agent",
         ":agent_driver",
@@ -178,7 +181,10 @@ cli_py_library(
     name = "pr_draft_samples",
     srcs = ["pr_draft_samples.py"],
     imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
+    visibility = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
+        "//factory/cli/tests:__subpackages__",
+    ],
     deps = [
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:body",
@@ -210,4 +216,16 @@ cli_py_library(
     srcs = ["repo_settings_example.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
+cli_py_library(
+    name = "snapshot_cases",
+    srcs = ["snapshot_cases.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/content/issue:snapshot",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql"],
 )

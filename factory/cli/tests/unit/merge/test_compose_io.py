@@ -6,7 +6,6 @@
 import json
 
 import pytest
-from unit.merge.fake_github import Tools, read_back
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cue_runtime
@@ -16,6 +15,7 @@ from tbhbdev.merge.compose import build_message
 from tbhbdev.merge.github import fetch
 from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.testing.builders.merge_examples import ASSIST, GEN, OPENED, SECTIONS
+from tbhbdev.testing.fakes.merge_github import Tools, read_back
 
 
 def message_of(body: str, title: str = "fix: x", number: int = 7) -> str:

@@ -39,3 +39,20 @@ Use the harness and the source events to assess an empty panel. A Codex run can 
 Open one Defect issue per panel with bad data. Include the exact panel title, the run name, the time range, what appeared, and what the source data showed. Omit hostnames, private paths, and raw logs from public issues.
 
 Comment on the tracking epic with the run name, the UTC range, and a list of the bad panels with their Defect links. State whether any panels were unavailable. If all applicable panels agreed with the source data, record that result explicitly.
+
+## Review of the December 13 run
+
+`tbhbdev-2722-ci-fc04` exited cleanly after publishing a pull request. To include setup and exit, the review used `2026-12-13T04:35Z` through `2026-12-13T05:15Z`. Daily fleet checks covered December 12 and 13 in UTC. [Published pull request](https://github.com/tbhb-dev/tbhbdev/pull/2722)
+
+Grafana returned HTTP 404 for the deployed dashboard. A local copy from `3cf3a4b96` used live Loki and Tempo data. Loki stores run IDs as structured metadata, which the Run picker's label-values query misses. Supplying the run ID let the panel review proceed.
+
+| Panel | Difference from the source |
+| --- | --- |
+| Seconds to first push | The setup bar showed 390.35 seconds, the sum across five runs that pushed. The mean was 78.07 seconds. The model and publication bars also showed sums. |
+| Lost runs by reason | The panel counted 46 clean exits under `ok`. Loki had no lost runs in the review window. |
+| Bazel cache hit share | The daily range query returned HTTP 502. The selected run's invocation rows alone contained 8,334 hits and 2,603 misses. |
+| Codex turns and tool spans | The panel showed six spans across two traces. The same TraceQL search returned 131 spans after raising the spans-per-set limit. |
+
+The end, phase, push and PR, exit code, Bazel invocation, Bazel cache totals, and Bazel wide command panels matched their sources. Tool calls, both Claude panels, and Refusals by rule had no matching events for this run.
+
+The epic comment and Defect issues are pending. The issue tool lacked credentials to post the comment, and GitHub denied access to the organization fields needed to create the Defects. [Tracking epic](https://github.com/tbhb-dev/tbhbdev/issues/934)

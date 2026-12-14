@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from unit.pull_request import pr_test_support
 lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev import cue_runtime
@@ -17,9 +16,10 @@ from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.fixtures import pr_test_support
 
 if TYPE_CHECKING:
-    from unit.pull_request.pr_test_support import World
+    from tbhbdev.testing.fixtures.pr_test_support import World
 
 
 host_names = pr_test_support.host_names

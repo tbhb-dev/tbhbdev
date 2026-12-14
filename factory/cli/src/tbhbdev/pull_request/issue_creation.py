@@ -21,7 +21,7 @@ from tbhbdev.content.issues import (
     issue_create,
     issue_journal,
 )
-from tbhbdev.pull_request import close
+from tbhbdev.pull_request import close, relationship
 from tbhbdev.support.gh_command import GHCommandError
 lazy from tbhbdev.support.json import Json
 
@@ -39,10 +39,9 @@ _WORK_QUERY = (
     'query: "Work") { nodes { id title fields(first: 50) { nodes { ... on '
     "ProjectV2SingleSelectField { id name options { id name } } } } } } } }"
 )
-_WORK_STATUS_QUERY = (
+_WORK_ITEMS_QUERY = (
     "query($issue: ID!) { node(id: $issue) { ... on Issue { projectItems(first: 20) "
-    '{ nodes { project { id } fieldValueByName(name: "Status") { ... on '
-    "ProjectV2ItemFieldSingleSelectValue { name } } } } } } }"
+    "{ nodes { project { id } } } } } }"
 )
 
 
@@ -106,19 +105,15 @@ def _verify_fields(
     ref: IssueRef,
     expected: dict[str, str],
     work: tuple[str, object],
-    status: str,
 ) -> None:
     stored = org_fields.read_org_fields(ref, client=api)
     project, issue = work
-    response = api.graphql(_WORK_STATUS_QUERY, {"issue": issue})
+    response = api.graphql(_WORK_ITEMS_QUERY, {"issue": issue})
     node = cast("Json", cast("Json", response["data"])["node"])
     items = cast("list[Json]", cast("Json", node["projectItems"])["nodes"])
-    if not any(
-        cast("Json", item["project"])["id"] == project
-        and cast("Json", item.get("fieldValueByName") or {}).get("name") == status
-        for item in items
-    ):
-        msg = "GitHub issue read-back failed for Work project Status"
+    # The status is not compared: the operator may have advanced it since the write.
+    if not any(cast("Json", item["project"])["id"] == project for item in items):
+        msg = "GitHub issue read-back failed for Work project item"
         raise content.Refused(msg)
     if mismatch := ", ".join(
         key
@@ -194,20 +189,22 @@ def _set_native_status(
 ) -> None:
     ref, node_id, status = issue
     api, _, journal = context
-    request_id = receipt["request_id"] if receipt is not None else None
+    # Managed creates with a Work project always carry a journal and a receipt.
+    request_id = cast("Json", receipt)["request_id"]
     # Journal the write so a retry keeps a status the operator set after it.
-    scope = journal.request(f"{request_id}:status") if journal else nullcontext()
+    scope = cast("issue_journal.IssueJournal", journal).request(f"{request_id}:status")
     write = issue_journal.write_request(
         (ref,), "set_status", {"status": status}, ("set_status",), lambda _: None
     )
     with scope, write as state:
-        journal_state, entry = state or (None, None)
-        if entry is not None and not entry.pending_steps:
+        journal_state, entry = cast(
+            "tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]", state
+        )
+        if not entry.pending_steps:
             return
         status_id = native_status.status_option_id(api, ref.owner, status)
         native_status.set_status(api, node_id, status_id)
-        if journal_state is not None and entry is not None:
-            journal_state.advance(entry, "set_status", ref.issue_id)
+        journal_state.advance(entry, "set_status", ref.issue_id)
 
 
 def _preview(
@@ -270,7 +267,7 @@ def _check_payload(
         *((label, "issue label") for label in args.label),
     ):
         content.check_text(api, text, what, visibility_name, repo=repo)
-    parent = close.issue_ref(args.parent, repo) if args.parent else None
+    parent = relationship.issue_ref(args.parent, repo) if args.parent else None
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
     values, status = (
@@ -289,7 +286,7 @@ def _link_blockers(
 ) -> None:
     journal = context[2]
     request_id = receipt["request_id"] if receipt is not None else None
-    blockers = [close.issue_ref(raw, args.repo) for raw in args.blocked_by]
+    blockers = [relationship.issue_ref(raw, args.repo) for raw in args.blocked_by]
     legacy = f"{request_id}:blocker"
     # The issue admits one pending journal request at a time, so an old receipt
     # for the last blocker must finish before any other blocker is written.
@@ -349,7 +346,7 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
             (ref, cast("str", current["node_id"]), status), link_context, receipt
         )
         _finish(receipt, "set_fields")
-        _verify_fields(api, ref, values, (project, current["node_id"]), status)
+        _verify_fields(api, ref, values, (project, current["node_id"]))
         _finish(receipt, "read_back")
     _link_blockers(ref, args, link_context, receipt)
 

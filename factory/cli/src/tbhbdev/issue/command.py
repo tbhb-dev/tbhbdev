@@ -22,6 +22,7 @@ from tbhbdev.issue import edit as issue_edit
 from tbhbdev.issue import help as issue_help
 from tbhbdev.issue import rehearse as issue_rehearse
 from tbhbdev.issue import title as issue_title
+from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
 lazy from tbhbdev.pull_request import close, issue_creation
@@ -208,6 +209,12 @@ def _reopen(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
     return {"dry_run": False, "issue": current, "receipt": asdict(receipt)}
 
 
+def _with_receipt(result: JSON | None, request_id: str | None) -> JSON | None:
+    if request_id and (receipt := journal.IssueJournal().receipt(request_id)):
+        return {**(result or {}), "receipt": asdict(receipt)}
+    return result
+
+
 def _run_write(args: argparse.Namespace) -> str:
     if (ref := read.resolve_ref(args.id, getattr(args, "repo", None))) is None:
         msg = "GitHub writes require owner/repo#N"
@@ -217,18 +224,17 @@ def _run_write(args: argparse.Namespace) -> str:
         original = (args.original_author, args.original_time)
         request = (args.request_id, args.if_version)
         note = content.WorkNote(args.body, args.kind, args.corrects, original, request)
-        return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
+        result = content.add_comment(ref, note, dry_run=args.dry_run)
+        return json.dumps(
+            _with_receipt(result, None if args.dry_run else args.request_id)
+        )
     if args.verb == "transition":
         args.request_id = None if args.dry_run else args.request_id or uuid4().hex
         opts = content.TransitionContext(
             request=(args.request_id, None), dry_run=args.dry_run
         )
         result = content.move_issue(ref, args.status, args.reason, ctx=opts)
-        if args.request_id and (
-            receipt := journal.IssueJournal().receipt(args.request_id)
-        ):
-            result["receipt"] = asdict(receipt)
-        return json.dumps(result)
+        return json.dumps(_with_receipt(result, args.request_id))
     if args.verb == "reopen" and not args.dry_run:
         args.request_id = args.request_id or uuid4().hex
         return json.dumps(_reopen(ref, args))
@@ -285,10 +291,22 @@ def _run_new(argv: list[str], prog: str) -> int:
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 1 if isinstance(exc, content.Refused) else 64
-    except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
+    except (
+        GHCommandError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        SubprocessError,
+    ) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
-        print(f"{prog}: {exc}{suffix}", file=sys.stderr)
+        if isinstance(exc, GHCommandError):
+            reason = f"GitHub is unreachable or refused the request: {exc}"
+            print(f"{prog}: {reason}{suffix}", file=sys.stderr)
+            print(exc.stderr, end="", file=sys.stderr)
+        else:
+            print(f"{prog}: {exc}{suffix}", file=sys.stderr)
         return 2
     print(output)
     return 0

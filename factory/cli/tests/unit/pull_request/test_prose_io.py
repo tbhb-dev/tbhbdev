@@ -12,13 +12,6 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from unit.content.test_issues import RecordingClient
 from unit.content.test_issues import scans as issue_scans
-from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import (
-    FIXTURE,
-    WORKSPACE,
-    World,
-    copy_pr_baseline,
-)
 from unit.pull_request.test_close import ENV, root, trailer_line
 from unit.pull_request.test_close import gh as close_gh
 
@@ -29,8 +22,15 @@ from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.support import vale
 from tbhbdev.testing.builders.pr_draft_samples import BASE, replace_once
+from tbhbdev.testing.fixtures import pr_test_support
 from tbhbdev.testing.fixtures.fake_tool import (
     write_fake,
+)
+from tbhbdev.testing.fixtures.pr_test_support import (
+    FIXTURE,
+    WORKSPACE,
+    World,
+    copy_pr_baseline,
 )
 
 if TYPE_CHECKING:

@@ -33,6 +33,7 @@ if TYPE_CHECKING:
         "#123",
         "other-org/example_repo.v2#456",
         "https://github.com/owner/repo/issues/789",
+        "<https://github.com/owner/repo/issues/789>",
     ],
 )
 def test_closing_keyword_with_issue_reference(keyword: str, reference: str) -> None:
@@ -48,6 +49,9 @@ def test_closing_keyword_with_issue_reference(keyword: str, reference: str) -> N
         "Issue: owner/repo#123",
         "Closed #123abc",
         "Resolve https://example.com/owner/repo/issues/123",
+        "Resolve <https://example.com/owner/repo/issues/123>",
+        "Resolve <https://github.com/owner/repo/issues/123abc>",
+        "Resolve <https://github.com/owner/repo/issues/123",
     ],
 )
 def test_other_text_is_allowed(text: str) -> None:
