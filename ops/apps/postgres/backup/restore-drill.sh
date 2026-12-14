@@ -80,23 +80,28 @@ fi
 
 mkdir -p "${work}/encrypted" "${work}/plain"
 latest=""
-for candidate in ${prefixes}; do
-  rm -f "${work}/COMPLETE"
-  if aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
-    "s3://${bucket}/dumps/${candidate}/COMPLETE" "${work}/COMPLETE" 2>/dev/null; then
-    latest="${candidate}"
-    break
+if [[ -n "${legacy_prefix}" ]]; then
+  if ! grep -Fxq "${legacy_prefix}" <<<"${prefixes}"; then
+    printf 'Backup prefix %s not found in s3://%s/dumps/\n' "${legacy_prefix}" "${bucket}" >&2
+    exit 1
   fi
-done
-if [[ -z "${latest}" ]]; then
+  latest="${legacy_prefix}"
   rm -f "${work}/COMPLETE"
-  if [[ -n "${legacy_prefix}" ]]; then
-    if ! grep -Fxq "${legacy_prefix}" <<<"${prefixes}"; then
-      printf 'Backup prefix %s not found in s3://%s/dumps/\n' "${legacy_prefix}" "${bucket}" >&2
-      exit 1
+  if ! aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
+    "s3://${bucket}/dumps/${latest}/COMPLETE" "${work}/COMPLETE" 2>/dev/null; then
+    rm -f "${work}/COMPLETE"
+  fi
+else
+  for candidate in ${prefixes}; do
+    rm -f "${work}/COMPLETE"
+    if aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
+      "s3://${bucket}/dumps/${candidate}/COMPLETE" "${work}/COMPLETE" 2>/dev/null; then
+      latest="${candidate}"
+      break
     fi
-    latest="${legacy_prefix}"
-  else
+  done
+  if [[ -z "${latest}" ]]; then
+    rm -f "${work}/COMPLETE"
     printf 'No complete backup found in s3://%s/dumps/ (pass --allow-no-complete <prefix> for pre-rollout dumps)\n' "${bucket}" >&2
     exit 1
   fi

@@ -196,6 +196,18 @@ def test_restore_drill_restores_pre_rollout_dump_without_complete_marker(
     assert "run -d" in calls
 
 
+def test_restore_drill_honors_allow_no_complete_when_newer_backup_has_marker(
+    tmp_path: Path,
+) -> None:
+    env, log, _ = _setup_stubs(tmp_path, incomplete_prefix="20261211T023000Z")
+    done = _run(env, "--allow-no-complete", "20261211T023000Z")
+    assert done.returncode == 0, done.stderr
+    assert "backup=20261211T023000Z database=factory rows=42" in done.stdout
+    calls = log.read_text(encoding="utf-8")
+    assert "s3://pg-backups/dumps/20261211T023000Z/" in calls
+    assert "20261212T023000Z" not in calls
+
+
 @pytest.mark.parametrize(
     "args",
     [
