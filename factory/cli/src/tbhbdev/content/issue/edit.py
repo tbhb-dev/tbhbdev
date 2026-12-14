@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from io import StringIO
-from itertools import pairwise
+from itertools import islice, pairwise
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
@@ -36,23 +36,45 @@ def _item_names(items: object, key: str) -> list[str]:
     ]
 
 
+def _replace_preamble(prose: str, text: str) -> str:
+    tokens = MarkdownIt("commonmark").parse(prose)
+    first_section = next(
+        (
+            cast("list[int]", token.map)[0]
+            for token in tokens
+            if (token.type, token.tag, token.level) == ("heading_open", "h2", 0)
+        ),
+        None,
+    )
+    suffix = ""
+    if first_section is not None:
+        suffix = "".join(islice(StringIO(prose, newline=""), first_section, None))
+    text = text.strip("\r\n")
+    if not text.strip():
+        return suffix
+    return f"{text}\n\n{suffix}" if suffix else f"{text}\n"
+
+
 def _patch_sections(
     prose: str, sections: Mapping[str, str], *, clear_preamble: bool = False
 ) -> str:
-    lines = StringIO(prose, newline="").readlines()
+    if clear_preamble:
+        prose = _replace_preamble(prose, "")
+    if not sections:
+        return prose
+    lines = prose.splitlines()
     tokens = MarkdownIt("commonmark").parse(prose)
-    headings: list[tuple[int, int, str]] = []
-    for index, token in enumerate(tokens):
-        if (token.type, token.tag, token.level) == ("heading_open", "h2", 0):
-            start, end = cast("list[int]", token.map)
-            headings.append((start, end, tokens[index + 1].content.casefold()))
-    headings.append((len(lines), len(lines), ""))
+    headings = [
+        (cast("list[int]", token.map)[0], tokens[index + 1].content.casefold())
+        for index, token in enumerate(tokens)
+        if (token.type, token.markup, token.level) == ("heading_open", "##", 0)
+    ]
+    headings.append((len(lines), ""))
     by_key = {
         name.strip().casefold(): (name.strip(), text) for name, text in sections.items()
     }
-    preamble = by_key.pop("preamble", None)
     matched: set[str] = set()
-    for (start, heading_end, key), (end, _, _) in reversed(list(pairwise(headings))):
+    for (start, key), (end, _) in reversed(list(pairwise(headings))):
         if key not in by_key:
             continue
         matched.add(key)
@@ -60,17 +82,8 @@ def _patch_sections(
         if not text.strip():
             del lines[start:end]
             continue
-        heading = "".join(lines[start:heading_end]).rstrip("\r\n")
-        lines[start:end] = [f"{heading}\n\n{text}\n\n"]
-    if preamble or clear_preamble:
-        end = headings[0][0]
-        text = preamble[1].strip("\r\n") if preamble else ""
-        separator = "\n\n" if end < len(lines) else "\n"
-        lines[:end] = [text + separator] if text.strip() else []
-    body = "".join(lines)
-    if not by_key:
-        return body
-    blocks = [body.rstrip("\r\n")]
+        lines[start + 1 : end] = ["", text, ""]
+    blocks = ["\n".join(lines).rstrip("\r\n")]
     blocks.extend(
         f"## {name}\n\n{text.strip()}"
         for key, (name, text) in by_key.items()
@@ -136,13 +149,16 @@ def _edited_body(raw_body: str, patch: IssueEdit) -> str:
     for key in patch.clear_fields:
         record.pop(key, None)
     record_changed = record != (existing or {})
-    new_prose = (
-        _patch_sections(
-            prose, patch.sections or {}, clear_preamble=patch.clear_preamble
-        )
-        if patch.sections or patch.clear_preamble
-        else prose
+    sections = dict(patch.sections or {})
+    preamble = None
+    for name in tuple(sections):
+        if name.strip().casefold() == "preamble":
+            preamble = sections.pop(name)
+    new_prose = _patch_sections(
+        prose, sections, clear_preamble=patch.clear_preamble and preamble is None
     )
+    if preamble is not None:
+        new_prose = _replace_preamble(new_prose, preamble)
     if not record_changed and new_prose == prose:
         return raw_body
     return render_issue_body(new_prose, record) if existing is not None else new_prose
