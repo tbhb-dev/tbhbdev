@@ -453,7 +453,9 @@ def test_missing_docker_compose_stops_the_role_with_a_named_error() -> None:
     )
 
 
-def _stamp_proof_line(stdout: str, rc: int = 0, hosts: int = 2) -> str:
+def _stamp_proof_line(
+    stdout: str, rc: int = 0, hosts: tuple[str, ...] = ("h0", "h1")
+) -> str:
     """Render the proof play's debug message against a fake Mimir answer."""
     (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
     env = NativeEnvironment()
@@ -462,8 +464,10 @@ def _stamp_proof_line(stdout: str, rc: int = 0, hosts: int = 2) -> str:
     context = dict(play["vars"]) | {
         "host_health_proof_read": {"rc": rc, "stdout": stdout},
         "inventory_hostname": "o11y-a",
-        "groups": {"host_health": [f"inv{n}" for n in range(hosts)]},
-        "hostvars": {f"inv{n}": {"host_health_host": f"h{n}"} for n in range(hosts)},
+        "groups": {"host_health": [f"inv{n}" for n in range(len(hosts))]},
+        "hostvars": {
+            f"inv{n}": {"host_health_host": host} for n, host in enumerate(hosts)
+        },
     }
     task = play["tasks"][1]
     for name, template in task["vars"].items():
@@ -499,17 +503,30 @@ def test_stamp_proof_passes_only_when_every_stamp_is_under_105_seconds() -> None
 
 
 def test_stamp_proof_fails_unless_every_host_has_a_reachable_stamp() -> None:
-    assert _stamp_proof_line(_ages("3.5"), hosts=2).startswith("PROOF host-health FAIL")
-    assert _stamp_proof_line(_ages("3.5", "4"), hosts=7).startswith(
+    hosts = tuple(f"h{n}" for n in range(7))
+    assert _stamp_proof_line(_ages("3.5")).startswith("PROOF host-health FAIL")
+    assert _stamp_proof_line(_ages("3.5", "4"), hosts=hosts).startswith(
         "PROOF host-health FAIL"
     )
-    assert "of 7 hosts" in _stamp_proof_line(_ages("3.5"), hosts=7)
+    assert "of 7 hosts" in _stamp_proof_line(_ages("3.5"), hosts=hosts)
+
+
+def test_stamp_proof_needs_seven_distinct_stamps_for_seven_hosts() -> None:
+    hosts = tuple(f"h{n}" for n in range(7))
+    stamps = ("4",) * len(hosts)
+    assert _stamp_proof_line(_ages(*stamps), hosts=hosts).startswith(
+        "PROOF host-health PASS o11y-a: 7 stamps of 7 hosts"
+    )
+    duplicate = (*hosts[:-1], hosts[0])
+    assert _stamp_proof_line(_ages(*stamps[:-1]), hosts=duplicate).startswith(
+        "PROOF host-health FAIL o11y-a: 6 stamps of 7 hosts"
+    )
 
 
 def test_stamp_proof_passes_a_healthy_fleet_whose_workers_probe_every_host() -> None:
     hosts = ("h0", "h1", "h2")
     every_pair = tuple((i, h, "3") for i in hosts for h in hosts)
-    line = _stamp_proof_line(_series(*every_pair), hosts=3)
+    line = _stamp_proof_line(_series(*every_pair), hosts=hosts)
     assert line.startswith("PROOF host-health PASS o11y-a: 3 stamps of 3 hosts")
 
 
