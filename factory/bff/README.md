@@ -8,4 +8,6 @@ Set `API_URL` to the factory API origin, then start `tbhbdev-bff-web` on port 80
 
 The release includes the image digest manifest and the Compose file. Set the promoter's `frontend` tag prefix to `factory/bff`, point the agent's `frontend` entry at that Compose file, and use the same-origin `/api/v1/version` endpoint for the agent's rollout check.
 
+For iOS, set the promoter's `bff-ios` tag prefix to `factory/bff-ios`. The deploy agent role checks `http://127.0.0.1:18084/bff/ios/v1/version` by default after starting the `bff-ios` service.
+
 For macOS, `tbhbdev-bff-macos` takes `API_URL` and serves `/healthz`, `/readyz`, and `/bff/macos/v1/version` on port 8080. Its release tag prefix is `factory/bff-macos`, and its Compose file is `ops/apps/bff-macos/compose.yaml`.
