@@ -126,7 +126,9 @@ mkdir -p "$trash" || exit "$?"
             command += 'test "$orphan" -eq 0 || exit 0\n'
         path = f'"$d/{name}{suffix}"'
         check, kind = (
-            ("check_directory", "d") if suffix == files.CLI else ("safe_file", "f")
+            ("check_directory", "d")
+            if suffix in (files.CLI, files.PLANS)
+            else ("safe_file", "f")
         )
         command += (
             f"{check} {path}\n"

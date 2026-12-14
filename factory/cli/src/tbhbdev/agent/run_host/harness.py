@@ -1,5 +1,6 @@
 """Launch the harness and shut down its process group."""
 
+import dataclasses
 import json
 import re
 import subprocess  # nosec B404
@@ -29,7 +30,7 @@ from tbhbdev.agent.run_host import (
     telemetry,
     trace,
 )
-from tbhbdev.agent.run_host.state import TIMEOUT_EXIT
+from tbhbdev.agent.run_host.state import TIMEOUT_EXIT, RunInterruptedError
 from tbhbdev.bazel import build_events
 from tbhbdev.identity import storage
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
@@ -41,20 +42,60 @@ from tbhbdev.support.files import open_log
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 if TYPE_CHECKING:
+    from tbhbdev.agent.model import RunRequest
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
+def _timeout_expired(run: Run, *, deadline: bool = False, skip: bool = False) -> bool:
+    if skip:
+        return False
+    if run.files.path("stop").exists(follow_symlinks=False):
+        raise RunInterruptedError
+    if run.timeout_deadline is not None and time.monotonic() >= run.timeout_deadline:
+        with suppress(OSError):
+            run.files.write("log", f"harness exited {TIMEOUT_EXIT}\n")
+        return True
+    if deadline and time.monotonic() >= run.deadline:
+        raise TimeoutError
+    return False
+
+
+def _phase_inputs(
+    run: Run, prepared: Prepared, plan: tuple[str, Path] | None
+) -> tuple[RunRequest, RunPaths, str | None, str]:
+    if plan is None:
+        return run.request, prepared.paths, prepared.start, "out"
+    req = dataclasses.replace(run.request, model=plan[0])
+    paths = dataclasses.replace(prepared.paths, plans_dir=str(plan[1]))
+    return req, paths, None, "plan.out"
+
+
+def _command(
+    run: Run, prep: Prepared, val: Policy, exe: str, plan: tuple[str, Path] | None
+) -> tuple[str, ...]:
+    args = (run, prep, val, exe)
+    return harness_command(*args, plan=plan) if plan else harness_command(*args)
+
+
 def run_harness(
-    run: Run, prepared: Prepared, stack: ExitStack, *, preflight_only: bool = False
+    run: Run,
+    prepared: Prepared,
+    stack: ExitStack,
+    *,
+    preflight_only: bool = False,
+    plan: tuple[str, Path] | None = None,
 ) -> int:
     starting = time.monotonic()
-    value, executable = preflight.resolve_harness(run, prepared.paths)
+    if _timeout_expired(run, skip=preflight_only):
+        return TIMEOUT_EXIT
+    active_request, paths, stop_start, out_name = _phase_inputs(run, prepared, plan)
+    value, executable = preflight.resolve_harness(run, paths, install=not run.sub_runs)
     env = (
         value.env
         | prepared.delivery.env
         | telemetry.resource_attributes(
             run.settings.otel_endpoint,
-            run.request,
+            active_request,
             host=run.host.name,
             run_name=run.files.name,
         )
@@ -64,12 +105,12 @@ def run_harness(
             else {}
         )
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
-        | {RUN_MODEL_ENV: run.request.model}
-        | launch_version(executable)
+        | {RUN_MODEL_ENV: active_request.model}
+        | launch_version(executable, deadline=run.timeout_deadline)
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
-    command = harness_command(run, prepared, value, executable)
+    command = _command(run, prepared, value, executable, plan)
     if preflight_only:
         log_hook_tools(run, prepared.paths)
         run.files.write("log", f"preflight ok: {executable}\n")
@@ -80,10 +121,10 @@ def run_harness(
         command = app_server.launch_command(command, socket)
     env[run_stop_hook.ENV] = json.dumps(
         run_stop_hook.run_context(
-            run.request, prepared.paths.worktree, run.files, run.tmpdir, prepared.start
+            active_request, prepared.paths.worktree, run.files, run.tmpdir, stop_start
         )
     )
-    out = stack.enter_context(run.files.path("out").open("w"))
+    out = stack.enter_context(run.files.path(out_name).open("w"))
     events = (
         stack.enter_context(
             (run.tmpdir / "agy-output.jsonl").open(
@@ -98,11 +139,9 @@ def run_harness(
         events if events is not None else out,
         stack.enter_context(open_log(run.files.path("log"))),
     )
-    if time.monotonic() >= run.deadline:
-        raise TimeoutError
-    child = None
-    launched = 0.0
-    rc = 143
+    if _timeout_expired(run, deadline=True):
+        return TIMEOUT_EXIT
+    child, launched, rc = None, 0.0, 143
 
     def started(value: subprocess.Popen[str]) -> None:
         nonlocal child, launched
@@ -118,6 +157,8 @@ def run_harness(
         account = next(c for c in creds if c.account == run.request.account)
         gh = run.tmpdir / environment.GH_CONFIG_SUBDIR
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
+    if _timeout_expired(run, deadline=True, skip=not token):
+        return TIMEOUT_EXIT
     start = time.time_ns()
     try:
         with process_group.defer_signals():
@@ -134,12 +175,12 @@ def run_harness(
         rc = wait_harness(run, child)
         return rc
     finally:
-        stack.enter_context(process_group.ignore_signals())
+        sig = {False: process_group.ignore_signals, True: process_group.defer_signals}
+        stack.enter_context(sig[plan is not None]())
         if child is not None:
-            run.waited = time.monotonic()
-            run.model_seconds = run.waited - launched
-            end = time.time_ns()
-            _stop_harness(run, prepared, child)
+            run.waited, end = time.monotonic(), time.time_ns()
+            run.model_seconds = (run.model_seconds or 0.0) + (run.waited - launched)
+            _stop_harness(run, prepared, child, handoff=plan is not None)
             if events is not None and child.poll() is not None:
                 agy.finish(
                     run,
@@ -151,15 +192,18 @@ def run_harness(
                 )
 
 
-def launch_version(executable: str) -> dict[str, str]:
+def launch_version(executable: str, *, deadline: float | None = None) -> dict[str, str]:
     """Read the version of the harness binary about to launch for its hooks."""
+    wait = 15.0 if deadline is None else min(15.0, deadline - time.monotonic())
+    if wait <= 0:
+        return {}
     try:
         out = subprocess.run(  # nosec B603
             [executable, "--version"],
             capture_output=True,
             text=True,
             check=False,
-            timeout=15,
+            timeout=wait,
         ).stdout
     except OSError, subprocess.SubprocessError:
         return {}
@@ -185,8 +229,14 @@ def _record_run(run: Run, workspace: Path, harness_version: str | None) -> None:
 
 
 def harness_command(
-    run: Run, prepared: Prepared, value: Policy, executable: str
+    run: Run,
+    prepared: Prepared,
+    value: Policy,
+    executable: str,
+    *,
+    plan: tuple[str, Path] | None = None,
 ) -> tuple[str, ...]:
+    req = dataclasses.replace(run.request, model=plan[0]) if plan else run.request
     paths = prepared.paths
     text = run.files.path("prompt").read_text()
     project = (
@@ -195,7 +245,7 @@ def harness_command(
     schema = run.files.path("schema.json")
     schema_text = schema.read_text() if schema.is_file() else None
     return command_line.harness(
-        run.request,
+        req,
         value,
         worktree=paths.worktree,
         executable=executable,
@@ -207,6 +257,7 @@ def harness_command(
         agy_brief=text,
         schema_file=str(schema) if schema_text is not None else None,
         schema_text=schema_text,
+        permission_mode="plan" if plan else "bypassPermissions",
     )
 
 
@@ -243,8 +294,10 @@ def log_argv(run: Run, command: tuple[str, ...]) -> None:
 
 def wait_harness(run: Run, child: subprocess.Popen[str]) -> int:
     limit = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
+    dl = run.timeout_deadline
+    wait = limit if dl is None else max(0.0, dl - time.monotonic())
     try:
-        rc = run_state.exit_status(child.wait(timeout=limit))
+        rc = run_state.exit_status(child.wait(timeout=wait))
     except subprocess.TimeoutExpired:
         rc = TIMEOUT_EXIT
     if rc:
@@ -268,9 +321,11 @@ def _limit_log_line(run: Run) -> str | None:
     return None
 
 
-def _stop_harness(run: Run, prepared: Prepared, child: subprocess.Popen[str]) -> bool:
+def _stop_harness(
+    run: Run, prepared: Prepared, child: subprocess.Popen[str], *, handoff: bool = False
+) -> bool:
     with suppress(OSError):
-        run.files.write("phase", "exited")
+        run.files.write("phase", "handoff" if handoff else "exited")
     # Capture ancestry before stopping the harness. Stop Bazel afterwards so
     # the harness cannot restart its server during cleanup.
     servers = None
@@ -286,7 +341,7 @@ def _stop_harness(run: Run, prepared: Prepared, child: subprocess.Popen[str]) ->
     if stopped:
         with suppress(OSError, subprocess.SubprocessError):
             child.wait()
-            run.files.write("phase", "stopped")
+            run.files.write("phase", "handoff" if handoff else "stopped")
         if run.request.harness is Harness.CODEX:
             with suppress(FileNotFoundError):
                 runfiles.copy_final(

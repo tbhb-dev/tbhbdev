@@ -532,3 +532,14 @@ def test_maker_trailer(data: Data, expected: str) -> None:
     assert request.maker_trailer(request.parse(data), "run-1") == (
         f"Generated-by: LLM {expected.format(run=run_hash)}"
     )
+
+
+def test_plan_model_round_trips_and_requires_claude_build() -> None:
+    assert request.parse(BUILD).plan_model is None
+    split = made(CLAUDE, plan_model="claude-opus-4-6")
+    parsed = request.parse(split)
+    assert parsed.plan_model == "claude-opus-4-6"
+    assert request.to_dict(parsed)["plan_model"] == "claude-opus-4-6"
+    assert "build run" in refused(made(split, profile="review", commit=COMMIT))
+    assert "claude run" in refused(made(BUILD, plan_model="claude-opus-4-6"))
+    assert "must match" in refused(made(CLAUDE, plan_model="bad model"))

@@ -3,6 +3,7 @@
 import json
 import os
 import pwd
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -215,6 +216,7 @@ def test_os_error_is_generic(
 ) -> None:
     monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "kill example")
     files_for("example").write("request.json", "{}")
+    files_for("example").path("run.lock").mkdir()
     assert ssh_serve.main([], "ssh-serve") == 2
     assert (
         capsys.readouterr().err == "ssh-serve: refused: invalid command or run data\n"
@@ -338,3 +340,23 @@ def test_result_reports_build_provenance(
     assert ssh_serve.main([], "ssh-serve") == 0
     data = json.loads(capsys.readouterr().out)
     assert {key: data[key] for key in expected} == expected
+
+
+@pytest.mark.parametrize("phase", ["handoff", "running"])
+def test_kill_waits_past_handoff(
+    phase: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def _finish(_: float) -> None:
+        files.write("exit_code", "143\n")
+
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "kill example")
+    files = files_for("example")
+    files.write("request.json", "{}")
+    files.write("phase", phase)
+    files.write("pgid", '{"pgid": 98765, "boot": "boot", "start": "start"}')
+    monkeypatch.setattr(process_group, "identity", absent_group)
+    monkeypatch.setattr(time, "sleep", _finish)
+    with runfiles.locked(files.path("run.lock")):
+        assert ssh_serve.main([], "ssh-serve") == 0
+    assert files.path("stop").is_file()
+    assert capsys.readouterr().out == "already finished\n"

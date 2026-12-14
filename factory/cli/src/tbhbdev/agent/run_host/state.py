@@ -30,6 +30,7 @@ class Run:
     tmpdir: Path
     started: float
     deadline: float
+    timeout_deadline: float | None = None
     bazel_shutdown: BazelShutdown | None = None
     steer: bool = False
     # The launch span and the run's own `invoke_agent` span, as `traceparent` values.
@@ -46,6 +47,7 @@ class Run:
     end_reason: tuple[int, str] | None = None
     # Which step set the exit status: "harness", "wrapper" or "gate".
     exit_producer: str = "wrapper"
+    sub_runs: list[dict[str, object]] = dataclasses.field(default_factory=list)
 
     @contextmanager
     def measure_setup(self, step: str) -> Generator[None]:
