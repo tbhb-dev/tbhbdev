@@ -5,8 +5,6 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
-# gazelle:resolve py unit.content.test_issues //factory/cli/tests/unit/content:test_issues_support
-
 package(default_testonly = True)
 
 # Listed for the test double scan only: the test fails the type check or pylint, so package_files leaves it out.
@@ -208,8 +206,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/content:test_issues_support",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],

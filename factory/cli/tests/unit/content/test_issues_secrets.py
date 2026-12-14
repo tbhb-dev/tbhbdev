@@ -1,15 +1,28 @@
 """A body that carries a secret is refused before any write."""
 
 import pytest
-from unit.content.test_issues import RecordingClient, scans
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.content import issues as cw
+lazy from tbhbdev.support.json import Json
 
-__all__ = ["scans"]
+
+class Client:
+    def __init__(self) -> None:
+        self.writes: list[str] = []
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if (method, path) == ("GET", "/repos/example/demo"):
+            return {"visibility": "private", "full_name": "example/demo"}
+        self.writes.append(f"{method} {path} {payload}")
+        return {}
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        self.writes.append(f"{query} {variables}")
+        return {}
 
 
-@pytest.mark.usefixtures("scans")
+@pytest.mark.usefixtures("private_issue_scans")
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_a_change_body_carrying_a_secret_is_refused(
     mocker: MockerFixture, dry_run: bool
@@ -27,7 +40,7 @@ def test_a_change_body_carrying_a_secret_is_refused(
             raise cw.secret_scan.FindingRefusal(what, [(9, "github-pat")])
 
     mocker.patch.object(cw.secret_scan, "scan", autospec=True, side_effect=scan)
-    client = RecordingClient()
+    client = Client()
     with pytest.raises(cw.Refused, match="github-pat on line 9") as refusal:
         cw.create_issue(
             "example/demo",
@@ -38,4 +51,4 @@ def test_a_change_body_carrying_a_secret_is_refused(
             dry_run=dry_run,
         )
     assert token not in str(refusal.value)
-    assert client.calls == []
+    assert client.writes == []
