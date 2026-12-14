@@ -90,3 +90,19 @@ func TestMemoryCreateRecordsTheNoteTheGuardNames(t *testing.T) {
 		t.Errorf("empty note: exit = %d, stderr = %q; want failure naming an empty note", code, stderr)
 	}
 }
+
+func TestMemoryCreateFailsWhenThePendingFolderCannotBeMade(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	// A regular file where the .tbhbdev folder belongs makes the store fail.
+	err := os.WriteFile(filepath.Join(home, ".tbhbdev"), nil, 0o600)
+	if err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+
+	code, stdout, stderr := runGuard(t, []string{memoryName, "create"}, "note\n")
+	if code == 0 || stdout != "" || !strings.Contains(stderr, "pending folder") {
+		t.Errorf("exit = %d, stdout = %q, stderr = %q; want failure naming the pending folder", code, stdout, stderr)
+	}
+}

@@ -21,10 +21,13 @@ import (
 )
 
 const (
-	fieldsBudget = 6 << 10
+	maxInputSize = 8 << 10
 	maxField     = 1 << 10
 	maxBackoff   = 5 * time.Minute
 	doublings    = 9
+
+	numberField      = "number"
+	issueNodeIDField = "issue_node_id"
 )
 
 var (
@@ -35,7 +38,8 @@ var (
 	// ErrTransient wraps a Temporal answer that is worth retrying.
 	ErrTransient = errors.New("temporal unavailable")
 
-	errEmptyID = errors.New("workflow ID is empty")
+	errEmptyID       = errors.New("workflow ID is empty")
+	errInputTooLarge = errors.New("workflow input is 8 KiB or larger")
 )
 
 // Event is one stored event as the dispatcher reads it.
@@ -187,6 +191,10 @@ func (d *Dispatcher) settle(ctx context.Context, rule Rule, event Event, body ma
 	}
 
 	call, err := rule.call(event, body)
+	if errors.Is(err, errInputTooLarge) {
+		return d.park(ctx, event, rule, errInputTooLarge.Error())
+	}
+
 	if err != nil {
 		return d.park(ctx, event, rule, "workflow ID could not be built")
 	}
@@ -262,8 +270,18 @@ func issueTypeName(body map[string]any) string {
 }
 
 func (r Rule) call(event Event, body map[string]any) (Call, error) {
-	fields, dropped := routingFields(body)
 	repository := cmp.Or(event.Repository, text(child(body, "repository")["full_name"]))
+	input := Input{
+		Seq: event.Seq, Provider: event.Provider, Event: event.Name, Delivery: event.Delivery,
+		Repository: repository, ReceivedAt: event.ReceivedAt, Rule: r.Name,
+		Fields: nil, FieldsDropped: nil,
+	}
+
+	projectionErr := routingFields(body, &input)
+	if projectionErr != nil {
+		return Call{}, projectionErr
+	}
+
 	workflowID := text(body["workflowid"])
 
 	if !r.IDFromWorkflowID {
@@ -273,9 +291,9 @@ func (r Rule) call(event Event, body map[string]any) (Call, error) {
 		}
 
 		data := map[string]any{
-			"repository": repository, "number": fields["number"], "data": scalars(child(body, "data")),
+			"repository": repository, numberField: input.Fields[numberField], "data": scalars(child(body, "data")),
 		}
-		if nodeID := fields["issue_node_id"]; nodeID != "" {
+		if nodeID := input.Fields[issueNodeIDField]; nodeID != "" {
 			data["issue"] = map[string]string{"node_id": nodeID}
 		}
 
@@ -295,11 +313,7 @@ func (r Rule) call(event Event, body map[string]any) (Call, error) {
 
 	return Call{
 		WorkflowID: workflowID, WorkflowType: r.WorkflowType, Signal: r.Signal, RejectDuplicate: r.RejectDuplicate,
-		Input: Input{
-			Seq: event.Seq, Provider: event.Provider, Event: event.Name, Delivery: event.Delivery,
-			Repository: repository, ReceivedAt: event.ReceivedAt, Rule: r.Name,
-			Fields: fields, FieldsDropped: dropped,
-		},
+		Input: input,
 	}, nil
 }
 
@@ -316,45 +330,62 @@ func buildKey(body, pull map[string]any) string {
 	return ""
 }
 
-// routingFields returns the routing values of the body. A value past 1 KiB,
-// or one that would take the values past 6 KiB together, is left out and its
-// name listed. That keeps the input under 8 KiB.
-func routingFields(body map[string]any) (map[string]string, []string) {
+// routingFields projects the routing values of the body into the workflow
+// input and keeps the serialized input under 8 KiB.
+func routingFields(body map[string]any, input *Input) error {
 	issue := child(body, "issue")
 	pull := child(body, "pull_request")
 	head := child(pull, "head")
-	number := cmp.Or(text(body["number"]), text(pull["number"]), text(issue["number"]))
+	number := cmp.Or(text(body[numberField]), text(pull[numberField]), text(issue[numberField]))
 	branch := cmp.Or(strings.TrimPrefix(text(body["ref"]), "refs/heads/"), text(head["ref"]))
 	all := map[string]string{
 		"action": text(body["action"]), "branch": branch,
-		"sender":        text(child(body, "sender")["login"]),
-		"head_sha":      text(head["sha"]),
-		"number":        number,
-		"issue_node_id": text(issue["node_id"]),
-		"issue_type":    text(child(issue, "type")["name"]),
-		"build_key":     buildKey(body, pull),
-		"workflowid":    text(body["workflowid"]),
-		"correlationid": text(body["correlationid"]), "causationid": text(body["causationid"]),
+		"sender":         text(child(body, "sender")["login"]),
+		"head_sha":       text(head["sha"]),
+		numberField:      number,
+		issueNodeIDField: text(issue["node_id"]),
+		"issue_type":     text(child(issue, "type")["name"]),
+		"build_key":      buildKey(body, pull),
+		"workflowid":     text(body["workflowid"]),
+		"correlationid":  text(body["correlationid"]), "causationid": text(body["causationid"]),
 	}
-	fields := make(map[string]string, len(all))
-	used := 0
+	input.Fields = make(map[string]string, len(all))
 
-	var dropped []string
+	optional := make([]string, 0, len(all))
 
 	for _, name := range slices.Sorted(maps.Keys(all)) {
 		value := all[name]
 
 		switch {
 		case value == "":
-		case len(value) > maxField || used+len(value) > fieldsBudget:
-			dropped = append(dropped, name)
+		case len(value) > maxField:
+			input.FieldsDropped = append(input.FieldsDropped, name)
 		default:
-			fields[name] = value
-			used += len(value)
+			input.Fields[name] = value
+			if name != numberField && name != issueNodeIDField {
+				optional = append(optional, name)
+			}
 		}
 	}
 
-	return fields, dropped
+	slices.SortFunc(optional, func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(all[b]), len(all[a])), strings.Compare(b, a))
+	})
+
+	for index := 0; ; index++ {
+		encoded, err := input.MarshalJSON()
+		if err != nil || len(encoded) < maxInputSize {
+			return err
+		}
+
+		if index == len(optional) {
+			return errInputTooLarge
+		}
+
+		name := optional[index]
+		delete(input.Fields, name)
+		input.FieldsDropped = append(input.FieldsDropped, name)
+	}
 }
 
 func decode(payload []byte) map[string]any {

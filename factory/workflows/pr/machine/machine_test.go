@@ -143,6 +143,8 @@ func TestRefusalAndDeadline(t *testing.T) {
 		{before, machine.Gate, "", event(machine.MergeRefused, "a", firstRun)},
 		{before, machine.Gate, "", event(machine.MergeSucceeded, "a", firstRun)},
 		{before, machine.Review, "", passingGate("a")},
+		{before, machine.Review, "", event(machine.ReviewStarted, "a", firstRun)},
+		{before, machine.Review, "", event(machine.ReviewGo, "a", firstRun)},
 		{before, machine.Review, "two", event(machine.ReviewStarted, "a", "two")},
 		{deadline, machine.Timeout, "", event(machine.ReviewGo, "a", "two")},
 		{deadline, machine.Timeout, "", event(machine.HeadPushed, "b", "")},

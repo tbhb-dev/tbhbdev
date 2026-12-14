@@ -6,6 +6,7 @@ package machine
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	table "go.tbhb.dev/tbhbdev/factory/workflows/internal/machine"
@@ -60,6 +61,11 @@ type Event struct {
 	Gate  GateStatus
 }
 
+type reviewRun struct {
+	head  string
+	runID string
+}
+
 // Snapshot is the PR state after the last observation. Merge carries a go
 // judgment for Head from RunID. Deadline is fixed at intake.
 type Snapshot struct {
@@ -67,12 +73,15 @@ type Snapshot struct {
 	State    State
 	Head     string
 	RunID    string
-	Blocks   int
+
+	// A repeated start for a previously accepted run cannot restore its verdict.
+	startedRuns []reviewRun
+	Blocks      int
 }
 
 // New starts at the gate with the deadline chosen at intake.
 func New(head string, deadline time.Time) Snapshot {
-	return Snapshot{Deadline: deadline, State: Gate, Head: head, RunID: "", Blocks: 0}
+	return Snapshot{Deadline: deadline, State: Gate, Head: head, RunID: "", startedRuns: nil, Blocks: 0}
 }
 
 // Step applies an observation using the caller's clock. At the deadline, an
@@ -87,12 +96,13 @@ func (s Snapshot) Step(now time.Time, event Event) (Snapshot, error) {
 
 	matchingHead := event.Head == s.Head
 	hasRun := event.RunID != ""
-	activeRun := hasRun && [2]string{event.Head, event.RunID} == [2]string{s.Head, s.RunID}
+	run := reviewRun{head: event.Head, runID: event.RunID}
+	activeRun := hasRun && run == (reviewRun{head: s.Head, runID: s.RunID})
 	ready := event.Gate == (GateStatus{Draft: false, Oversize: false, ChecksPassed: true})
 	eligible := map[EventKind]bool{
 		GateChecked:     matchingHead && ready,
 		HeadPushed:      event.Head != "" && !matchingHead,
-		ReviewStarted:   matchingHead && s.RunID == "",
+		ReviewStarted:   matchingHead && s.RunID == "" && !slices.Contains(s.startedRuns, run),
 		ReviewGo:        activeRun,
 		ReviewBlock:     activeRun,
 		MergeSucceeded:  activeRun,
@@ -118,12 +128,13 @@ func (s Snapshot) Step(now time.Time, event Event) (Snapshot, error) {
 		s.Head = event.Head
 	case ReviewStarted:
 		s.RunID = event.RunID
+		s.startedRuns = slices.Concat(s.startedRuns, []reviewRun{run})
 	case ReviewBlock:
 		s.Blocks++
 	case GateChecked, ReviewGo, MergeSucceeded, MergeRefused, PRClosed, DeadlineReached:
 	}
 
-	if s.State != Review && s.State != Merge {
+	if !slices.Contains([]State{Review, Merge}, s.State) {
 		s.RunID = ""
 	}
 
