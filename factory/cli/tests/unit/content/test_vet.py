@@ -276,6 +276,32 @@ def test_incident_body_order_without_metadata(
 
 
 @pytest.mark.parametrize(
+    ("kind", "name", "refused_path"),
+    [
+        ("change", "reversible", None),
+        ("change", "rollback-missing", "blocks.rollback.visible"),
+        ("change", "authority", "metadata.fields.authority"),
+        ("problem", "recurring", None),
+        ("problem", "recurrence-missing", "blocks.recurrence.visible"),
+        ("problem", "recurrence", "metadata.fields.recurrence"),
+        ("decision", "options", None),
+        ("decision", "options-one", "blocks.options.metrics.listItems"),
+        ("decision", "authority-missing", "metadata.fields.authority"),
+    ],
+)
+def test_change_problem_and_decision_metadata(
+    kind: str, name: str, refused_path: str | None
+) -> None:
+    suffix = "valid" if refused_path is None else "invalid"
+    text = (TESTDATA / kind / f"{name}.{suffix}.md").read_text(encoding="utf-8")
+    metadata, body = parse_frontmatter(text)
+    result = vet.lint(body, kind, metadata=cast("JSON", metadata))
+    paths = {item.path for item in result.refusals}
+    assert paths == (set() if refused_path is None else paths | {refused_path})
+    assert bool(paths) == (refused_path is not None)
+
+
+@pytest.mark.parametrize(
     ("kind", "title", "refused"),
     [
         ("Initiative", "Reports reach customers daily", False),

@@ -37,3 +37,13 @@ package content
 
 // owner/repo#N. Whether the parent has the right issue type is a kernel check.
 #IssueRef: =~"^[a-z0-9][a-z0-9-]*/[a-z0-9._-]+#[1-9][0-9]*$"
+
+// Who approved a Change or Decision.
+#Authority: "Operator" | "Policy" | "Agent"
+
+// Whether a Change can be undone. A Reversible Change needs a Rollback section.
+#Reversibility: "Reversible" | "Irreversible"
+
+// Whether a Problem has happened more than once. A Recurring Problem needs a
+// Recurrence section.
+#Recurrence: "One-off" | "Recurring"

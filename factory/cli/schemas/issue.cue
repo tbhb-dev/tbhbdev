@@ -100,6 +100,14 @@ package content
 	metrics: visible: {words: <=16, ...}
 }
 
+#ChangeTitle: #TaskTitle
+
+#ProblemTitle: #DefectTitle
+
+#DecisionTitle: #_Titled & {
+	metrics: visible: {words: <=15, ...}
+}
+
 // A question.
 #SpikeTitle: #_Titled & {
 	visible: =~#"\?$"#

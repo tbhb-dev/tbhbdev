@@ -31,6 +31,76 @@ SHARED = Path("factory/cli/schemas")
 TEMPLATES_DIR = Path("factory/cli/src/tbhbdev/pm/templates")
 
 CASES = {
+    "change.md.tmpl": {
+        "object": "issue",
+        "variant": "change",
+        "metadata": {
+            "type": "Change",
+            "area": "area:factory",
+            "fields": {"work-type": "Planned", "authority": "Operator", "rollback": "Reversible"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Raise the export queue limit",
+            "outcome": "The export queue accepts one hundred jobs at a time.",
+            "rollback": "Restore the previous limit in the queue configuration.",
+            "first_verification": "The queue accepts one hundred jobs in staging",
+        },
+        "bad": {
+            "title": "Raise the export queue limit",
+            "outcome": "The export queue accepts one hundred jobs at a time.",
+            "rollback": "",
+            "first_verification": "The queue accepts one hundred jobs in staging",
+        },
+    },
+    "problem.md.tmpl": {
+        "object": "issue",
+        "variant": "problem",
+        "metadata": {
+            "type": "Problem",
+            "area": "area:factory",
+            "fields": {"severity": "SEV3", "recurrence": "Recurring"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Exports stall during the nightly run",
+            "outcome": "Nightly exports finish without a stall.",
+            "recurrence": "It stalls about twice a week and last stalled on Monday.",
+            "first_criterion": "Nightly exports finish within one hour",
+            "first_verification": "Seven nightly exports finish in a row",
+        },
+        "bad": {
+            "title": "Exports stall during the nightly run",
+            "outcome": "Nightly exports finish without a stall.",
+            "recurrence": "It stalls about twice a week and last stalled on Monday.",
+            "first_criterion": "",
+            "first_verification": "Seven nightly exports finish in a row",
+        },
+    },
+    "decision.md.tmpl": {
+        "object": "issue",
+        "variant": "decision",
+        "metadata": {
+            "type": "Decision",
+            "area": "area:factory",
+            "fields": {"authority": "Operator"},
+            "assignees": [],
+        },
+        "good": {
+            "title": "Choose the export queue backend",
+            "outcome": "One queue backend is chosen for the export service.",
+            "first_option": "Keep the database table as the queue",
+            "second_option": "Move the queue to a managed broker",
+            "first_verification": "A decision record names the chosen backend",
+        },
+        "bad": {
+            "title": "Choose the export queue backend",
+            "outcome": "One queue backend is chosen for the export service.",
+            "first_option": "Keep the database table as the queue",
+            "second_option": "",
+            "first_verification": "A decision record names the chosen backend",
+        },
+    },
     "chore.md.tmpl": {
         "object": "issue",
         "variant": "chore",
