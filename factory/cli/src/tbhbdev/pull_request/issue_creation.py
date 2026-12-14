@@ -31,6 +31,7 @@ _PUBLIC_REPO = "tbhb-dev/tbhbdev"
 _SEPARATE_TYPES = _REQUESTS_APP_TYPES | {"Incident", "Problem"}
 _BACKLOG_READINESS = ("Draft", "Needs info", "Parked")
 _BACKLOG = "Backlog"
+_STARTED = ("Todo", "In progress", "In review")
 _RECOVERY_MARKER = re.compile(r"<!-- tbhbdev-issue:[0-9a-f]{32} -->")
 _WORK_QUERY = (
     "query($owner: String!) { organization(login: $owner) { projectsV2(first: 20, "
@@ -138,8 +139,10 @@ def _org_values(
 ) -> tuple[dict[str, str], str]:
     status = args.status or _BACKLOG
     work_status = _BACKLOG if status in _BACKLOG_READINESS else status
+    # A started Work status is a Ready row; GitHub refuses it with other Readiness.
+    readiness = status if status in _BACKLOG_READINESS else "Draft"
     values = {
-        "Readiness": status if status in _BACKLOG_READINESS else "Draft",
+        "Readiness": "Ready" if status in _STARTED else readiness,
         "Priority": "Low",
         **dict(args.field),
         "ID": request_id,

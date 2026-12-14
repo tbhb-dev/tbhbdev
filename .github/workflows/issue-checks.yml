@@ -94,6 +94,7 @@ jobs:
           private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
+          permission-issue-fields: write
           permission-organization-projects: write
 
       # The command resolves the checkout's pinned cue and raw gitleaks from

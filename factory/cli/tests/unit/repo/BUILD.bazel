@@ -42,6 +42,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/repo:bootstrap",
         "//factory/cli/src/tbhbdev/repo:settings",
+        "//factory/cli/src/tbhbdev/repo:settings_plugin",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/repo:test_bootstrap_support",
         "@cli_pip//pytest",
