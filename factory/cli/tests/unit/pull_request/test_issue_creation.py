@@ -624,3 +624,16 @@ def test_create_refuses_invalid_options(
     with pytest.raises(SystemExit, match=r"^2$"):
         issue_creation.main([*create_args, *flags], _PROG)
     assert message in capsys.readouterr().err
+
+
+def test_create_dry_run_checks_a_markdown_plan_draft(
+    create_args: list[str], mocker: MockerFixture
+) -> None:
+    body = Path(create_args[create_args.index("--body-file") + 1])
+    body.write_text("# Sequence the rollout\n", encoding="utf-8")
+    lint = mocker.patch.object(issue_creation.close.vet, "lint", autospec=True)
+    lint.return_value = issue_creation.close.vet.CheckResult()
+    args = [*create_args[:-1], "--dry-run"]
+    args[1] = "--type=Plan"
+    assert issue_creation.main(args, _PROG) == 0
+    lint.assert_called_once_with("# Sequence the rollout\n", "plan")
