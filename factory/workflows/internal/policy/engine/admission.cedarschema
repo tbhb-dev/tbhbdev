@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+entity Author;
+entity PullRequest;
+action AdmitPR appliesTo {
+    principal: Author,
+    resource: PullRequest,
+    context: {
+        is_bot: Bool,
+        skip_workflow: Bool,
+        human_share: Long,
+        bucket: Long
+    }
+};
