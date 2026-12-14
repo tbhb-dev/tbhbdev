@@ -725,11 +725,7 @@ def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
 
 
 _P, _B = ("plan", "claude-opus-4-6"), ("build", "claude-sonnet-4-6")
-_SP: dict[str, object] = {
-    "harness": "claude",
-    "claude_profile": "primary",
-    "reason": "split",
-}
+_SP = {"harness": "claude", "claude_profile": "primary", "reason": "split"}
 
 
 def _run_split(
@@ -758,8 +754,7 @@ def _run_split(
         f'exec {shlex.quote(sys.executable)} -c {shlex.quote(script)} "$@"\n'
     )
     fake.chmod(0o700)
-    patch, ht = mocker.patch.object, host_preflight.host_tools
-    orig = ht.resolve
+    patch, orig = mocker.patch.object, host_preflight.host_tools.resolve
 
     def res(k: str, *a: object, **kw: object) -> str:
         return str(fake) if k == "claude" else orig(k, *a, **kw)  # type: ignore[arg-type]
@@ -767,7 +762,7 @@ def _run_split(
     def _ok(_r: object, _p: object, rc: int) -> int:
         return rc
 
-    patch(ht, "resolve", autospec=True, side_effect=res)
+    patch(host_preflight.host_tools, "resolve", autospec=True, side_effect=res)
     patch(process_group, "prepare", autospec=True, return_value=prep)
     patch(host_execution, "_check", autospec=True, side_effect=_ok)
     with runfiles.locked(run.files.path("run.lock")):
@@ -776,9 +771,8 @@ def _run_split(
 
 
 def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
-    pins = mocker.patch.object(
-        host_preflight.agent_host_tools, "install_pins", autospec=True
-    )
+    at = host_preflight.agent_host_tools
+    pins = mocker.patch.object(at, "install_pins", autospec=True)
     (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
     rc, run, inv = _run_split(tmp_path, mocker)
     pdir, (p, b) = run.files.path("plans"), inv
@@ -831,18 +825,13 @@ def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) ->
 
 @pytest.mark.parametrize("case", ["build", "stop", "version"])
 def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
-    resolve = mocker.spy(host_preflight, "resolve_harness")
-    extra: tuple[str, ...] = ("", "")
-    wanted = ["plan"]
+    resolve, wanted = mocker.spy(host_preflight, "resolve_harness"), ["plan"]
+    v = f'f={shlex.quote(str(tmp_path / "v"))};[ -f "$f" ]&&exec sleep 5;touch "$f";'
     if case == "stop":
         _before_stop(mocker, lambda: time.sleep(1.1))
+        extra: tuple[str, ...] = ("", "")
     elif case == "version":
-        q = shlex.quote(str(tmp_path / "v"))
-        extra = (
-            " time.sleep(0.5)\n",
-            "",
-            f'f={q}; [ -f "$f" ] && exec sleep 5; touch "$f"; ',
-        )
+        extra = (" time.sleep(0.5)\n", "", f"{v} ")
     else:
         extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
         wanted = ["plan", "bypassPermissions"]
