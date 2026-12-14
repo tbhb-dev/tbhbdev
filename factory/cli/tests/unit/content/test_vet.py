@@ -735,6 +735,29 @@ def test_edit_issue_body_edit_runs_prose_check(
     assert not client.mutations
 
 
+def test_change_body_requires_change_rollback_and_approver() -> None:
+    sections = {
+        "change": (
+            "## Change\n\nInstall the new certificate and reload the proxy service."
+        ),
+        "rollback": (
+            "## Rollback\n\nRestore the previous certificate and reload the proxy."
+        ),
+        "approver": "## Approver\n\nThe operations lead approved this rotation.",
+    }
+    title = "# Rotate the edge certificate on the proxy\n\n"
+    full = title + "\n\n".join(sections.values()) + "\n"
+    assert vet.lint(full, "change").refusals == ()
+    for missing in sections:
+        partial = title + "\n\n".join(
+            text for key, text in sections.items() if key != missing
+        )
+        refusals = vet.lint(f"{partial}\n", "change").refusals
+        assert any(item.path.startswith(f"blocks.{missing}") for item in refusals), (
+            refusals
+        )
+
+
 def test_patch_sections_clears_preamble() -> None:
     prose = (
         "# Heading\n\n"

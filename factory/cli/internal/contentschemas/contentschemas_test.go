@@ -37,10 +37,24 @@ func TestPathsFindEveryFileASelectionNames(t *testing.T) {
 	t.Parallel()
 
 	names := []string{
-		"core.cue", "issue.cue", "taxonomy.cue", "review.cue",
-		"issue-sections.cue", "issue-comment.work-note.cue",
-		"issue.chore.cue", "issue.defect.cue", "issue.epic.cue", "issue.feature.cue", "issue.imported.cue",
-		"issue.incident.cue", "issue.initiative.cue", "issue.plan.cue", "issue.research.cue", "issue.spike.cue", "issue.task.cue",
+		"core.cue",
+		"issue.cue",
+		"taxonomy.cue",
+		"review.cue",
+		"issue-sections.cue",
+		"issue-comment.work-note.cue",
+		"issue.change.cue",
+		"issue.chore.cue",
+		"issue.defect.cue",
+		"issue.epic.cue",
+		"issue.feature.cue",
+		"issue.imported.cue",
+		"issue.incident.cue",
+		"issue.initiative.cue",
+		"issue.plan.cue",
+		"issue.research.cue",
+		"issue.spike.cue",
+		"issue.task.cue",
 	}
 
 	paths, err := contentschemas.Paths(repoRoot(t), names)

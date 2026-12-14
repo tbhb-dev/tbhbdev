@@ -649,6 +649,40 @@ def test_create_dry_run_checks_a_markdown_plan_draft(
     assert "POST /issues" not in github.calls
 
 
+def test_create_change_validates_prose_with_vet(
+    create_args: list[str],
+    github: FakeGitHub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    prose = (
+        "## Change\n\nInstall the new certificate and reload the proxy service.\n\n"
+        "## Rollback\n\nRestore the previous certificate and reload the proxy.\n\n"
+        "## Approver\n\nThe operations lead approved this rotation.\n"
+    )
+    body = tmp_path / "body.md"
+    body.write_text(prose, encoding="utf-8")
+    args = [arg.replace("Chore", "Change") for arg in create_args]
+    assert issue_creation.main([*args, "--dry-run"], _PROG) == 0
+    preview = cast("Json", _receipt(capsys)["preview"])
+    assert preview["type"] == "Change"
+    assert cast("str", preview["body"]).partition("\n\n<!--")[0] == prose
+    lint.assert_called_once_with(f"# Send reports to readers\n\n{prose}", "change")
+
+    lint.return_value = issue_creation.close.vet.CheckResult(
+        (
+            issue_creation.close.vet.Finding(
+                "cue", "blocks.approver", "field is required but not present"
+            ),
+        )
+    )
+    body.write_text("Plain text without headings.\n", encoding="utf-8")
+    assert issue_creation.main([*args, "--dry-run"], _PROG) == 1
+    assert "blocks.approver" in capsys.readouterr().err
+    assert not any(call.startswith("POST ") for call in github.calls)
+
+
 def test_private_repository_create_files_the_issue_and_reads_work_status_back(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:

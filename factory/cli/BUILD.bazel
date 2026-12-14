@@ -219,6 +219,7 @@ filegroup(
     name = "content_schemas",
     srcs = [
         "schemas/core.cue",
+        "schemas/issue.change.cue",
         "schemas/issue.chore.cue",
         "schemas/issue.cue",
         "schemas/issue.defect.cue",
