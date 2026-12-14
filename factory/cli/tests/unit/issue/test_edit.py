@@ -137,10 +137,8 @@ class _EditClient:
             org = {"issueFields": {"nodes": _ORG_FIELD_NODES}}
             return {"data": {"organization": org}}
         if query == of.ISSUE_FIELD_VALUES:
-            n = [
-                {"selected": v, "field": {"name": k}}
-                for k, v in self.field_values.items()
-            ]
+            fv = self.field_values.items()
+            n = [{"selected": v, "field": {"name": k}} for k, v in fv]
             iv = {"issueFieldValues": {"nodes": n}}
             return {"data": {"repository": {"issue": iv}}}
         if query == of.SET_ORG_FIELDS:
@@ -178,20 +176,18 @@ def test_edit_issue_sections_fields_and_journal(
     monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
     ref, noop = IssueRef("example", "demo", 7), IssueEdit()
     client = _EditClient({ref.path: _defect()})
-    assert edit_issue(ref, noop, client=client, dry_run=True)["changed_keys"] == []
-    assert edit_issue(ref, noop, client=client)["changed_keys"] == []
-    t = IssueEdit(title="Export")
-    assert edit_issue(ref, t, client=client)["changed_keys"] == ["title"]
-    p1 = IssueEdit(title="Dry", clear_fields=("Severity",))
-    dry = edit_issue(ref, p1, client=client, dry_run=True)
+
+    def _e(p: IssueEdit, *, dry: bool = False) -> Json:
+        return edit_issue(ref, p, client=client, dry_run=dry)
+
+    assert _e(noop, dry=True)["changed_keys"] == []
+    assert _e(noop)["changed_keys"] == []
+    assert _e(IssueEdit(title="Export"))["changed_keys"] == ["title"]
+    dry = _e(IssueEdit(title="Dry", clear_fields=("Severity",)), dry=True)
     assert (dry["dry_run"], dry["changed_keys"]) == (True, ["body", "title"])
     assert dry["proposed_version"] == 3
-    p2 = IssueEdit(
-        sections={"Outcome": "New.", "Notes": "Added."},
-        clear_fields=("Severity", "Estimate"),
-        expected_version=2,
-    )
-    res = edit_issue(ref, p2, client=client)
+    secs, clr = {"Outcome": "New.", "Notes": "Added."}, ("Severity", "Estimate")
+    res = _e(IssueEdit(sections=secs, clear_fields=clr, expected_version=2))
     after = client.issues[ref.path]
     body = str(after["body"])
     assert res["changed_keys"] == ["body"]
@@ -289,16 +285,15 @@ def test_edit_issue_work_status_allows_ready_and_backlog(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
-    ref = IssueRef("example", "demo", 7)
-    c1 = _EditClient({ref.path: _defect()}, {"Readiness": "Draft"})
+    ref, rec = (
+        IssueRef("example", "demo", 7),
+        {IssueRef("example", "demo", 7).path: _defect()},
+    )
+    c1 = _EditClient(rec, {"Readiness": "Draft"})
     edit_issue(ref, IssueEdit(fields={"Work status": "Backlog"}), client=c1)
-    c2 = _EditClient(
-        {ref.path: _defect()}, {"Readiness": "Ready", "Verification": "Verified"}
-    )
+    c2 = _EditClient(rec, {"Readiness": "Ready", "Verification": "Verified"})
     edit_issue(ref, IssueEdit(fields={"Work status": "Todo"}), client=c2)
-    c3 = _EditClient(
-        {ref.path: _defect()}, {"Readiness": "Ready", "Work status": "Todo"}
-    )
+    c3 = _EditClient(rec, {"Readiness": "Ready", "Work status": "Todo"})
     res = edit_issue(ref, IssueEdit(fields={"Readiness": "Draft"}), client=c3)
     assert res["org_fields"] == {"Readiness": "Draft", "Work status": "Backlog"}
     assert (len(c1.mutations), len(c2.mutations)) == (1, 1)

@@ -616,20 +616,14 @@ class _EditIssueClient:
             }
             return {"data": {"organization": {"issueFields": {"nodes": [ws]}}}}
         if "issueFieldValues(" in query:
-            nodes = [
-                {"selected": v, "field": {"name": k}}
-                for k, v in (("Readiness", "Ready"), ("Verification", "Verified"))
-            ]
-            return {
-                "data": {
-                    "repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}
-                }
-            }
+            pairs = (("Readiness", "Ready"), ("Verification", "Verified"))
+            n = [{"selected": v, "field": {"name": k}} for k, v in pairs]
+            iv = {"issueFieldValues": {"nodes": n}}
+            return {"data": {"repository": {"issue": iv}}}
         if "setIssueFieldValue(" in query:
             self.mutations.append(variables)
-            return {
-                "data": {"setIssueFieldValue": {"issue": {"id": variables["issue"]}}}
-            }
+            iid = variables["issue"]
+            return {"data": {"setIssueFieldValue": {"issue": {"id": iid}}}}
         return {}
 
 
