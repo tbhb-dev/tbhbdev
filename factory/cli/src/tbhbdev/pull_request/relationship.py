@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+"""``tbhbdev issue`` relationship writes: link, block and their removals."""
+
+import json
+import subprocess  # nosec B404
+import sys
+from contextlib import nullcontext
+from dataclasses import asdict
+from typing import TYPE_CHECKING
+from uuid import uuid4
+
+from tbhbdev.content import issues as content
+from tbhbdev.content.issue import journal
+from tbhbdev.pull_request import repository as pr_repository
+
+if TYPE_CHECKING:
+    import argparse
+
+RELATIONSHIP_WRITES = {
+    "link-sub": content.link_sub_issue,
+    "unlink-sub": content.unlink_sub_issue,
+    "block": content.link_dependency,
+    "unblock": content.unlink_dependency,
+}
+
+
+def issue_ref(ref: tuple[str, int], default_repo: str) -> content.IssueRef:
+    """Resolve a parsed reference against the command's default repository."""
+    repo, number = ref
+    owner, name = (repo or default_repo).split("/")
+    return content.IssueRef(owner, name, number)
+
+
+def relationship_edges(
+    args: argparse.Namespace,
+) -> list[tuple[str, tuple[str, int], tuple[str, int]]]:
+    """Normalize the verb and direction of each edge a relationship command writes."""
+    verb = args.verb
+    first, second = args.first, args.second
+    if args.blocking is not None:
+        first, second = args.blocking, first
+    if verb == "link" and args.parent is not None:
+        return [("unlink-sub" if args.remove else "link-sub", args.parent, first)]
+    if verb == "link":
+        if args.duplicate_of is not None:
+            return [("duplicate", first, args.duplicate_of)]
+        verb = "unblock" if args.remove else "block"
+        return [(verb, first, blocker) for blocker in args.blockers]
+    return [(verb, first, second)]
+
+
+def write_relationship(args: argparse.Namespace) -> int:
+    """Send each relationship write to content with a request ID to retry it."""
+    edges = relationship_edges(args)
+    request_id = None if args.dry_run else args.request_id or uuid4().hex
+    for index, (verb, first, second) in enumerate(edges):
+        repo = pr_repository.origin_repository() if "" in (first[0], second[0]) else ""
+        refs = issue_ref(first, repo), issue_ref(second, repo)
+        key = request_id and (
+            request_id if len(edges) == 1 else f"{request_id}:{index}"
+        )
+        if status := write_edge(args, verb, refs, key):
+            return status
+    return 0
+
+
+def write_edge(
+    args: argparse.Namespace,
+    verb: str,
+    refs: tuple[content.IssueRef, content.IssueRef],
+    request_id: str | None = None,
+) -> int:
+    """Send one relationship write to content and print its receipt."""
+    first_ref, second_ref = refs
+    ledger = journal.IssueJournal() if request_id else None
+    try:
+        with ledger.request(request_id) if ledger and request_id else nullcontext():
+            if verb == "duplicate":
+                edge = content.write_duplicate(
+                    first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
+                )
+                result = None
+            else:
+                result = RELATIONSHIP_WRITES[verb](
+                    first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
+                )
+                edge = (
+                    content.Edge.between(content.EdgeKind.PARENT, second_ref, first_ref)
+                    if verb.endswith("-sub")
+                    else content.Edge.between(
+                        content.EdgeKind.BLOCKER, first_ref, second_ref
+                    )
+                )
+    except subprocess.CalledProcessError as exc:
+        print(exc.stderr, end="", file=sys.stderr)
+        if request_id:
+            print(f"request ID {request_id}", file=sys.stderr)
+        return exc.returncode
+    except (content.Refused, RuntimeError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    receipt = ledger.receipt(request_id) if ledger and request_id else None
+    if result is not None:
+        print(json.dumps(result))
+    elif args.verb == "link":
+        out: dict[str, object] = {
+            "issue": edge.issue.issue_id,
+            "target": edge.target.issue_id,
+            "forward": edge.forward,
+            "reverse": edge.reverse,
+        }
+        if receipt is not None:
+            out["receipt"] = asdict(receipt)
+        print(json.dumps(out))
+    elif receipt is not None:
+        print(json.dumps({"receipt": asdict(receipt)}))
+    return 0

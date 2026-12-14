@@ -12,7 +12,7 @@ from tbhbdev import cli
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content.model import Refused
-from tbhbdev.pull_request import close
+from tbhbdev.pull_request import relationship
 lazy from tbhbdev.support.json import Json
 
 
@@ -298,7 +298,9 @@ def test_link_reports_the_written_edge(
     assert cli.main(["issue", "link", "example/demo#7", flag, "example/other#9"]) == 0
     assert link_api.rest.call_args == write
     forward, reverse = directions
-    assert json.loads(capsys.readouterr().out) == {
+    result = json.loads(capsys.readouterr().out)
+    assert result.pop("receipt")["status"] == "completed"
+    assert result == {
         "issue": "example/demo#7",
         "target": "example/other#9",
         "forward": forward,
@@ -310,7 +312,7 @@ def test_link_writes_every_repeated_blocker(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     write = Mock(return_value=None)
-    monkeypatch.setitem(close.RELATIONSHIP_WRITES, "block", write)
+    monkeypatch.setitem(relationship.RELATIONSHIP_WRITES, "block", write)
     blockers = ["example/other#9", "example/other#11"]
     argv = ["issue", "link", "example/demo#7", *(f"--blocked-by={b}" for b in blockers)]
     assert cli.main(argv) == 0
@@ -371,7 +373,8 @@ def test_issue_unblock_accepts_githubs_empty_delete_response(
     assert (
         cli.main(["issue", "unblock", "example/demo#7", "--by", "example/other#9"]) == 0
     )
-    assert capsys.readouterr() == ("", "")
+    receipt = json.loads(capsys.readouterr().out)["receipt"]
+    assert (receipt["status"], receipt["pending_steps"]) == ("completed", [])
 
 
 def test_link_duplicate_dry_run_does_not_write(

@@ -32,11 +32,21 @@ def local_reference(text: str) -> tuple[str, int]:
     return reference(text if "#" in text else f"#{text}")
 
 
+def _non_blank(text: str) -> str:
+    if not text.strip():
+        message = "must not be blank"
+        raise argparse.ArgumentTypeError(message)
+    return text
+
+
 def add_arguments(add_parser: Callable[[str], argparse.ArgumentParser]) -> None:
     """Register link and the legacy relationship verbs."""
     for verb in VERBS:
         parser = add_parser(verb)
         parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument(
+            "--request-id", type=_non_blank, help="Reuse the same ID to retry a write."
+        )
         if verb in {"link-sub", "unlink-sub"}:
             parser.add_argument("first", metavar="PARENT", type=reference)
             parser.add_argument("second", metavar="CHILD", type=reference)

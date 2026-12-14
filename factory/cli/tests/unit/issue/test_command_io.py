@@ -11,6 +11,9 @@ from tbhbdev.content.issue.journal import IssueJournal
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
+    from tbhbdev.content.issue_client import IssueRef
+    from tbhbdev.content.issues import WorkNote
+
 
 @pytest.mark.parametrize(
     ("argv", "message"),
@@ -172,3 +175,27 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert json.loads(capsys.readouterr().out) == result
     api.graphql.assert_not_called()
     assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
+
+
+def test_work_note_returns_its_durable_receipt(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def write(ref: IssueRef, note: WorkNote, *, dry_run: bool) -> dict[str, int]:
+        assert not dry_run
+        ledger = IssueJournal()
+        with ledger.request(note.request[0]):
+            receipt = ledger.reserve("digest", ("add_comment",), ref.issue_id)
+        ledger.advance(receipt, "add_comment", ref.issue_id, data={"comment_id": 5})
+        return {"id": 5}
+
+    mocker.patch(
+        "tbhbdev.issue.command.content.add_comment", autospec=True, side_effect=write
+    )
+    argv = ["issue", "comment", "example/repo#7", "--body", "Note"]
+    assert cli.main([*argv, "--request-id", "note"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    stored = IssueJournal().receipt("note")
+    assert stored is not None
+    assert result["id"] == 5
+    assert result["receipt"]["opaque_marker"] == stored.opaque_marker
+    assert result["receipt"]["completed_steps"] == ["add_comment"]

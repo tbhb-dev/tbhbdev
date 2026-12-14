@@ -197,7 +197,12 @@ def _run_write(args: argparse.Namespace) -> str:
         original = (args.original_author, args.original_time)
         request = (args.request_id, args.if_version)
         note = content.WorkNote(args.body, args.kind, args.corrects, original, request)
-        return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
+        result = content.add_comment(ref, note, dry_run=args.dry_run)
+        if not args.dry_run and (
+            receipt := journal.IssueJournal().receipt(args.request_id)
+        ):
+            result = {**(result or {}), "receipt": asdict(receipt)}
+        return json.dumps(result)
     if args.verb == "transition":
         args.request_id = None if args.dry_run else args.request_id or uuid4().hex
         opts = content.TransitionContext(
