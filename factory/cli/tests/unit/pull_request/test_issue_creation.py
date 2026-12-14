@@ -3,14 +3,17 @@
 
 """Tests for `tbhbdev issue create` on the public repository."""
 
+import argparse
 import json
 from typing import cast
 from uuid import UUID
+lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
 lazy from pytest_mock import MockerFixture, MockType
 
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support.gh_command import GHCommandError
 lazy from tbhbdev.content.issue_client import IssueRef
@@ -304,6 +307,29 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
     )
 
 
+def test_create_links_every_repeated_blocker(
+    create_args: list[str],
+    github: FakeGitHub,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    link_blocker = mocker.patch("tbhbdev.content.issues.link_dependency", autospec=True)
+    args = [*create_args, "--blocked-by", "example/demo#5", "--blocked-by", "#6"]
+    assert issue_creation.main(args, _PROG) == 0
+    receipt = _receipt(capsys)
+    assert receipt["pending_steps"] == []
+    assert cast("list[str]", receipt["completed_steps"]).count("link_blocker") == 1
+    issue = IssueRef("tbhb-dev", "tbhbdev", 7)
+    caller = "tbhbdev issue create"
+    assert link_blocker.call_args_list == [
+        mocker.call(issue, blocker, client=github, caller=caller)
+        for blocker in (
+            IssueRef("example", "demo", 5),
+            IssueRef("tbhb-dev", "tbhbdev", 6),
+        )
+    ]
+
+
 def test_create_reserves_a_version_7_id_by_default(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -494,6 +520,70 @@ def test_resumed_create_finishes_the_pending_steps(
     assert github.values["ID"] == _REQUEST
 
 
+def _record_link_keys(keys: list[str]) -> Callable[..., None]:
+    def record(*_args: object, **_kwargs: object) -> None:
+        active = issue_journal.current_request.get()
+        assert active is not None
+        keys.append(active.request_id)
+
+    return record
+
+
+def test_resumed_create_finishes_a_link_journaled_under_the_old_key(
+    feature_args: list[str],
+    mocker: MockerFixture,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    parent = IssueRef("tbhb-dev", "tbhbdev", 2645)
+    journal = issue_journal.IssueJournal(root=tmp_path / "journal")
+    with journal.request(f"{_REQUEST}:parent"):
+        journal.reserve(
+            "digest", ("resolve_endpoint", "link_sub_issue"), parent.issue_id
+        )
+    keys: list[str] = []
+    mocker.patch(
+        "tbhbdev.content.issues.link_sub_issue",
+        autospec=True,
+        side_effect=_record_link_keys(keys),
+    )
+    assert issue_creation.main([*feature_args, "--json"], _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
+    assert keys == [f"{_REQUEST}:parent"]
+
+
+@pytest.mark.usefixtures("github")
+def test_resumed_create_binds_the_old_blocker_key_to_the_last_blocker(
+    create_args: list[str],
+    mocker: MockerFixture,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    journal = issue_journal.IssueJournal(root=tmp_path / "journal")
+    steps = ("resolve_endpoint", "link_dependency")
+    with journal.request(f"{_REQUEST}:blocker"):
+        journal.reserve("digest", steps, f"{_REPO}#7")
+    keys: list[str] = []
+
+    def write(*_args: object, **_kwargs: object) -> None:
+        # Reserve like the real writer: a pending receipt rejects other requests.
+        active = issue_journal.current_request.get()
+        assert active is not None
+        keys.append(active.request_id)
+        digest = "digest" if active.request_id.endswith(":blocker") else "other"
+        receipt = journal.reserve(digest, steps, f"{_REPO}#7")
+        for step in steps:
+            receipt = journal.advance(receipt, step, f"{_REPO}#7")
+
+    mocker.patch(
+        "tbhbdev.content.issues.link_dependency", autospec=True, side_effect=write
+    )
+    args = [*create_args, "--blocked-by", "example/demo#5", "--blocked-by", "#6"]
+    assert issue_creation.main([*args, "--json"], _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
+    assert keys == [f"{_REQUEST}:blocker", f"{_REQUEST}:blocker:example/demo#5"]
+
+
 @pytest.mark.parametrize("flags", [["--dry-run"], ["--dry-run", "--json"]])
 def test_create_dry_run_prints_the_planned_writes(
     feature_args: list[str],
@@ -647,6 +737,17 @@ def test_create_dry_run_checks_a_markdown_plan_draft(
     assert issue_creation.main(args, _PROG) == 0
     lint.assert_called_once_with("# Sequence the rollout\n", "plan")
     assert "POST /issues" not in github.calls
+
+
+@pytest.mark.usefixtures("create_args")
+def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    args = argparse.Namespace(type="Decision", parent=None, title="Pick a queue")
+    issue_creation.close.validate_issue(args, "# Pick a queue\n")
+    assert capsys.readouterr().err == "no schema check for type Decision\n"
+    lint.assert_not_called()
 
 
 def test_create_dry_run_accepts_markdown_without_a_work_schema(

@@ -13,6 +13,7 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Constitution](constitution/README.md) — Full draft text of the factory constitution.
 - [CLI architecture](architecture/cli/index.md) — The architecture of the `tbhbdev-next` command-line tool.
 - [Decision records](decisions/index.md). Choices and their consequences.
+- [GitHub metrics architecture](architecture/metrics/README.md). Service design, diagrams, and decisions.
 - [Models](models/README.md) — Formal and semi-formal system models.
 - [Web architecture](architecture/web/index.md) — The web app's architecture and design decisions.
 
