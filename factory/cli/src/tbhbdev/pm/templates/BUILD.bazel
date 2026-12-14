@@ -25,12 +25,38 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 from tbhbdev.content.model import normalize
 
 SHARED = Path("factory/cli/schemas")
 TEMPLATES_DIR = Path("factory/cli/src/tbhbdev/pm/templates")
 
 CASES = {
+    "problem.md.tmpl": {
+        "object": "issue",
+        "variant": "problem",
+        "good": {
+            "area": "area:factory",
+            "severity": "SEV3",
+            "recurrence_value": "Recurring",
+            "title": "Exports stall during the nightly run",
+            "outcome": "Nightly exports finish without a stall.",
+            "recurrence_section": "## Recurrence\\n\\nIt stalls about twice a week and last stalled on Monday.",
+            "first_criterion": "Nightly exports finish within one hour",
+            "first_verification": "Seven nightly exports finish in a row",
+        },
+        "bad": {
+            "area": "area:factory",
+            "severity": "SEV3",
+            "recurrence_value": "Recurring",
+            "title": "Exports stall during the nightly run",
+            "outcome": "Nightly exports finish without a stall.",
+            "recurrence_section": "",
+            "first_criterion": "Nightly exports finish within one hour",
+            "first_verification": "Seven nightly exports finish in a row",
+        },
+    },
     "chore.md.tmpl": {
         "object": "issue",
         "variant": "chore",
@@ -246,7 +272,11 @@ def render(template: str, values: dict[str, str]) -> str:
 def vet(cue: str, case: dict, text: str) -> tuple[bool, str]:
     obj = case["object"]
     variant = case["variant"]
-    draft = normalize(text, object=obj, variant=variant, metadata=case["metadata"])
+    metadata = case.get("metadata", {})
+    if text.startswith("---\\n"):
+        _, front, text = text.split("---\\n", 2)
+        metadata = yaml.safe_load(front)
+    draft = normalize(text.lstrip("\\n"), object=obj, variant=variant, metadata=metadata)
     if obj == "issue":
         schemas = [
             *(str(SHARED / name) for name in ("core.cue", "issue.cue", "taxonomy.cue")),
@@ -311,5 +341,6 @@ py_test(
     main = "vet_templates.py",
     deps = [
         "//factory/cli/src/tbhbdev/content:model",
+        "@cli_pip//pyyaml",
     ],
 )
