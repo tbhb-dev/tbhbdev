@@ -5,8 +5,8 @@
 name: release-components
 
 # Each merge to main releases the components it changed. A component is a path
-# listed in the RELEASE_COMPONENTS repository variable, plus factory/web, factory/bff
-# and factory/deploy.
+# listed in the RELEASE_COMPONENTS repository variable, plus factory/web, factory/bff,
+# factory/bff-ios, factory/bff-macos, factory/deploy and factory/dispatcher.
 # The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` at the
 # checked-out main tip and a GitHub release with the component's merged pull
 # requests since the last tag as notes. The component's Compose file,
@@ -108,7 +108,8 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
-          for component in factory/web factory/bff factory/bff-ios factory/bff-macos factory/deploy; do
+          for component in factory/web factory/dispatcher factory/bff factory/bff-ios \
+            factory/bff-macos factory/deploy; do
             if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
           done
           tags='{}'
@@ -216,7 +217,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [db, api, workflows, events, web, bff-web, bff-ios, bff-macos, metrics]
+        service: [db, api, workflows, events, web, bff-web, bff-ios, bff-macos, metrics, dispatcher]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release

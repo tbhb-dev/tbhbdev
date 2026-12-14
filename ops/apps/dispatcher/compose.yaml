@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: dispatcher
+
+services:
+  dispatcher:
+    image: ${IMAGE:?Set IMAGE to the dispatcher image pinned by SHA-256 digest}
+    command: [serve]
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 128
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /tbhbdev-dispatcher, healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: journald
+      options:
+        tag: tbhbdev-dispatcher
