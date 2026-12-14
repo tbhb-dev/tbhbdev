@@ -15,7 +15,7 @@ generated:
 
 ## Summary
 
-`agent-capacity` reads plan usage quota windows for Claude Code, Codex, and Antigravity from local quota sources and exports them as OpenTelemetry metrics. It lives in the Go module `factory/agent-capacity` and runs as one static binary in a container image.
+`agent-capacity` reads quota windows that track plan usage for Claude Code, Codex, and Antigravity from local quota sources and exports them as OpenTelemetry metrics. It lives in the Go module `factory/agent-capacity` and runs as one static binary in a container image.
 
 ## Users
 

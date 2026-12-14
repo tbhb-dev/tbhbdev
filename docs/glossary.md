@@ -62,17 +62,17 @@ This glossary defines core terms used across `tbhb-dev/tbhbdev`.
 | C4 container | A separately running unit in a C4 diagram, such as the web server of the web app. |
 | Command result | The exit status that `cli.Run` returns, with the output a command writes. |
 | Fixture hook | A test subcommand named `hook` that the end-to-end fixture registers in the test binary and nowhere else. |
-| Invocation class | The kind of a CLI invocation, decided from its first argument before any flag parsing: a subcommand to dispatch, or the root command. |
+| Invocation class | The kind of a command-line invocation, decided from its first argument before any flag parsing: a subcommand to dispatch, or the root command. |
 | NATS subject | A routing name formed from `events`, the provider, and the event name. |
 | Provider event envelope | An event record with provider metadata, receive time, and the payload. |
 | Quota probe | A command that runs a vendor tool and stores the quota data it reports in the spool. |
 | Quota snapshot | One JSON file in the spool for a vendor and account alias, with the capture time and the vendor's data. |
 | Quota source | An adapter that reads one kind of input and returns quota windows, such as the Claude status line or the Codex rollout files. |
 | Quota window | A plan usage period of one vendor account, such as `5h` or `7d`. It has a used fraction and a reset time. |
-| Repository tier 0 | The lowest review tier: changes limited to prose in the wiki, drafts, research, and spikes repositories, which need CI alone. |
-| Repository tier 2 | The highest review tier: sensitive paths such as those listed in `AGENTS.md`, which get two review runs. |
+| Repository tier 0 | The lowest review tier. It covers changes limited to prose in the wiki, drafts, research, and spikes repositories, and needs CI alone. |
+| Repository tier 2 | The highest review tier. It covers sensitive paths such as those listed in `AGENTS.md`, and gets two review runs. |
 | Routing projection | A subset of routing fields that the encoder uses in place of a large payload. |
-| Service liveness | Whether the running process answers its health endpoint. |
+| Service liveness | Whether the health endpoint of the running process returns a response. |
 | Service readiness | Whether the service can accept traffic. |
 | session gate | The web app component that opens the sign-in session cookie before any page renders. |
 | Sign-in session | The sealed record that the auth service issues after sign-in. |

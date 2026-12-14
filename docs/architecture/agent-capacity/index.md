@@ -1,6 +1,6 @@
 # Architecture
 
-The architecture of `agent-capacity`, which reads plan usage quota windows for agent tools and exports them as metrics, in numbered sections:
+The architecture of `agent-capacity`, which reads quota windows that track plan usage for agent tools and exports them as metrics, in numbered sections:
 
 * [Introduction and goals](01-introduction-and-goals.md) - What the service does, who runs it, and the goals its import contract protects.
 * [Constraints](02-constraints.md) - The module layout, the import contract, and the Bazel checks.

@@ -12,7 +12,7 @@ This sequence applies when the gateway has a NATS connection configured.
 
 1. The adapter requires a secret to accept `POST /webhooks/github`. Other paths and methods get `404`. It caps the body and verifies the signature against the received bytes.
 2. Intake checks the event and webhook delivery headers and applies the configured repository filter.
-3. The gateway publishes the envelope to JetStream. A successful publish returns `202`. A webhook delivery ID conflict returns `409`, and a JetStream outage returns `503`.
+3. The gateway publishes the envelope to JetStream. A successful publish returns `202`. A conflict on the webhook delivery ID returns `409`, and a JetStream outage returns `503`.
 4. The archive consumer inserts the row into Postgres before acknowledging the JetStream message. When Postgres is unavailable, the message remains eligible for redelivery within the stream's retention window.
 
 [Server lifecycle](../../../factory/events/internal/adapters/httpserver/httpserver.go) · [Webhook adapter](../../../factory/events/internal/adapters/httpin/httpin.go)
