@@ -817,6 +817,7 @@ def test_ci_live_issue_app_requests_the_cli_write_permissions() -> None:
     }
     assert permissions == {
         "permission-issues": "write",
+        "permission-issue-fields": "write",
         "permission-organization-projects": "write",
     }
 
