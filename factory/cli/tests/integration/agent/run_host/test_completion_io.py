@@ -741,7 +741,7 @@ def _run_split(
     tmp_path: Path,
     mocker: MockerFixture,
     plan: tuple[int, int] = (0, 1),
-    extra: tuple[str, str] = ("", ""),
+    extra: tuple[str, ...] = ("", ""),
     timeout: int | None = None,
 ) -> tuple[int, state.Run, Path]:
     run = make_run(tmp_path, timeout=timeout, **_SPLIT)
@@ -758,8 +758,9 @@ def _run_split(
         f'[(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
         f"{extra[0]} sys.exit({plan[0]})\n{extra[1]}"
     )
+    ver = extra[2] if len(extra) > 2 else ""
     fake.write_text(
-        '#!/bin/sh\n[ "$1" = --version ] && exit 0\n'
+        f'#!/bin/sh\n[ "$1" = --version ] && {{ {ver}exit 0; }}\n'
         f'exec {shlex.quote(sys.executable)} -c {shlex.quote(script)} "$@"\n'
     )
     fake.chmod(0o700)
@@ -780,9 +781,14 @@ def _run_split(
 
 
 def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
+    pins = mocker.patch.object(
+        host_preflight.agent_host_tools, "install_pins", autospec=True
+    )
+    (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
     rc, run, rec = _run_split(tmp_path, mocker)
     pdir = run.files.path("plans")
     assert (rc, run.deadline, (pdir / "plan-0.md").is_file()) == (0, float("inf"), True)
+    assert pins.call_count == 1
     p, b = _invocations(rec)
     assert (p["mode"], p["model"]) == ("plan", "claude-opus-4-6")
     assert (b["mode"], b["model"]) == ("bypassPermissions", "claude-sonnet-4-6")
@@ -834,16 +840,29 @@ def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) ->
     assert (modes, process_group.cleaning()) == (wanted, False)
 
 
-@pytest.mark.parametrize("slow_stop", [False, True])
-def test_split_timeout(tmp_path: Path, mocker: MockerFixture, slow_stop: bool) -> None:
-    if slow_stop:
+@pytest.mark.parametrize("case", ["build", "stop", "version"])
+def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
+    resolve = mocker.spy(host_preflight, "resolve_harness")
+    extra: tuple[str, ...] = ("", "")
+    wanted = ["plan"]
+    if case == "stop":
         _before_stop(mocker, lambda: time.sleep(1.1))
-        extra, wanted = ("", ""), ["plan"]
+    elif case == "version":
+        ver = (
+            f"f={shlex.quote(str(tmp_path / 'v'))}; "
+            '[ -f "$f" ] && exec sleep 5; touch "$f"; '
+        )
+        extra = (" time.sleep(0.5)\n", "", ver)
     else:
         extra = (" time.sleep(0.6)\n", 'if m != "plan": time.sleep(0.7)\n')
         wanted = ["plan", "bypassPermissions"]
+    t0 = time.monotonic()
     rc, _, rec = _run_split(tmp_path, mocker, extra=extra, timeout=1)
     assert (rc, [c["mode"] for c in _invocations(rec)]) == (124, wanted)
+    if case == "stop":
+        assert resolve.call_count == 2
+    elif case == "version":
+        assert time.monotonic() - t0 < 3.0
 
 
 def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:

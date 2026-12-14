@@ -81,8 +81,12 @@ def run_harness(
     plan: tuple[str, Path] | None = None,
 ) -> int:
     starting = time.monotonic()
+    if not preflight_only and _timeout_expired(run):
+        return TIMEOUT_EXIT
     active_request, paths, stop_start, out_name = _phase_inputs(run, prepared, plan)
-    value, executable = preflight.resolve_harness(run, paths)
+    value, executable = preflight.resolve_harness(
+        run, paths, install_pins=not run.sub_runs
+    )
     env = (
         value.env
         | prepared.delivery.env
@@ -99,7 +103,7 @@ def run_harness(
         )
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: active_request.model}
-        | launch_version(run.request.harness, executable)
+        | launch_version(run.request.harness, executable, deadline=run.timeout_deadline)
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
@@ -136,6 +140,8 @@ def run_harness(
         events if events is not None else out,
         stack.enter_context(open_log(run.files.path("log"))),
     )
+    if _timeout_expired(run):
+        return TIMEOUT_EXIT
     if time.monotonic() >= run.deadline:
         raise TimeoutError
     child, launched, rc = None, 0.0, 143
@@ -150,12 +156,14 @@ def run_harness(
         run.files.write("launched", "\n")
 
     if token := prepared.delivery.gh_token:
-        creds = run.settings.credentials
-        account = next(c for c in creds if c.account == run.request.account)
-        gh = run.tmpdir / environment.GH_CONFIG_SUBDIR
-        stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
-    if _timeout_expired(run):
-        return TIMEOUT_EXIT
+        account = next(
+            c for c in run.settings.credentials if c.account == run.request.account
+        )
+        stack.enter_context(
+            gh_refresh.serve(
+                run.tmpdir / environment.GH_CONFIG_SUBDIR, run.request, account, token
+            )
+        )
     start = time.time_ns()
     try:
         with process_group.defer_signals():
@@ -185,13 +193,18 @@ def run_harness(
                 )
 
 
-def launch_version(harness: Harness, executable: str) -> dict[str, str]:
+def launch_version(
+    harness: Harness, executable: str, *, deadline: float | None = None
+) -> dict[str, str]:
     """The version of the harness binary about to launch, for its hooks.
 
     Claude and Antigravity do not export their version to hooks, and the review
     post needs it. Codex does export one.
     """
-    if harness is Harness.CODEX:
+    timeout = (
+        15.0 if deadline is None else min(15.0, max(0.0, deadline - time.monotonic()))
+    )
+    if harness is Harness.CODEX or timeout <= 0:
         return {}
     try:
         out = subprocess.run(  # nosec B603
@@ -199,7 +212,7 @@ def launch_version(harness: Harness, executable: str) -> dict[str, str]:
             capture_output=True,
             text=True,
             check=False,
-            timeout=15,
+            timeout=timeout,
         ).stdout
     except OSError, subprocess.SubprocessError:
         return {}

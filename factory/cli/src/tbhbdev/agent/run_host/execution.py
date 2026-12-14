@@ -168,12 +168,13 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
 
 def _sub_run(run: Run, p: str, m: str, rc: int, t0: float) -> dict[str, object]:
     out = run.files.path("plan.out" if p == "plan" else "out")
+    text = out.read_text(errors="replace") if out.is_file() else ""
     return {
         "phase": p,
         "model": m,
         "exit_code": rc,
         "duration_seconds": time.monotonic() - t0,
-        "usage": run_usage.parse(Harness.CLAUDE, "", out.read_text(errors="replace")),
+        "usage": run_usage.parse(Harness.CLAUDE, "", text),
     }
 
 
@@ -207,7 +208,8 @@ def _run_split_build(
         + run.files.path("prompt").read_text(),
     )
     # The startup deadline only bounds initial launch, not the build phase.
-    run.bazel_shutdown, run.deadline = None, math.inf
+    run.bazel_shutdown = None
+    run.deadline = math.inf if run.timeout_deadline is None else run.timeout_deadline
     t0 = time.monotonic()
     build_rc = harness.run_harness(run, prepared, stack)
     run.sub_runs.append(_sub_run(run, "build", run.request.model, build_rc, t0))
