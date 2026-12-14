@@ -90,11 +90,7 @@ cli_py_test(
     name = "test_command_io",
     srcs = ["test_command_io.py"],
     imports = ["../.."],
-    pyi_deps = [
-        "@cli_pip//pytest_mock",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-    ],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev/content/issue:journal",

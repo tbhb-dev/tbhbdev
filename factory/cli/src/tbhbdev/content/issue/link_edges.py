@@ -185,9 +185,10 @@ def write_journaled_duplicate(
         journal, receipt = state or (None, None)
         closed = True
         for step in steps if receipt is None else receipt.pending_steps:
-            drop = journal and receipt and step == steps[0]
             release = (
-                partial(journal.release, receipt, issue.issue_id) if drop else None
+                partial(journal.release, receipt, issue.issue_id)
+                if journal and receipt and step == steps[0]
+                else None
             )
             closed = _send_step(api, checked[-1], step, closed=closed, release=release)
             if step == operation:

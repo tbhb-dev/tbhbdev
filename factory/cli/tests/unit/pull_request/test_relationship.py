@@ -29,7 +29,6 @@ class Boundary:
     failing: set[str] = field(default_factory=set)
     rejected: set[str] = field(default_factory=set)
     unmarks: int = 0
-    unmark_state: str = "CLOSED"
     writes: list[tuple[str, str]] = field(default_factory=list)
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
@@ -61,7 +60,7 @@ class Boundary:
             raise DOWN
         if name == "unmarkIssueAsDuplicate":
             self.unmarks += 1
-            return {"data": {name: {"duplicate": {"state": self.unmark_state}}}}
+            return {"data": {name: {"duplicate": {"state": "CLOSED"}}}}
         return {"data": {name: {}}}
 
 
