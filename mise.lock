@@ -358,26 +358,26 @@ url_api = "https://api.github.com/repos/astral-sh/ruff/releases/assets/768306954
 provenance = "github-attestations"
 
 [[tools.rumdl]]
-version = "0.3.11"
+version = "0.4.1"
 backend = "aqua:rvben/rumdl"
-specifiers = ["0.3.11"]
+specifiers = ["0.4.1"]
 
 [tools.rumdl."platforms.linux-arm64"]
-checksum = "sha256:a785d3541031cda8deda474c757ca04ae5d21ea1011a56379317adc4c7278811"
-url = "https://github.com/rvben/rumdl/releases/download/v0.3.11/rumdl-v0.3.11-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rvben/rumdl/releases/assets/835890609"
+checksum = "sha256:b73b253c8a190ad997891d5984e62723daac0f7fbf21aead6d99ee17ba239947"
+url = "https://github.com/rvben/rumdl/releases/download/v0.4.1/rumdl-v0.4.1-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rvben/rumdl/releases/assets/852474618"
 provenance = "github-attestations"
 
 [tools.rumdl."platforms.linux-x64"]
-checksum = "sha256:5b384eb1de11941f7c4cf4fa2bb79596ecdb61e6d5cb52b1ff5efdb3efef346e"
-url = "https://github.com/rvben/rumdl/releases/download/v0.3.11/rumdl-v0.3.11-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/rvben/rumdl/releases/assets/835890606"
+checksum = "sha256:0cdea597f8cf360dca0ff7fb63976d6d96cc4b072c732c7947cd2c5d8f631ce7"
+url = "https://github.com/rvben/rumdl/releases/download/v0.4.1/rumdl-v0.4.1-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rvben/rumdl/releases/assets/852474614"
 provenance = "github-attestations"
 
 [tools.rumdl."platforms.macos-arm64"]
-checksum = "sha256:8543fef547f3a7482b12c54d4f5bc270f59f452f142a1acca6c8d6ed38265fc8"
-url = "https://github.com/rvben/rumdl/releases/download/v0.3.11/rumdl-v0.3.11-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rvben/rumdl/releases/assets/835890612"
+checksum = "sha256:fde2dc181670bf091d2f197317aa8414c423fdbc93427c3add91466413472e5f"
+url = "https://github.com/rvben/rumdl/releases/download/v0.4.1/rumdl-v0.4.1-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rvben/rumdl/releases/assets/852474622"
 provenance = "github-attestations"
 
 [[tools.shellcheck]]

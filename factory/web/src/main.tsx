@@ -9,12 +9,14 @@ import {
   RouterProvider,
   useLoaderData,
 } from "react-router";
-import { loadLogin, SessionPanel } from "./session.tsx";
+import { type Identity, loadLogin, SessionPanel } from "./session.tsx";
 import { loadVersions, VersionPage } from "./version.tsx";
 
 const router = createBrowserRouter([
   {
     path: "/",
+    // Both loaders share request.signal, so the adapter gives them one
+    // refresh deadline and one retry.
     loader: async ({ request }) => {
       const [versions, login] = await Promise.all([
         loadVersions(request.signal),
@@ -25,11 +27,11 @@ const router = createBrowserRouter([
     Component: () => {
       const { versions, login } = useLoaderData<{
         versions: Awaited<ReturnType<typeof loadVersions>>;
-        login: string | undefined;
+        login: Identity;
       }>();
       return (
         <>
-          <SessionPanel login={login} />
+          <SessionPanel identity={login} />
           <VersionPage {...versions} />
         </>
       );
