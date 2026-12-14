@@ -7,7 +7,7 @@ load("//factory:go.bzl", "go_test")
 
 repo_files(visibility = ["//factory/db:__subpackages__"])
 
-# Every migration, for the Squawk lint test.
+# The SQL files for tests and Go analysis tools that read migrations from disk.
 filegroup(
     name = "migrations",
     srcs = glob(["migrations/*.sql"]),
@@ -17,20 +17,13 @@ filegroup(
     ],
 )
 
-exports_files(
-    [
-        "migrations/0001_schema_info.up.sql",
-        "migrations/0002_users_and_sessions.up.sql",
-    ],
-    visibility = ["//factory/db:__pkg__"],
-)
-
 go_library(
     name = "schema",
     srcs = ["schema.go"],
     embedsrcs = [
         "migrations/0001_schema_info.up.sql",
         "migrations/0002_users_and_sessions.up.sql",
+        "migrations/0003_entity_owners.up.sql",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/db/internal/schema",
     visibility = ["//factory/db:__subpackages__"],
@@ -49,6 +42,7 @@ go_test(
     srcs = ["schema_test.go"],
     data = [
         "testdata/schema_version.txtar",
+        ":migrations",
         "//factory/db/cmd/tbhbdev-db",
         "//ops:apps/postgres/Dockerfile",
     ],
@@ -58,6 +52,8 @@ go_test(
     deps = [
         ":schema",
         "@com_github_fergusstrange_embedded_postgres_v2//:embedded-postgres",
+        "@com_github_golang_migrate_migrate_v4//:migrate",
+        "@com_github_golang_migrate_migrate_v4//source/file",
         "@com_github_lib_pq//:pq",
         "@com_github_rogpeppe_go_internal//testscript",
     ],
