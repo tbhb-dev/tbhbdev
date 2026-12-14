@@ -13,9 +13,10 @@
 # when the job ends.
 #
 # `issues` events run on the default branch, so the job's check run lands on
-# the head commit of `main`. The job therefore skips closed issues and does
-# not fail the run: a failed check is reported in the issue comment and the
-# job log, never as a red mark on `main`.
+# the head commit of `main`. The job therefore skips closed issues, and the
+# check step treats a failed validation (exit 1) as a finding, not a job
+# failure: it is reported in the issue comment and the job log, never as a
+# red mark on `main`. Any other nonzero exit is a real error and fails the job.
 name: issue-checks
 
 on:
@@ -42,7 +43,6 @@ jobs:
   check:
     name: check
     if: github.event.issue.state == 'open'
-    continue-on-error: true
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -123,10 +123,18 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
+          # Exit 1 means the issue failed validation, which the command has
+          # already reported in the issue comment; exit 2 is an error.
+          status=0
           bazelisk run --config=ci --run_under="cd ${GITHUB_WORKSPACE} &&" \
             //factory/cli/src/tbhbdev:tbhbdev_bin -- \
             issue check "${REPOSITORY}#${ISSUE_NUMBER}" \
-            --set-readiness --comment --skip-other-types
+            --set-readiness --comment --skip-other-types || status=$?
+          if [[ ${status} -eq 1 ]]; then
+            echo "::notice::The issue failed validation; see the issue comment."
+            exit 0
+          fi
+          exit "${status}"
 
       - name: Remove the scan config
         if: always()

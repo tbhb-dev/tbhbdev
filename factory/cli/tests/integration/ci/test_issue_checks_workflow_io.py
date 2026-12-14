@@ -82,13 +82,58 @@ def test_the_workflow_does_not_run_on_closed_issues() -> None:
     assert "closed" not in types
 
 
-def test_a_failed_check_on_a_closed_issue_leaves_main_green() -> None:
+def _check_step_status(
+    tmp_path: Path, exit_code: int
+) -> subprocess.CompletedProcess[str]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True)
+    fake = bin_dir / "bazelisk"
+    fake.write_text(f"#!/bin/sh\nexit {exit_code}\n")
+    fake.chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "GITHUB_WORKSPACE": str(tmp_path),
+        "REPOSITORY": "o/r",
+        "ISSUE_NUMBER": "1",
+    }
+    return subprocess.run(
+        [
+            "bash",
+            "--noprofile",
+            "--norc",
+            "-e",
+            "-o",
+            "pipefail",
+            "-c",
+            str(_steps()["Check the issue"]["run"]),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_a_failed_check_on_a_closed_issue_leaves_main_green(
+    tmp_path: Path,
+) -> None:
     path = WORKSPACE / ".github/workflows/issue-checks.yml"
     workflow = yaml.safe_load(path.read_text())
     # `issues` events run on the default branch, so the job's check run lands
-    # on the head of `main`: closed issues are skipped and a failure of an
-    # open one is not reported as a failed job.
+    # on the head of `main`: closed issues are skipped, and a validation
+    # failure of an open one is handled in the step. Job-level
+    # `continue-on-error` would still leave the check run red.
     assert set(workflow[True]) == {"issues"}
     job = workflow["jobs"]["check"]
     assert job["if"] == "github.event.issue.state == 'open'"
-    assert job["continue-on-error"] is True
+    assert "continue-on-error" not in job
+    assert "continue-on-error" not in _steps()["Check the issue"]
+
+    failed = _check_step_status(tmp_path / "fail", 1)
+    assert failed.returncode == 0, failed.stderr
+    assert "::notice::" in failed.stdout
+
+
+def test_a_check_error_still_fails_the_job(tmp_path: Path) -> None:
+    assert _check_step_status(tmp_path / "error", 2).returncode == 2
+    assert _check_step_status(tmp_path / "pass", 0).returncode == 0
