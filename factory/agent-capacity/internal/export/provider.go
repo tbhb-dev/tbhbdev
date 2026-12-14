@@ -105,7 +105,7 @@ func exporterConfig(signal string, options Options) (string, string, error) {
 	protocol := cmp.Or(options.Protocol, httpProtocol)
 
 	if options.Endpoint != "" && protocol == httpProtocol {
-		endpoint, err := url.JoinPath(options.Endpoint, "v1", signal)
+		endpoint, err := url.JoinPath(options.Endpoint, "v1", url.PathEscape(signal))
 		if err != nil {
 			return "", "", fmt.Errorf("join shared endpoint path: %w", err)
 		}
