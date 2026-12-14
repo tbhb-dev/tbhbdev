@@ -1,5 +1,5 @@
 ---
-- name: Require a Compose app and a version check for each service
+- name: Require a Compose app and validate version check settings
   ansible.builtin.assert:
     that:
       - deploy_agent_components | dict2items | selectattr('value.app', 'undefined') | list | length == 0
@@ -7,7 +7,7 @@
         deploy_agent_components | dict2items | rejectattr('key', 'eq', 'db')
         | rejectattr('value.app', 'in', deploy_agent_app_checks)
         | selectattr('value.check', 'undefined') | list | length == 0
-    fail_msg: Each component needs an app, and each component except db needs a check URL.
+    fail_msg: Each component needs an app. Components without a default check need a check URL, except db.
     quiet: true
 
 - name: Require the database credentials for the api component
