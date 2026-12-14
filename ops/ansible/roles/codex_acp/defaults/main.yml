@@ -1,0 +1,20 @@
+---
+# Codex ACP adapter, installed beside any other version for the agent account only.
+# Each version installs into <home>/.local/share/codex-acp/<version>/. The role
+# switches the active <home>/.local/bin/codex-acp link when codex_acp_activate
+# is true. Never delete an old version here; point the link back at it to roll back.
+codex_acp_account: agent
+codex_acp_package: "@agentclientprotocol/codex-acp"
+codex_acp_version: 2.14.1
+# npm registry dist.integrity for @agentclientprotocol/codex-acp@2.14.1 (verified 2026-12-13 UTC).
+codex_acp_integrity: sha512-EMERhUTjDFSj1w/yt5f/dp3uSri+cn0qmrPpGE0ez5dDjdmDUouqGYKDJBcWwAcD1NXJ0CG4wspCilLct+hxuw==
+codex_acp_activate: true
+codex_acp_tarball_url: "https://registry.npmjs.org/{{ codex_acp_package }}/-/codex-acp-{{ codex_acp_version }}.tgz"
+# The account's home, which the role reads from the host's account database.
+codex_acp_home: "{{ codex_acp_passwd.stdout | trim }}"
+codex_acp_path: >-
+  {{ codex_acp_home }}/.local/bin:{{ codex_acp_home }}/.local/share/mise/shims:{{
+  '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' }}
+codex_acp_dir: "{{ codex_acp_home }}/.local/share/codex-acp/{{ codex_acp_version }}"
+codex_acp_tarball: "{{ codex_acp_dir }}/codex-acp-{{ codex_acp_version }}.tgz"
+codex_acp_binary: "{{ codex_acp_dir }}/node_modules/.bin/codex-acp"

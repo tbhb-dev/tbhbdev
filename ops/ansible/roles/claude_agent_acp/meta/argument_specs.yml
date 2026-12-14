@@ -1,0 +1,32 @@
+---
+argument_specs:
+  main:
+    short_description: Install a digest-pinned claude-agent-acp adapter beside the others for the agent account
+    description:
+      - >-
+          Downloads the pinned @agentclientprotocol/claude-agent-acp tarball, checks its sha512 integrity
+          digest, and installs production dependencies with scripts disabled into
+          <home>/.local/share/claude-agent-acp/<version>/ for the agent account. Old versions stay in place.
+      - >-
+          The active command is <home>/.local/bin/claude-agent-acp. Pointing it back at an older version
+          rolls back. A host without the account skips the install until the next run.
+    options:
+      claude_agent_acp_account:
+        type: str
+        default: agent
+        description: The account that gets claude-agent-acp. The role refuses root and tony.
+      claude_agent_acp_package:
+        type: str
+        default: "@agentclientprotocol/claude-agent-acp"
+        description: The npm package name.
+      claude_agent_acp_version:
+        type: str
+        default: 0.117.1
+        description: The pinned package version. Change claude_agent_acp_integrity with it.
+      claude_agent_acp_integrity:
+        type: str
+        description: The sha512 SRI digest from npm registry dist.integrity for claude_agent_acp_version.
+      claude_agent_acp_activate:
+        type: bool
+        default: true
+        description: Points <home>/.local/bin/claude-agent-acp at claude_agent_acp_version.

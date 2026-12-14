@@ -1,0 +1,32 @@
+---
+argument_specs:
+  main:
+    short_description: Install a digest-pinned codex-acp adapter beside the others for the agent account
+    description:
+      - >-
+          Downloads the pinned @agentclientprotocol/codex-acp tarball, checks its sha512 integrity
+          digest, and installs production dependencies with scripts disabled into
+          <home>/.local/share/codex-acp/<version>/ for the agent account. Old versions stay in place.
+      - >-
+          The active command is <home>/.local/bin/codex-acp. Pointing it back at an older version
+          rolls back. A host without the account skips the install until the next run.
+    options:
+      codex_acp_account:
+        type: str
+        default: agent
+        description: The account that gets codex-acp. The role refuses root and tony.
+      codex_acp_package:
+        type: str
+        default: "@agentclientprotocol/codex-acp"
+        description: The npm package name.
+      codex_acp_version:
+        type: str
+        default: 2.14.1
+        description: The pinned package version. Change codex_acp_integrity with it.
+      codex_acp_integrity:
+        type: str
+        description: The sha512 SRI digest from npm registry dist.integrity for codex_acp_version.
+      codex_acp_activate:
+        type: bool
+        default: true
+        description: Points <home>/.local/bin/codex-acp at codex_acp_version.

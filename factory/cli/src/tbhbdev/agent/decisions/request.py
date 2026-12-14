@@ -22,6 +22,7 @@ from tbhbdev.agent.model import (
     RunRequest,
 )
 from tbhbdev.identity import models as identity
+from tbhbdev.support.hashing import sha256_text_hex
 lazy from tbhbdev.support.json import JSON
 
 _COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -389,3 +390,20 @@ def parse(data: JSON) -> RunRequest:
     )
     validate(request)
     return request
+
+
+def maker_trailer(request: RunRequest, run_name: str) -> str:
+    """Return the ``Generated-by`` trailer line for a run's own request."""
+    harness = request.harness
+    key = identity.ANTIGRAVITY if harness is Harness.AGY else harness.value
+    raw_effort = None if harness is Harness.AGY else request.effort
+    model, effort = identity.model_effort(key, request.model, raw_effort)
+    attrs = {
+        "effort": effort,
+        "harness": identity.SLUGS[key],
+        "model": model,
+        "run": f"sha-256-64:{sha256_text_hex(run_name)[:16]}",
+        "surface": request.kind.value,
+    }
+    blob = ";".join(f"{name}={value}" for name, value in attrs.items() if value)
+    return f"Generated-by: LLM {blob}"

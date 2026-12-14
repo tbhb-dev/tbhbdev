@@ -1,0 +1,24 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create the agent account
+      ansible.builtin.user:
+        name: agent
+        create_home: true
+        shell: /bin/bash
+
+    - name: Read the agent account home
+      ansible.builtin.getent:
+        database: passwd
+        key: agent
+
+    - name: Seed an older adapter directory to verify rollback preservation
+      become: true
+      become_user: agent
+      ansible.builtin.file:
+        path: "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/share/codex-acp/0.0.1/node_modules/.bin"
+        state: directory
+        mode: "0755"

@@ -20,6 +20,8 @@
           - cue_cli_account | default('agent') == 'agent'
           - claude_code_account | default('agent') == 'agent'
           - agy_cli_account | default('agent') == 'agent'
+          - codex_acp_account | default('agent') == 'agent'
+          - claude_agent_acp_account | default('agent') == 'agent'
         fail_msg: Run this play as ops for the local agent account only.
         quiet: true
 
@@ -37,6 +39,8 @@
     - role: agy_cli
       vars:
         agy_cli_activate: true
+    - codex_acp
+    - claude_agent_acp
     - agent_harness
 
   post_tasks:
