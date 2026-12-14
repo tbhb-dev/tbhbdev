@@ -238,16 +238,9 @@ def _transition(
 ) -> Json:
     status, reason, reopen = params
     api, check_text = ops
-    lines = (
-        (
-            "Reopened issue.",
-            f"Work status: {status}",
-            f"Reason: {reason}" if reason else "",
-        )
-        if reopen
-        else (f"Work status: {status}", f"Reason: {reason}")
-    )
-    note = _format_note(lines, opts.actor)
+    status_line = f"The work status is `{status}`."
+    lines = ("Reopened issue.", status_line) if reopen else (status_line,)
+    note = _format_note((*lines, f"\n{reason}" if reason else ""), opts.actor)
     steps: tuple[str, ...] = (
         ("reopen_issue", "set_work_status", "add_comment")
         if reopen

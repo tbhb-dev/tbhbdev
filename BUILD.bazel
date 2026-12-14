@@ -182,6 +182,7 @@ vale_sync(
     name = "vale_sync",
     config = ".vale.ini",
     packages = VALE_PACKAGES,
+    visibility = ["//factory/cli/tests/integration/content/issue:__pkg__"],
 )
 
 # The prose tests skip the Markdown files named in .github/prose-lint-debt.txt.

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+exports_files(
+    ["test_transitions.py"],
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_test(
+    name = "test_transitions",
+    srcs = ["test_transitions.py"],
+    data = [
+        "//:cli_check_inputs",
+        "//:vale_sync",
+    ],
+    env = {"CLI_TEST_VALE_SYNC": "$(rootpath //:vale_sync)"},
+    imports = ["../../.."],
+    path_tools = ["@tbhb_rules_vale//:vale"],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content/issue:transitions",
+        "//factory/cli/src/tbhbdev/support:vale",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

@@ -183,6 +183,7 @@ filegroup(
         "//factory/cli/tests/integration/bazel:package_files",
         "//factory/cli/tests/integration/ci:package_files",
         "//factory/cli/tests/integration/config:package_files",
+        "//factory/cli/tests/integration/content/issue:test_transitions.py",
         "//factory/cli/tests/integration/gh_app:package_files",
         "//factory/cli/tests/integration/guard:package_files",
         "//factory/cli/tests/integration/identity:package_files",

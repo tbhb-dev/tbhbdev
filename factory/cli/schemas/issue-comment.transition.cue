@@ -1,7 +1,8 @@
 package content
 
-// Status moves carry a reason. Reopen comments may omit it.
-_workStatusLine: "Work status: (Backlog|Todo|In progress|In review)"
+_status: "(Backlog|Todo|In progress|In review)"
+_statusSentence: "The work status is `" + _status + #"`\."#
+_legacyStatusLine: "Work status: " + _status
 
 #Variant: #Draft & {
 	object:   "issue-comment"
@@ -12,8 +13,11 @@ _workStatusLine: "Work status: (Backlog|Todo|In progress|In review)"
 	blocks: close({
 		preamble: #DraftBlock & {
 			kind: "text"
-			source: =~("^" + _workStatusLine + #"\nReason: \S"#) |
-				=~(#"^Reopened issue\.\n"# + _workStatusLine + #"(\n|$)"#)
+			// Status moves carry a reason. Reopen comments may omit it.
+			source: (=~("^" + _statusSentence + #"\n\n\S"#) & !~("^" + _statusSentence + #"\n\n<!-- tbhbdev-note:"#)) |
+				=~(#"^Reopened issue\.\n"# + _statusSentence + #"(\n|$)"#) |
+				=~("^" + _legacyStatusLine + #"\nReason: \S"#) |
+				=~(#"^Reopened issue\.\n"# + _legacyStatusLine + #"(\n|$)"#)
 		}
 	})
 }
