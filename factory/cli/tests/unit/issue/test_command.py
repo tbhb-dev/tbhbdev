@@ -543,7 +543,9 @@ def test_work_note_needs_a_qualified_reference(
 def test_work_note_resolves_a_hash_reference_against_repo(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    add = mocker.patch("tbhbdev.issue.command.content.add_comment", return_value={})
+    add = mocker.patch(
+        "tbhbdev.issue.command.content.add_comment", autospec=True, return_value={}
+    )
     argv = ["issue", "comment", "#7", "--repo", "example/repo", "--body", "Note"]
     assert cli.main(argv) == 0
     assert add.call_args.args[0].issue_id == "example/repo#7"

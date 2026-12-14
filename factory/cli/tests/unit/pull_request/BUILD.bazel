@@ -602,9 +602,7 @@ cli_py_test(
     srcs = ["test_close_number.py"],
     imports = ["../.."],
     deps = [
-        ":test_close",
         "//factory/cli/src/tbhbdev/pull_request:close",
-        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
