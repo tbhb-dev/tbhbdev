@@ -145,7 +145,11 @@ def test_duplicate_removal_resumes_at_the_reopen(
 def test_rejected_duplicate_removal_lets_the_operator_correct_the_target(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    boundary.failing = {"unmarkIssueAsDuplicate": RuntimeError("rejected")}
+    boundary.failing = {
+        "unmarkIssueAsDuplicate": subprocess.CalledProcessError(
+            1, "gh", stderr="rejected\n"
+        )
+    }
     argv = ["issue", "link", "example/demo#7", "--remove", "--request-id", "undup"]
     assert run([*argv, "--duplicate-of", "example/other#8"]) != 0
     capsys.readouterr()
