@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/workflows:__subpackages__"])
+
+go_library(
+    name = "ids",
+    srcs = ["pr.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/workflows/internal/ids",
+    visibility = ["//factory/workflows:__subpackages__"],
+    deps = ["//factory/workflows/internal/contracts"],
+)
+
+go_test(
+    name = "ids_test",
+    srcs = ["pr_test.go"],
+    visibility = ["//factory/workflows:__pkg__"],
+    deps = [":ids"],
+)
