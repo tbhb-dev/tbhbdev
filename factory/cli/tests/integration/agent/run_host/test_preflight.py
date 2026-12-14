@@ -411,10 +411,10 @@ def test_review_host_without_gitleaks_fails_readiness_and_provisioned_host_posts
     account_bin.mkdir(parents=True)
     empty = tmp_path / "empty"
     empty.mkdir()
+    for var in ("MISE_DATA_DIR", "XDG_DATA_HOME"):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", str(empty))
-    monkeypatch.delenv("MISE_DATA_DIR", raising=False)
-    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     mocker.patch.object(host_tools, "resolve", autospec=True, side_effect=RESOLVE)
     mocker.patch.object(host_tools, "search", autospec=True, return_value=str(empty))
     mocker.patch.object(
