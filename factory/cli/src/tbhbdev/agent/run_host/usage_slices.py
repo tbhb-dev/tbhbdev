@@ -50,22 +50,22 @@ def _apportion(total: int, weights: Sequence[float]) -> list[int]:
     return shares
 
 
-def collect(  # noqa: PLR0913 - one run's identity, span, charge and windows
+def collect(
     run_id: str,
     account: str,
-    start: float,
-    end: float,
+    span: tuple[float, float],
     *,
     charged: int | None,
     windows: Sequence[Window],
 ) -> tuple[Slice, ...]:
-    """The slices of a run that charged CHARGED units between START and END.
+    """The slices of a run that charged CHARGED units between SPAN's start and end.
 
     A run with no provider evidence (CHARGED is None), or one the WINDOWS do not
     cover end to end, is one unmeasured slice. Otherwise the run is cut at each
     reset; a run inside one window is measured, and the bins of a run that
     crosses a reset are modeled shares that add back to CHARGED.
     """
+    start, end = span
     inside = sorted(
         (w for w in windows if w.end > start and (w.start < end or w.start <= start)),
         key=lambda w: w.start,

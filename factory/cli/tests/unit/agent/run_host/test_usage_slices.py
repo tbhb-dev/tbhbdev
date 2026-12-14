@@ -12,7 +12,7 @@ SECOND = Window(start=DAY, end=2 * DAY, allowance=1500)
 
 def test_a_run_inside_one_window_is_one_measured_slice() -> None:
     (only,) = usage_slices.collect(
-        "run-1", "acct", 100.0, 200.0, charged=40, windows=(FIRST, SECOND)
+        "run-1", "acct", (100.0, 200.0), charged=40, windows=(FIRST, SECOND)
     )
 
     assert only == usage_slices.Slice(
@@ -31,8 +31,7 @@ def test_a_run_crossing_a_reset_splits_there_and_the_totals_reconcile() -> None:
     slices = usage_slices.collect(
         "run-2",
         "acct",
-        DAY - 300.0,
-        DAY + 100.0,
+        (DAY - 300.0, DAY + 100.0),
         charged=101,
         windows=(FIRST, SECOND),
     )
@@ -46,10 +45,10 @@ def test_a_run_crossing_a_reset_splits_there_and_the_totals_reconcile() -> None:
 
 def test_split_bins_are_modeled_and_never_count_as_measured() -> None:
     crossing = usage_slices.collect(
-        "run-3", "acct", DAY - 50.0, DAY + 50.0, charged=10, windows=(FIRST, SECOND)
+        "run-3", "acct", (DAY - 50.0, DAY + 50.0), charged=10, windows=(FIRST, SECOND)
     )
     inside = usage_slices.collect(
-        "run-4", "acct", 10.0, 20.0, charged=7, windows=(FIRST, SECOND)
+        "run-4", "acct", (10.0, 20.0), charged=7, windows=(FIRST, SECOND)
     )
 
     assert [item.basis for item in crossing] == ["modeled", "modeled"]
@@ -59,7 +58,7 @@ def test_split_bins_are_modeled_and_never_count_as_measured() -> None:
 
 def test_unavailable_provider_evidence_is_unmeasured_not_zero() -> None:
     (only,) = usage_slices.collect(
-        "run-5", "acct", 10.0, 20.0, charged=None, windows=(FIRST,)
+        "run-5", "acct", (10.0, 20.0), charged=None, windows=(FIRST,)
     )
 
     assert (only.units, only.basis) == (None, "unmeasured")
@@ -68,7 +67,7 @@ def test_unavailable_provider_evidence_is_unmeasured_not_zero() -> None:
 
 def test_windows_that_do_not_cover_the_run_leave_it_unmeasured() -> None:
     (only,) = usage_slices.collect(
-        "run-6", "acct", DAY - 10.0, DAY + 10.0, charged=5, windows=(FIRST,)
+        "run-6", "acct", (DAY - 10.0, DAY + 10.0), charged=5, windows=(FIRST,)
     )
 
     assert only == usage_slices.Slice(
