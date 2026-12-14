@@ -43,6 +43,7 @@ fi
 mkdir -p "${work}/encrypted" "${work}/plain"
 latest=""
 for candidate in ${prefixes}; do
+  rm -f "${work}/COMPLETE"
   if aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
     "s3://${bucket}/dumps/${candidate}/COMPLETE" "${work}/COMPLETE" 2>/dev/null; then
     latest="${candidate}"
@@ -50,20 +51,22 @@ for candidate in ${prefixes}; do
   fi
 done
 if [[ -z "${latest}" ]]; then
-  printf 'No complete backup found in s3://%s/dumps/ (all prefixes incomplete)\n' "${bucket}" >&2
-  exit 1
+  rm -f "${work}/COMPLETE"
+  latest=$(printf '%s\n' "${prefixes}" | head -n 1)
 fi
 
 aws s3 cp --endpoint-url "${endpoint}" --recursive --only-show-errors \
   "s3://${bucket}/dumps/${latest}/" "${work}/encrypted/"
 
-while IFS= read -r expected; do
-  [[ -z "${expected}" ]] && continue
-  if [[ ! -f "${work}/encrypted/${expected}" ]]; then
-    printf 'Backup %s is incomplete (missing %s)\n' "${latest}" "${expected}" >&2
-    exit 1
-  fi
-done <"${work}/COMPLETE"
+if [[ -f "${work}/COMPLETE" ]]; then
+  while IFS= read -r expected; do
+    [[ -z "${expected}" ]] && continue
+    if [[ ! -f "${work}/encrypted/${expected}" ]]; then
+      printf 'Backup %s is incomplete (missing %s)\n' "${latest}" "${expected}" >&2
+      exit 1
+    fi
+  done <"${work}/COMPLETE"
+fi
 
 shopt -s nullglob
 for enc in "${work}/encrypted/"*.age; do

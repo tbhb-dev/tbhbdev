@@ -877,3 +877,42 @@ def test_the_checks_refuse_invalid_archive_mode() -> None:
     assert _passes(INPUTS | {"postgres_archive_mode": "on"})
     assert _passes(INPUTS | {"postgres_archive_mode": "off"})
     assert not _passes(INPUTS | {"postgres_archive_mode": "always"})
+
+
+def test_backup_installs_pgbackrest_script_and_systemd_units() -> None:
+    includes = [t.get("ansible.builtin.include_tasks") for t in _tasks("main.yml")]
+    assert "backup.yml" in includes
+    backup_tasks = _tasks("backup.yml")
+    script_task = backup_tasks[0]["ansible.builtin.copy"]
+    assert script_task["src"].endswith("/apps/postgres/backup/postgres-pgbackrest.sh")
+    assert script_task["dest"] == "/usr/local/libexec/postgres-pgbackrest.sh"
+    assert script_task["mode"] == "0755"
+    assert (ROLE / "../../../apps/postgres/backup/postgres-pgbackrest.sh").is_file()
+
+    unit_task = backup_tasks[1]
+    assert unit_task["loop"] == [
+        "postgres-pgbackrest.service",
+        "postgres-pgbackrest.timer",
+    ]
+    assert unit_task["ansible.builtin.copy"]["dest"] == "/etc/systemd/system/{{ item }}"
+    assert unit_task["ansible.builtin.copy"]["mode"] == "0644"
+    for unit in unit_task["loop"]:
+        assert (ROLE / "../../../apps/postgres/backup" / unit).is_file()
+
+
+def test_up_creates_pgbackrest_stanza_and_enables_timer_when_archiving_on(
+    tmp_path: Path,
+) -> None:
+    run = _run_up(tmp_path, postgres_archive_mode="on")
+    assert not run.failed
+    assert "exec -T postgres pgbackrest --stanza=main stanza-create" in run.commands
+
+    timer_task = next(
+        t for t in _tasks("up.yml") if "ansible.builtin.systemd_service" in t
+    )
+    service = timer_task["ansible.builtin.systemd_service"]
+    assert service["name"] == "postgres-pgbackrest.timer"
+    assert service["daemon_reload"] is True
+    assert service["enabled"] is True
+    assert service["state"] == "started"
+    assert timer_task["when"] == "(postgres_archive_mode | default('off')) == 'on'"

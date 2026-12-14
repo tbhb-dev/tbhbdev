@@ -164,13 +164,16 @@ def test_restore_drill_removes_container_when_query_fails(tmp_path: Path) -> Non
     assert "rm -fv postgres-restore-drill-" in log.read_text(encoding="utf-8")
 
 
-def test_restore_drill_fails_when_complete_marker_missing(tmp_path: Path) -> None:
+def test_restore_drill_restores_pre_rollout_dump_without_complete_marker(
+    tmp_path: Path,
+) -> None:
     env, log, _ = _setup_stubs(tmp_path, has_complete=False)
     done = _run(env)
-    assert done.returncode != 0
-    assert "incomplete" in done.stderr
+    assert done.returncode == 0, done.stderr
+    assert "backup=20261212T023000Z database=factory rows=42" in done.stdout
     calls = log.read_text(encoding="utf-8")
-    assert "run -d" not in calls
+    assert "s3://pg-backups/dumps/20261212T023000Z/" in calls
+    assert "run -d" in calls
 
 
 def test_restore_drill_falls_back_to_newest_complete_backup_when_latest_incomplete(

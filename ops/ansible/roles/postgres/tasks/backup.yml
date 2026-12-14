@@ -1,0 +1,19 @@
+---
+- name: backup | Install the pgBackRest backup script
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../apps/postgres/backup/postgres-pgbackrest.sh"
+    dest: /usr/local/libexec/postgres-pgbackrest.sh
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: backup | Install the pgBackRest systemd service and timer
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../apps/postgres/backup/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - postgres-pgbackrest.service
+    - postgres-pgbackrest.timer
