@@ -29,6 +29,7 @@ func TestIssueSelection(t *testing.T) {
 	}{
 		{"Change", "issue.change.cue", body},
 		{"Chore", "issue.chore.cue", body},
+		{"Decision", "issue.decision.cue", body},
 		{"Defect", "issue.defect.cue", body},
 		{"Epic", "issue.epic.cue", body},
 		{"Feature", "issue.feature.cue", body},

@@ -20,6 +20,7 @@ genrule(
         "cue/issue.change.cue",
         "cue/issue.chore.cue",
         "cue/issue.cue",
+        "cue/issue.decision.cue",
         "cue/issue.defect.cue",
         "cue/issue.epic.cue",
         "cue/issue.feature.cue",

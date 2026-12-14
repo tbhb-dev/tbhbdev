@@ -18,6 +18,7 @@ _BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"
 WORK_VARIANTS = {
     "change",
     "chore",
+    "decision",
     "defect",
     "epic",
     "feature",

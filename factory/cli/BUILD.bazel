@@ -222,6 +222,7 @@ filegroup(
         "schemas/issue.change.cue",
         "schemas/issue.chore.cue",
         "schemas/issue.cue",
+        "schemas/issue.decision.cue",
         "schemas/issue.defect.cue",
         "schemas/issue.epic.cue",
         "schemas/issue.feature.cue",
