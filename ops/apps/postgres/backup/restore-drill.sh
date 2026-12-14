@@ -119,9 +119,7 @@ for dump in "${work}/plain/"*.dump; do
     printf 'Invalid database name in dump: %s\n' "${db}" >&2
     exit 1
   fi
-  docker exec "${container}" psql -U postgres -v ON_ERROR_STOP=1 \
-    -c "CREATE DATABASE \"${db}\";" >/dev/null
-  docker exec -i "${container}" pg_restore -U postgres --dbname="${db}" \
+  docker exec -i "${container}" pg_restore -U postgres --create --dbname=postgres \
     --exit-on-error <"${dump}"
   count=$(docker exec "${container}" psql -U postgres -d "${db}" \
     -At -v ON_ERROR_STOP=1 -c "${row_sql}")

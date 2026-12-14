@@ -149,7 +149,8 @@ def test_restore_drill_restores_newest_backup_and_cleans_up(tmp_path: Path) -> N
     assert "--runtime runc" in calls
     assert "--cap-drop=ALL" in calls
     assert "shared_preload_libraries=age,pg_textsearch" in calls
-    assert "pg_restore -U postgres --dbname=factory --exit-on-error" in calls
+    assert "pg_restore -U postgres --create --dbname=postgres --exit-on-error" in calls
+    assert "CREATE DATABASE" not in calls
     assert "rm -fv postgres-restore-drill-" in calls
     restored_roles = roles_capture.read_text(encoding="utf-8")
     assert "CREATE ROLE postgres;" not in restored_roles
