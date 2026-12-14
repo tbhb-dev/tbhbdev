@@ -7,6 +7,7 @@ import pytest
 
 from tbhbdev import cli
 from tbhbdev.content.issue.journal import IssueJournal
+from tbhbdev.support.gh_command import GHCommandError
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -172,3 +173,24 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert json.loads(capsys.readouterr().out) == result
     api.graphql.assert_not_called()
     assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_transition_names_the_error_when_github_is_unreachable_and_writes_nothing(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.rest.side_effect = GHCommandError(
+        1, ["gh", "api"], "", "error connecting to api.github.com\n"
+    )
+    argv = ["issue", "transition", "example/demo#2", "--status", "Backlog"]
+    assert cli.main([*argv, "--reason", "Plan later", "--request-id", "req"]) == 2
+    err = capsys.readouterr().err
+    assert "GitHub is unreachable" in err
+    assert "error connecting to api.github.com" in err
+    assert "(request ID req)" in err
+    assert [call.args[0] for call in api.rest.call_args_list] == ["GET"]
+    api.graphql.assert_not_called()
+    assert IssueJournal().receipt("req") is None
