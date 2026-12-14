@@ -356,7 +356,7 @@ def validate_markdown_issue(issue_type: str, title: str, body: str) -> None:
         message = "Refused frontmatter: must be a mapping"
         raise content.Refused(message)
     draft = text if text.lstrip().startswith("# ") else f"# {title}\n\n{text}"
-    if findings := vet.lint(draft, kind).refusals:
+    if findings := vet.lint(draft, kind, metadata=meta).refusals:
         raise content.Refused("\n".join(map(vet.format_refusal, findings)))
 
 

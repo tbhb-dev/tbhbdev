@@ -561,6 +561,40 @@ def test_create_dry_run_accepts_a_markdown_body_with_frontmatter(
     assert "POST /issues" not in github.calls
 
 
+def test_create_checks_the_frontmatter_against_the_type_schema(
+    create_args: list[str], mocker: MockerFixture
+) -> None:
+    lint = mocker.patch.object(
+        issue_creation.close.vet,
+        "lint",
+        autospec=True,
+        return_value=issue_creation.close.vet.CheckResult(),
+    )
+    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
+    body = tmp_path / "irreversible.md"
+    body.write_text(
+        "---\ntype: Change\narea: area:factory\n"
+        "fields: {work-type: Planned, authority: Operator, rollback: Irreversible}\n"
+        "assignees: []\n---\n# Raise the export queue limit\n\n## Outcome\n\n"
+        "The export queue accepts one hundred jobs.\n",
+        encoding="utf-8",
+    )
+    args = [*create_args[:-1], "--dry-run"]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = "--type=Change"
+    assert issue_creation.main(args, _PROG) == 0
+    assert lint.call_args.kwargs["metadata"] == {
+        "type": "Change",
+        "area": "area:factory",
+        "fields": {
+            "work-type": "Planned",
+            "authority": "Operator",
+            "rollback": "Irreversible",
+        },
+        "assignees": [],
+    }
+
+
 def test_create_refuses_unterminated_frontmatter(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:

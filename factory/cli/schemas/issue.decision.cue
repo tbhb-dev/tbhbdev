@@ -52,11 +52,11 @@ package content
 	})
 
 	metrics: {
-		visible: words:     <=220
-		source: characters: <=1900
+		visible: words:     <=340
+		source: characters: <=2800
 	}
 
-	_order: ["title", "outcome", "context", "options", "verification"]
+	_order: ["title", "outcome", "context", "options", "recommendation", "reason", "undo", "decisions-checked", "verification"]
 	blockOrder: [for k in _order if blocks[k] != _|_ {k}]
 	blocks: close({
 		title: #DecisionTitle
@@ -76,7 +76,40 @@ package content
 				codeLines: <=10
 			}
 		}
-		options:      #OptionsSection
+		options: #OptionsSection
+		// The sections that issue create writes from its flags.
+		recommendation?: #IssueBodySection & {
+			heading: "Recommendation"
+			metrics: {
+				visible: words:     <=30
+				source: characters: <=240
+				codeLines: <=0
+			}
+		}
+		reason?: #IssueBodySection & {
+			heading: "Reason"
+			metrics: {
+				visible: words:     <=60
+				source: characters: <=480
+				codeLines: <=0
+			}
+		}
+		undo?: #IssueBodySection & {
+			heading: "Undo"
+			metrics: {
+				visible: words:     <=40
+				source: characters: <=320
+				codeLines: <=0
+			}
+		}
+		"decisions-checked"?: #IssueBodySection & {
+			heading: "Decisions checked"
+			metrics: {
+				visible: words:     <=40
+				source: characters: <=320
+				codeLines: <=0
+			}
+		}
 		verification: #VerificationSection
 	})
 }
