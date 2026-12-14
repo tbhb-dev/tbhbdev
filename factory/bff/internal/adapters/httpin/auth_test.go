@@ -5,6 +5,7 @@ package httpin
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,6 +22,7 @@ import (
 const (
 	webOrigin  = "https://factory.example"
 	serviceKey = "Bearer service-token"
+	signInJSON = `{"session_id":"s1","user":{"id":"u1","login":"octocat"},"expires_at":"2999-01-01T00:00:00Z"}`
 )
 
 // stubAPI answers the exchange and revoke calls; "member" signs in and "outsider" is refused.
@@ -42,11 +44,13 @@ func stubAPI(t *testing.T, revoked *atomic.Bool) *httptest.Server {
 				t.Errorf("exchange body = %+v", body)
 			}
 			if body.Code == "outsider" {
+				w.Header().Set("X-Upstream-Token", serviceKey)
 				w.WriteHeader(http.StatusForbidden)
+				_, _ = io.WriteString(w, serviceKey)
 				return
 			}
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"session_id":"s1","user":{"id":"u1","login":"octocat"},"expires_at":"2999-01-01T00:00:00Z"}`))
+			_, _ = io.WriteString(w, signInJSON)
 		case "DELETE /v1/sessions/s1":
 			revoked.Store(true)
 			w.WriteHeader(http.StatusNoContent)
@@ -164,6 +168,9 @@ func TestSignInAndLogout(t *testing.T) {
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/runs" {
 		t.Fatalf("callback = %d to %q, want 302 to /runs", rec.Code, rec.Header().Get("Location"))
 	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("callback Cache-Control = %q, want no-store", got)
+	}
 	var sessionSet string
 	for _, header := range rec.Header()["Set-Cookie"] {
 		if strings.HasPrefix(header, session.CookieName+"=") {
@@ -229,6 +236,12 @@ func TestCallbackFilters(t *testing.T) {
 	if rec.Code != http.StatusForbidden || strings.Contains(strings.Join(rec.Header()["Set-Cookie"], ";"), session.CookieName+"=") {
 		t.Errorf("non-member callback = %d with cookies %v, want 403 and no session", rec.Code, rec.Header()["Set-Cookie"])
 	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("non-member Cache-Control = %q, want no-store", got)
+	}
+	if strings.Contains(rec.Body.String(), serviceKey) || rec.Header().Get("X-Upstream-Token") != "" {
+		t.Error("non-member callback exposed the upstream token")
+	}
 
 	// A return path to another site becomes the home page.
 	for _, foreign := range []string{"//evil.example", "https://evil.example"} {
@@ -237,6 +250,42 @@ func TestCallbackFilters(t *testing.T) {
 		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
 			t.Errorf("return_to %q = %d to %q, want 302 to /", foreign, rec.Code, rec.Header().Get("Location"))
 		}
+	}
+}
+
+func TestCallbackCancelsUpstreamWithinResponseBudget(t *testing.T) {
+	canceled := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, signInJSON)
+		_ = http.NewResponseController(w).Flush()
+		select {
+		case <-r.Context().Done():
+			close(canceled)
+		case <-t.Context().Done():
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	h := handler(t.Context(), testConfig(t, upstream.URL))
+	location, flow := startFlow(t, h, "/")
+
+	start := time.Now()
+	rec := do(h, http.MethodGet, "/auth/callback/github?code=member&state="+location.Query().Get("state"), "", flow)
+	if elapsed := time.Since(start); elapsed >= 5*time.Second {
+		t.Errorf("callback took %s, want a response within 5s", elapsed)
+	}
+	if rec.Code != http.StatusBadGateway || len(rec.Result().Cookies()) != 0 {
+		t.Errorf("callback = %d with %d cookies, want 502 and no cookies", rec.Code, len(rec.Result().Cookies()))
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Error("upstream request was not canceled")
 	}
 }
 
@@ -249,8 +298,12 @@ func TestSignInOffAnswers404(t *testing.T) {
 		{http.MethodGet, "/auth/callback/github"},
 		{http.MethodPost, "/auth/logout"},
 	} {
-		if rec := do(h, tc.method, tc.target, ""); rec.Code != http.StatusNotFound {
+		rec := do(h, tc.method, tc.target, "")
+		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s = %d, want 404", tc.method, tc.target, rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s %s Cache-Control = %q, want no-store", tc.method, tc.target, got)
 		}
 	}
 	if rec := do(h, http.MethodGet, "/healthz", ""); rec.Code != http.StatusOK {

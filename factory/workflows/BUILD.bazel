@@ -58,6 +58,8 @@ GO_TARGETS = [
     "//factory/workflows/internal/ids:ids_test",
     "//factory/workflows/internal/mode",
     "//factory/workflows/internal/mode:mode_test",
+    "//factory/workflows/internal/machine",
+    "//factory/workflows/internal/machine:machine_test",
 ]
 
 golangci_lint_test(

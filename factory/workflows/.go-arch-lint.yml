@@ -24,6 +24,7 @@ components:
   events: {in: internal/events}
   ids: {in: internal/ids}
   mode: {in: internal/mode}
+  machine: {in: internal/machine}
 
 deps:
   wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support, temporal, testify]}
@@ -32,3 +33,4 @@ deps:
   events: {mayDependOn: [events]}
   ids: {mayDependOn: [ids, contracts]}
   mode: {mayDependOn: [mode]}
+  machine: {mayDependOn: [machine]}  # External tests import the package under test.

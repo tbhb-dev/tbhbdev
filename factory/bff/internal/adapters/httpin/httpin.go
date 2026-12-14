@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -17,6 +18,8 @@ import (
 )
 
 var version = "dev"
+
+const upstreamTimeout = 3 * time.Second
 
 // Serve listens on the BFF port until ctx is canceled, then drains the server.
 func Serve(ctx context.Context, cfg Config) error {
@@ -31,7 +34,7 @@ func ServeMacOS(ctx context.Context, cfg Config) error {
 func serve(ctx context.Context, h http.Handler, name string) error {
 	server := &http.Server{
 		Addr:              ":8080",
-		Handler:           http.MaxBytesHandler(h, 0),
+		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -58,7 +61,7 @@ func baseMux(ctx context.Context, cfg Config) (*http.ServeMux, *apiclient.Client
 	client := &apiclient.ClientWithResponses{
 		Client: &apiclient.Client{
 			Server: strings.TrimSuffix(cfg.Upstream, "/") + "/",
-			Client: &http.Client{Timeout: 3 * time.Second},
+			Client: &http.Client{Timeout: upstreamTimeout},
 		},
 	}
 	mux := http.NewServeMux()
@@ -98,23 +101,46 @@ func serveVersion(client *apiclient.ClientWithResponses) http.HandlerFunc {
 
 func handler(ctx context.Context, cfg Config) http.Handler {
 	mux, client := baseMux(ctx, cfg)
-	versionPath := "/api/v1/version"
 	if cfg.IOS {
-		versionPath = "/bff/ios/v1/version"
+		mux.HandleFunc("GET /bff/ios/v1/version", serveVersion(client))
+		return mux
 	}
-	mux.HandleFunc("GET "+versionPath, serveVersion(client))
-	if !cfg.IOS {
-		me := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
-		if cfg.Origin != "" {
-			signIn := newAuth(cfg)
-			me = signIn.me
-			mux.HandleFunc("GET /auth/login/{provider}", providerOnly(signIn.login))
-			mux.HandleFunc("GET /auth/callback/{provider}", providerOnly(signIn.callback))
-			mux.HandleFunc("POST /auth/logout", signIn.logout)
-		}
-		mux.HandleFunc("GET /api/v1/me", me)
+	mux.HandleFunc("GET /api/v1/version", bodyless(serveVersion(client)))
+	private := http.NewServeMux()
+	me := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
+	if cfg.Origin != "" {
+		signIn := newAuth(cfg)
+		me = signIn.me
+		private.HandleFunc("GET /auth/login/{provider}", providerOnly(bodyless(signIn.login)))
+		private.HandleFunc("GET /auth/callback/{provider}", providerOnly(bodyless(signIn.callback)))
+		private.HandleFunc("POST /auth/logout", bodyless(signIn.logout))
 	}
+	private.HandleFunc("GET /api/v1/me", bodyless(me))
+	noStore := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		private.ServeHTTP(w, r)
+	}
+	mux.HandleFunc("/api/v1/me", noStore)
+	mux.HandleFunc("/auth", noStore)
+	mux.HandleFunc("/auth/", noStore)
 	return mux
+}
+
+// bodyless rejects bodies even when the request has no Content-Length.
+func bodyless(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 0))
+		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				w.WriteHeader(http.StatusRequestEntityTooLarge)
+			} else {
+				w.WriteHeader(http.StatusBadRequest)
+			}
+			return
+		}
+		next(w, r)
+	}
 }
 
 func macosHandler(ctx context.Context, cfg Config) http.Handler {
