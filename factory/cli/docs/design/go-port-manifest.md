@@ -33,7 +33,7 @@ Status values: `delivered` has a binary test, `package` has Go code and package 
 | --- | --- | --- |
 | `version view` | delivered | `factory/cli/internal/e2e/testdata/root.txtar` and `stamped.txtar` run the binary. |
 | `--version`, `-V`, `--help` | delivered | `root.txtar` and `stamped.txtar`. |
-| `guard memory <harness>` | gap | Registered in `cli.Commands()` and covered by `TestGuardMemoryIsRegistered` in `factory/cli/internal/cli`. Nothing in the binary scripts runs it, and the Python `guard-*` hooks are separate commands. |
+| `guard memory <harness>` | gap | Registered in `cli.Commands()` and covered by `TestGuardMemoryIsRegistered` in `factory/cli/internal/cli`. A binary script doesn't run it, and the Python `guard-*` hooks are separate commands. |
 
 ### Wave 1: checked GitHub writes
 
@@ -82,7 +82,7 @@ Every gap is one build: a command or a group that shares one Python module, with
 | Wave 3 agent and host | One command per build. | The Python state directory and config readers have Go equivalents. `gh-shim`, `agent-env` and `quota-protocol` also retire the quota bridge in [Risks and technical debt](../../../../docs/architecture/cli/11-risks-and-technical-debt.md). | The operator for `host` and `install`, and the harness for `agent` and `brief`. |
 | Wave 4 tools | One tool per build. | The configuration loader and secret access from `factory/cli/internal`. | The operator or CI job that runs the tool. |
 
-State the caller owner in the build issue for each slice before starting it. This manifest can't state them, because most callers sit in configuration outside this repository's code.
+State the caller owner in the build issue for each slice before starting it. This manifest can't state them, because most callers are in configuration outside this repository's code.
 
 ## Evidence for cutover and retirement
 
