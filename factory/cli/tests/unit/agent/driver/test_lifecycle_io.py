@@ -706,7 +706,9 @@ def test_collect_lost_running_unreachable_and_legacy(
     want_lost = TerminalReceipt(lost["run_id"], None, Outcome.UNKNOWN, "lost", 137)
     assert metadata.load(CONFIG, "sample").receipt == want_lost
 
-    mocker.patch.object(transport, "read", side_effect=ssh.TransportError("down"))
+    mocker.patch.object(
+        transport, "read", autospec=True, side_effect=ssh.TransportError("down")
+    )
     assert command("collect") == 1
     assert json.loads(capsys.readouterr().out)["outcome"] == "unknown"
 
