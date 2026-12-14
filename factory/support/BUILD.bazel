@@ -30,6 +30,7 @@ exports_files(
         "//factory/host-health:__pkg__",
         "//factory/mcp:__pkg__",
         "//factory/metrics:__pkg__",
+        "//factory/release:__pkg__",
         "//factory/workflows:__pkg__",
     ],
 )
