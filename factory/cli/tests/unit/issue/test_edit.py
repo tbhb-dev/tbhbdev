@@ -203,6 +203,7 @@ def test_edit_issue_sections_fields_and_journal(
     assert (after["title"], after["labels"], after["assignees"]) == ("New", ["bug"], [])
     assert "Work type" not in str(after["body"])
     assert client.mutations == [_mut("ISSUE_7", ("F_WORK", "O_PLANNED"))]
+    assert _e(IssueEdit(labels=()), dry=True)["changed_keys"] == ["labels"]
     replay = _EditClient({ref.path: pre_req})
     with issue_journal.IssueJournal().request(req_id):
         assert edit_issue(ref, p3, client=replay)["version"] == 3
