@@ -34,7 +34,7 @@ _SHARED = frozenset(
     )
 )
 _GO_RULES = PurePosixPath("lib/rules/go")
-_CLI_ARCHITECTURE = PurePosixPath("factory/docs/architecture/cli")
+_CLI_ARCHITECTURE = PurePosixPath("docs/architecture/cli")
 _CLI_MODULE = PurePosixPath("factory/cli")
 _CLI_MODULES = (
     _CLI_MODULE,

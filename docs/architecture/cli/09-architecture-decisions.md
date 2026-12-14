@@ -32,7 +32,7 @@ Using typed Go methods also gives direct control over key-specific error paths, 
 
 Every constraint change must include a shared fixture that exercises the rule in Go and CUE.
 
-- **CUE schema**: [`analytics.cue`](../../../cli/schemas/analytics.cue) defines `#Analytics` with the key types, bounds, non-blank string rule, and distinct-role constraint.
-- **Shared fixtures**: [`testdata/analytics-settings`](../../../cli/schemas/testdata/analytics-settings/valid_empty.toml) holds `valid_*.toml` and `invalid_*.toml` tables under `factory/cli/schemas/testdata/analytics-settings/`.
-- **Go loader test**: `TestSharedFixtures` in [`load_test.go`](../../../config/load/load_test.go) loads each fixture through `factory/config/load` and checks that `valid_*` fixtures succeed and `invalid_*` fixtures fail.
-- **CUE schema test**: `test_analytics_schema_matches_shared_fixture` in [`test_content_review.py`](../../../cli/tests/integration/test_content_review.py) runs `cue vet` against `#Analytics` for each fixture.
+- **CUE schema**: [`analytics.cue`](../../../factory/cli/schemas/analytics.cue) defines `#Analytics` with the key types, bounds, non-blank string rule, and distinct-role constraint.
+- **Shared fixtures**: [`testdata/analytics-settings`](../../../factory/cli/schemas/testdata/analytics-settings/valid_empty.toml) holds `valid_*.toml` and `invalid_*.toml` tables under `factory/cli/schemas/testdata/analytics-settings/`.
+- **Go loader test**: `TestSharedFixtures` in [`load_test.go`](../../../factory/config/load/load_test.go) loads each fixture through `factory/config/load` and checks that `valid_*` fixtures succeed and `invalid_*` fixtures fail.
+- **CUE schema test**: `test_analytics_schema_matches_shared_fixture` in [`test_content_review.py`](../../../factory/cli/tests/integration/test_content_review.py) runs `cue vet` against `#Analytics` for each fixture.
