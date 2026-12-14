@@ -169,7 +169,7 @@ with (
     assert done.returncode == 0, done.stderr
 
 
-def lint_change(text: str) -> subprocess.CompletedProcess[str]:
+def lint_stdin(text: str, kind: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             sys.executable,
@@ -179,7 +179,7 @@ def lint_change(text: str) -> subprocess.CompletedProcess[str]:
             "lint",
             "-",
             "--type",
-            "change",
+            kind,
         ],
         input=text,
         capture_output=True,
@@ -189,18 +189,25 @@ def lint_change(text: str) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.mark.parametrize(
-    ("fixture", "expected"),
+    ("kind", "fixture", "expected"),
     [
-        ("irreversible.valid", None),
-        ("irreversible-rollback.invalid", "[rollback] Omit the Rollback section"),
-        ("missing-rollback.invalid", "[rollback] field is required"),
+        ("change", "irreversible.valid", None),
+        (
+            "change",
+            "irreversible-rollback.invalid",
+            "[rollback] Omit the Rollback section",
+        ),
+        ("change", "missing-rollback.invalid", "[rollback] field is required"),
+        ("problem", "recurring.valid", None),
+        ("problem", "recurrence-missing.invalid", "[recurrence] field is required"),
+        ("problem", "recurrence.invalid", '"Often"'),
     ],
 )
-def test_change_lint_reads_stdin(fixture: str, expected: str | None) -> None:
-    text = (PM / "schemas/testdata/change" / f"{fixture}.md").read_text(
+def test_issue_lint_reads_stdin(kind: str, fixture: str, expected: str | None) -> None:
+    text = (PM / "schemas/testdata" / kind / f"{fixture}.md").read_text(
         encoding="utf-8"
     )
-    done = lint_change(text)
+    done = lint_stdin(text, kind)
     assert done.returncode == int(expected is not None), done.stderr
     assert (expected or "0 errors, 0 warnings.") in done.stdout
 
@@ -226,5 +233,5 @@ def test_filled_change_template(reversibility: str, rollback_section: str) -> No
     for key, value in values.items():
         text = text.replace("{{" + key + "}}", value)
     assert "{{" not in text
-    done = lint_change(text)
+    done = lint_stdin(text, "change")
     assert done.returncode == 0, done.stdout + done.stderr

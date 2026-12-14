@@ -30,6 +30,10 @@ dependencies = [
 [project.scripts]
 tbhbdev = "tbhbdev.cli:main"
 
+# The standard repository settings that `tbhbdev repo bootstrap` reads.
+[project.entry-points."tbhbdev.plugins"]
+repo-settings = "tbhbdev.repo.settings_plugin"
+
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14"]
 build-backend = "uv_build"
