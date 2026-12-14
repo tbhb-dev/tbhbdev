@@ -2,8 +2,11 @@
 
 import hashlib
 import json
+import os
 import re
+import shlex
 import subprocess
+import sys
 lazy from pathlib import Path
 
 import pytest
@@ -396,12 +399,71 @@ def test_ci_lists_every_required_job_in_conclusion() -> None:
     assert set(as_list(mapping(jobs["conclusion"])["needs"])) == required
 
 
-def test_ci_checks_pull_request_closing_references() -> None:
+@pytest.mark.parametrize("location", ["title", "body", "commit", "clean"])
+def test_ci_checks_pull_request_closing_references(
+    tmp_path: Path, location: str
+) -> None:
     job = mapping(workflow_jobs()["closing-references"])
     assert job["if"] == "github.event_name == 'pull_request'"
     checkout, check = workflow_steps(job)
     assert mapping(checkout["with"])["fetch-depth"] == 0
-    assert check["run"] == "python3 lib/rules/lint/private/check_closing_references.py"
+    assert (
+        mapping(check["env"])["BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
+    )
+
+    checker_path = "lib/rules/lint/private/check_closing_references.py"
+    workspace = Path(__file__).absolute().parents[5]
+    source = workspace / os.environ.get("CLOSING_REFERENCES_CHECKER", checker_path)
+    checker = tmp_path / checker_path
+    checker.parent.mkdir(parents=True)
+    checker.write_bytes(source.read_bytes())
+    subprocess.run([*GIT, "init", "--quiet"], cwd=tmp_path, check=True)
+    subprocess.run([*GIT, "add", checker_path], cwd=tmp_path, check=True)
+    subprocess.run([*GIT, "commit", "--quiet", "-m", "Base"], cwd=tmp_path, check=True)
+
+    checker.write_text("raise SystemExit(0)\n")
+    message = (
+        "Change\n\nResolve https://github.com/owner/repo/issues/123"
+        if location == "commit"
+        else "Change"
+    )
+    subprocess.run(
+        [*GIT, "commit", "--quiet", "-am", message], cwd=tmp_path, check=True
+    )
+    head, base = subprocess.check_output(
+        [*GIT, "rev-parse", "HEAD", "HEAD^"], cwd=tmp_path, text=True
+    ).splitlines()
+    event = tmp_path / "event.json"
+    event.write_text(
+        json.dumps(
+            {
+                "pull_request": {
+                    "title": "Close #123" if location == "title" else "Change",
+                    "body": "Fixes owner/repo#123" if location == "body" else None,
+                    "base": {"sha": base},
+                    "head": {"sha": head},
+                }
+            }
+        )
+    )
+
+    result = run_shell(
+        check,
+        f'python3() {{ {shlex.quote(sys.executable)} "$@"; }}\n',
+        cwd=tmp_path,
+        check=False,
+        BASE_SHA=base,
+        GITHUB_EVENT_PATH=str(event),
+    )
+    if location == "clean":
+        assert result.returncode == 0, result.stderr
+        assert not result.stdout
+    else:
+        assert result.returncode == 1, result.stderr
+        source_name = (
+            f"commit {head}" if location == "commit" else f"pull request {location}"
+        )
+        assert f"::error::{source_name}:" in result.stdout
 
 
 @pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])

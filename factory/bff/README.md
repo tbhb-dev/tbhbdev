@@ -10,4 +10,6 @@ The release includes the image digest manifest and the Compose file. Set the pro
 
 For iOS, set the promoter's `bff-ios` tag prefix to `factory/bff-ios`. After starting the service, the agent checks `http://127.0.0.1:18084/bff/ios/v1/version` by default.
 
-For macOS, `tbhbdev-bff-macos` takes `API_URL` and serves `/healthz`, `/readyz`, and `/bff/macos/v1/version` on port 8080. Its release tag prefix is `factory/bff-macos`, and its Compose file is `ops/apps/bff-macos/compose.yaml`.
+For macOS, `tbhbdev-bff-macos` takes `API_URL` and serves `/healthz`, `/readyz`, and `/bff/macos/v1/version` on port 8080. Before it uploads `release-image.json`, the `factory/bff-macos` release starts the image by digest and checks the endpoint's `version` against the release version.
+
+Configure the promoter with `factory/bff-macos` as the `bff-macos` tag prefix. In the deploy agent, set the `bff-macos` Compose entry to `ops/apps/bff-macos/compose.yaml` and its check URL to `http://127.0.0.1:18083/bff/macos/v1/version`. After Compose starts the new image, the agent calls that URL.

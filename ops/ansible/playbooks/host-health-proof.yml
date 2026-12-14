@@ -2,8 +2,9 @@
 # Proves the host-health worker after `host-health.yml`: each host in the
 # host_health group has a reachable stamp in Mimir that it reported about
 # itself (the `instance` label of the worker equals the `host` label of the
-# target, so peers that probe it do not count), and each is under 105
-# seconds old, which is the sweep interval plus its 50 second run limit and a
+# target, so peers that probe it do not count). Only the newest self-reported
+# stamp per host counts, and each must be under 105 seconds old.
+# That is the sweep interval plus its 50 second run limit and a
 # margin. It prints one proof line, `PROOF
 # host-health PASS ...` or `PROOF host-health FAIL ...`, and changes nothing.
 # A stopped worker stops stamping, so its stamp ages past the limit or vanishes
@@ -49,10 +50,14 @@
         host_health_proof_ages: >-
           {%- set ns = namespace(ages=[]) -%}
           {%- for host in host_health_proof_hosts -%}
+          {%- set stamps = namespace(ages=[]) -%}
           {%- for series in host_health_proof_series
           if series.metric.host | default('') == host and series.metric.instance | default('') == host -%}
-          {%- set ns.ages = ns.ages + [series.value | last | float] -%}
+          {%- set stamps.ages = stamps.ages + [series.value | last | float] -%}
           {%- endfor -%}
+          {%- if stamps.ages -%}
+          {%- set ns.ages = ns.ages + [stamps.ages | min] -%}
+          {%- endif -%}
           {%- endfor -%}
           {{ ns.ages }}
         host_health_proof_stale: >-

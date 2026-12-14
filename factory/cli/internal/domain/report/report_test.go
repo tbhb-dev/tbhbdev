@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,10 +24,14 @@ const (
 	wantAdmissions = 10
 	wantJoint      = 5
 	wantWithheld   = 3
-	wantUnknowns   = 5
+	wantUnknowns   = 13
 )
 
 func buildFixture() (report.Extract, []report.Event) {
+	var noMerge report.MergeKey
+
+	var noFollowUp report.FollowUp
+
 	term := time.Unix(1, 0).UTC()
 	workflows := make([]report.Workflow, 0, wantAdmissions)
 	runs := make([]report.Run, 0, wantAdmissions)
@@ -43,10 +48,13 @@ func buildFixture() (report.Extract, []report.Event) {
 
 		workflows = append(workflows, report.Workflow{WorkflowID: wfID, Engine: report.EngineWorkflow})
 		runs = append(runs, report.Run{RunID: runID, Engine: report.EngineLoop, TerminalAt: runTerm})
-		events = append(events, report.Event{EventID: evtID, Engine: report.EngineLoop})
+		events = append(
+			events,
+			report.Event{EventID: evtID, Engine: report.EngineLoop, MergeKey: noMerge, MergedAt: time.Time{}},
+		)
 		adms = append(adms, report.Admission{
 			ID: fmt.Sprintf("a%02d", idx), LoopRunID: runID, WorkflowID: wfID, EventID: evtID,
-			LoopPassed: true, WorkflowPassed: idx <= wantJoint,
+			LoopPassed: true, WorkflowPassed: idx <= wantJoint, FollowUp: noFollowUp,
 		})
 	}
 
@@ -58,10 +66,13 @@ func buildFixture() (report.Extract, []report.Event) {
 	for _, adm := range [][4]string{{"a08", "x", "w1", "e1"}, {"a09", "r1", "x", "e1"}, {"a10", "r1", "w1", "x"}} {
 		adms = append(adms, report.Admission{
 			ID: adm[0], LoopRunID: adm[1], WorkflowID: adm[2], EventID: adm[3], LoopPassed: true, WorkflowPassed: true,
+			FollowUp: noFollowUp,
 		})
 	}
 
-	return report.Extract{Workflows: workflows, Runs: runs, Admissions: adms, Version: report.SupportedVersion}, events
+	return report.Extract{
+		AsOf: time.Time{}, Workflows: workflows, Runs: runs, Admissions: adms, Version: report.SupportedVersion,
+	}, events
 }
 
 func TestCompareReport(t *testing.T) {
@@ -117,6 +128,109 @@ func TestCompareReport(t *testing.T) {
 	}
 }
 
+func TestMergeWindow(t *testing.T) {
+	t.Parallel()
+
+	var noMerge report.MergeKey
+
+	end := time.Date(2026, time.January, 15, 0, 0, 0, 0, time.UTC)
+	start := end.Add(-24 * time.Hour)
+	key := report.MergeKey{Repository: "example/widgets", Number: 7, HeadSHA: "original"}
+	otherHead, otherRepo, otherNumber := key, key, key
+	otherHead.HeadSHA, otherRepo.Repository, otherNumber.Number = "new", "example/gadgets", 8
+	loop, workflow := report.EngineLoop, report.EngineWorkflow
+	events := []report.Event{
+		{EventID: "a", Engine: loop, MergeKey: key, MergedAt: start},
+		{EventID: "b", Engine: workflow, MergeKey: key, MergedAt: start},
+		{EventID: "c", Engine: loop, MergeKey: key, MergedAt: start},
+		{EventID: "d", Engine: loop, MergeKey: otherHead, MergedAt: start},
+		{EventID: "e", Engine: workflow, MergeKey: otherRepo, MergedAt: start},
+		{EventID: "f", Engine: loop, MergeKey: otherNumber, MergedAt: start},
+		{EventID: "g", Engine: loop, MergeKey: otherRepo, MergedAt: end},
+		{EventID: "h", Engine: workflow, MergeKey: otherHead, MergedAt: start.Add(-time.Nanosecond)},
+		{EventID: "i", Engine: loop, MergeKey: noMerge, MergedAt: start},
+		{EventID: "j", Engine: workflow, MergeKey: noMerge, MergedAt: time.Time{}},
+	}
+	extract := report.Extract{AsOf: end, Workflows: nil, Runs: nil, Admissions: nil, Version: report.SupportedVersion}
+	result := report.Compare(extract, events)
+	want := report.MergeWindow{
+		Start: start, End: end, Matched: 1,
+		LoopOnly: []report.MergeKey{otherHead, otherNumber}, WorkflowOnly: []report.MergeKey{otherRepo},
+	}
+
+	if !reflect.DeepEqual(result.MergeWindow, want) || len(result.Discrepancies) != 3 ||
+		result.Unknowns.Counts["incomplete_merge"] != 2 || !result.HasDiscrepancies {
+		t.Fatalf("comparison = %+v", result)
+	}
+}
+
+func TestDay14Evidence(t *testing.T) {
+	t.Parallel()
+
+	extract, events := buildFixture()
+	start := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	deadline := start.AddDate(0, 0, 14)
+	extract.AsOf = deadline.Add(time.Hour)
+	checked, blocked := false, true
+
+	var unknown report.Observation
+
+	extract.Admissions[0].FollowUp = report.FollowUp{
+		StartedAt: start,
+		Loop:      report.Observation{EscapeAt: deadline, GuardBlocked: &blocked, ObservedThrough: time.Time{}},
+		Workflow:  report.Observation{ObservedThrough: deadline, GuardBlocked: &checked, EscapeAt: time.Time{}},
+	}
+	extract.Admissions[1].FollowUp = report.FollowUp{
+		StartedAt: start,
+		Loop: report.Observation{
+			ObservedThrough: extract.AsOf, EscapeAt: deadline.Add(time.Nanosecond), GuardBlocked: &checked,
+		},
+		Workflow: report.Observation{
+			ObservedThrough: deadline.Add(-time.Nanosecond), EscapeAt: time.Time{}, GuardBlocked: nil,
+		},
+	}
+	extract.Admissions[2].FollowUp = report.FollowUp{
+		StartedAt: start.AddDate(0, 0, 1),
+		Loop: report.Observation{
+			EscapeAt: extract.AsOf.Add(time.Nanosecond), GuardBlocked: &blocked, ObservedThrough: time.Time{},
+		},
+		Workflow: unknown,
+	}
+	extract.Admissions[wantCohort].FollowUp = extract.Admissions[0].FollowUp
+
+	result := report.Compare(extract, events)
+	loop, workflow := result.EngineEvidence[report.EngineLoop], result.EngineEvidence[report.EngineWorkflow]
+
+	if result.MatchedExposure != 3 || loop.Day14Escapes != 1 || workflow.Day14Escapes != 0 ||
+		loop.Calibration != (report.Calibration{Observed: 2, Agreed: 1}) ||
+		workflow.Calibration != (report.Calibration{Observed: 1, Agreed: 1}) {
+		t.Fatalf("exposure and outcomes = %d, %+v, %+v", result.MatchedExposure, loop, workflow)
+	}
+
+	wantLoopTrend := map[string]report.Guards{
+		"2026-01-01": {Checked: 2, Blocked: 1},
+		"2026-01-02": {Checked: 1, Blocked: 1},
+	}
+	wantWorkflowTrend := map[string]report.Guards{"2026-01-01": {Checked: 1, Blocked: 0}}
+
+	if !reflect.DeepEqual(loop.GuardTrend, wantLoopTrend) ||
+		!reflect.DeepEqual(workflow.GuardTrend, wantWorkflowTrend) ||
+		result.Unknowns.Counts["day14_outcome"] != 3 ||
+		result.Unknowns.Counts["guard_observation"] != 2 ||
+		result.Unknowns.Counts["missing_exposure"] != 4 {
+		t.Fatalf("trends and unknowns = %+v / %+v / %+v", loop.GuardTrend, workflow.GuardTrend, result.Unknowns)
+	}
+
+	wantMismatch := report.Discrepancy{
+		Kind:   "day14_outcome_mismatch",
+		Key:    "a01",
+		Detail: "loop=escaped workflow=clear",
+	}
+	if !slices.Contains(result.Discrepancies, wantMismatch) {
+		t.Fatalf("missing day-14 mismatch in %+v", result.Discrepancies)
+	}
+}
+
 func TestUnsupportedVersion(t *testing.T) {
 	t.Parallel()
 
@@ -129,14 +243,19 @@ func TestUnsupportedVersion(t *testing.T) {
 func TestReplayProperty(t *testing.T) {
 	t.Parallel()
 
+	var noFollowUp report.FollowUp
+
+	var noMerge report.MergeKey
+
 	rapid.Check(t, func(draw *rapid.T) {
 		hasLoop := rapid.Bool().Draw(draw, "hasLoop")
 		hasWorkflow := rapid.Bool().Draw(draw, "hasWorkflow")
 		hasEvent := rapid.Bool().Draw(draw, "hasEvent")
 		extract := report.Extract{
-			Workflows: nil, Runs: nil, Version: report.SupportedVersion,
+			AsOf: time.Time{}, Workflows: nil, Runs: nil, Version: report.SupportedVersion,
 			Admissions: []report.Admission{{
 				ID: "a", LoopRunID: "r", WorkflowID: "w", EventID: "e", LoopPassed: true, WorkflowPassed: true,
+				FollowUp: noFollowUp,
 			}},
 		}
 
@@ -151,7 +270,7 @@ func TestReplayProperty(t *testing.T) {
 
 		var events []report.Event
 		if hasEvent {
-			events = []report.Event{{EventID: "e", Engine: report.EngineLoop}}
+			events = []report.Event{{EventID: "e", Engine: report.EngineLoop, MergeKey: noMerge, MergedAt: time.Time{}}}
 		}
 
 		first, second := report.Compare(extract, events), report.Compare(extract, events)
@@ -176,7 +295,9 @@ func FuzzDecode(f *testing.F) {
 
 		events, err := report.DecodeEvents(data)
 		if err == nil {
-			empty := report.Extract{Workflows: nil, Runs: nil, Admissions: nil, Version: report.SupportedVersion}
+			empty := report.Extract{
+				AsOf: time.Time{}, Workflows: nil, Runs: nil, Admissions: nil, Version: report.SupportedVersion,
+			}
 			_ = report.Compare(empty, events)
 		}
 	})
