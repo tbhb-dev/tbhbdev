@@ -52,6 +52,7 @@ cli_py_test(
         "//:.github/workflows/mutation-nightly.yml",
         "//:mise.lock",
         "//factory/cli/tests:pytest.bzl",
+        "//factory/cli/tests/integration/pull_request:BUILD.bazel",
         "@tbhb_rules//lint/private:check_closing_references.py",
     ],
     env = {"CLOSING_REFERENCES_CHECKER": "$(rootpath @tbhb_rules//lint/private:check_closing_references.py)"},
