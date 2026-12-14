@@ -4,7 +4,7 @@
 load("@tbhb_rules//docs:defs.bzl", "arc42_docs")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
-repo_files(visibility = ["//factory:__pkg__"])
+repo_files(visibility = ["//:__pkg__"])
 
 arc42_docs(
     name = "arc42_docs_test",

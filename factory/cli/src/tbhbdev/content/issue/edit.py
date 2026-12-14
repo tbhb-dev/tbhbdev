@@ -1,7 +1,8 @@
 """Patch selected fields and sections of an existing GitHub issue."""
 
-from dataclasses import dataclass
-from itertools import pairwise
+from dataclasses import asdict, dataclass
+from io import StringIO
+from itertools import islice, pairwise
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
@@ -35,9 +36,32 @@ def _item_names(items: object, key: str) -> list[str]:
     ]
 
 
+def _replace_preamble(prose: str, text: str) -> str:
+    tokens = MarkdownIt("commonmark").parse(prose)
+    first_section = next(
+        (
+            cast("list[int]", token.map)[0]
+            for token in tokens
+            if (token.type, token.tag, token.level) == ("heading_open", "h2", 0)
+        ),
+        None,
+    )
+    suffix = ""
+    if first_section is not None:
+        suffix = "".join(islice(StringIO(prose, newline=""), first_section, None))
+    text = text.strip("\r\n")
+    if not text.strip():
+        return suffix
+    return f"{text}\n\n{suffix}" if suffix else f"{text}\n"
+
+
 def _patch_sections(
     prose: str, sections: Mapping[str, str], *, clear_preamble: bool = False
 ) -> str:
+    if clear_preamble:
+        prose = _replace_preamble(prose, "")
+    if not sections:
+        return prose
     lines = prose.splitlines()
     tokens = MarkdownIt("commonmark").parse(prose)
     headings = [
@@ -46,8 +70,6 @@ def _patch_sections(
         if (token.type, token.markup, token.level) == ("heading_open", "##", 0)
     ]
     headings.append((len(lines), ""))
-    if not sections and headings[0][0] == 0:
-        return prose
     by_key = {
         name.strip().casefold(): (name.strip(), text) for name, text in sections.items()
     }
@@ -61,8 +83,6 @@ def _patch_sections(
             del lines[start:end]
             continue
         lines[start + 1 : end] = ["", text, ""]
-    if clear_preamble:
-        del lines[: headings[0][0]]
     blocks = ["\n".join(lines).rstrip("\r\n")]
     blocks.extend(
         f"## {name}\n\n{text.strip()}"
@@ -129,13 +149,16 @@ def _edited_body(raw_body: str, patch: IssueEdit) -> str:
     for key in patch.clear_fields:
         record.pop(key, None)
     record_changed = record != (existing or {})
-    new_prose = (
-        _patch_sections(
-            prose, patch.sections or {}, clear_preamble=patch.clear_preamble
-        )
-        if patch.sections or patch.clear_preamble
-        else prose
+    sections = dict(patch.sections or {})
+    preamble = None
+    for name in tuple(sections):
+        if name.strip().casefold() == "preamble":
+            preamble = sections.pop(name)
+    new_prose = _patch_sections(
+        prose, sections, clear_preamble=patch.clear_preamble and preamble is None
     )
+    if preamble is not None:
+        new_prose = _replace_preamble(new_prose, preamble)
     if not record_changed and new_prose == prose:
         return raw_body
     return render_issue_body(new_prose, record) if existing is not None else new_prose
@@ -194,6 +217,9 @@ def _validate_edit(
     pending: Sequence[str],
 ) -> Json | None:
     current, payload, eff_title, new_body, fields = plan
+    if patch.title is not None and not patch.title.strip():
+        msg = "issue title must not be blank"
+        raise Refused(msg)
     if blocked := sorted(name for name in fields if name in _WORKFLOW_FIELDS):
         names = ", ".join(blocked)
         msg = (
@@ -230,8 +256,9 @@ def _apply_edit(
     pending = state[1].pending_steps if state is not None else steps
     updated = latest
     if "edit_issue" in pending:
-        updated = api.rest("PATCH", ref.path, payload)
-        _audit(ref, "edit_issue", "pass", caller=caller)
+        if payload:
+            updated = api.rest("PATCH", ref.path, payload)
+            _audit(ref, "edit_issue", "pass", caller=caller)
         if state is not None:
             state = (state[0], state[0].advance(state[1], "edit_issue", ref.issue_id))
     if "set_org_fields" in pending:
@@ -256,9 +283,6 @@ def edit_issue(
     )
     current = api.rest("GET", ref.path)
     cur_ver = _version(current, 0)
-    if patch.expected_version is not None and cur_ver != patch.expected_version:
-        msg = f"stale revision: expected {patch.expected_version}, got {cur_ver}"
-        raise issue_journal.JournalConflict(msg)
     payload, eff_title, new_body = _build_edit_payload(current, patch)
     steps = tuple(
         step
@@ -272,8 +296,17 @@ def edit_issue(
         "changed_keys": sorted((*payload, *org_extra)),
     }
     plan = (current, payload, eff_title, new_body, fields)
+
+    def validate(pending: Sequence[str]) -> Json | None:
+        active = issue_journal.current_request.get()
+        resuming = active is not None and active.journal.receipt(active.request_id)
+        if not resuming and patch.expected_version not in (None, cur_ver):
+            msg = f"stale revision: expected {patch.expected_version}, got {cur_ver}"
+            raise issue_journal.JournalConflict(msg)
+        return _validate_edit(api, ref, patch, plan, pending)
+
     if dry_run:
-        org_preview = _validate_edit(api, ref, patch, plan, steps)
+        org_preview = validate(steps)
         preview_extra: Json = (
             {"org_fields": org_preview} if org_preview is not None else {}
         )
@@ -283,16 +316,16 @@ def edit_issue(
             "payload": payload,
             **preview_extra,
         }
-    if not steps:
-        return {**out, "version": cur_ver}
 
     def _check(pending: Sequence[str]) -> None:
-        _validate_edit(api, ref, patch, plan, pending)
+        validate(pending)
 
-    with issue_journal.write_request(
-        (ref,), "edit_issue", {**payload, **org_extra}, steps, _check
-    ) as st:
-        if st is not None and not st[1].pending_steps:
+    inputs: dict[str, object] = {
+        **asdict(patch),
+        "sections": list((patch.sections or {}).items()),
+    }
+    with issue_journal.write_request((ref,), "edit_issue", inputs, steps, _check) as st:
+        if not (st[1].pending_steps if st is not None else steps):
             return {**out, "version": cur_ver}
         updated = _apply_edit(ref, (api, caller), (payload, fields, steps), st, current)
     version = _version(updated, cur_ver + 1) if payload else cur_ver + 1
