@@ -12,6 +12,11 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Decision records](decisions/index.md). Choices and their consequences.
 - [Models](models/README.md) — Formal and semi-formal system models.
 
+### Designs
+
+- [Break-glass deploy](designs/break-glass-deploy.md) — Manual hotfix deployment during a pull request workflow outage.
+- [Factory database schema](designs/factory-database-schema.md) — PostgreSQL schema and backfill plan for factory records.
+
 ### Practices
 
 - [Command-line UX for agents](standards/ux-cli-agent.md) — Rules for command output and repeatable writes.
