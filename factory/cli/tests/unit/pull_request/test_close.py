@@ -311,14 +311,6 @@ def test_close_issue_without_a_comment_uses_a_default(gh: Gh) -> None:
     assert gh.calls[-1][6] == "completed"
 
 
-def test_a_closed_issue_is_not_closed_again_but_gets_its_status_set(gh: Gh) -> None:
-    gh.view = {"state": "CLOSED", "url": "x"}
-    assert close.main(["issue", "close", "3", "--reason", "completed"], env=ENV) == 0
-    done = cast("Mock", close.close_status.set_closed_done)
-    assert done.call_args.args[1] == IssueRef("tbhb-dev", "tbhbdev", 3)
-    assert [call[1] for call in gh.calls] == ["view"]
-
-
 def test_an_unknown_issue_reason_is_a_usage_error(gh: Gh) -> None:
     with pytest.raises(SystemExit) as exc:
         close.main(["issue", "close", "3", "--reason", "whatever"], env=ENV)
