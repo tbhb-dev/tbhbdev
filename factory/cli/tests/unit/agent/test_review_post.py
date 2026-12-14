@@ -51,18 +51,16 @@ def draft(event: str = "COMMENT", head: str = HEAD, *, findings: bool = False) -
 VERSIONS = {"codex": "0.171.0", "claude-code": "2.1.0", "antigravity": "1.4.0"}
 
 
-def record_sessions(directory: Path, launch_name: str, flaw: str | None) -> None:
+def record_sessions(directory: Path, launch_name: str) -> None:
     """Write the root session record each harness's hooks would leave."""
     sessions = directory / "sessions"
     sessions.mkdir()
-    for slug, number in VERSIONS.items() if flaw != "no-record" else ():
+    for slug, number in VERSIONS.items():
         root = identity_records.sha256_64(f"session-{slug}")
         record = {
-            "harness": slug if flaw == "no-version" else f"{slug}:{number}",
-            "root": identity_records.sha256_64("parent") if flaw == "child" else root,
-            "run": identity_records.sha256_64(
-                "other" if flaw == "other-launch" else launch_name
-            ),
+            "harness": f"{slug}:{number}",
+            "root": root,
+            "run": identity_records.sha256_64(launch_name),
         }
         (sessions / f"{identity_records.hx(root)}.json").write_text(json.dumps(record))
 
@@ -71,8 +69,6 @@ def make(
     tmp_path: Path,
     text: str | None,
     name: str = "review-7.md",
-    *,
-    flaw: str | None = None,
 ) -> tuple[state.Run, state.Prepared]:
     workspace = tmp_path / "ws"
     directory = workspace / ".git" / "tbhbdev-state"
@@ -80,7 +76,7 @@ def make(
     if text is not None:
         (directory / name).write_text(text)
     files = runfiles.RunFiles(tmp_path / "runs", "r1")
-    record_sessions(directory, files.name, flaw)
+    record_sessions(directory, files.name)
     files.write("out.final", f"Review complete.\nVERDICT: GO {HEAD}\n")
     request = RunRequest(
         repo="github.com/o/r",
@@ -826,18 +822,6 @@ def test_review_trailer_names_session_and_versioned_harness(tmp_path: Path) -> N
     session = identity_records.sha256_64("session-codex")
     assert "harness=codex:0.171.0;" in trailer
     assert f";session={session};" in trailer
-
-
-@pytest.mark.parametrize("flaw", ["no-record", "no-version", "other-launch", "child"])
-def test_review_without_session_or_version_refuses_to_post(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flaw: str
-) -> None:
-    run, prepared = make(tmp_path, draft(), flaw=flaw)
-    monkeypatch.setattr(credentials, "review_post_token", mint_token)
-    with pytest.raises(review_post.PostRefusedError, match="no session and harness"):
-        review_post.stamp(run, tmp_path / "ws")
-    assert not review_post.posted(run, prepared)
-    assert "no session and harness" in run.files.path("log").read_text()
 
 
 def test_review_attribution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

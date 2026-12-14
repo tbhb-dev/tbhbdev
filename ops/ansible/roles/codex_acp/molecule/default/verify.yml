@@ -1,0 +1,89 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  vars_files:
+    - ../../defaults/main.yml
+  tasks:
+    - name: Read the agent account home
+      ansible.builtin.getent:
+        database: passwd
+        key: agent
+
+    - name: Run codex-acp --version as the agent
+      ansible.builtin.command:
+        argv: ["{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/codex-acp", --version]
+      become: true
+      become_user: agent
+      register: codex_acp_verified_version
+      changed_when: false
+
+    - name: Require the pinned version
+      ansible.builtin.assert:
+        that: codex_acp_verified_version.stdout | trim == codex_acp_package ~ ' ' ~ codex_acp_version
+        quiet: true
+
+    - name: Run codex-acp cli --help as the agent
+      ansible.builtin.command:
+        argv: ["{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/codex-acp", cli, --help]
+      become: true
+      become_user: agent
+      register: codex_acp_verified_help
+      changed_when: false
+
+    - name: Require usage text
+      ansible.builtin.assert:
+        that: codex_acp_verified_help.stdout is search('Usage:')
+        quiet: true
+
+    - name: Read the active link and older version directory
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop:
+        - "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/codex-acp"
+        - "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/share/codex-acp/0.0.1/node_modules/.bin"
+      register: codex_acp_verified_paths
+      vars:
+        codex_acp_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Require symlink target, ownership, and older version preservation
+      ansible.builtin.assert:
+        that:
+          - codex_acp_verified_paths.results[0].stat.islnk
+          - codex_acp_verified_paths.results[0].stat.lnk_source == codex_acp_binary
+          - codex_acp_verified_paths.results[0].stat.pw_name == 'agent'
+          - codex_acp_verified_paths.results[1].stat.isdir
+        quiet: true
+      vars:
+        codex_acp_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Find files in the home that root owns
+      ansible.builtin.command:
+        argv: [find, "{{ ansible_facts.getent_passwd['agent'][4] }}", -user, root]
+      register: codex_acp_verified_root_owned
+      changed_when: false
+
+    - name: Require nothing root-owned in the home
+      ansible.builtin.assert:
+        that: codex_acp_verified_root_owned.stdout == ''
+        fail_msg: "Root owns: {{ codex_acp_verified_root_owned.stdout_lines | join(', ') }}"
+        quiet: true
+
+    - name: Refuse a digest mismatch
+      block:
+        - name: Run the role with a tampered integrity digest
+          ansible.builtin.include_role:
+            name: codex_acp
+          vars:
+            codex_acp_integrity: "{{ 'sha512-' ~ ('A' * 86) ~ '==' }}"
+            codex_acp_dir: /tmp/codex-acp-tampered
+        - name: Fail if the role accepted the mismatched digest
+          ansible.builtin.fail:
+            msg: the role accepted a mismatched digest
+      rescue:
+        - name: Require the refusal to report a checksum failure
+          ansible.builtin.assert:
+            that: ansible_failed_result.msg | default('') is search('checksum')
+            fail_msg: "{{ ansible_failed_result.msg | default('') }}"
+            quiet: true

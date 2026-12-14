@@ -37,6 +37,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/codex:hooks",
         "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:model",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/identity:conftest",

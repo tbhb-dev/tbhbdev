@@ -319,11 +319,41 @@ class GroupingTest(unittest.TestCase):
                 "datasource": "github-releases",
                 "updateType": "minor",
             },
+            {
+                "manager": "regex",
+                "packageName": "@agentclientprotocol/codex-acp",
+                "depName": "@agentclientprotocol/codex-acp",
+                "datasource": "npm",
+                "updateType": "minor",
+            },
+            {
+                "manager": "regex",
+                "packageName": "@agentclientprotocol/claude-agent-acp",
+                "depName": "@agentclientprotocol/claude-agent-acp",
+                "datasource": "npm",
+                "updateType": "patch",
+            },
         ]:
             resolved = self.check(presets, update, "harness", schedule=None)
             self.assertEqual(resolved.get("minimumReleaseAge"), "12 hours", update)
             self.assertIs(resolved.get("automerge"), False, update)
             self.assertEqual(resolved.get("rebaseWhen"), "conflicted", update)
+
+        root_config = parse_preset((ROOT.parents[1] / "renovate.json5").read_text())
+        managers = {
+            m.get("depNameTemplate"): m for m in root_config.get("customManagers", [])
+        }
+        for role, pkg in [
+            ("codex_acp", "@agentclientprotocol/codex-acp"),
+            ("claude_agent_acp", "@agentclientprotocol/claude-agent-acp"),
+        ]:
+            manager = managers.get(pkg)
+            self.assertIsNotNone(manager, pkg)
+            self.assertEqual(manager["datasourceTemplate"], "npm")
+            self.assertEqual(
+                manager["managerFilePatterns"],
+                [f"/^ops/ansible/roles/{role}/defaults/main\\.yml$/"],
+            )
 
 
 if __name__ == "__main__":
