@@ -82,9 +82,6 @@ func validateRolloutMeta(meta rolloutMeta) (rolloutMeta, error) {
 }
 
 func receiptKey(rec rolloutReceipt) string {
-	if rec.IncludedCommits == nil {
-		rec.IncludedCommits = []string{}
-	}
 	raw, _ := json.Marshal([]any{rec.V, rec.Service, rec.Digest, rec.Attempt, rec.IncludedCommits, rec.Purpose, rec.Intervention, rec.Incident, rec.Outcome})
 	return files.Digest(raw)
 }
