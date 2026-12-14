@@ -100,7 +100,14 @@ def write_edge(
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         receipt = ledger.receipt(request_id) if ledger and request_id else None
-        if ledger and receipt and rejected(exc):
+        # A write that already completed must stay in the receipt so a retry
+        # resumes after it instead of repeating it; resolving is a read.
+        if (
+            ledger
+            and receipt
+            and set(receipt.completed_steps) <= {"resolve_endpoint"}
+            and rejected(exc)
+        ):
             ledger.release(receipt, first_ref.issue_id)
         if batch_id:
             print(f"request ID {batch_id}", file=sys.stderr)

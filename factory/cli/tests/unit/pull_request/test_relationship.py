@@ -13,9 +13,11 @@ lazy from pathlib import Path
 import pytest
 lazy from pytest_mock import MockerFixture
 
+from tbhbdev.content import issue_client
 from tbhbdev.content import issues as cw
 from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.pull_request import close
+from tbhbdev.support import gh_command
 lazy from tbhbdev.support.json import Json
 
 LINK = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
@@ -196,3 +198,43 @@ def test_multi_blocker_refusal_reports_the_batch_request_id(
     argv += ["--blocked-by", "example/other#10", "--request-id", "batch"]
     assert run(argv) == 1
     assert capsys.readouterr().err == "no App token\nrequest ID batch\n"
+
+
+def test_rate_limited_reopen_keeps_the_completed_unmark(
+    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+) -> None:
+    boundary.failing = {
+        "reopenIssue": subprocess.CalledProcessError(
+            1, "gh", stderr="gh: API rate limit exceeded (HTTP 429)\n"
+        )
+    }
+    argv = [*LINK, "--remove", "--request-id", "undup"]
+    assert run(argv) == 1
+    capsys.readouterr()
+    pending = IssueJournal().receipt("undup")
+    assert pending is not None
+    assert pending.completed_steps == ("unlink_duplicate",)
+    assert pending.pending_steps == ("reopen_duplicate",)
+
+    boundary.failing = {}
+    assert run(argv) == 0
+    assert boundary.writes.count(("graphql", "unmarkIssueAsDuplicate")) == 1
+
+
+def test_graphql_errors_sent_with_http_200_are_a_rejection(
+    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GH_TOKEN", "job-token")
+    body = json.dumps({"errors": [{"message": "Could not resolve to an Issue"}]})
+    mocker.patch.object(
+        issue_client.gh_command,
+        "run",
+        autospec=True,
+        side_effect=gh_command.GHCommandError(1, ["gh"], body, "gh: Could not resolve"),
+    )
+    client = issue_client.GitHubClient()
+    client.configure("example/demo")
+    with pytest.raises(RuntimeError, match="GraphQL write failed") as caught:
+        client.graphql("mutation { closeIssue(input: {}) { clientMutationId } }", {})
+    assert issue_client.rejected(caught.value)
