@@ -118,7 +118,7 @@ func (a *agent) serveApplied(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *agent) serveReceipts(w http.ResponseWriter, _ *http.Request) {
-	receipts, err := readReceipts(filepath.Join(a.rejectedDir, "receipts.jsonl"))
+	receipts, _, _, err := scanReceipts(filepath.Join(a.rejectedDir, "receipts.jsonl"))
 	if err != nil {
 		http.Error(w, "read rollout receipts", http.StatusInternalServerError)
 		return

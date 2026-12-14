@@ -90,19 +90,12 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	if step.Environment != "prd" || step.Rehearsal {
 		return nil
 	}
-	var err error
-	if step.Attempt, err = normalizeAttempt(step.Attempt); err != nil {
-		return err
-	}
-	if step.Meta, err = validateRolloutMeta(step.Meta); err != nil {
-		return err
-	}
 	digest := step.Image
 	if _, d, ok := strings.Cut(step.Image, "@"); ok {
 		digest = d
 	}
-	if step.StartedAt == "" {
-		step.StartedAt = finishedAt
+	if step.Meta.Commits == nil {
+		step.Meta.Commits = []string{}
 	}
 	rec := rolloutReceipt{V: receiptSchemaVersion, Service: step.Name, Digest: digest, Attempt: step.Attempt, IncludedCommits: step.Meta.Commits, StartedAt: step.StartedAt, FinishedAt: finishedAt, Outcome: outcome, Purpose: step.Meta.Purpose, Intervention: step.Meta.Intervention, Incident: step.Meta.Incident}
 	if outcome == "succeeded" {
@@ -152,11 +145,6 @@ func recordReceipt(dir string, step deployment, outcome, finishedAt string) (ret
 	}
 	_, writeErr := f.Write(payload)
 	return errors.Join(writeErr, f.Sync(), f.Close())
-}
-
-func readReceipts(path string) ([]rolloutReceipt, error) {
-	out, _, _, err := scanReceipts(path)
-	return out, err
 }
 
 func scanReceipts(path string) ([]rolloutReceipt, int64, bool, error) {
