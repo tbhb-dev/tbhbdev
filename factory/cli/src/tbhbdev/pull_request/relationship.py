@@ -54,6 +54,10 @@ def relationship_edges(
 def write_relationship(args: argparse.Namespace) -> int:
     """Send each relationship write to content with a request ID to retry it."""
     edges = relationship_edges(args)
+    if args.request_id and any(verb == "duplicate" for verb, _, _ in edges):
+        # A duplicate write runs outside the journal, so it cannot be retried.
+        print("--request-id does not apply to a duplicate link", file=sys.stderr)
+        return 1
     request_id = None if args.dry_run else args.request_id or uuid4().hex
     for index, (verb, first, second) in enumerate(edges):
         repo = pr_repository.origin_repository() if "" in (first[0], second[0]) else ""
@@ -61,7 +65,6 @@ def write_relationship(args: argparse.Namespace) -> int:
         key = request_id and (
             request_id if len(edges) == 1 else f"{request_id}:{index}"
         )
-        # A duplicate write runs outside the journal, so it has no ID to retry.
         keys = (None, None) if verb == "duplicate" else (key, request_id)
         if status := write_edge(args, verb, refs, keys):
             return status
@@ -85,7 +88,7 @@ def write_edge(
     fresh = None if _reserved(ledger, request_id) else ledger
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
-            edge, result = _send(args, verb, refs)
+            edge, result = _send_replay(args, verb, refs, (ledger, fresh, request_id))
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         _release_rejected(fresh, request_id, first_ref, exc)
@@ -125,9 +128,49 @@ def _send(
     return blocker, result
 
 
+def _send_replay(
+    args: argparse.Namespace,
+    verb: str,
+    refs: tuple[content.IssueRef, content.IssueRef],
+    state: tuple[journal.IssueJournal | None, journal.IssueJournal | None, str | None],
+) -> tuple[content.Edge, object | None]:
+    """Send one edge, finishing a replayed removal whose link is already gone."""
+    try:
+        return _send(args, verb, refs)
+    except subprocess.CalledProcessError as exc:
+        if not _finish_removed(*state, exc):
+            raise
+        return _send(args, verb, refs)
+
+
 def _reserved(ledger: journal.IssueJournal | None, request_id: str | None) -> bool:
     """Say whether the write reserved its journal entry, so a retry can resume."""
     return bool(ledger and request_id and ledger.receipt(request_id))
+
+
+def _finish_removed(
+    ledger: journal.IssueJournal | None,
+    fresh: journal.IssueJournal | None,
+    request_id: str | None,
+    exc: subprocess.CalledProcessError,
+) -> bool:
+    """Complete a replayed removal that finds its link already gone.
+
+    The first attempt applied the removal and lost its reply, so the retry's
+    404 means the work is done; leaving the receipt pending would reserve the
+    parent for every later write.
+    """
+    receipt = ledger.receipt(request_id) if ledger and request_id else None
+    if (
+        ledger is None
+        or fresh is not None
+        or receipt is None
+        or receipt.pending_steps not in {("unlink_sub_issue",), ("unlink_dependency",)}
+        or "(HTTP 404)" not in (exc.stderr or "")
+    ):
+        return False
+    ledger.advance(receipt, receipt.pending_steps[0], str(receipt.issue_id))
+    return True
 
 
 def _release_rejected(

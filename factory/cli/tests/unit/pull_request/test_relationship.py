@@ -115,6 +115,36 @@ def test_rejected_sub_issue_removal_lets_the_operator_correct_the_parent(
     assert run([*argv[:3], "example/other#8", "--request-id", "fix"]) == 0
 
 
+def test_replayed_sub_issue_removal_completes_when_the_link_is_already_gone(
+    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+) -> None:
+    boundary.failing = {"DELETE": DOWN}
+    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
+    argv += ["--request-id", "lost"]
+    assert run(argv) == 4
+    capsys.readouterr()
+
+    boundary.failing = {
+        "DELETE": subprocess.CalledProcessError(
+            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
+        )
+    }
+    assert run(argv) == 0
+    receipt = IssueJournal().receipt("lost")
+    assert receipt is not None
+    assert receipt.pending_steps == ()
+    assert run(["issue", "unlink-sub", "example/demo#7", "example/other#8"]) == 1
+
+
+def test_duplicate_link_refuses_a_request_id(
+    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    assert run([*argv, "--request-id", "dup"]) == 1
+    assert "--request-id does not apply" in capsys.readouterr().err
+    assert boundary.writes == []
+
+
 def test_multi_blocker_refusal_reports_the_batch_request_id(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
