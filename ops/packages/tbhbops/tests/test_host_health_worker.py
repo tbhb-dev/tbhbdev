@@ -520,6 +520,23 @@ def test_stamp_proof_ignores_peer_stamps_that_mask_a_stopped_worker() -> None:
     assert _stamp_proof_line(_series(*stale)).startswith("PROOF host-health FAIL")
 
 
+def test_stamp_proof_counts_each_host_once_when_extra_labels_split_series() -> None:
+    stamps = _series(
+        ("h0", "h0", "3"), ("h0", "h0", "4"), ("h0", "h0", "300"), ("h1", "h1", "5")
+    )
+    response = json.loads(stamps)
+    series = response["data"]["result"]
+    for replica, sample in enumerate(series):
+        sample["metric"]["replica"] = str(replica)
+    assert _stamp_proof_line(json.dumps(response)).startswith(
+        "PROOF host-health PASS o11y-a: 2 stamps of 2 hosts"
+    )
+    response["data"]["result"] = series[:2]
+    assert _stamp_proof_line(json.dumps(response)).startswith(
+        "PROOF host-health FAIL o11y-a: 1 stamps of 2 hosts"
+    )
+
+
 def test_stamp_proof_reads_only_the_reachable_stamps() -> None:
     (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
     assert 'check="reachable"' in play["vars"]["host_health_proof_query"]

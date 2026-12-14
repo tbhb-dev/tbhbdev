@@ -407,7 +407,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
                 decision,
                 allowed=True,
                 code="allowed",
-                permission=rules.permission_for(decision.path),
+                permission=rules.permission_for(method, decision.path),
             )
     entry = record(method, decision, reason, encoded, wire)
     if decisions:

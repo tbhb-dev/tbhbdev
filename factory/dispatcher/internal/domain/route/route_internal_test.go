@@ -198,6 +198,34 @@ func TestInputStaysSmallAndWithoutPayload(t *testing.T) {
 	}
 }
 
+func TestGitHubStartInputBudgetCountsJSONEscaping(t *testing.T) {
+	t.Parallel()
+
+	escaped := strings.Repeat("&", 800)
+	fixture := startFixture{
+		name: "standalone pull_request with escaped fields", eventName: pullReq,
+		payload: prPayload(31, escaped, fmt.Sprintf(`"correlationid":%q,`, escaped)),
+		wantID:  "pr/tbhb-dev/tbhbdev/31", wantType: "PR", wantSignal: "pr_opened",
+		wantRule: "pr-open", wantNumber: "31", wantNodeID: "", wantIssueTyp: "", wantBranch: escaped,
+	}
+
+	assertStartFixture(t, fixture)
+}
+
+func TestOversizeInputMetadataParksRule(t *testing.T) {
+	t.Parallel()
+
+	delivery := event(issuesEvent, issuePayload(openedAction, "", "I_ord42", 42))
+	delivery.Delivery = strings.Repeat("x", maxInput)
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	parks := fakeParks{}
+	decision := newDispatcher(temporal, parks, liveGitHubRules()...).Handle(t.Context(), delivery, 1)
+
+	if !decision.Ack || len(temporal.calls) != 0 || parks["7.issue-open"] == "" {
+		t.Fatalf("oversize metadata: ack = %v, calls = %d, parks = %v", decision.Ack, len(temporal.calls), parks)
+	}
+}
+
 const bodySentinel = "SECRET_SENTINEL_PAYLOAD_BODY"
 
 type startFixture struct {

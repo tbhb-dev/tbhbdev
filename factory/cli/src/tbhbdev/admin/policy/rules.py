@@ -16,6 +16,11 @@ OWNED = re.compile(rf"/(?:repos|orgs)/({_PART})(?:/|$)")
 REVIEW = re.compile(rf"{_REPO}/pulls/[0-9]+/reviews(?:/|$)")
 MERGE = re.compile(rf"{_REPO}/pulls/[0-9]+/merge")
 PACKAGES = re.compile(rf"{ORG}/packages(?:/{_PART})*")
+# Creating or editing a webhook requires a rule that checks config.url.
+ORG_HOOKS = {
+    "GET": re.compile(rf"{ORG}/hooks"),
+    "DELETE": re.compile(rf"{ORG}/hooks/[0-9]+"),
+}
 REPO_SETTINGS = re.compile(rf"{_REPO}|{ORG}/repos")
 # The mutant that swaps a-z for A-Z survives: IGNORECASE makes them one set.
 ROUTABLE = re.compile(r"/[a-z0-9_./-]+", re.IGNORECASE | re.ASCII)  # pragma: no mutate
@@ -94,7 +99,6 @@ FAMILIES = (
         rf"{ORG}/actions/runner-groups(?:/[0-9]+)?(?:/(?:repositories|runners)(?:/[0-9]+)?)?",
         "organization_self_hosted_runners",
     ),
-    # Webhook endpoints are absent until a rule can check config.url (egress).
     (rf"{_REPO}/properties/values", "custom_properties"),
     (
         rf"{ORG}/properties/(?:schema(?:/{_PART})?|values)",
@@ -268,7 +272,9 @@ def explicit_refusal(
     ) or deployment.deployment_refusal(method, path, body)
 
 
-def permission_for(path: str) -> str:
+def permission_for(method: str, path: str) -> str:
+    if (hooks := ORG_HOOKS.get(method)) and hooks.fullmatch(path):
+        return "organization_hooks"
     for pattern, permission in FAMILIES:
         if re.fullmatch(pattern, path):
             return permission
@@ -312,7 +318,7 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
     code = explicit_refusal(method, canonical, payload, protected, release_app_id)
     if code:
         return Decision(allowed=False, code=code, path=canonical)
-    permission = permission_for(canonical)
+    permission = permission_for(method, canonical)
     if not permission:
         return Decision(allowed=False, code="endpoint_denied", path=canonical)
     if (

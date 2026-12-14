@@ -273,3 +273,38 @@ cli_py_library(
     pyi_deps = [":json"],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "caps",
+    srcs = ["caps.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "gates",
+    srcs = ["gates.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "leases",
+    srcs = ["leases.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "rules",
+    srcs = ["rules.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "seen",
+    srcs = ["seen.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
