@@ -220,14 +220,9 @@ class IssueJournal:
 
     def release(self, receipt: IssueReceipt, issue_id: str) -> None:
         """Drop a reservation whose first write GitHub rejected."""
-        state = self._load(self._key("issue", issue_id)) or {}
-        if state.get("active_request_id") == receipt.request_id:
-            state.pop("active_request_id", None)
-            state.pop("pending_steps", None)
-            self._save(self._key("issue", issue_id), state)
-        (self.root / f"{self._key('req', receipt.request_id)}.json").unlink(
-            missing_ok=True
-        )
+        key, req = self._key("issue", issue_id), self._key("req", receipt.request_id)
+        self._save(key, {**(self._load(key) or {}), "active_request_id": None})
+        (self.root / f"{req}.json").unlink(missing_ok=True)
 
     def advance(
         self,

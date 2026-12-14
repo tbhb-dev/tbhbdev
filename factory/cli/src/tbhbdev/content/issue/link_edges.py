@@ -9,11 +9,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
     from tbhbdev.content.issue_client import Client, IssueRef
 
 
@@ -129,6 +132,59 @@ def write_duplicate(
     elif unmark_duplicate(api, node_ids):
         reopen_duplicate(api, node_ids)
     return Edge.between(Kind.DUPLICATE, issue, target)
+
+
+def _send_step(
+    api: Client, node_ids: tuple[str, str], step: str, *, closed: bool
+) -> bool:
+    """Send one duplicate write and say whether the issue is still closed."""
+    if step == "link_duplicate":
+        mark_duplicate(api, node_ids)
+    elif step == "unlink_duplicate":
+        return unmark_duplicate(api, node_ids)
+    elif closed:
+        reopen_duplicate(api, node_ids)
+    return closed
+
+
+def write_journaled_duplicate(
+    api: Client,
+    refs: tuple[IssueRef, IssueRef],
+    audit: Callable[[str], None],
+    *,
+    remove: bool,
+    dry_run: bool,
+) -> Edge:
+    """Write a duplicate relationship one step at a time under the active request."""
+    issue, target = refs
+    edge = Edge.between(Kind.DUPLICATE, issue, target)
+    if dry_run:
+        check_duplicate(api, issue, target, remove=remove)
+        return edge
+    operation = "unlink_duplicate" if remove else "link_duplicate"
+    steps = (operation, "reopen_duplicate") if remove else (operation,)
+    checked: list[tuple[str, str]] = []
+
+    def validate(_pending: Sequence[str]) -> None:
+        checked.append(check_duplicate(api, issue, target, remove=remove))
+
+    with issue_journal.write_request(
+        refs, operation, {"endpoint": target.issue_id}, steps, validate
+    ) as state:
+        journal, receipt = state or (None, None)
+        closed = True
+        for step in steps if receipt is None else receipt.pending_steps:
+            try:
+                closed = _send_step(api, checked[-1], step, closed=closed)
+            except RuntimeError:
+                if journal is not None and receipt is not None and step == steps[0]:
+                    journal.release(receipt, issue.issue_id)
+                raise
+            if step == operation:
+                audit(operation)
+            if journal is not None and receipt is not None:
+                receipt = journal.advance(receipt, step, issue.issue_id)
+    return edge
 
 
 def set_edge(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> Edge:
