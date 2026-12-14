@@ -40,4 +40,5 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 
 ### Runbooks
 
+- [Read one agent run in Grafana](runbooks/read-an-agent-run.md). Review all 15 panels and record any defects.
 - [Read agent account usage from Mimir](runbooks/agent-account-usage-from-mimir.md) — Query plan window usage with Grafana Explore or its HTTP API.
