@@ -477,6 +477,8 @@ jobs:
           trap 'rm -f -- "$config"' EXIT
           printf '%s\n' "$ISSUE_CHECKS_SCAN_CONFIG" >"$config"
           unset ISSUE_CHECKS_SCAN_CONFIG
+          # The target supplies Gitleaks and Vale through its path_tools, and its
+          # requires-network tag lets the sandbox reach GitHub and sync Vale's styles.
           # Inherit each value from this step's environment, so no secret is on
           # a command line. The values reach the test's action, so keep it off
           # the remote cache and never reuse a cached result.

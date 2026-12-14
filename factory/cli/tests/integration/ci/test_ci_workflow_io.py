@@ -758,3 +758,13 @@ def test_ci_runs_the_live_issue_tests_in_bazel_without_fork_secrets() -> None:
     ):
         assert f"--test_env={name}" in script
     assert "AWREL" not in script
+
+
+def test_live_issue_target_has_network_and_scan_tools() -> None:
+    build = (
+        WORKSPACE / "factory/cli/tests/integration/pull_request/BUILD.bazel"
+    ).read_text()
+    target = build.split('name = "test_issue_creation_live"', 1)[1]
+    assert 'tags = ["requires-network"]' in target
+    assert "@tbhb_rules_gitleaks//:gitleaks" in target
+    assert "@tbhb_rules_vale//:vale" in target
