@@ -23,6 +23,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/sandbox_policy:stubs",
     ],
 )
 
