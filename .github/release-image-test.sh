@@ -26,6 +26,20 @@ if ! awk '
   exit 1
 fi
 
+for platform in iOS macOS; do
+  if ! awk -v platform="$platform" '
+    /^      - name: Push the image by digest$/ { push = NR }
+    $0 == "      - name: Check the " platform " backend version" { check = NR }
+    NR == check + 1 && /steps.release.outputs.tag/ && /matrix.service ==/ &&
+      $0 ~ ("bff-" tolower(platform)) { guarded = 1 }
+    /^      - name: Upload release-image.json$/ { upload = NR }
+    END { exit !(guarded && push && push < check && check < upload) }
+  ' "$workflow"; then
+    echo "$platform releases must check the backend version after pushing the digest and before uploading release-image.json" >&2
+    exit 1
+  fi
+done
+
 upload=$(awk '
   $0 == "      - name: Upload release-image.json" { in_step = 1; next }
   in_step && /^      - name:/ { exit }
