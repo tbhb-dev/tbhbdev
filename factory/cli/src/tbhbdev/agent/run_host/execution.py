@@ -191,9 +191,11 @@ def _run_split_build(
     run.sub_runs.append(plan_entry)
     if plan_rc:
         return plan_rc, True
-    plan_files = sorted(
-        p for p in plans_dir.iterdir() if not p.is_symlink() and p.is_file()
-    )
+    plan_files = [
+        path
+        for path in plans_dir.iterdir()
+        if path.suffix == ".md" and path.is_file(follow_symlinks=False)
+    ]
     if len(plan_files) != 1:
         run.files.write("log", f"split build: {len(plan_files)} plan files\n")
         run.end_reason = (1, "multiple plan files" if plan_files else "no plan file")
