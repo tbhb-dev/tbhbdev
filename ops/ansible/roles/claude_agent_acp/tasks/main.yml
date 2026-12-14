@@ -48,6 +48,80 @@
     msg: "{{ claude_agent_acp_account }} doesn't exist yet, so claude-agent-acp waits for the next run"
   when: claude_agent_acp_passwd.rc != 0
 
+- name: Look for npm
+  become: true
+  become_user: "{{ claude_agent_acp_account }}"
+  ansible.builtin.command:
+    argv: [npm, --version]
+  environment:
+    PATH: "{{ claude_agent_acp_path }}"
+  register: claude_agent_acp_npm
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: claude_agent_acp_passwd.rc == 0
+
+- name: Install Node.js and npm on Debian
+  ansible.builtin.apt:
+    name: [nodejs, npm]
+    state: present
+    install_recommends: false
+  register: claude_agent_acp_npm_apt
+  when:
+    - claude_agent_acp_passwd.rc == 0
+    - claude_agent_acp_npm.rc != 0
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Find Homebrew
+  ansible.builtin.stat:
+    path: /opt/homebrew/bin/brew
+  register: claude_agent_acp_brew
+  check_mode: false
+  when:
+    - claude_agent_acp_passwd.rc == 0
+    - claude_agent_acp_npm.rc != 0
+    - ansible_facts['system'] == 'Darwin'
+
+# Homebrew refuses to run as root, so the install runs as the account that owns it.
+- name: Install Node.js and npm with Homebrew
+  community.general.homebrew:
+    name: node
+    path: /opt/homebrew/bin
+    state: present
+  become: true
+  become_user: "{{ claude_agent_acp_brew.stat.pw_name }}"
+  register: claude_agent_acp_npm_brew
+  when:
+    - claude_agent_acp_passwd.rc == 0
+    - claude_agent_acp_npm.rc != 0
+    - ansible_facts['system'] == 'Darwin'
+    - claude_agent_acp_brew.stat.exists
+
+- name: Look for npm after install
+  become: true
+  become_user: "{{ claude_agent_acp_account }}"
+  ansible.builtin.command:
+    argv: [npm, --version]
+  environment:
+    PATH: "{{ claude_agent_acp_path }}"
+  register: claude_agent_acp_npm
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when:
+    - claude_agent_acp_passwd.rc == 0
+    - claude_agent_acp_npm.rc != 0
+    - not ansible_check_mode
+
+- name: Require npm
+  ansible.builtin.assert:
+    that: >-
+      claude_agent_acp_npm.rc == 0 or
+      (ansible_check_mode and ((claude_agent_acp_npm_apt is changed) or (claude_agent_acp_npm_brew is changed)))
+    fail_msg: "npm is missing from {{ claude_agent_acp_path }}; install Node.js before claude-agent-acp"
+    quiet: true
+  when: claude_agent_acp_passwd.rc == 0
+
 - name: Install beside the other versions
   when: claude_agent_acp_passwd.rc == 0
   become: true
@@ -57,22 +131,6 @@
       ansible.builtin.assert:
         that: claude_agent_acp_home is match('^/[^ ]+$') and claude_agent_acp_home is not match('.*/(root|tony)$')
         fail_msg: "{{ claude_agent_acp_home }} is not a home this role installs into"
-        quiet: true
-
-    - name: Look for npm
-      ansible.builtin.command:
-        argv: [npm, --version]
-      environment:
-        PATH: "{{ claude_agent_acp_path }}"
-      register: claude_agent_acp_npm
-      changed_when: false
-      check_mode: false
-      failed_when: false
-
-    - name: Require npm
-      ansible.builtin.assert:
-        that: claude_agent_acp_npm.rc == 0
-        fail_msg: "npm is missing from {{ claude_agent_acp_path }}; install Node.js before claude-agent-acp"
         quiet: true
 
     - name: Create the version directory

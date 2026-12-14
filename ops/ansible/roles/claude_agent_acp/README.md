@@ -14,7 +14,7 @@ status: draft
 
 This role refuses `root` and `tony`. It reads the home directory of `claude_agent_acp_account` from the host account database and skips hosts where the account doesn't exist yet.
 
-Tasks run as the account with `become_user`. After checking for `npm` on `claude_agent_acp_path`, Ansible downloads the pinned tarball from `claude_agent_acp_tarball_url` against the `sha512` digest in `claude_agent_acp_integrity`. Next, it runs `npm install --omit=dev --ignore-scripts` into `~/.local/share/claude-agent-acp/<version>/`. Verification requires `<binary> --version` to match `<version>`.
+When `npm` is missing from `claude_agent_acp_path`, the role installs `nodejs` and `npm` with `apt` on Debian/Ubuntu or `node` with Homebrew on macOS before running the account tasks. Account tasks run with `become_user`. Ansible downloads the pinned tarball from `claude_agent_acp_tarball_url` against the `sha512` digest in `claude_agent_acp_integrity`, then runs `npm install --omit=dev --ignore-scripts` into `~/.local/share/claude-agent-acp/<version>/`. Verification requires `<binary> --version` to match `<version>`.
 
 Older versions stay in place. When `claude_agent_acp_activate` is `true`, `~/.local/bin/claude-agent-acp` links to the installed version. Pointing that symlink back at an older version directory rolls back without re-downloading.
 

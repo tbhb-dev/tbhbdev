@@ -54,6 +54,10 @@ def test_adapter_defaults_and_tasks_pin_version_and_integrity(
 
     tasks_text = (role_dir / "tasks/main.yml").read_text("utf-8")
     assert f"{role_name}_account not in ['root', 'tony']" in tasks_text
+    assert "ansible.builtin.apt:" in tasks_text
+    assert "[nodejs, npm]" in tasks_text
+    assert "community.general.homebrew:" in tasks_text
+    assert "ansible_check_mode" in tasks_text
     assert 'checksum: "sha512:' in tasks_text
     assert "--ignore-scripts" in tasks_text
     assert "--version" in tasks_text
