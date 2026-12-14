@@ -43,6 +43,7 @@ components:
   evaluation: {in: internal/domain/evaluation}
   cmdguard: {in: internal/cmd/guard}
   cmdissue: {in: internal/cmd/issue}
+  cmdmemory: {in: internal/cmd/memory}
   cmdmerge: {in: internal/cmd/merge}
   cmdpr: {in: internal/cmd/pr}
   cmdrelease: {in: internal/cmd/release}
@@ -65,11 +66,12 @@ components:
 
 deps:
   agent: {mayDependOn: [agent]}
-  cli: {mayDependOn: [cli, cmdguard, contentports, worktree], canUse: [cobra, support, support_digest]}
+  cli: {mayDependOn: [cli, cmdguard, cmdmemory, contentports, worktree], canUse: [cobra, support, support_digest]}
   contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}
   cmdguard: {mayDependOn: [cmdguard, hookio]}
   cmdissue: {mayDependOn: [cmdissue, contentports], canUse: [cobra, content]}
+  cmdmemory: {mayDependOn: [cmdmemory, memory]}
   cmdmerge: {mayDependOn: [cmdmerge], canUse: [content]}
   cmdpr: {mayDependOn: [cmdpr, contentports], canUse: [cobra, content]}
   cmdrelease: {mayDependOn: [cmdrelease, contentports], canUse: [cobra, content]}

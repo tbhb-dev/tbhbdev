@@ -5,6 +5,8 @@ package cli_test
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -64,5 +66,27 @@ func TestGuardMemoryRejectsBadArguments(t *testing.T) {
 		if code == 0 || !strings.Contains(stderr, "usage") {
 			t.Errorf("args %v: exit = %d, stderr = %q; want failure with usage", args, code, stderr)
 		}
+	}
+}
+
+func TestMemoryCreateRecordsTheNoteTheGuardNames(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	dir := filepath.Join(home, ".tbhbdev", "memory", "pending")
+
+	code, stdout, stderr := runGuard(t, []string{memoryName, "create"}, "Keep PRs small.\n")
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q; want 0 and empty stderr", code, stderr)
+	}
+
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 1 || files[0].Name() != strings.TrimSpace(stdout)+".json" {
+		t.Fatalf("store = %v (%v), want one record named after the printed ID %q", files, err, stdout)
+	}
+
+	code, _, stderr = runGuard(t, []string{memoryName, "create"}, "")
+	if code == 0 || !strings.Contains(stderr, "empty") {
+		t.Errorf("empty note: exit = %d, stderr = %q; want failure naming an empty note", code, stderr)
 	}
 }

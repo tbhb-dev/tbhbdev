@@ -9,7 +9,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"strings"
 )
+
+// ErrEmpty marks a note with no text.
+var ErrEmpty = errors.New("memory note is empty")
 
 // Action is what a pending record asks of the store.
 type Action string
@@ -31,9 +36,9 @@ type Entry struct {
 
 // Pending is a recorded change the hourly propagation run has not sent to the store yet.
 type Pending struct {
-	Action Action
-	Path   string
-	Body   string
+	Action Action `json:"action"`
+	Path   string `json:"path"`
+	Body   string `json:"body"`
 }
 
 // Store is the port to the memory store and the account's inbox of pending records.
@@ -47,4 +52,18 @@ func (p Pending) ID() string {
 	sum := sha256.Sum256([]byte(string(p.Action) + "\x00" + p.Path + "\x00" + p.Body))
 
 	return hex.EncodeToString(sum[:idBytes])
+}
+
+// NewCreate returns the pending record that adds the note to the shared layer. The path is named
+// after the record, so the same note always lands on the same path.
+func NewCreate(note string) (Pending, error) {
+	body := strings.TrimSpace(note)
+	if body == "" {
+		return Pending{}, ErrEmpty
+	}
+
+	record := Pending{Action: Create, Path: "", Body: body}
+	record.Path = "shared/" + record.ID() + ".md"
+
+	return record, nil
 }
