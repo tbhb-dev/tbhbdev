@@ -8,6 +8,7 @@ import pytest
 
 from tbhbdev.agent import worktree_checkout
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.agent.sandbox_policy import stubs
 from tbhbdev.agent.worktree import clone as worktree_clone
 from tbhbdev.agent.worktree import git as worktree_git
 from tbhbdev.agent.worktree import mirror as worktree_mirror
@@ -104,11 +105,15 @@ def test_git_shape_is_prepared_and_repeatable(tmp_path: Path) -> None:
     worktree_clone.prepare_git(tmp_path)
     assert (directory / "config.worktree").read_text() == ""
     assert (directory / "commondir").read_text() == ".\n"
+    assert (directory / "info" / "exclude").read_text() == stubs.exclude_text()
     assert list((directory / "modules").iterdir()) == []
     worktree_clone.prepare_git(tmp_path)
+    assert (directory / "info" / "exclude").read_text() == stubs.exclude_text()
 
 
-@pytest.mark.parametrize("name", ["config.worktree", "modules", "commondir"])
+@pytest.mark.parametrize(
+    "name", ["config.worktree", "info", "info/exclude", "modules", "commondir"]
+)
 @pytest.mark.parametrize("kind", ["symlink", "broken-symlink", "content", "wrong-type"])
 def test_git_shape_refuses_redirected_or_unexpected_entries(
     tmp_path: Path, name: str, kind: str
@@ -116,15 +121,16 @@ def test_git_shape_refuses_redirected_or_unexpected_entries(
     directory = tmp_path / ".git"
     directory.mkdir()
     entry = directory / name
+    entry.parent.mkdir(parents=True, exist_ok=True)
     if "symlink" in kind:
         target = tmp_path / "target"
         if kind == "symlink":
             target.write_text("untouched")
         entry.symlink_to(target)
-    elif name == "modules" and kind == "content":
+    elif name in {"info", "modules"} and kind == "content":
         entry.mkdir()
         (entry / "plant").touch()
-    elif (name == "modules") == (kind == "wrong-type"):
+    elif (name in {"info", "modules"}) == (kind == "wrong-type"):
         entry.write_text("unexpected")
     else:
         entry.mkdir()
@@ -189,9 +195,24 @@ def test_git_shape_writes_exact_paths_before_launch(
     assert calls == [
         ("write", str(directory / "config.worktree"), ""),
         ("mkdir", str(directory / "info"), ""),
+        ("write", str(directory / "info" / "exclude"), stubs.exclude_text()),
         ("mkdir", str(directory / "modules"), ""),
         ("write", str(directory / "commondir"), ".\n"),
     ]
+
+
+def test_clone_excludes_srt_stubs_only_at_root(tmp_path: Path) -> None:
+    _, clone = repository(tmp_path)
+    workspace = worktree_checkout.create(clone, "stubs", run_request())
+    assert (workspace / ".git" / "info" / "exclude").read_text() == stubs.exclude_text()
+    (workspace / ".claude").mkdir()
+    for rel in (".bashrc", ".mcp.json", ".claude/agents", ".claude/commands"):
+        (workspace / rel).touch()
+    assert git(workspace, "status", "--porcelain") == ""
+    nested = workspace / "sub"
+    nested.mkdir()
+    (nested / ".bashrc").touch()
+    assert git(workspace, "status", "--porcelain") == "?? sub/"
 
 
 def test_build_git_uses_the_run_gh_credential(

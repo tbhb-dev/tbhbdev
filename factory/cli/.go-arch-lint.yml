@@ -40,6 +40,7 @@ components:
   contentschemas: {in: internal/contentschemas}
   credential: {in: internal/adapters/credential}
   cuevet: {in: internal/adapters/cuevet}
+  evaluation: {in: internal/domain/evaluation}
   cmdguard: {in: internal/cmd/guard}
   cmdissue: {in: internal/cmd/issue}
   cmdmerge: {in: internal/cmd/merge}
@@ -77,6 +78,7 @@ deps:
   cuevet: {mayDependOn: [cuevet], canUse: [support]}
   e2e: {mayDependOn: [e2e], canUse: [testscript, testkit]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
+  evaluation: {mayDependOn: [evaluation], canUse: [rapid]}
   githubcontent: {mayDependOn: [githubcontent, contentports], canUse: [content, github, github_support]}
   githubrepo: {mayDependOn: [githubrepo, repo, pr], canUse: [github, github_support]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
