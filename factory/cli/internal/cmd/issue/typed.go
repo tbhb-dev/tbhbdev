@@ -30,8 +30,8 @@ var ErrTyped = errors.New("the issue fails its type's rules")
 
 // typed holds the flags that describe a Decision or a Request.
 type typed struct {
-	kind, title, question, recommend, reason, undo string
-	options, checked                               []string
+	kind, title, question, outcome, verification, recommend, reason, undo string
+	options, checked                                                      []string
 }
 
 // draft renders the issue as a draft: a title heading and one section per field. It refuses a typed issue
@@ -46,9 +46,11 @@ func (t typed) draft() ([]byte, error) {
 	case typeDecision:
 		failures = t.decisionFailures()
 
-		fmt.Fprintf(&out, "# %s\n\n## Options\n\n%s\n\n", t.title, bullets(t.options))
+		fmt.Fprintf(&out, "# %s\n\n## Outcome\n\n%s\n\n", t.title, t.outcome)
+		fmt.Fprintf(&out, "## Options\n\n%s\n\n", bullets(t.options))
 		fmt.Fprintf(&out, "## Recommendation\n\n%s\n\n## Reason\n\n%s\n\n", t.recommend, t.reason)
-		fmt.Fprintf(&out, "## Undo\n\n%s\n\n## Decisions checked\n\n%s\n", t.undo, bullets(t.checked))
+		fmt.Fprintf(&out, "## Undo\n\n%s\n\n## Decisions checked\n\n%s\n\n", t.undo, bullets(t.checked))
+		fmt.Fprintf(&out, "## Verification\n\n- V1: %s\n", t.verification)
 	case typeRequest:
 		failures = t.requestFailures()
 
@@ -65,7 +67,9 @@ func (t typed) draft() ([]byte, error) {
 }
 
 func (t typed) decisionFailures() []string {
-	failures := missing(map[string]string{"--title": t.title, "--reason": t.reason, "--undo": t.undo})
+	failures := missing(map[string]string{
+		"--title": t.title, "--outcome": t.outcome, "--verification": t.verification, "--reason": t.reason, "--undo": t.undo,
+	})
 
 	if len(t.options) < minOptions || len(t.options) > maxOptions {
 		failures = append(failures, fmt.Sprintf("a Decision takes two to six options, got %d", len(t.options)))
@@ -81,7 +85,8 @@ func (t typed) decisionFailures() []string {
 func (t typed) requestFailures() []string {
 	failures := missing(map[string]string{"--title": t.title, "--question": t.question})
 
-	if len(t.options)+len(t.checked) > 0 || t.recommend != "" || t.reason != "" || t.undo != "" {
+	if len(t.options)+len(t.checked) > 0 || t.outcome != "" || t.verification != "" ||
+		t.recommend != "" || t.reason != "" || t.undo != "" {
 		failures = append(failures, "a Request takes only --title and --question")
 	}
 

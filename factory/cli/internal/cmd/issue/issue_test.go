@@ -254,6 +254,7 @@ const (
 func decisionFlags(reason string) []string {
 	return []string{
 		flagType, typeDecision, flagTitle, "Pick the cache for builds",
+		"--outcome", "One cache is chosen for every build host.", "--verification", "A decision record names the cache.",
 		flagOption, "Use the shared cache", flagOption, "Keep per-host caches",
 		"--recommend", "Use the shared cache", "--reason", reason,
 		"--undo", "Point the hosts back at their own caches.", "--checked", "o/r#9",
@@ -274,6 +275,8 @@ func TestTypedCreate(t *testing.T) {
 		{
 			"decision", typeDecision,
 			[]string{
+				"## Outcome\n\nOne cache is chosen for every build host.\n",
+				"## Verification\n\n- V1: A decision record names the cache.\n",
 				"## Options\n\n- Use the shared cache\n- Keep per-host caches\n",
 				"## Recommendation\n\nUse the shared cache\n", "## Undo\n\nPoint", "## Decisions checked\n\n- o/r#9\n",
 			},
@@ -325,6 +328,7 @@ func TestTypedRefusals(t *testing.T) {
 	}{
 		{"one option", []string{
 			"a Decision takes two to six options, got 1", "--recommend must repeat", "--reason is required",
+			"--outcome is required", "--verification is required",
 		}, oneOption},
 		{
 			"request with options",

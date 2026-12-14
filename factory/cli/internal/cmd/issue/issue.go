@@ -149,6 +149,8 @@ func subcommand(ctx context.Context, deps Deps, name string) *cobra.Command {
 		flags.StringVar(&got.typed.kind, "type", "", "write a Decision or a Request from flags instead of a draft")
 		flags.StringVar(&got.typed.title, "title", "", "title of a typed issue")
 		flags.StringVar(&got.typed.question, "question", "", "question of a Request")
+		flags.StringVar(&got.typed.outcome, "outcome", "", "the choice a Decision has to make, in one sentence")
+		flags.StringVar(&got.typed.verification, "verification", "", "how to show a Decision was made and recorded")
 		flags.StringArrayVar(&got.typed.options, "option", nil, "option of a Decision, two to six times")
 		flags.StringVar(&got.typed.recommend, "recommend", "", "the recommended option of a Decision")
 		flags.StringVar(&got.typed.reason, "reason", "", "why the recommended option is best")
