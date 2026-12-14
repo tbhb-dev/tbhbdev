@@ -650,24 +650,32 @@ def test_create_dry_run_accepts_a_markdown_body_with_frontmatter(
     assert "POST /issues" not in github.calls
 
 
+def _dry_run_metadata(
+    create_args: list[str], kind: str, frontmatter: str, *extra: str
+) -> object:
+    """Dry-run a draft with this frontmatter and return the metadata vet received."""
+    body = Path(create_args[create_args.index("--body-file") + 1]).parent / "meta.md"
+    body.write_text(
+        f"---\n{frontmatter}---\n# Raise the export queue limit\n\n"
+        "## Change\n\nThe export queue accepts one hundred jobs.\n",
+        encoding="utf-8",
+    )
+    args = [*create_args[:-1], "--dry-run", *extra]
+    args[args.index("--body-file") + 1] = str(body)
+    args[1] = f"--type={kind}"
+    assert issue_creation.main(args, _PROG) == 0
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    return lint.call_args.kwargs["metadata"]
+
+
 def test_create_checks_the_frontmatter_against_the_type_schema(
     create_args: list[str], github: FakeGitHub
 ) -> None:
-    lint = cast("MockType", issue_creation.close.vet.lint)
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "frontmatter.md"
-    body.write_text(
-        "---\ntype: Change\narea: area:factory\n"
-        "fields: {work-type: Planned}\n"
-        "assignees: []\n---\n# Raise the export queue limit\n\n## Change\n\n"
-        "The export queue accepts one hundred jobs.\n",
-        encoding="utf-8",
+    frontmatter = (
+        "type: Change\narea: area:factory\n"
+        "fields: {work-type: Planned}\nassignees: []\n"
     )
-    args = [*create_args[:-1], "--dry-run"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = "--type=Change"
-    assert issue_creation.main(args, _PROG) == 0
-    assert lint.call_args.kwargs["metadata"] == {
+    assert _dry_run_metadata(create_args, "Change", frontmatter) == {
         "type": "Change",
         "area": "area:factory",
         "fields": {"work-type": "Planned"},
@@ -679,62 +687,28 @@ def test_create_checks_the_frontmatter_against_the_type_schema(
 def test_create_skips_the_schema_metadata_check_for_relationship_only_frontmatter(
     create_args: list[str], github: FakeGitHub
 ) -> None:
-    lint = cast("MockType", issue_creation.close.vet.lint)
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "relationship.md"
-    body.write_text(
-        "---\nrelates_to: []\nblocked_by: []\n---\n"
-        "# Report\n\n## Outcome\n\nReaders get reports.\n\n- AC1: Reports send.\n",
-        encoding="utf-8",
-    )
-    args = [*create_args[:-1], "--dry-run"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = "--type=Chore"
-    assert issue_creation.main(args, _PROG) == 0
-    assert lint.call_args.kwargs["metadata"] is None
+    frontmatter = "relates_to: []\nblocked_by: []\n"
+    assert _dry_run_metadata(create_args, "Chore", frontmatter) is None
     assert "POST /issues" not in github.calls
 
 
 @pytest.mark.parametrize(("kind", "number"), [("Task", 3), ("Epic", 2645)])
-def test_create_keeps_the_parent_for_types_whose_schema_requires_it(
-    create_args: list[str], github: FakeGitHub, kind: str, number: int
+@pytest.mark.parametrize("in_frontmatter", [True, False])
+def test_create_gives_typed_frontmatter_the_parent_its_schema_requires(
+    create_args: list[str],
+    github: FakeGitHub,
+    kind: str,
+    number: int,
+    in_frontmatter: bool,
 ) -> None:
-    lint = cast("MockType", issue_creation.close.vet.lint)
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "parented.md"
-    body.write_text(
-        f"---\ntype: {kind}\narea: area:factory\n"
-        f"fields: {{work-type: Planned}}\nassignees: []\n"
-        f"parent: {_REPO}#{number}\n---\n"
-        "# Raise the export queue limit\n\n## Description\n\nThe queue grows.\n",
-        encoding="utf-8",
+    parent = f"{_REPO}#{number}"
+    frontmatter = (
+        f"type: {kind}\narea: area:factory\n"
+        "fields: {work-type: Planned}\nassignees: []\n"
+        + (f"parent: {parent}\n" if in_frontmatter else "")
     )
-    args = [*create_args[:-1], "--dry-run", "--parent", f"{_REPO}#{number}"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = f"--type={kind}"
-    assert issue_creation.main(args, _PROG) == 0
-    assert lint.call_args.kwargs["metadata"]["parent"] == f"{_REPO}#{number}"
-    assert "POST /issues" not in github.calls
-
-
-@pytest.mark.parametrize(("kind", "number"), [("Task", 3), ("Epic", 2645)])
-def test_create_takes_the_parent_flag_for_typed_frontmatter_without_one(
-    create_args: list[str], github: FakeGitHub, kind: str, number: int
-) -> None:
-    lint = cast("MockType", issue_creation.close.vet.lint)
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "flagged.md"
-    body.write_text(
-        f"---\ntype: {kind}\narea: area:factory\n"
-        "fields: {work-type: Planned}\nassignees: []\n---\n"
-        "# Raise the export queue limit\n\n## Description\n\nThe queue grows.\n",
-        encoding="utf-8",
-    )
-    args = [*create_args[:-1], "--dry-run", "--parent", f"{_REPO}#{number}"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = f"--type={kind}"
-    assert issue_creation.main(args, _PROG) == 0
-    assert lint.call_args.kwargs["metadata"]["parent"] == f"{_REPO}#{number}"
+    metadata = _dry_run_metadata(create_args, kind, frontmatter, "--parent", parent)
+    assert cast("dict[str, object]", metadata)["parent"] == parent
     assert "POST /issues" not in github.calls
 
 

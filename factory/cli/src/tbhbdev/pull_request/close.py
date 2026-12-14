@@ -331,9 +331,6 @@ def issue_repository(text: str) -> str:
     return text
 
 
-RELATIONSHIP_KEYS = frozenset({"parent", "blocked_by", "relates_to"})
-
-
 def validate_issue(args: argparse.Namespace, body: str) -> None:
     if args.type in {"Task", "Epic"} and args.parent is None:
         msg = f"Refused issue: {args.type} requires a parent (count 0)"
@@ -360,12 +357,8 @@ def validate_markdown_issue(args: argparse.Namespace, title: str, body: str) -> 
         message = "Refused frontmatter: must be a mapping"
         raise content.Refused(message)
     draft = text if text.lstrip().startswith("# ") else f"# {title}\n\n{text}"
-    # Relationship keys alone are links for the filer, not metadata to vet.
-    # Typed frontmatter is vetted whole: Task and Epic schemas require parent,
-    # which filing takes from --parent when the frontmatter leaves it out.
-    typed = meta if meta and not meta.keys() <= RELATIONSHIP_KEYS else None
-    if typed is not None and args.parent and "parent" not in typed:
-        typed = {**typed, "parent": f"{args.parent[0] or args.repo}#{args.parent[1]}"}
+    parent = args.parent and f"{args.parent[0] or args.repo}#{args.parent[1]}"
+    typed = pr_frontmatter.typed_metadata(meta, parent)
     if findings := vet.lint(draft, kind, metadata=typed).refusals:
         raise content.Refused("\n".join(map(vet.format_refusal, findings)))
 

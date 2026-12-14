@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from jsonschema.exceptions import ValidationError
 
 FRONTMATTER = re.compile(r"---\n(?P<yaml>.*?)^---[ \t]*$\n?", re.DOTALL | re.MULTILINE)
+RELATIONSHIP_KEYS = frozenset({"parent", "blocked_by", "relates_to"})
 
 
 class FrontmatterError(ValueError):
@@ -67,6 +68,18 @@ def parse_frontmatter(text: str) -> tuple[object, str]:
         message = f"invalid YAML: {' '.join(str(exc).split())}"
         raise FrontmatterError(message) from exc
     return data, text[match.end() :]
+
+
+def typed_metadata(meta: dict[str, object] | None, parent: str | None) -> dict | None:
+    """Return the frontmatter to vet against a type schema, or None for links alone.
+
+    Relationship keys alone are links for the filer, not metadata to vet. Typed
+    frontmatter is vetted whole: Task and Epic schemas require parent, which
+    filing takes from the --parent flag when the frontmatter leaves it out.
+    """
+    if not meta or meta.keys() <= RELATIONSHIP_KEYS:
+        return None
+    return {"parent": parent, **meta} if parent else meta
 
 
 def meta_problems(
