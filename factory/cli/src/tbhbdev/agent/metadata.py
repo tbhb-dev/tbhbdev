@@ -10,11 +10,16 @@ from typing import TYPE_CHECKING, NoReturn
 from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.launch.decisions.metadata import (
+    TerminalReceipt,
     check_name,
     parse_record,
+    receipt_fields,
     record_fields,
+    reduce_receipts,
+    upgrades_receipt,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import files as support_files
 from tbhbdev.support import locks
 
 if TYPE_CHECKING:
@@ -22,6 +27,10 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
+
+
+RECEIPTS = "receipts.jsonl"
+RECEIPTS_LOCK = "receipts.lock"
 
 
 def directory() -> Path:
@@ -49,10 +58,31 @@ def load(settings: Settings, name: str, *, archived: Path | None = None) -> Run:
     if archived is None:
         path.parent.chmod(0o700)
     try:
-        return parse_record(settings, name, path.read_text())
+        run = parse_record(settings, name, path.read_text())
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         message = f"{path}: invalid run metadata"
         raise Invalid(message) from exc
+    if run.run_id is not None and (directory() / RECEIPTS).exists():
+        with runfiles.locked(directory() / RECEIPTS_LOCK):
+            run.receipt = _read_receipts(directory()).get(run.run_id)
+    return run
+
+
+def _read_receipts(folder: Path) -> dict[str, TerminalReceipt]:
+    text = support_files.read_text(folder / RECEIPTS)
+    return reduce_receipts(text) if text is not None else {}
+
+
+def append_receipt(receipt: TerminalReceipt) -> TerminalReceipt:
+    folder = runfiles.private_dir(directory())
+    with runfiles.locked(folder / RECEIPTS_LOCK):
+        current = _read_receipts(folder).get(receipt.run_id)
+        if current is not None and not upgrades_receipt(current, receipt):
+            return current
+        runfiles.append_text(
+            folder / RECEIPTS, json.dumps(receipt_fields(receipt)) + "\n"
+        )
+        return receipt
 
 
 @contextmanager

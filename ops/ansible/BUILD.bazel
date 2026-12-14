@@ -30,6 +30,11 @@ filegroup(
     visibility = ["//ops:__pkg__"],
 )
 
+exports_files(
+    ["molecule/image/Dockerfile"],
+    visibility = ["//ops/packages/tbhbops/tests:__pkg__"],
+)
+
 exports_files([
     "playbooks/registry-proof.yml",
     "roles/nats/defaults/main.yml",

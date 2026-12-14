@@ -65,7 +65,7 @@ def run_harness(
         )
         | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
         | {RUN_MODEL_ENV: run.request.model}
-        | launch_version(run.request.harness, executable)
+        | launch_version(executable)
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
@@ -121,7 +121,11 @@ def run_harness(
     start = time.time_ns()
     try:
         with process_group.defer_signals():
-            _record_run(run, Path(prepared.paths.worktree))
+            _record_run(
+                run,
+                Path(prepared.paths.worktree),
+                env.get(LAUNCH_VERSION_ENV),
+            )
             child = process_group.launch_owned(
                 process_group.Launch(command, env, prepared.paths.worktree, streams),
                 started=started,
@@ -147,14 +151,8 @@ def run_harness(
                 )
 
 
-def launch_version(harness: Harness, executable: str) -> dict[str, str]:
-    """The version of the harness binary about to launch, for its hooks.
-
-    Claude and Antigravity do not export their version to hooks, and the review
-    post needs it. Codex does export one.
-    """
-    if harness is Harness.CODEX:
-        return {}
+def launch_version(executable: str) -> dict[str, str]:
+    """Read the version of the harness binary about to launch for its hooks."""
     try:
         out = subprocess.run(  # nosec B603
             [executable, "--version"],
@@ -169,7 +167,7 @@ def launch_version(harness: Harness, executable: str) -> dict[str, str]:
     return {LAUNCH_VERSION_ENV: found.group()} if found else {}
 
 
-def _record_run(run: Run, workspace: Path) -> None:
+def _record_run(run: Run, workspace: Path, harness_version: str | None) -> None:
     """Make the run available for the workspace's first root session to claim."""
     state = storage.state_dir(workspace)
     if state is None:
@@ -177,10 +175,13 @@ def _record_run(run: Run, workspace: Path) -> None:
             message = "review workspace has no git identity store"
             raise Invalid(message)
         return
-    storage.write_json(
-        state / LAUNCH_FILE,
-        {"run": sha256_64(run.files.name), "started_at": utc(time.time())},
-    )
+    record: dict[str, object] = {
+        "run": sha256_64(run.files.name),
+        "started_at": utc(time.time()),
+    }
+    if harness_version:
+        record["harness_version"] = harness_version
+    storage.write_json(state / LAUNCH_FILE, record)
 
 
 def harness_command(

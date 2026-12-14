@@ -27,6 +27,7 @@ def test_file_names() -> None:
         ".pr",
         ".publication",
         ".exit_producer",
+        ".terminal.json",
         ".review",
         ".base",
         ".fetched_bases",

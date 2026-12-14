@@ -32,6 +32,7 @@ from unit.identity.identity_fixtures import (
 from tbhbdev.identity import models, records, sessions
 from tbhbdev.identity.codex import hooks as codex_hooks
 from tbhbdev.install import hooks as install
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
 from tbhbdev.testing.builders.identity import (
     patch_call,
 )
@@ -130,6 +131,22 @@ def test_codex_hook_ident_fallbacks(repo: Path, tmp_path: Path) -> None:
         )
     assert codex_hooks.codex_hook_ident(ROOT_THREAD, {}, {}) == models.Ident(
         records.sha256_64(ROOT_THREAD), "codex"
+    )
+    # Without a rollout, the launcher version fallback populates the harness version.
+    assert (
+        codex_hooks.codex_hook_ident(
+            ROOT_THREAD,
+            {**start, "transcript_path": None},
+            {LAUNCH_VERSION_ENV: "0.171.0"},
+        ).harness
+        == "codex:0.171.0"
+    )
+    # Rollout cli_version takes precedence over the launcher version fallback.
+    assert (
+        codex_hooks.codex_hook_ident(
+            ROOT_THREAD, start, {LAUNCH_VERSION_ENV: "0.999.0"}
+        ).harness
+        == "codex:0.166.0"
     )
 
 

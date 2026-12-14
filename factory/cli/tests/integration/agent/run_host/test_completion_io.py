@@ -678,3 +678,14 @@ def test_error_tail_truncates_long_lines_to_300_chars(tmp_path: Path) -> None:
     run.files.write("log", "x" * 500 + "\n")
     assert host_completion.finish(run, None, None, 101) == 101
     assert end_row(run)["error_tail"] == ["x" * 300]
+
+
+def test_finish_writes_terminal_receipt(tmp_path: Path) -> None:
+    for rc, outcome, cause in ((0, "success", "ok"), (7, "failure", "exit 7")):
+        root = tmp_path / str(rc)
+        root.mkdir()
+        run = make_run(root)
+        assert host_completion.finish(run, None, None, rc) == rc
+        receipt = json.loads(run.files.path("terminal.json").read_text())
+        assert isinstance(receipt.pop("ended_at"), str)
+        assert receipt == {"outcome": outcome, "cause": cause, "exit_code": rc}

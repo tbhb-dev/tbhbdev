@@ -21,6 +21,7 @@ from tbhbdev.content.issues import (
     issue_journal,
 )
 from tbhbdev.pull_request import close
+from tbhbdev.support.gh_command import GHCommandError
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
@@ -360,6 +361,10 @@ def _run(args: argparse.Namespace, receipt: Json | None) -> int:
             msg = f"{args.type} issues use a separate app"
             raise content.Refused(msg)
         _create_on_github(args, receipt)
+    except GHCommandError as exc:
+        print(f"GitHub is unreachable or refused the request: {exc}", file=sys.stderr)
+        print(exc.stderr, end="", file=sys.stderr)
+        return exc.returncode
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         return exc.returncode
