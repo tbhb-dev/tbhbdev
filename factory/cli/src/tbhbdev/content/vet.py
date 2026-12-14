@@ -274,7 +274,7 @@ def section(finding: Finding) -> str:
 
 
 # Retained values that change a body rule: (kind, value) -> CUE literal.
-_BOUND = {
+_BOUND: dict[tuple[str, object], str] = {
     ("change", "Irreversible"): '"Irreversible"',
     ("problem", "Recurring"): '"Recurring"',
     ("problem", "One-off"): '"One-off"',
