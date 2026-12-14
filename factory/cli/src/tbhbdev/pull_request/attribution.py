@@ -172,7 +172,7 @@ def live_pr(
 
 def issue_of(body: str) -> str | None:
     """The reference of the last valid ``Issue`` line of a PR body, or None."""
-    prefix = f"{ISSUE_KEY}: "
+    prefix = f"{ISSUE_KEY}:"
     refs = [
         line[len(prefix) :].strip()
         for line in body.splitlines()
@@ -210,15 +210,8 @@ def description(
     env: Mapping[str, str],
     found: Sequence[tuple[str, str]],
     opened_by: str | None = None,
-    note: str | None = None,
 ) -> str:
-    """Render the description using the posting session's attribution.
-
-    ``note``, when the description lacks it, is added as a paragraph of its own
-    before the trailers.
-    """
-    if note and note not in checked.rendered:
-        checked = replace(checked, rendered=[*checked.rendered, "", note])
+    """Render the description using the posting session's attribution."""
     posting = posting_value(env)
     values = [value for _, value in found] + ([posting] if posting else [])
     runs = recorded_runs(values)
@@ -242,8 +235,8 @@ def with_issue_paragraph(checked: Checked, issue: str) -> Checked:
     the paragraph before the final trailer paragraph. A line the draft already
     has is dropped.
     """
-    prefix = f"{ISSUE_KEY}: "
+    prefix = f"{ISSUE_KEY}:"
     lines = [line for line in checked.rendered if not line.startswith(prefix)]
     while lines and not lines[-1].strip():
         lines.pop()
-    return replace(checked, rendered=[*lines, "", f"{prefix}{issue}"])
+    return replace(checked, rendered=[*lines, "", f"{prefix} {issue}"])

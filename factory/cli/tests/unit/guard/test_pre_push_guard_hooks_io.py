@@ -9,13 +9,13 @@ from unittest.mock import Mock
 
 import httpx2
 import pytest
-from fake_tool import pythonpath, write_fake, write_test_hooks
 
 import tbhbdev.guard.pre_push_guard as pg
 from tbhbdev.agent import worktree_hooks
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install.git import shims as install
 from tbhbdev.support import host_tools
+from tbhbdev.testing.fixtures.fake_tool import pythonpath, write_fake, write_test_hooks
 
 ZERO = "0" * 40
 PRIVATE = "fixturerepo"

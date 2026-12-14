@@ -14,9 +14,9 @@ from subprocess import PIPE, Popen
 from typing import cast
 
 import pytest
-from fake_tool import pythonpath, write_fake
 
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures.fake_tool import pythonpath, write_fake
 
 SRC = Path(__file__).resolve().parents[3] / "src"
 SHIM_MARK = "# tbhbdev gh-shim (tbhbdev install)"

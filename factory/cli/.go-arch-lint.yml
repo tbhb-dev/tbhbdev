@@ -43,6 +43,7 @@ components:
   evaluation: {in: internal/domain/evaluation}
   cmdguard: {in: internal/cmd/guard}
   cmdissue: {in: internal/cmd/issue}
+  cmdmemory: {in: internal/cmd/memory}
   cmdmerge: {in: internal/cmd/merge}
   cmdpr: {in: internal/cmd/pr}
   cmdrelease: {in: internal/cmd/release}
@@ -56,6 +57,8 @@ components:
   hookio: {in: internal/hookio}
   main: {in: cmd/tbhbdev-next}
   memory: {in: internal/domain/memory}
+  pendingnote: {in: internal/domain/pendingnote}
+  pendingstore: {in: internal/adapters/pendingstore}
   pr: {in: internal/domain/pr}
   release_ci: {in: cmd/tbhbdev-next-release-ci}
   releaseverify: {in: cmd/releaseverify}
@@ -65,11 +68,14 @@ components:
 
 deps:
   agent: {mayDependOn: [agent]}
-  cli: {mayDependOn: [cli, cmdguard, contentports, worktree], canUse: [cobra, support, support_digest]}
+  cli:
+    mayDependOn: [cli, cmdguard, cmdmemory, contentports, pendingstore, report, worktree]
+    canUse: [cobra, support, support_digest]
   contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}
   cmdguard: {mayDependOn: [cmdguard, hookio]}
   cmdissue: {mayDependOn: [cmdissue, contentports], canUse: [cobra, content]}
+  cmdmemory: {mayDependOn: [cmdmemory, pendingnote]}
   cmdmerge: {mayDependOn: [cmdmerge], canUse: [content]}
   cmdpr: {mayDependOn: [cmdpr, contentports], canUse: [cobra, content]}
   cmdrelease: {mayDependOn: [cmdrelease, contentports], canUse: [cobra, content]}
@@ -85,7 +91,9 @@ deps:
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   hookio: {mayDependOn: [hookio]}
   main: {mayDependOn: [main, cli]}
-  memory: {mayDependOn: [memory]}
+  memory: {mayDependOn: [memory, pendingnote]}
+  pendingnote: {mayDependOn: [pendingnote]}
+  pendingstore: {mayDependOn: [pendingstore]}
   pr: {mayDependOn: [pr]}
   release_ci: {mayDependOn: [release_ci, cmdrelease, contentports, githubcontent], canUse: [content]}
   releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}

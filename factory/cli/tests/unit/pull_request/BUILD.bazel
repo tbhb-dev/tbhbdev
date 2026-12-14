@@ -53,7 +53,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/testing:cue",
         "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
-        "//factory/cli/tests:fake_tool",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "@cli_pip//pytest",
     ],
 )
@@ -112,8 +112,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:baseline",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//jsonschema",
         "@cli_pip//pytest",
     ],
@@ -191,8 +191,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],
@@ -219,8 +219,8 @@ cli_py_test(
     deps = [
         ":pr_test_support",
         "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
 )
@@ -344,8 +344,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/support:vale",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "//factory/cli/tests/unit/content:test_issues_support",
         "@cli_pip//pytest",
     ],
@@ -393,8 +393,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":pr_test_support",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
 )
@@ -407,8 +407,8 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest"],
     deps = [
         ":pr_test_support",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
     ],
 )
 

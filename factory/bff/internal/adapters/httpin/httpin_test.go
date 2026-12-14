@@ -61,6 +61,11 @@ func TestVersion(t *testing.T) {
 }
 
 func TestMacOSVersion(t *testing.T) {
+	const buildVersion = "1.2.3"
+	original := version
+	t.Cleanup(func() { version = original })
+	version = buildVersion
+
 	for _, tc := range []struct {
 		name           string
 		upstreamStatus int
@@ -93,8 +98,8 @@ func TestMacOSVersion(t *testing.T) {
 				if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 					t.Fatal(err)
 				}
-				if got.Version != version || got.APIVersion != "api-build" {
-					t.Errorf("versions = %+v, want %q and api-build", got, version)
+				if got.Version != buildVersion || got.APIVersion != "api-build" {
+					t.Errorf("versions = %+v, want %q and api-build", got, buildVersion)
 				}
 			}
 		})

@@ -191,9 +191,11 @@ def _run_split_build(
     run.sub_runs.append(plan_entry)
     if plan_rc:
         return plan_rc, True
-    plan_files = sorted(
-        p for p in plans_dir.iterdir() if not p.is_symlink() and p.is_file()
-    )
+    plan_files = [
+        path
+        for path in plans_dir.iterdir()
+        if path.suffix == ".md" and path.is_file(follow_symlinks=False)
+    ]
     if len(plan_files) != 1:
         run.files.write("log", f"split build: {len(plan_files)} plan files\n")
         run.end_reason = (1, "multiple plan files" if plan_files else "no plan file")
@@ -230,12 +232,7 @@ def prepare_brief(
     needs_shims = not preflight_only and shims.needed(workspace, run.request.profile)
     if needs_shims:
         build_shims(run, workspace)
-    prompt = render.brief(
-        text,
-        profile=run.request.profile,
-        harness=run.request.harness,
-        start_ref=run.request.start_ref,
-    )
+    go_context = ""
     if (
         evaluation := go_sections.evaluation(
             run.request, active=go_sections.live(workspace)
@@ -250,16 +247,33 @@ def prepare_brief(
         ):
             # Only literal path suggestions inform Go brief selection.
             paths.extend(path.partition(":")[0] for path in parse_touches(text))
-        prompt += go_sections.render(kind, workspace, paths, tracked.split("\0"))
+        go_context = go_sections.render(kind, workspace, paths, tracked.split("\0"))
+    prompt = render.brief(
+        text + go_context,
+        profile=run.request.profile,
+        harness=run.request.harness,
+        start_ref=run.request.start_ref,
+    )
     if run.request.profile is Profile.REVIEW:
         prompt = f"{prompt.rstrip('\n')}\n\n{design_report.section(run, text)}\n"
-    prompt += design_context.section(
+    design = design_context.section(
         run.files.path(DESIGNS.removeprefix(".")),
         run.tmpdir,
         workspace,
         run.request.profile,
     )
-    run.files.write("prompt", prompt)
+    run.files.write("prompt", prompt + design)
+    if run.request.plan_model is not None and not preflight_only:
+        plan = (
+            f"Save exactly one Markdown plan in {run.files.path('plans')}. "
+            "Use the brief below as requirements for the plan. Leave implementation "
+            "and publication to the builder. Finish in plan mode after saving the plan."
+            f"\n\n{text}{go_context}{design}"
+        )
+        runfiles.atomic(
+            run.tmpdir / "plan.prompt",
+            render.brief(plan, harness=run.request.harness),
+        )
     if not needs_shims:
         run.files.write("phase", "brief")
 

@@ -20,9 +20,12 @@ go_library(
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cli",
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/internal/adapters/pendingstore",
         "//factory/cli/internal/adapters/worktree",
         "//factory/cli/internal/cmd/guard",
+        "//factory/cli/internal/cmd/memory",
         "//factory/cli/internal/contentports",
+        "//factory/cli/internal/domain/report",
         "//factory/support/command",
         "//factory/support/files/digest",
         "//factory/support/output",

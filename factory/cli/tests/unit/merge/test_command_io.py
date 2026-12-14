@@ -14,7 +14,6 @@ from typing import cast
 lazy from collections.abc import Mapping
 
 import pytest
-from fake_tool import pythonpath
 from unit.merge.fake_github import (
     APPROVED_HEAD,
     OTHER_HEAD,
@@ -45,6 +44,7 @@ from tbhbdev.testing.builders.merge_examples import (
     SECTIONS,
 )
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures.fake_tool import pythonpath
 
 SRC = Path(command.__file__).parents[2]
 

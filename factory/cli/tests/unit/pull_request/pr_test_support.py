@@ -13,15 +13,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from fake_tool import PR_ORIGIN as ORIGIN
-from fake_tool import (
-    PRIVATE_CONFIG,
-    RULES_BEYOND_ONE,
-    link_git,
-    write_fake,
-    write_private_config,
-    write_test_hooks,
-)
 
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import ancestry
@@ -34,11 +25,29 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.testing.builders.pr_draft_samples import BASE
 from tbhbdev.testing.cue import CUE, use_cue
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
+from tbhbdev.testing.fixtures.fake_tool import (
+    link_git,
+    write_fake,
+    write_test_hooks,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from pytest_mock import MockerFixture, MockType
+
+# A stand-in for the host's private gitleaks config: it extends the committed
+# config and defines the canary rule that marks it as the private one. The
+# second constant adds one repository rule and one host rule.
+PRIVATE_CONFIG = (
+    '[extend]\npath = ".gitleaks.toml"\n\n'
+    '[[rules]]\nid = "tbhb-private-canary"\nregex = "pr-canary"\n'
+)
+RULES_BEYOND_ONE = (
+    '\n[[rules]]\nid = "private-repo-1"\nregex = "pr-repo"\n'
+    '\n[[rules]]\nid = "tailnet-host-1"\nregex = "pr-host"\n'
+)
 
 # Tests can run from the project or a copy made by mutmut.
 REAL = Path(__file__).resolve().parents[3]
@@ -232,7 +241,9 @@ def world_files(
     for name in pr_prose.CONFIGS:
         (root / name).write_text("")
     (root / ".gitleaks.toml").write_text("")
-    write_private_config(tmp_path, PRIVATE_CONFIG + RULES_BEYOND_ONE)
+    config_dir = tmp_path / ".config" / "gitleaks"
+    config_dir.mkdir(parents=True)
+    (config_dir / "private.toml").write_text(PRIVATE_CONFIG + RULES_BEYOND_ONE)
     made = World(root, tools_dir)
     made.fake("cog")
     made.fake("bazelisk")

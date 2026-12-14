@@ -120,8 +120,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:gh_command",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/support:vale",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "//factory/cli/tests/unit/pull_request:pr_test_support",
         "@cli_pip//pytest",
     ],
@@ -169,4 +169,32 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing/fakes:state_store",
         "@cli_pip//pytest",
     ],
+)
+
+cli_py_test(
+    name = "test_caps",
+    srcs = ["test_caps.py"],
+    imports = ["../.."],
+    deps = ["//factory/cli/src/tbhbdev/support:caps"],
+)
+
+cli_py_test(
+    name = "test_gates",
+    srcs = ["test_gates.py"],
+    imports = ["../.."],
+    deps = ["//factory/cli/src/tbhbdev/support:gates"],
+)
+
+cli_py_test(
+    name = "test_rules",
+    srcs = ["test_rules.py"],
+    imports = ["../.."],
+    deps = ["//factory/cli/src/tbhbdev/support:rules"],
+)
+
+cli_py_test(
+    name = "test_seen",
+    srcs = ["test_seen.py"],
+    imports = ["../.."],
+    deps = ["//factory/cli/src/tbhbdev/support:seen"],
 )
