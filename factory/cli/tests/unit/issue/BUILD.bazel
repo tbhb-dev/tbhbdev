@@ -93,6 +93,7 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

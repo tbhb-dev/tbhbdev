@@ -3,9 +3,13 @@
 import argparse
 import json
 import sys
+from contextlib import nullcontext
+from dataclasses import asdict
 from typing import NoReturn, override
+from uuid import uuid4
 
 from tbhbdev.content.issue.edit import IssueEdit, edit_issue
+from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.issue.read import qualified_ref
 from tbhbdev.content.issue_client import IssueRef, SubprocessError
 from tbhbdev.content.model import Refused
@@ -55,12 +59,18 @@ def _build_parser(prog: str) -> _Parser:
     )
     parser.add_argument("--clear-field", action="append", default=[], metavar="NAME")
     parser.add_argument("--if-version", type=int)
+    parser.add_argument(
+        "--request-id", type=str.strip, help="Reuse the same ID to retry a write."
+    )
     parser.add_argument("--dry-run", action="store_true")
     return parser
 
 
-def _parse(argv: list[str], prog: str) -> tuple[IssueRef, IssueEdit, bool]:
+def _parse(argv: list[str], prog: str) -> tuple[IssueRef, IssueEdit, bool, str | None]:
     args = _build_parser(prog).parse_args(argv)
+    if args.request_id == "":
+        msg = "--request-id must not be blank"
+        raise _UsageError(msg)
     if (ref := qualified_ref(args.id)) is None:
         msg = f"expected owner/repo#N, got {args.id!r}"
         raise _UsageError(msg)
@@ -75,14 +85,20 @@ def _parse(argv: list[str], prog: str) -> tuple[IssueRef, IssueEdit, bool]:
         clear_fields=args.clear_field,
         expected_version=args.if_version,
     )
-    return ref, patch, args.dry_run
+    return ref, patch, args.dry_run, args.request_id
 
 
 def main(argv: list[str], prog: str) -> int:
     """Patch the named fields and sections of an issue and print the result."""
+    request_id = None
     try:
-        ref, patch, dry_run = _parse(argv, prog)
-        result = edit_issue(ref, patch, caller=f"{prog} edit", dry_run=dry_run)
+        ref, patch, dry_run, supplied_id = _parse(argv, prog)
+        journal = None if dry_run else IssueJournal()
+        request_id = (supplied_id or uuid4().hex) if journal is not None else None
+        with journal.request(request_id) if journal and request_id else nullcontext():
+            result = edit_issue(ref, patch, caller=f"{prog} edit", dry_run=dry_run)
+        if journal and request_id and (receipt := journal.receipt(request_id)):
+            result["receipt"] = asdict(receipt)
     except _UsageError as exc:
         print(f"{prog} edit: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -90,7 +106,8 @@ def main(argv: list[str], prog: str) -> int:
         print(f"{prog} edit: {exc}", file=sys.stderr)
         return EXIT_FAILURE
     except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
-        print(f"{prog} edit: {exc}", file=sys.stderr)
+        suffix = f" (request ID {request_id})" if request_id else ""
+        print(f"{prog} edit: {exc}{suffix}", file=sys.stderr)
         return EXIT_ERROR
     print(json.dumps(result))
     return EXIT_OK

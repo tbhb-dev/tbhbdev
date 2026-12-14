@@ -32,6 +32,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("reopen", "Reopen a closed issue."),
     ("show", "Show one issue."),
     ("supersede", "Replace a Decision ruling with a later one."),
+    ("transition", "Set an open issue's Work status."),
     ("unblock", "Remove a blocker between issues."),
     ("unlink-sub", "Unlink a child issue from a parent."),
     ("update", "Update an existing issue."),
