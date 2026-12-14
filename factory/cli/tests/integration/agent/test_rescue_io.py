@@ -220,6 +220,7 @@ def test_fault_publication(
     assert pulls.call_args_list == []
     if change in ("dirty", "switched"):
         assert git(workspace, "log", "-1", "--format=%ae") == "run-launcher"
+        assert "Generated-by: LLM " in git(workspace, "log", "-1", "--format=%B")
 
 
 @pytest.mark.parametrize(
@@ -278,6 +279,7 @@ def test_pending_merge_excludes_main_history(checkout: tuple[Path, str, Mock]) -
     tip = git(workspace, "rev-parse", "HEAD")
     assert git(workspace, "show", "-s", "--format=%P", tip) == f"{before} {main}"
     assert git(workspace, "show", "-s", "--format=%s", tip) == rescue.SAVE
+    assert "Generated-by: LLM " in git(workspace, "show", "-s", "--format=%B", tip)
     assert git(workspace.parent / "origin", "rev-parse", REF) == tip
 
 

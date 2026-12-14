@@ -8,6 +8,7 @@ lazy from pathlib import Path
 
 from tbhbdev.agent import credentials, push
 from tbhbdev.agent.decisions import repo
+from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.guard import pre_push_guard, secret_scan
@@ -88,8 +89,11 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
         parent = refs.get("HEAD", refs.get("detached HEAD", ""))
         on_branch = checkout == f"ref: {ref}"
         with push.publication(run.files.root, workspace, parent) as directory:
+            message = f"{SAVE}\n\n{requests.maker_trailer(run.request, run.files.name)}"
             saved = (
-                save_checkout(directory, workspace, ref if on_branch else "HEAD")
+                save_checkout(
+                    directory, workspace, ref if on_branch else "HEAD", message
+                )
                 if save_dirty
                 else None
             )
@@ -115,7 +119,9 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
         return f"kept local: {failure}: {type(exc).__name__}: {detail}"[:300]
 
 
-def save_checkout(directory: Path, checkout: Path, ref: str) -> str | None:
+def save_checkout(
+    directory: Path, checkout: Path, ref: str, message: str
+) -> str | None:
     """Stage with private Git metadata and save the snapshot under a ref lock."""
     index = checkout / ".git/index"
     objects = checkout / ".git/objects"
@@ -145,7 +151,7 @@ def save_checkout(directory: Path, checkout: Path, ref: str) -> str | None:
     try:
         with stream:
             git("add", "-A")
-            git("commit", "--no-gpg-sign", "-m", SAVE)
+            git("commit", "--no-gpg-sign", "-m", message)
             tip = git("rev-parse", "HEAD").strip()
             stream.write(tip + "\n")
         lock.replace(destination)

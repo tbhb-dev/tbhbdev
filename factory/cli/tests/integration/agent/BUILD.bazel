@@ -244,3 +244,26 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_rescue_attribution_io",
+    srcs = ["test_rescue_attribution_io.py"],
+    imports = ["../.."],
+    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:rescue",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/pull_request:attribution",
+        "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/support:host_tools",
+        "//factory/cli/src/tbhbdev/testing:cue",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
+        "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
