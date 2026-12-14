@@ -9,7 +9,7 @@ repo_files()
 structurizr_workspace(
     name = "subsystem",
     testonly = True,
-    data = ["//factory/docs/architecture/factory:workspace.dsl"],
+    data = ["//docs/architecture/factory:workspace.dsl"],
     diagrams_dir = "testdata/subsystem/diagrams",
     dsl = "testdata/subsystem/workspace.dsl",
     tags = ["manual"],
@@ -19,7 +19,7 @@ structurizr_workspace(
 structurizr_workspace(
     name = "broken",
     testonly = True,
-    data = ["//factory/docs/architecture/factory:workspace.dsl"],
+    data = ["//docs/architecture/factory:workspace.dsl"],
     diagrams_dir = "testdata/broken/diagrams",
     dsl = "testdata/broken/workspace.dsl",
     tags = ["manual"],

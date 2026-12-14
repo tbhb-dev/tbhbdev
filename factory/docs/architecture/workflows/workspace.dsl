@@ -1,4 +1,4 @@
-workspace extends "../factory/workspace.dsl" {
+workspace extends "../../../../docs/architecture/factory/workspace.dsl" {
     name "workflows"
     description "The worker that runs the Temporal workflows of the factory."
 

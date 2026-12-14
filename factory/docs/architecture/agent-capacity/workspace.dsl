@@ -1,4 +1,4 @@
-workspace extends "../factory/workspace.dsl" {
+workspace extends "../../../../docs/architecture/factory/workspace.dsl" {
     name "agent-capacity"
     description "The agent-capacity packages and the import edges its architecture check allows."
 
