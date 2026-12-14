@@ -190,6 +190,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/session_archive:package_files",
         "//factory/cli/src/tbhbdev/support:package_files",
         "//factory/cli/src/tbhbdev/testing:repo_files",
+        "//factory/cli/src/tbhbdev/webhook_relay:package_files",
     ],
     visibility = [
         "//factory/cli/tests:__pkg__",
