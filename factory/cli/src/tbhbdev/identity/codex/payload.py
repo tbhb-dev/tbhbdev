@@ -92,7 +92,7 @@ def codex_ident(
     tid = as_str(meta.get("id")) or root_raw
     model, effort = context
     seen = Seen(
-        version(CODEX, env) or meta.get("cli_version"),
+        env.get("CODEX_VERSION") or meta.get("cli_version") or version(CODEX, env),
         model,
         effort,
         # Only plain-string sources (such as exec) count; objects are subagents.
