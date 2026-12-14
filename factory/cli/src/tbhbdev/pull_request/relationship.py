@@ -60,7 +60,7 @@ def write_relationship(args: argparse.Namespace) -> int:
         key = request_id and (
             request_id if len(edges) == 1 else f"{request_id}:{index}"
         )
-        if status := write_edge(args, verb, refs, key):
+        if status := write_edge(args, verb, refs, (key, request_id)):
             return status
     return 0
 
@@ -69,10 +69,14 @@ def write_edge(
     args: argparse.Namespace,
     verb: str,
     refs: tuple[content.IssueRef, content.IssueRef],
-    request_id: str | None = None,
+    keys: tuple[str | None, str | None] = (None, None),
 ) -> int:
-    """Send one relationship write to content and print its receipt."""
+    """Send one relationship write to content and print its receipt.
+
+    ``keys`` holds the edge's journal key and the batch ID a retry passes back.
+    """
     first_ref, second_ref = refs
+    request_id, batch_id = keys
     ledger = journal.IssueJournal() if request_id else None
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
@@ -94,8 +98,8 @@ def write_edge(
                 )
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
-        if request_id:
-            print(f"request ID {request_id}", file=sys.stderr)
+        if batch_id:
+            print(f"request ID {batch_id}", file=sys.stderr)
         return exc.returncode
     except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)

@@ -75,15 +75,10 @@ def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None
         api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
 
 
-def write_duplicate(
-    api: Client,
-    issue: IssueRef,
-    target: IssueRef,
-    *,
-    remove: bool,
-    dry_run: bool = False,
-) -> Edge:
-    """Check and set or remove a duplicate relationship through GitHub."""
+def check_duplicate(
+    api: Client, issue: IssueRef, target: IssueRef, *, remove: bool
+) -> tuple[str, str]:
+    """Check a duplicate edge and return the duplicate and canonical node IDs."""
     duplicate, canonical = issue_link_checks.read_endpoints(api, (issue, target))
     if duplicate["id"] == canonical["id"]:
         message = f"{issue.issue_id} cannot be its own duplicate"
@@ -93,22 +88,39 @@ def write_duplicate(
             f"a public issue cannot name a private duplicate target: {target.issue_id}"
         )
         raise Refused(message)
+    return cast("str", duplicate["node_id"]), cast("str", canonical["node_id"])
+
+
+def send_duplicate(api: Client, node_ids: tuple[str, str], *, remove: bool) -> None:
+    """Set or remove the duplicate relationship between two checked node IDs."""
+    duplicate_id, canonical_id = node_ids
+    if remove:
+        _unmark_duplicate(api, duplicate_id, canonical_id)
+    else:
+        api.graphql(
+            _CLOSE,
+            {
+                "input": {
+                    "issueId": duplicate_id,
+                    "stateReason": "DUPLICATE",
+                    "duplicateIssueId": canonical_id,
+                }
+            },
+        )
+
+
+def write_duplicate(
+    api: Client,
+    issue: IssueRef,
+    target: IssueRef,
+    *,
+    remove: bool,
+    dry_run: bool = False,
+) -> Edge:
+    """Check and set or remove a duplicate relationship through GitHub."""
+    node_ids = check_duplicate(api, issue, target, remove=remove)
     if not dry_run:
-        duplicate_id = cast("str", duplicate["node_id"])
-        canonical_id = cast("str", canonical["node_id"])
-        if remove:
-            _unmark_duplicate(api, duplicate_id, canonical_id)
-        else:
-            api.graphql(
-                _CLOSE,
-                {
-                    "input": {
-                        "issueId": duplicate_id,
-                        "stateReason": "DUPLICATE",
-                        "duplicateIssueId": canonical_id,
-                    }
-                },
-            )
+        send_duplicate(api, node_ids, remove=remove)
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

@@ -383,17 +383,34 @@ def unlink_dependency(
 def write_duplicate(
     issue: IssueRef, target: IssueRef, *, remove: bool, dry_run: bool
 ) -> Edge:
-    """Write and audit a duplicate relationship with the issues App."""
+    """Write and audit a duplicate relationship, journaled under the active request."""
     api = _client(None, f"{issue.owner}/{issue.repo}")
-    edge = issue_link_edges.write_duplicate(
-        api, issue, target, remove=remove, dry_run=dry_run
-    )
-    if not dry_run:
-        _audit(
-            issue,
-            "unlink_duplicate" if remove else "link_duplicate",
-            caller="tbhbdev issue",
+    edge = Edge.between(EdgeKind.DUPLICATE, issue, target)
+    if dry_run:
+        issue_link_edges.check_duplicate(api, issue, target, remove=remove)
+        return edge
+    operation = "unlink_duplicate" if remove else "link_duplicate"
+    checked: list[tuple[str, str]] = []
+
+    def validate(_pending: Sequence[str]) -> None:
+        checked.append(
+            issue_link_edges.check_duplicate(api, issue, target, remove=remove)
         )
+
+    with issue_journal.write_request(
+        (issue, target),
+        operation,
+        {"endpoint": target.issue_id},
+        (operation,),
+        validate,
+    ) as state:
+        journal, receipt = state or (None, None)
+        if receipt is not None and not receipt.pending_steps:
+            return edge
+        issue_link_edges.send_duplicate(api, checked[-1], remove=remove)
+        _audit(issue, operation, caller="tbhbdev issue")
+        if journal is not None and receipt is not None:
+            journal.advance(receipt, operation, issue.issue_id)
     return edge
 
 
