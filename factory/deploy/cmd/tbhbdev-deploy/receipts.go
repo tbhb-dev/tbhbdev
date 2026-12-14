@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -170,15 +169,11 @@ func scanReceipts(path string) ([]rolloutReceipt, int64, bool, error) {
 		return nil, -1, false, err
 	}
 	out, seen, offset, truncateTo := []rolloutReceipt{}, map[string]bool{}, int64(0), int64(-1)
-	for i := 0; i < len(data); {
-		end := len(data)
-		if nl := bytes.IndexByte(data[i:], '\n'); nl >= 0 {
-			end = i + nl + 1
-		}
-		if line := strings.TrimSpace(string(data[i:end])); line != "" {
+	for _, chunk := range strings.SplitAfter(string(data), "\n") {
+		if line := strings.TrimSpace(chunk); line != "" {
 			var rec rolloutReceipt
 			if err := json.Unmarshal([]byte(line), &rec); err != nil {
-				if strings.TrimSpace(string(data[end:])) == "" {
+				if strings.TrimSpace(string(data[int(offset)+len(chunk):])) == "" {
 					log.Printf("skip malformed final receipt line in %s: %v", path, err)
 					truncateTo = offset
 					break
@@ -196,7 +191,7 @@ func scanReceipts(path string) ([]rolloutReceipt, int64, bool, error) {
 				out = append(out, rec)
 			}
 		}
-		offset, i = int64(end), end
+		offset += int64(len(chunk))
 	}
 	return out, truncateTo, truncateTo < 0 && len(data) > 0 && data[len(data)-1] != '\n', nil
 }
