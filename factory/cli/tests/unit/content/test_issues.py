@@ -502,10 +502,7 @@ def test_issue_relationship(
     else:
         method, suffix, body = write
         assert client.calls == [*reads, (method, f"{REF.path}{suffix}", body)]
-        if method == "DELETE":
-            assert output.out == ""
-        else:
-            assert json.loads(output.out)["receipt"]["status"] == "completed"
+        assert json.loads(output.out)["receipt"]["status"] == "completed"
         (entry,) = audit(tmp_path)
         assert entry["caller"] == "tbhbdev issue"
 
