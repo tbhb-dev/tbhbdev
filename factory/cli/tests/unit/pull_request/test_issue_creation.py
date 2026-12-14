@@ -278,11 +278,7 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
         "create_issue add_to_work verify_issue link_parent set_fields read_back "
         "link_blocker"
     )
-    assert github.values == {
-        "ID": _REQUEST,
-        "Priority": "High",
-        "Readiness": "Parked",
-    }
+    assert github.values == {"ID": _REQUEST, "Priority": "High", "Readiness": "Parked"}
     issue = IssueRef("tbhb-dev", "tbhbdev", 7)
     caller = "tbhbdev issue create"
     link_parent.assert_called_once_with(
@@ -426,11 +422,7 @@ def test_create_passes_the_explicit_reason_to_the_caller(
     )
     set_fields.assert_any_call(
         IssueRef("tbhb-dev", "tbhbdev", 7),
-        {
-            "ID": _REQUEST,
-            "Readiness": "Draft",
-            "Priority": "Low",
-        },
+        {"ID": _REQUEST, "Readiness": "Draft", "Priority": "Low"},
         client=github,
         caller="tbhbdev issue create: Restore delivery",
     )
@@ -860,10 +852,7 @@ def test_private_repository_create_files_the_issue_and_reads_work_status_back(
     assert github.calls[0] == "GET "
     assert github.work_status == github.issue_status == "Todo"
     assert github.values.pop("ID") == receipt["request_id"]
-    assert github.values == {
-        "Readiness": "Ready",
-        "Priority": "Low",
-    }
+    assert github.values == {"Readiness": "Ready", "Priority": "Low"}
     assert github.apps == ["issues"]
 
 
