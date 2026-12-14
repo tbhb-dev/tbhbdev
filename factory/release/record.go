@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package release persists immutable release cut intents as versioned JSON
-// records under atomic file locking.
+// records under atomic file locking and verifies published release kinds
+// independently against destination state.
 package release
 
 import (

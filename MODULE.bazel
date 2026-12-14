@@ -730,6 +730,13 @@ cue_test_tool(
     dev_dependency = True,
 )
 
+srt_test_tool = use_repo_rule("//factory/cli/tests:srt_test_tool.bzl", "srt_test_tool")
+
+srt_test_tool(
+    name = "srt_test_tool",
+    dev_dependency = True,
+)
+
 promtool_test_tool = use_repo_rule("//ops/packages/tbhbops/tests:promtool_test_tool.bzl", "promtool_test_tool")
 
 promtool_test_tool(

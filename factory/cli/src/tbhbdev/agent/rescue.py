@@ -34,33 +34,22 @@ class Run(Protocol):
     settings: Settings
 
 
-def on_fault(run: Run, workspace: Path | None, rc: int) -> str | None:
-    """Save and publish unpublished build work at run end.
-
-    Return the publication result when the launcher should try a draft pull
-    request for it, and None when it should not.
-    """
+def on_fault(run: Run, workspace: Path | None, rc: int) -> None:
+    """Save and publish unpublished build work at run end."""
     if workspace is None or run.request.profile is not Profile.BUILD:
-        return None
+        return
     if not all(run.files.path(name).exists() for name in ("launched", "base")):
-        return None
+        return
     if moved_on(run):
-        return None
+        return
     result = "kept local: harness shutdown unconfirmed"
     if not run.files.uncertain:
         result = publish(run, workspace, save_dirty=rc != 0)
     run.files.write("publication", result)
     if rc == 0 and result == "nothing to publish":
-        return None if _has_pull_request(run) else result
+        return
     exit_note = f" (exit_code={rc})" if result == "published" and rc else ""
     run.files.write("log", f"fault publication: {result}{exit_note}\n")
-    return result
-
-
-def _has_pull_request(run: Run) -> bool:
-    """Tell whether the `pr` file holds a number or an unreadable lookup."""
-    path = run.files.path("pr")
-    return path.exists() and path.read_text().strip() != "none"
 
 
 def moved_on(run: Run) -> bool:
