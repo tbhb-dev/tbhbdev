@@ -15,7 +15,7 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 
 - [Agent capacity architecture](architecture/agent-capacity/index.md) — The arc42 architecture of the agent-capacity service.
 - [CLI architecture](architecture/cli/index.md) — The architecture of the `tbhbdev-next` command-line tool.
-- [Events service architecture](architecture/events/README.md) — Service design, deployment, and decisions.
+- [Events architecture](architecture/events/README.md) — The arc42 architecture of the events service.
 - [Factory API architecture](architecture/api/index.md) — API design, decisions, and diagrams.
 - [Factory architecture](architecture/factory/index.md) — Scope and shared workspace.
 - [GitHub metrics architecture](architecture/metrics/README.md). Service design, diagrams, and decisions.
