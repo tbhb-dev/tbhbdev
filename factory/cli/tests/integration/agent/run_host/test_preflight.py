@@ -429,28 +429,35 @@ def test_review_host_without_gitleaks_fails_readiness_and_provisioned_host_posts
 
     host_preflight.preflight(run)
 
-    scan = mocker.Mock()
-    monkeypatch.setattr(
-        review_post.review_doc.pr_prose.publish.secret_scan, "scan", scan
+    scan = mocker.patch.object(
+        review_post.review_doc.pr_prose.publish.secret_scan, "scan", autospec=True
     )
     body = (
         "## Summary\n\nThe change preserves existing behavior.\n\n"
         "## Verification\n\n- Read the diff.\n\n"
         f"<!-- tbhb-review v2 {'0' * 64} -->\n"
     )
-    monkeypatch.setattr(
-        review_post, "validate", mocker.Mock(return_value=({"event": "COMMENT"}, body))
+    mocker.patch.object(
+        review_post,
+        "validate",
+        autospec=True,
+        return_value=({"event": "COMMENT"}, body),
     )
-    request = mocker.Mock(
+    mocker.patch.object(
+        review_post.review_doc, "check_review", autospec=True, return_value=[]
+    )
+    request = mocker.patch.object(
+        httpx2,
+        "request",
+        autospec=True,
         return_value=httpx2.Response(
             201,
             json={"id": 99},
             request=httpx2.Request(
                 "POST", "https://api.github.com/repos/o/r/pulls/7/reviews"
             ),
-        )
+        ),
     )
-    monkeypatch.setattr(httpx2, "request", request)
     sub = review_post.Submission("github.com/o/r", 7, "", "0" * 40, "stamp", tmp_path)
 
     assert review_post.create(sub, "minted", run) == 99
