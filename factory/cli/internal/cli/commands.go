@@ -12,13 +12,15 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/pendingstore"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/guard"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/memory"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/report"
 )
 
 // Commands returns the commands that run before the Cobra root parses arguments.
 func Commands() map[string]Command {
-	return map[string]Command{"guard": runGuard, "report": runReport}
+	return map[string]Command{"guard": runGuard, "memory": runMemory, "report": runReport}
 }
 
 func runReport(ctx context.Context, command CommandInvocation) int {
@@ -71,6 +73,23 @@ func runGuard(_ context.Context, command CommandInvocation) int {
 	inv := command.Invocation
 
 	err := guard.Run(inv.Args, inv.Stdin, inv.Stdout)
+	if err != nil {
+		return writeResult(inv.Stderr, err)
+	}
+
+	return exitOK
+}
+
+// runMemory runs a memory command. A note is read from stdin and the record's ID written to stdout.
+func runMemory(_ context.Context, command CommandInvocation) int {
+	inv := command.Invocation
+
+	dir, err := pendingstore.Dir()
+	if err != nil {
+		return writeResult(inv.Stderr, err)
+	}
+
+	err = memory.Run(inv.Args, inv.Stdin, inv.Stdout, pendingstore.Store(dir))
 	if err != nil {
 		return writeResult(inv.Stderr, err)
 	}

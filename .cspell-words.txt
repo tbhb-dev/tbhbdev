@@ -486,6 +486,7 @@ passwordless
 pathmap
 pathspecs
 PDEATHSIG
+pendingstore
 percentunit
 perfsprint
 permitrootlogin

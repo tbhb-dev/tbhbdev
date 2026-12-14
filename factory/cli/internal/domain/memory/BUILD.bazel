@@ -20,6 +20,7 @@ go_library(
     visibility = [
         "//factory/cli/go_checks:__pkg__",
     ],
+    deps = ["//factory/cli/internal/domain/pendingnote"],
 )
 
 go_test(
@@ -29,5 +30,8 @@ go_test(
         "index_test.go",
     ],
     visibility = ["//factory/cli/go_checks:__pkg__"],
-    deps = [":memory"],
+    deps = [
+        ":memory",
+        "//factory/cli/internal/domain/pendingnote",
+    ],
 )
