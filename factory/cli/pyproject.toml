@@ -119,17 +119,6 @@ ignore_imports = [
   "tbhbdev.agent.review_post -> tbhbdev.review.review",
   "tbhbdev.agent.review_post -> tbhbdev.review.review_doc",
   "tbhbdev.agent.run_host.completion -> tbhbdev.bazel.build_events",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.guard.secret_scan",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.identity.commit.grammar",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.attribution",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.body",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.description",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.draft",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.metadata",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.opened",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.publish",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.size_gate",
-  "tbhbdev.agent.run_host.draft_pr -> tbhbdev.pull_request.sizing",
   "tbhbdev.agent.run_host.harness -> tbhbdev.bazel.build_events",
   "tbhbdev.agent.run_host.harness -> tbhbdev.identity.commit.policy",
   "tbhbdev.agent.run_host.harness -> tbhbdev.identity.records",
@@ -436,6 +425,8 @@ modules = [
   "support/resolve.py",
   "support/sealed_box.py",
   "support/ssh.py",
+  "support/state_files.py",
+  "support/state_store.py",
   "support/terminal.py",
   "support/timestamps.py",
   "support/tools.py",
@@ -724,7 +715,6 @@ max-complexity = 15
 "tests/test_tools.py" = ["TID251"]
 "tests/unit/admin/test_policy_ruleset_create.py" = ["TID251"]
 "tests/unit/agent/launch/test_command.py" = ["TID251"]
-"tests/unit/agent/run_host/test_draft_pr.py" = ["TID251"]
 "tests/unit/agent/test_agent_credentials.py" = ["TID251"]
 "tests/unit/agent/test_app_server_io.py" = ["TID251"]
 "tests/unit/agent/test_build_info.py" = ["TID251"]

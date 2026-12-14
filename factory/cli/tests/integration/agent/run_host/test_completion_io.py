@@ -239,56 +239,30 @@ def test_finish_records_rc_phase_and_index_when_cleanup_raises(
     )
 
 
-@pytest.mark.parametrize("result", [None, "published"])
-def test_finish_opens_a_draft_for_the_rescue_result(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: str | None
-) -> None:
-    run = make_run(tmp_path)
-    prepared = preparation(run)
-    workspace = Path(prepared.paths.worktree)
-    on_fault = Mock(return_value=result)
-    open_draft = Mock()
-    monkeypatch.setattr(rescue, "on_fault", on_fault)
-    monkeypatch.setattr(host_completion.draft_pr, "open_draft", open_draft)
-
-    assert host_completion.finish(run, prepared, None, 7) == 7
-
-    on_fault.assert_called_once_with(run, workspace, 7)
-    if result is None:
-        open_draft.assert_not_called()
-    else:
-        open_draft.assert_called_once_with(run, workspace, result)
-
-
-@pytest.mark.parametrize(
-    ("job_kind", "opens"),
-    [("mech-fix", False), ("build-issue", True)],
-)
-def test_finish_skips_draft_pr_only_for_mech_fix(
+@pytest.mark.parametrize("job_kind", ["mech-fix", "build-issue"])
+def test_finish_rescues_without_opening_a_draft_pr(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     job_kind: str,
-    opens: bool,
 ) -> None:
     run = make_run(tmp_path, job_kind=job_kind)
     prepared = preparation(run)
     workspace = Path(prepared.paths.worktree)
-    on_fault = Mock(return_value="published")
-    open_draft = Mock()
+
+    def publish(target: state.Run, *_args: object) -> None:
+        target.files.write("branch", "agent/example")
+        target.files.write("head", "a" * 40)
+
+    on_fault = Mock(side_effect=publish)
+    record_pr = Mock(return_value="")
     monkeypatch.setattr(rescue, "on_fault", on_fault)
-    monkeypatch.setattr(host_completion.draft_pr, "open_draft", open_draft)
+    monkeypatch.setattr(host_publication, "record_pull_request", record_pr)
 
-    assert host_completion.finish(run, prepared, None, 7) == 7
+    assert host_completion.finish(run, prepared, None, 124) == 124
 
-    on_fault.assert_called_once_with(run, workspace, 7)
-    if opens:
-        open_draft.assert_called_once_with(run, workspace, "published")
-    else:
-        open_draft.assert_not_called()
-
-
-def test_rescue_saves_with_the_subject_the_draft_looks_for() -> None:
-    assert rescue.SAVE == host_completion.draft_pr.SAVE
+    on_fault.assert_called_once_with(run, workspace, 124)
+    record_pr.assert_called_once_with(run, "agent/example")
+    assert not hasattr(host_completion, "draft_pr")
 
 
 NOT_REPORTED = "not reported"

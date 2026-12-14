@@ -16,7 +16,6 @@ from tbhbdev.agent.run_host import (
     auth,
     bazel_cache,
     bazel_shutdown,
-    draft_pr,
     publication,
     record_export,
     run_usage,
@@ -110,15 +109,9 @@ def _rescue(run: Run, prepared: Prepared | None, rc: int) -> None:
 
 
 def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
-    """Publish the run's work, then try a draft pull request for the result."""
+    """Publish the run's work and record any existing pull request."""
     workspace = Path(prepared.paths.worktree) if prepared is not None else None
-    result = rescue.on_fault(run, workspace, rc)
-    if (
-        workspace is not None
-        and result is not None
-        and run.request.job_kind != "mech-fix"
-    ):
-        draft_pr.open_draft(run, workspace, result)
+    rescue.on_fault(run, workspace, rc)
     branch = run.files.path("branch")
     if branch.is_file() and not run.files.path("pr").exists():
         publication.record_pull_request(run, branch.read_text().strip())
