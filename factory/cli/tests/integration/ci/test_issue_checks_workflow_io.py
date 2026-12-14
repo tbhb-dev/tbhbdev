@@ -82,6 +82,17 @@ def test_the_workflow_does_not_run_on_closed_issues() -> None:
     assert "closed" not in types
 
 
+def test_the_check_uses_an_app_token_that_can_write_issue_fields() -> None:
+    steps = _steps()
+    token = steps["Mint the issues app token"]["with"]
+    assert isinstance(token, dict)
+    assert token["permission-issue-fields"] == "write"
+    env = steps["Check the issue"]["env"]
+    assert isinstance(env, dict)
+    app_output = "${{ steps.app.outputs.token }}"
+    assert env["GH_TOKEN"] == app_output
+
+
 def _check_step_status(
     tmp_path: Path, exit_code: int, output: str = ""
 ) -> subprocess.CompletedProcess[str]:
