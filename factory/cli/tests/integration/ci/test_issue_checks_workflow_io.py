@@ -86,7 +86,7 @@ def test_the_check_uses_an_app_token_that_can_write_issue_fields() -> None:
     steps = _steps()
     token = steps["Mint the issues app token"]["with"]
     assert isinstance(token, dict)
-    assert token["permission-issue-fields"] == "write"
+    assert token["permission-issue-fields"] == "read"
     env = steps["Check the issue"]["env"]
     assert isinstance(env, dict)
     app_output = "${{ steps.app.outputs.token }}"

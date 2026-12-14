@@ -467,7 +467,7 @@ jobs:
           private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
           repositories: tbhbdev-testing-private
           permission-issues: write
-          permission-issue-fields: write
+          permission-issue-fields: read
           permission-organization-projects: write
 
       - name: Mint the Requests App token
