@@ -74,11 +74,11 @@ To stop the stack while keeping its volumes, run
 
 `pgbackrest.conf` configures the `main` stanza for write-ahead log archiving,
 while host-specific repository credentials and cipher settings live under
-`.secrets/pgbackrest/`. Archiving defaults to `off` (`POSTGRES_ARCHIVE_MODE`);
-set `POSTGRES_ARCHIVE_MODE=on` once `.secrets/pgbackrest/` is populated so
-failed archive pushes do not retain WAL. Each night,
-`backup/postgres-pgbackrest.timer` triggers `backup/postgres-pgbackrest.service`
-to verify the stanza and run a full backup.
+`.secrets/pgbackrest/`. Archiving defaults to `off` (`POSTGRES_ARCHIVE_MODE`).
+Set `POSTGRES_ARCHIVE_MODE=on` after placing repository settings in
+`.secrets/pgbackrest/` so failed archive pushes don't hold onto write-ahead logs.
+Each night, `backup/postgres-pgbackrest.timer` triggers
+`backup/postgres-pgbackrest.service` to verify the stanza and run a full backup.
 
 Run `backup/restore-drill.sh` to test recovery. The script fetches the dump
 private key from the `backup` vault (or `POSTGRES_BACKUP_VAULT`) and decrypts
