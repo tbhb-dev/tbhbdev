@@ -2,8 +2,7 @@
 # Copyright Tony Burns
 
 ---
-# Import contracts for the workflows Go module: wiring imports command
-# leaves, and leaves import nothing in the module.
+# Import contracts for the workflows Go module.
 version: 3
 
 allow:
@@ -21,9 +20,17 @@ components:
   wiring: {in: [cmd/*, internal/cli, internal/e2e]}
   # Command leaves: one package per leaf.
   leaf: {in: internal/cmd/*}
+  contracts: {in: internal/contracts}
+  events: {in: internal/events}
+  ids: {in: internal/ids}
+  mode: {in: internal/mode}
   machine: {in: internal/machine}
 
 deps:
   wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support, temporal, testify]}
-  leaf: {canUse: [support, temporal]}
+  leaf: {mayDependOn: [mode], canUse: [support, temporal]}
+  contracts: {mayDependOn: [contracts, events], canUse: [temporal, testify]}
+  events: {mayDependOn: [events]}
+  ids: {mayDependOn: [ids, contracts]}
+  mode: {mayDependOn: [mode]}
   machine: {mayDependOn: [machine]}  # External tests import the package under test.
