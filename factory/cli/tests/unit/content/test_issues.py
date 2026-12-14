@@ -660,6 +660,38 @@ def test_refused_sends_nothing(
     assert not (tmp_path / "audit.jsonl").exists()
 
 
+@pytest.mark.usefixtures("scans")
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_change_body_carrying_a_secret_is_refused(
+    monkeypatch: pytest.MonkeyPatch, dry_run: bool
+) -> None:
+    token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+    body = (
+        "# Rotate the edge certificate on the proxy\n\n"
+        "## Change\n\nInstall the new certificate and reload the proxy service.\n\n"
+        "## Rollback\n\nRestore the previous certificate and reload the proxy.\n\n"
+        f"## Approver\n\nThe operations lead approved it. Token: {token}\n"
+    )
+
+    def scan(text: str, what: str, **_kwargs: object) -> None:
+        if token in text:
+            raise cw.secret_scan.FindingRefusal(what, [(9, "github-pat")])
+
+    monkeypatch.setattr(cw.secret_scan, "scan", scan)
+    client = RecordingClient()
+    with pytest.raises(cw.Refused, match="github-pat on line 9") as refusal:
+        cw.create_issue(
+            "example/demo",
+            "Rotate the edge certificate on the proxy",
+            body,
+            issue_type="Change",
+            client=client,
+            dry_run=dry_run,
+        )
+    assert token not in str(refusal.value)
+    assert client.calls == []
+
+
 @pytest.mark.parametrize(
     ("reported", "full_name", "passed"),
     [
