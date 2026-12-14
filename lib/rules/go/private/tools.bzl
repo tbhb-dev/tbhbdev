@@ -20,33 +20,33 @@ def _tools_impl(module_ctx):
     http_archive(
         name = "tbhb_rules_golangci_lint_macos_arm64",
         build_file_content = EXPORT.format("golangci-lint"),
-        sha256 = "d1e409481a8ca846c4bc97e781eb5cb1bd5c23353a0b3977a1cbda1b1b6447d5",
-        strip_prefix = "golangci-lint-2.15.0-darwin-arm64",
-        url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-darwin-arm64.tar.gz",
+        sha256 = "8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf",
+        strip_prefix = "golangci-lint-2.16.0-darwin-arm64",
+        url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-darwin-arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_golangci_lint_linux_x86_64",
         build_file_content = EXPORT.format("golangci-lint"),
-        sha256 = "9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea",
-        strip_prefix = "golangci-lint-2.15.0-linux-amd64",
-        url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-linux-amd64.tar.gz",
+        sha256 = "9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758",
+        strip_prefix = "golangci-lint-2.16.0-linux-amd64",
+        url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_golangci_lint_linux_arm64",
         build_file_content = EXPORT.format("golangci-lint"),
-        sha256 = "b4d8f17068b35ee6060cc2f69a16fb48740d706fbba81661c318649c114a6998",
-        strip_prefix = "golangci-lint-2.15.0-linux-arm64",
-        url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-linux-arm64.tar.gz",
+        sha256 = "528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066",
+        strip_prefix = "golangci-lint-2.16.0-linux-arm64",
+        url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_golangci_lint_windows_x86_64",
         build_file_content = EXPORT.format("golangci-lint.exe"),
-        sha256 = "cd7ea6063c95de245e17e5246e42bdc14bb221792c429dbd239ab3a6ade6ca6a",
-        strip_prefix = "golangci-lint-2.15.0-windows-amd64",
-        url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-windows-amd64.zip",
+        sha256 = "56481aba18cd0c47d93598c85e369090375e83c0ee1da0b4e08f381d6cec8219",
+        strip_prefix = "golangci-lint-2.16.0-windows-amd64",
+        url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-windows-amd64.zip",
     )
 
     http_archive(
