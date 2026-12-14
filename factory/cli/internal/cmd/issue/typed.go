@@ -86,7 +86,7 @@ func (t typed) withDecisionDefaults() typed {
 
 func (t typed) decisionFailures() []string {
 	failures := missing(map[string]string{
-		"--title":        t.title,
+		"--title":  t.title,
 		"--reason": t.reason,
 		"--undo":   t.undo,
 	})
