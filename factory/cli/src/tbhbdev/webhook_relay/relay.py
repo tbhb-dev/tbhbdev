@@ -51,6 +51,7 @@ class Repair:
 
     missing: tuple[str, ...]
     redelivered: tuple[str, ...]
+    deferred: tuple[str, ...] = ()
 
 
 class RelayLog:
@@ -91,26 +92,27 @@ class RelayLog:
     ) -> Repair:
         """Repair the log from HISTORY after a reconnect.
 
-        A delivery newer than the hydration window is still arriving live, so it
-        is not a gap. Each gap refreshes its rows through REFRESH. A failed gap
-        is redelivered and logs when the redelivery arrives; any other gap logs
-        now.
+        A delivery newer than the hydration window may still be arriving live,
+        so it is not a gap yet. It is reported as deferred, and the caller must
+        reconcile again once the window has passed. Each gap refreshes its rows
+        through REFRESH before the log records it, so a refresh that raises
+        leaves the gap for the next pass. A failed gap is redelivered and logs
+        when the redelivery arrives; any other gap logs after its refresh.
         """
         window_start = now - HYDRATION_WINDOW
-        gaps = [
-            d
-            for d in history.list_deliveries()
-            if d.guid not in self._entries and d.delivered_at <= window_start
-        ]
+        unseen = [d for d in history.list_deliveries() if d.guid not in self._entries]
+        gaps = [d for d in unseen if d.delivered_at <= window_start]
+        deferred = tuple(d.guid for d in unseen if d.delivered_at > window_start)
         redelivered: list[str] = []
         for gap in gaps:
+            refresh(gap)
             if gap.failed:
                 history.redeliver(gap.guid)
                 redelivered.append(gap.guid)
             else:
                 self.append(gap)
-            refresh(gap)
         return Repair(
             missing=tuple(g.guid for g in gaps),
             redelivered=tuple(redelivered),
+            deferred=deferred,
         )

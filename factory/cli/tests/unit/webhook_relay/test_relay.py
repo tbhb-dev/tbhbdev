@@ -6,6 +6,8 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from tbhbdev.webhook_relay.relay import Delivery, RelayLog, Repair
 
 T0 = datetime(2027, 1, 15, 8, 0, 0, tzinfo=UTC)
@@ -67,11 +69,37 @@ def test_reconnect_finds_the_log_complete_after_redelivery() -> None:
     assert log.reconcile(history, lambda _d: None, now=now) == Repair((), ())
 
 
-def test_delivery_inside_the_hydration_window_is_not_a_gap() -> None:
+def test_delivery_inside_the_hydration_window_is_deferred_then_repaired() -> None:
     log = RelayLog(T0)
     live = _delivery("live", 10)
     history = _History(log, [live])
     inside = live.delivered_at + timedelta(seconds=1)
-    assert log.reconcile(history, lambda _d: None, now=inside) == Repair((), ())
+    first = log.reconcile(history, lambda _d: None, now=inside)
+    assert first == Repair((), (), deferred=("live",))
     edge = live.delivered_at + timedelta(seconds=2)
-    assert log.reconcile(history, lambda _d: None, now=edge).missing == ("live",)
+    second = log.reconcile(history, lambda _d: None, now=edge)
+    assert second.missing == ("live",)
+    assert second.deferred == ()
+    assert [d.guid for d in log.entries] == ["live"]
+
+
+def test_failed_refresh_leaves_the_gap_for_the_next_pass() -> None:
+    log = RelayLog(T0)
+    sent = [_delivery("a", 1), _delivery("b", 2, 502)]
+    history = _History(log, sent)
+    now = T0 + timedelta(seconds=60)
+
+    def broken(_d: Delivery) -> None:
+        msg = "GitHub is down"
+        raise RuntimeError(msg)
+
+    with pytest.raises(RuntimeError, match="down"):
+        log.reconcile(history, broken, now=now)
+    assert log.entries == ()
+    assert history.redelivered == []
+
+    refreshed: list[str] = []
+    repair = log.reconcile(history, lambda d: refreshed.append(d.guid), now=now)
+    assert repair == Repair(missing=("a", "b"), redelivered=("b",))
+    assert refreshed == ["a", "b"]
+    assert [d.guid for d in log.entries] == ["a", "b"]
