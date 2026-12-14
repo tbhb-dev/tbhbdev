@@ -76,39 +76,16 @@ def write_edge(
 
     ``keys`` holds the edge's journal key and the batch ID a retry passes back.
     """
-    first_ref, second_ref = refs
+    first_ref = refs[0]
     request_id, batch_id = keys
     ledger = journal.IssueJournal() if request_id else None
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
-            if verb == "duplicate":
-                edge = content.write_duplicate(
-                    first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
-                )
-                result = None
-            else:
-                result = RELATIONSHIP_WRITES[verb](
-                    first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
-                )
-                edge = (
-                    content.Edge.between(content.EdgeKind.PARENT, second_ref, first_ref)
-                    if verb.endswith("-sub")
-                    else content.Edge.between(
-                        content.EdgeKind.BLOCKER, first_ref, second_ref
-                    )
-                )
+            edge, result = _send(args, verb, refs)
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
-        receipt = ledger.receipt(request_id) if ledger and request_id else None
-        # A write that already completed must stay in the receipt so a retry
-        # resumes after it instead of repeating it; resolving is a read.
-        if (
-            ledger
-            and receipt
-            and set(receipt.completed_steps) <= {"resolve_endpoint"}
-            and rejected(exc)
-        ):
-            ledger.release(receipt, first_ref.issue_id)
+        if ledger and request_id:
+            _release_rejected(ledger, request_id, first_ref, exc)
         if batch_id:
             print(f"request ID {batch_id}", file=sys.stderr)
         return exc.returncode
@@ -120,6 +97,48 @@ def write_edge(
     receipt = ledger.receipt(request_id) if ledger and request_id else None
     _print_result(args, (edge, result), receipt)
     return 0
+
+
+def _send(
+    args: argparse.Namespace,
+    verb: str,
+    refs: tuple[content.IssueRef, content.IssueRef],
+) -> tuple[content.Edge, object | None]:
+    """Write one edge through content and return it with any result to print."""
+    first_ref, second_ref = refs
+    if verb == "duplicate":
+        edge = content.write_duplicate(
+            first_ref, second_ref, remove=args.remove, dry_run=args.dry_run
+        )
+        return edge, None
+    result = RELATIONSHIP_WRITES[verb](
+        first_ref, second_ref, caller="tbhbdev issue", dry_run=args.dry_run
+    )
+    if verb.endswith("-sub"):
+        parent = content.Edge.between(content.EdgeKind.PARENT, second_ref, first_ref)
+        return parent, result
+    blocker = content.Edge.between(content.EdgeKind.BLOCKER, first_ref, second_ref)
+    return blocker, result
+
+
+def _release_rejected(
+    ledger: journal.IssueJournal,
+    request_id: str,
+    ref: content.IssueRef,
+    exc: subprocess.CalledProcessError,
+) -> None:
+    """Free the reservation when GitHub rejected the first write of a request.
+
+    A write that already completed must stay in the receipt so a retry resumes
+    after it instead of repeating it; resolving an endpoint is only a read.
+    """
+    receipt = ledger.receipt(request_id)
+    if (
+        receipt
+        and set(receipt.completed_steps) <= {"resolve_endpoint"}
+        and rejected(exc)
+    ):
+        ledger.release(receipt, ref.issue_id)
 
 
 def _print_result(
