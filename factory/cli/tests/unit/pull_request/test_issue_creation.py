@@ -3,6 +3,7 @@
 
 """Tests for `tbhbdev issue create` on the public repository."""
 
+import argparse
 import json
 from typing import cast
 from uuid import UUID
@@ -736,6 +737,17 @@ def test_create_dry_run_checks_a_markdown_plan_draft(
     assert issue_creation.main(args, _PROG) == 0
     lint.assert_called_once_with("# Sequence the rollout\n", "plan")
     assert "POST /issues" not in github.calls
+
+
+@pytest.mark.usefixtures("create_args")
+def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    args = argparse.Namespace(type="Decision", parent=None, title="Pick a queue")
+    issue_creation.close.validate_issue(args, "# Pick a queue\n")
+    assert capsys.readouterr().err == "no schema check for type Decision\n"
+    lint.assert_not_called()
 
 
 def test_create_dry_run_accepts_markdown_without_a_work_schema(
