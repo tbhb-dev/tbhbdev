@@ -20,7 +20,7 @@ type: Reference
 
 Set `event` to `APPROVE` for `GO` or `REQUEST_CHANGES` for `BLOCK`. The draft also accepts `COMMENT`. The required frontmatter holds `pr`, which must match N, and the full commit hash in `commit_id`. For a run, use its pinned commit. Fill in the body and remove the guidance comments and any empty optional sections. [Review body format and example](../content.md#review-validation)
 
-`tbhbdev review check N` checks frontmatter and validates the Markdown body in `CUE`. By default it also runs the repository's Markdown, spelling, and prose checks. `--no-lint` skips the local prose checks. Both posting paths validate with `CUE`. The local `review post` command also runs the repository's Vale configuration and refuses error-level alerts other than `Vale.Spelling` and `Vale.Terms`.
+`tbhbdev review check N` checks frontmatter, validates the Markdown body in `CUE`, and scans the review body for secrets under the posting policy. By default it also runs the repository's Markdown, spelling, and prose checks. `--no-lint` skips only the local prose checks. Both posting paths validate with `CUE`. The local `review post` command also runs the repository's Vale configuration and refuses error-level alerts other than `Vale.Spelling` and `Vale.Terms`.
 
 Replace a legacy Verdict heading with a Summary of the reasons for the review. Keep the final verdict line in the run's final message.
 

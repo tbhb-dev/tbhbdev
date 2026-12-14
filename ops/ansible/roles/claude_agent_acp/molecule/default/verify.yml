@@ -1,0 +1,84 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  vars_files:
+    - ../../defaults/main.yml
+  tasks:
+    - name: Read the agent account home
+      ansible.builtin.getent:
+        database: passwd
+        key: agent
+
+    - name: Run claude-agent-acp --version as the agent
+      ansible.builtin.command:
+        argv: ["{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/claude-agent-acp", --version]
+      become: true
+      become_user: agent
+      register: claude_agent_acp_verified_version
+      changed_when: false
+
+    - name: Require the pinned version
+      ansible.builtin.assert:
+        that: claude_agent_acp_verified_version.stdout | trim == claude_agent_acp_version
+        quiet: true
+
+    - name: Run claude-agent-acp --help as the agent
+      ansible.builtin.command:
+        argv: ["{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/claude-agent-acp", --help]
+        stdin: ""
+      become: true
+      become_user: agent
+      changed_when: false
+
+    - name: Read the active link and older version directory
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop:
+        - "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/claude-agent-acp"
+        - "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/share/claude-agent-acp/0.0.1/node_modules/.bin"
+      register: claude_agent_acp_verified_paths
+      vars:
+        claude_agent_acp_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Require symlink target, ownership, and older version preservation
+      ansible.builtin.assert:
+        that:
+          - claude_agent_acp_verified_paths.results[0].stat.islnk
+          - claude_agent_acp_verified_paths.results[0].stat.lnk_source == claude_agent_acp_binary
+          - claude_agent_acp_verified_paths.results[0].stat.pw_name == 'agent'
+          - claude_agent_acp_verified_paths.results[1].stat.isdir
+        quiet: true
+      vars:
+        claude_agent_acp_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
+
+    - name: Find files in the home that root owns
+      ansible.builtin.command:
+        argv: [find, "{{ ansible_facts.getent_passwd['agent'][4] }}", -user, root]
+      register: claude_agent_acp_verified_root_owned
+      changed_when: false
+
+    - name: Require nothing root-owned in the home
+      ansible.builtin.assert:
+        that: claude_agent_acp_verified_root_owned.stdout == ''
+        fail_msg: "Root owns: {{ claude_agent_acp_verified_root_owned.stdout_lines | join(', ') }}"
+        quiet: true
+
+    - name: Refuse a digest mismatch
+      block:
+        - name: Run the role with a tampered integrity digest
+          ansible.builtin.include_role:
+            name: claude_agent_acp
+          vars:
+            claude_agent_acp_integrity: "{{ 'sha512-' ~ ('A' * 86) ~ '==' }}"
+            claude_agent_acp_dir: /tmp/claude-agent-acp-tampered
+        - name: Fail if the role accepted the mismatched digest
+          ansible.builtin.fail:
+            msg: the role accepted a mismatched digest
+      rescue:
+        - name: Require the refusal to report a checksum failure
+          ansible.builtin.assert:
+            that: ansible_failed_result.msg | default('') is search('checksum')
+            fail_msg: "{{ ansible_failed_result.msg | default('') }}"
+            quiet: true

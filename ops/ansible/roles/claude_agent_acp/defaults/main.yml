@@ -1,0 +1,22 @@
+---
+# Claude Agent ACP adapter, installed beside any other version for the agent account only.
+# Each version installs into <home>/.local/share/claude-agent-acp/<version>/. The role
+# switches the active <home>/.local/bin/claude-agent-acp link when claude_agent_acp_activate
+# is true. Never delete an old version here; point the link back at it to roll back.
+claude_agent_acp_account: agent
+claude_agent_acp_package: "@agentclientprotocol/claude-agent-acp"
+claude_agent_acp_version: 0.117.1
+# npm registry dist.integrity for @agentclientprotocol/claude-agent-acp@0.117.1 (verified 2026-12-13 UTC).
+claude_agent_acp_integrity: >-
+  sha512-Rop5/GkKlJxsEolZKiWgXafiEWv5zFV4EjiMekAGYJAhGGZRoHuAZ6iIptRIuxfeswGKc7QCwOymkSzbpFUOXw==
+claude_agent_acp_activate: true
+claude_agent_acp_tarball_url: >-
+  https://registry.npmjs.org/{{ claude_agent_acp_package }}/-/claude-agent-acp-{{ claude_agent_acp_version }}.tgz
+# The account's home, which the role reads from the host's account database.
+claude_agent_acp_home: "{{ claude_agent_acp_passwd.stdout | trim }}"
+claude_agent_acp_path: >-
+  {{ claude_agent_acp_home }}/.local/bin:{{ claude_agent_acp_home }}/.local/share/mise/shims:{{
+  '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' }}
+claude_agent_acp_dir: "{{ claude_agent_acp_home }}/.local/share/claude-agent-acp/{{ claude_agent_acp_version }}"
+claude_agent_acp_tarball: "{{ claude_agent_acp_dir }}/claude-agent-acp-{{ claude_agent_acp_version }}.tgz"
+claude_agent_acp_binary: "{{ claude_agent_acp_dir }}/node_modules/.bin/claude-agent-acp"

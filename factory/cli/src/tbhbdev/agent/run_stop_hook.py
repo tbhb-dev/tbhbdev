@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
-from tbhbdev.agent import push, runfiles
+from tbhbdev.agent import push, review_post, runfiles
 from tbhbdev.identity.records import as_str, parse_line
 from tbhbdev.identity.storage import read_tail
 from tbhbdev.pull_request import size_gate
@@ -157,8 +157,24 @@ def size_reason(run: StopRun, start: str) -> str | None:
     )
 
 
+def draft_scan_reason(workspace: Path) -> str | None:
+    """Tell a reviewer its draft failed the secret scan before it exits."""
+    found = review_post.draft_scan_problems(workspace)
+    if found is None:
+        return None
+    number, problems = found
+    if not problems:
+        return None
+    findings = "; ".join(f"{why} (line {line})" for line, why in problems)
+    return (
+        f"The review draft failed the secret scan: {findings}. "
+        f"Rewrite the flagged lines in the draft, run `tbhbdev review check "
+        f"{number} --no-lint`, and finish with your verdict."
+    )
+
+
 def review_reason(run: StopRun, answer: str) -> str | None:
-    """Check the verdict format for this review."""
+    """Check the verdict format and secret scan for this review."""
     if "size_head" in run:
         size_head = run["size_head"]
         final_line = answer.rstrip().rpartition("\n")[2]
@@ -168,12 +184,12 @@ def review_reason(run: StopRun, answer: str) -> str | None:
             f"Finish the sizing review with VERDICT: SPLIT {size_head} "
             f"or VERDICT: OVERRIDE {size_head} as the final line."
         )
-    if any(VERDICT.fullmatch(line) for line in answer.splitlines()):
-        return None
-    return (
-        "Finish the review and include a VERDICT: GO, VERDICT: BLOCK or "
-        "VERDICT: NO-GO line."
-    )
+    if not any(VERDICT.fullmatch(line) for line in answer.splitlines()):
+        return (
+            "Finish the review and include a VERDICT: GO, VERDICT: BLOCK or "
+            "VERDICT: NO-GO line."
+        )
+    return draft_scan_reason(Path(run["workspace"]))
 
 
 def retry(run: StopRun, reason: str) -> bool:

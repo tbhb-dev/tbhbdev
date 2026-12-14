@@ -75,6 +75,17 @@ def find_draft(workspace: Path) -> tuple[int, str, bool]:
     return number, runfiles.read_owned(path, DRAFT_LIMIT, "review draft"), document
 
 
+def draft_scan_problems(workspace: Path) -> tuple[int, list[tuple[int, str]]] | None:
+    """Scan a workspace's review draft body for secrets, or None if absent/invalid."""
+    try:
+        number, text, document = find_draft(workspace)
+        with contextlib.chdir(workspace):
+            problems = review.scan_draft(text, document=document)
+    except ValueError, OSError:
+        return None
+    return number, problems
+
+
 def validate_document(sub: Submission) -> tuple[JSON, str]:
     """Check a schema 2 draft against the pull request and pinned head."""
     try:
@@ -211,27 +222,47 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
         )
 
 
+def _missing_session_reason(
+    slug: str, *, has_records: bool, saw_run: bool, saw_root: bool
+) -> str:
+    if not has_records:
+        return "missing root session record"
+    if not saw_run:
+        return "missing run hash in session records"
+    if not saw_root:
+        return "missing root session hash"
+    return f"missing {slug} harness version"
+
+
 def run_session(run: Run, workspace: Path, slug: str) -> tuple[str, str]:
     """The root session hash and versioned harness the run's hooks recorded.
 
     Raises:
-        PostRefusedError: No root session of this run recorded both.
+        PostRefusedError: A prerequisite for the run's root session record is missing.
     """
-    run_hash = identity_records.sha256_64(run.files.name)
+    run_id = run.files.name
+    run_hash = identity_records.sha256_64(run_id)
+    prefix = f"{slug}:"
     sessions = workspace / ".git" / identity_storage.STORE / "sessions"
-    for path in sorted(sessions.glob("*.json")):
+    paths = sorted(sessions.glob("*.json"))
+    saw_run = False
+    saw_root = False
+    for path in paths:
         record = identity_storage.read_record(path)
+        if record.get("run") != run_hash:
+            continue
+        saw_run = True
         session = identity_records.hash_ok(record.get("root"))
+        if not session or identity_records.hx(session) != path.stem:
+            continue
+        saw_root = True
         harness = identity_records.as_str(record.get("harness"))
-        if (
-            record.get("run") == run_hash
-            and session
-            and identity_records.hx(session) == path.stem
-            and harness
-            and harness.startswith(f"{slug}:")
-        ):
+        if harness and harness.startswith(prefix) and len(harness) > len(prefix):
             return session, harness
-    message = "no session and harness version recorded for this run"
+    reason = _missing_session_reason(
+        slug, has_records=bool(paths), saw_run=saw_run, saw_root=saw_root
+    )
+    message = f"{reason} for run {run_id} ({run_hash})"
     raise PostRefusedError(message)
 
 
@@ -340,13 +371,14 @@ def posted(run: Run, prepared: Prepared) -> bool:
         if not run.files.path("schema.json").is_file():
             check_verdict(run)
         number, text, document = find_draft(workspace)
+        trailer = stamp(run, workspace)
         token = _posting_token(run, credentials.REVIEW_POST_PERMISSIONS)
         sub = Submission(
             run.request.repo,
             number,
             text,
             run.request.commit or "",
-            stamp(run, workspace),
+            trailer,
             workspace,
             document,
         )

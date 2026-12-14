@@ -287,7 +287,7 @@ def test_version_falls_back_to_the_launcher_stamp() -> None:
     stamp = {LAUNCH_VERSION_ENV: "2.1.333"}
     assert models.version("claude", stamp) == "2.1.333"
     assert models.version("antigravity", stamp) == "2.1.333"
-    assert models.version("codex", stamp) is None
+    assert models.version("codex", stamp) == "2.1.333"
     native = {
         **stamp,
         "CLAUDE_CODE_EXECPATH": "/x/2.1.316",

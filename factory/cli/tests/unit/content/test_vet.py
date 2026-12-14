@@ -715,6 +715,74 @@ def test_edit_issue_body_edit_runs_prose_check(
     assert not client.mutations
 
 
+def test_patch_sections_clears_preamble() -> None:
+    prose = (
+        "# Heading\n\n"
+        "Intro text.\n\n"
+        "```\n## Not a heading\n```\n\n"
+        "## Outcome\n\nDone.\n"
+    )
+    assert _patch_sections(prose, {}, clear_preamble=True) == "## Outcome\n\nDone.\n"
+    assert _patch_sections(prose, {"Outcome": "New."}, clear_preamble=True) == (
+        "## Outcome\n\nNew.\n"
+    )
+    assert _patch_sections("# Heading only\n", {}, clear_preamble=True) == ""
+    no_preamble = "## Outcome\n\nDone."
+    assert _patch_sections(no_preamble, {}, clear_preamble=True) == no_preamble
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_edit_issue_clear_preamble_passes_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
+    ref = IssueRef("example", "demo", 7)
+    prose = (
+        "# Extra heading\n\n"
+        "## Outcome\n\n"
+        "Build configuration stays current across targets.\n\n"
+        "## Verification\n\n"
+        "- V1: Run `bazelisk test //factory/cli/...` and confirm it passes.\n"
+    )
+    chore: JSON = {
+        "number": 7,
+        "title": "Update build configuration",
+        "type": {"name": "Chore"},
+        "labels": [{"name": "area:cli"}],
+        "assignees": [],
+        "version": 1,
+        "body": (
+            f"{prose}\n"
+            '```json tbhbdev-record\n{"version": 1, '
+            '"values": {"Priority": "P1"}}\n```\n'
+        ),
+    }
+    before = vet.lint(f"# {chore['title']}\n\n{chore['body']}", "chore")
+    assert [(vet.section(r), r.message) for r in before.refusals] == [
+        ("preamble", "field not allowed")
+    ]
+
+    client = _EditIssueClient(chore)
+    res = edit_issue(ref, IssueEdit(clear_preamble=True), client=client)
+    assert res["changed_keys"] == ["body"]
+    assert client.patched
+    assert "# Extra heading" not in str(client.issue["body"])
+    assert '"Priority": "P1"' in str(client.issue["body"])
+
+    after = vet.lint(f"# {chore['title']}\n\n{client.issue['body']}", "chore")
+    assert after.refusals == ()
+    assert (
+        edit_issue(ref, IssueEdit(clear_preamble=True), client=client)["changed_keys"]
+        == []
+    )
+
+    plain_client = _EditIssueClient({**chore, "body": prose})
+    plain_res = edit_issue(ref, IssueEdit(clear_preamble=True), client=plain_client)
+    assert plain_res["changed_keys"] == ["body"]
+    assert "# Extra heading" not in str(plain_client.issue["body"])
+    assert plain_client.issue["body"] == prose.removeprefix("# Extra heading\n\n")
+
+
 def test_lint_ignores_trailing_issue_record_comments() -> None:
     feature_body = (
         f"# {TITLE}\n\n"
