@@ -178,14 +178,20 @@ def test_append_receipt_persists_deduplicates_and_upgrades(remote: Remote) -> No
     assert rid is not None
     assert (run.terminal_outcome, run.elapsed) == (Outcome.UNKNOWN, None)
 
+    missing = TerminalReceipt(rid, None, Outcome.UNKNOWN, "lost")
     lost = TerminalReceipt(rid, None, Outcome.UNKNOWN, "lost", 137)
+    assert metadata.append_receipt(missing) == missing
     assert metadata.append_receipt(lost) == lost
     assert metadata.append_receipt(lost) == lost
     path = metadata.directory() / "receipts.jsonl"
     assert path.stat().st_mode & 0o777 == 0o600
-    assert len(path.read_text().splitlines()) == 1
+    assert len(path.read_text().splitlines()) == 2
     reloaded = metadata.load(CONFIG, "sample")
-    assert (reloaded.terminal_outcome, reloaded.elapsed) == (Outcome.UNKNOWN, None)
+    assert (reloaded.terminal_outcome, reloaded.elapsed, reloaded.receipt) == (
+        Outcome.UNKNOWN,
+        None,
+        lost,
+    )
 
     ended = dt.datetime.fromisoformat(run.started) + dt.timedelta(seconds=42)
     first = TerminalReceipt(rid, ended, Outcome.SUCCESS, "ok", 0)
@@ -195,22 +201,8 @@ def test_append_receipt_persists_deduplicates_and_upgrades(remote: Remote) -> No
         first,
     )
     lines = path.read_text().splitlines()
-    assert len(lines) == 2
+    assert len(lines) == 3
     assert json.loads(lines[-1]) == receipt_fields(first)
     assert rec.read_text() == before
     done = metadata.load(CONFIG, "sample")
     assert (done.receipt, done.elapsed) == (first, dt.timedelta(seconds=42))
-
-
-def test_append_receipt_upgrades_unknown_exit_code_once(remote: Remote) -> None:
-    assert launch(remote) == 0
-    rid = metadata.load(CONFIG, "sample").run_id
-    assert rid is not None
-    missing = TerminalReceipt(rid, None, Outcome.UNKNOWN, "lost")
-    with_code = TerminalReceipt(rid, None, Outcome.UNKNOWN, "lost", 137)
-    assert metadata.append_receipt(missing) == missing
-    assert metadata.append_receipt(with_code) == with_code
-    assert metadata.append_receipt(with_code) == with_code
-    path = metadata.directory() / "receipts.jsonl"
-    assert len(path.read_text().splitlines()) == 2
-    assert metadata.load(CONFIG, "sample").receipt == with_code

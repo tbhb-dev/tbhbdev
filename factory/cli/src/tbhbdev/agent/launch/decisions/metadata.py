@@ -221,9 +221,9 @@ def upgrades_receipt(current: TerminalReceipt, candidate: TerminalReceipt) -> bo
     """Whether CANDIDATE replaces CURRENT in receipt reduction and storage."""
     if current.outcome is not Outcome.UNKNOWN:
         return False
-    if candidate.outcome is not Outcome.UNKNOWN:
-        return True
-    return current.exit_code is None and candidate.exit_code is not None
+    return candidate.outcome is not Outcome.UNKNOWN or (
+        current.exit_code is None and candidate.exit_code is not None
+    )
 
 
 def reduce_receipts(text: str) -> dict[str, TerminalReceipt]:

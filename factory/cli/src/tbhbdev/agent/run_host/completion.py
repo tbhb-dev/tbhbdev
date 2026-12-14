@@ -105,9 +105,10 @@ def finish(
 
 
 def _write_terminal(run: Run, rc: int) -> None:
+    reason = run.end_reason
     cause = (
-        run.end_reason[1]
-        if run.end_reason is not None and rc == run.end_reason[0]
+        reason[1]
+        if reason is not None and rc == reason[0]
         else _RC_REASONS.get(rc, f"exit {rc}")
     )
     payload = {

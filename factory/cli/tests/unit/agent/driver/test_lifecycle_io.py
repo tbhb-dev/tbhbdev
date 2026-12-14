@@ -702,17 +702,19 @@ def test_collect_lost_running_unreachable_and_legacy(
     remote.file(".exit_code", "137\n")
     assert command("collect") == 0
     lost = json.loads(capsys.readouterr().out)
-    assert (lost["outcome"], lost["ended_at"], lost["cause"]) == (
-        "unknown",
-        None,
-        "lost",
-    )
-    assert (lost["exit_code"], lost["elapsed_seconds"]) == (137, None)
+    assert (
+        lost["outcome"],
+        lost["ended_at"],
+        lost["cause"],
+        lost["exit_code"],
+        lost["elapsed_seconds"],
+    ) == ("unknown", None, "lost", 137, None)
     assert command("collect") == 0
     assert json.loads(capsys.readouterr().out) == lost
     assert len(receipts.read_text().splitlines()) == 2
-    assert metadata.load(CONFIG, "sample").receipt is not None
-    assert metadata.load(CONFIG, "sample").receipt.exit_code == 137
+    saved_receipt = metadata.load(CONFIG, "sample").receipt
+    assert saved_receipt is not None
+    assert saved_receipt.exit_code == 137
 
     mocker.patch.object(
         transport, "read", autospec=True, side_effect=ssh.TransportError("down")

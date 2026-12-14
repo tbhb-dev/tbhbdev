@@ -183,11 +183,23 @@ def test_unknown_and_invalid_receipts() -> None:
 def test_reduce_receipts_and_elapsed() -> None:
     ok = R("r1", ENDED, Outcome.SUCCESS, "ok", 0)
     late = R("r1", ENDED + M30, Outcome.FAILURE, "x", 1)
+    missing = R("r2", None, Outcome.UNKNOWN, "lost")
     unk = R("r2", None, Outcome.UNKNOWN, "lost", 137)
     upg = R("r2", ENDED, Outcome.FAILURE, "exit 7", 7)
-    rows = (ok, late, unk, unk, upg, R("r1", None, Outcome.UNKNOWN, "x"))
+    assert (upgrades_receipt(missing, unk), upgrades_receipt(unk, missing)) == (
+        True,
+        False,
+    )
+    assert (
+        upgrades_receipt(unk, R("r2", None, Outcome.UNKNOWN, "lost", 99)),
+        upgrades_receipt(ok, unk),
+    ) == (False, False)
+    rows = (ok, late, missing, unk, unk, upg, R("r1", None, Outcome.UNKNOWN, "x"))
     lines = "\n".join(["", *(json.dumps(receipt_fields(r)) for r in rows)])
     assert reduce_receipts(lines) == {"r1": ok, "r2": upg}
+    assert reduce_receipts(
+        "\n".join(json.dumps(receipt_fields(r)) for r in (missing, unk))
+    ) == {"r2": unk}
 
     run = Run("sample", LINUX, BUILD, T0_S, "owner")
     assert (run.terminal_outcome, run.elapsed) == (Outcome.UNKNOWN, None)
@@ -211,19 +223,3 @@ def test_receipt_from_host_cases() -> None:
     assert receipt_from_host("r1", "", exit_code=None, session=True) is None
     lost = R("r1", None, Outcome.UNKNOWN, "lost", 137)
     assert receipt_from_host("r1", "", exit_code=137, session=False) == lost
-
-
-def test_upgrades_receipt_and_reduces_unknown_exit_code() -> None:
-    missing = R("r1", None, Outcome.UNKNOWN, "lost")
-    with_code = R("r1", None, Outcome.UNKNOWN, "lost", 137)
-    late_code = R("r1", None, Outcome.UNKNOWN, "lost", 99)
-    done = R("r1", ENDED, Outcome.FAILURE, "exit 137", 137)
-    assert upgrades_receipt(missing, with_code) is True
-    assert upgrades_receipt(with_code, missing) is False
-    assert upgrades_receipt(with_code, late_code) is False
-    assert upgrades_receipt(with_code, done) is True
-    assert upgrades_receipt(done, with_code) is False
-    lines = "\n".join(
-        json.dumps(receipt_fields(r)) for r in (missing, with_code, late_code)
-    )
-    assert reduce_receipts(lines) == {"r1": with_code}
