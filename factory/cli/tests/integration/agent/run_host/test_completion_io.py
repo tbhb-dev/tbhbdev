@@ -767,7 +767,12 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     assert (pdir / "plan-0.md").is_file()
     assert [(c["mode"], c["model"]) for c in inv] == [_P, ("bypassPermissions", _B[1])]
     assert cast("dict[str, object]", p["settings"])["plansDirectory"] == str(pdir)
-    assert str(pdir / "plan-0.md") in cast("str", b["brief"])
+    plan_brief, build_brief = cast("str", p["brief"]), cast("str", b["brief"])
+    assert f"Save exactly one Markdown plan in {pdir}." in plan_brief
+    assert "build the feature" in plan_brief
+    assert "Open the draft pull request" not in plan_brief
+    assert f"Carry out the plan in {pdir / 'plan-0.md'}." in build_brief
+    assert "Open the draft pull request" in build_brief
     idx = cast("list[dict[str, str]]", end_row(run)["runs"])
     assert [(r["phase"], r["model"]) for r in idx] == [_P, _B]
 
