@@ -282,7 +282,9 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
         print(f"{prog}: give --type for this source", file=sys.stderr)
         return 2
     schemas: Path = args.schemas
-    result = issue_check.lint_draft(text, kind, schemas)
+    # A filed issue is checked on its body, as `issue create` and `issue check` do.
+    live = args.source != "-" and read.qualified_ref(args.source) is not None
+    result = issue_check.lint_draft(text, kind, schemas, check_metadata=not live)
     pinned = schemas == content_vet.SCHEMAS
     version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")
