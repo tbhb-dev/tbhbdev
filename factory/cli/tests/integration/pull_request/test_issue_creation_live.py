@@ -33,7 +33,8 @@ if TYPE_CHECKING:
 
 PRIVATE_REPO = "tbhb-dev/tbhbdev-testing-private"
 OWNER, REPO = PRIVATE_REPO.split("/")
-PROJECTS = """query($issue: ID!) { node(id: $issue) { ... on Issue {
+ISSUE_PLACEMENT = """query($issue: ID!) { node(id: $issue) { ... on Issue {
+  repository { nameWithOwner visibility }
   projectItems(first: 100) { nodes { project { title }
     fieldValueByName(name: "Status") {
       ... on ProjectV2ItemFieldSingleSelectValue { name }
@@ -89,8 +90,19 @@ def private_issue(
 def _create(
     title: str, kind: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> tuple[IssueRef, str]:
+    route_sections = {
+        "Problem": (
+            "## Acceptance criteria\n\n"
+            "- AC1: The issue appears in the private repository.\n\n"
+        ),
+        "Decision": (
+            "## Options\n\n- Read the issue through REST\n"
+            "- Read the issue through GraphQL\n\n"
+        ),
+    }
     body = (
         "## Outcome\n\nVerify issue creation in a private repository.\n\n"
+        f"{route_sections.get(kind, '')}"
         "## Verification\n\n- V1: Read the issue from GitHub.\n"
     )
     path = tmp_path / "issue.md"
@@ -123,20 +135,24 @@ def _create(
     return IssueRef(OWNER, REPO, int(number)), body
 
 
-def _check_work(
-    api: GitHubClient, ref: IssueRef, node_id: object, *, managed: bool
+def _check_issue_placement(
+    api: GitHubClient,
+    ref: IssueRef,
+    node_id: object,
+    expected_projects: tuple[str, ...],
 ) -> None:
-    response = api.graphql(PROJECTS, {"issue": node_id})
+    response = api.graphql(ISSUE_PLACEMENT, {"issue": node_id})
     node = cast("Json", cast("Json", response["data"])["node"])
+    assert node["repository"] == {
+        "nameWithOwner": PRIVATE_REPO,
+        "visibility": "PRIVATE",
+    }
     items = cast("list[Json]", cast("Json", node["projectItems"])["nodes"])
-    work = [
-        item["fieldValueByName"]
-        for item in items
-        if cast("Json", item["project"])["title"] == "Work"
-    ]
+    projects = tuple(cast("Json", item["project"])["title"] for item in items)
+    assert projects == expected_projects
     fields = org_fields.read_org_fields(ref, client=api)
-    if managed:
-        assert work == [{"name": "Backlog"}]
+    if "Work" in expected_projects:
+        assert items[0]["fieldValueByName"] == {"name": "Backlog"}
         assert fields["Priority"].value == "Low"
         assert fields["Readiness"].value == "Ready"
         assert fields["Work status"].value == "Backlog"
@@ -144,21 +160,25 @@ def _check_work(
         updated = org_fields.read_org_fields(ref, client=api)
         assert updated["Work status"].value == "Todo"
     else:
-        assert not work
         assert "ID" not in fields
 
 
 @pytest.mark.parametrize(
-    ("kind", "app"),
-    [("Chore", "ISSUES"), ("Problem", "ISSUES"), ("Decision", "REQUESTS")],
+    ("case", "app"),
+    [
+        pytest.param(("Chore", ("Work",)), "ISSUES", id="chore"),
+        pytest.param(("Problem", ()), "ISSUES", id="problem"),
+        pytest.param(("Decision", ()), "REQUESTS", id="decision"),
+    ],
 )
 def test_private_issue_route(
-    kind: str,
+    case: tuple[str, tuple[str, ...]],
     app: str,
     private_issue: str,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    kind, expected_projects = case
     bots = {
         name: os.environ[f"TBHBDEV_LIVE_{name}_BOT"] for name in ("ISSUES", "REQUESTS")
     }
@@ -186,4 +206,4 @@ def test_private_issue_route(
     assert current["title"] == private_issue
     assert cast("str", current["body"]).startswith(body.rstrip())
     assert issue_type_name(current) == kind
-    _check_work(api, ref, current["node_id"], managed=kind == "Chore")
+    _check_issue_placement(api, ref, current["node_id"], expected_projects)

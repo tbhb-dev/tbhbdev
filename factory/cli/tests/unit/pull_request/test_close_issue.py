@@ -15,6 +15,7 @@ import unit.content.test_issues as issue_support
 from unit.content.test_issues import CHILD, ITEM, REF, RecordingClient, create_demo
 from unit.pull_request.test_close import ENV
 from unit.pull_request.test_close import gh as close_gh
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client as github_client
@@ -907,3 +908,145 @@ class TestDefaultIssueClient:
         with pytest.raises(RuntimeError, match="GitHub GraphQL write failed"):
             cw.add_to_project(REF, "PROJECT")
         assert not (tmp_path / "audit.jsonl").exists()
+
+
+@pytest.mark.usefixtures("scans")
+def test_issue_relationship_resumes_with_a_durable_receipt(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Failing(RecordingClient):
+        down: bool = True
+
+        @override
+        def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+            if method == "DELETE" and self.down:
+                raise subprocess.CalledProcessError(4, "gh", stderr="down\n")
+            return super().rest(method, path, payload)
+
+    client = Failing()
+    mocker.patch.object(cw, "GitHubClient", autospec=True, return_value=client)
+    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
+    argv += ["--request-id", "retry"]
+    assert close.main(argv, prog="tbhbdev issue") == 4
+    assert capsys.readouterr().err == "down\nrequest ID retry\n"
+    pending = IssueJournal().receipt("retry")
+    assert pending is not None
+    assert pending.completed_steps == ("resolve_endpoint",)
+    assert pending.pending_steps == ("unlink_sub_issue",)
+
+    client.down = False
+    assert close.main(argv, prog="tbhbdev issue") == 0
+    receipt = json.loads(capsys.readouterr().out)["receipt"]
+    assert receipt["opaque_marker"] == pending.opaque_marker
+    assert (receipt["completed_steps"], receipt["pending_steps"]) == (
+        ["resolve_endpoint", "unlink_sub_issue"],
+        [],
+    )
+    writes = len(client.calls)
+    assert close.main(argv, prog="tbhbdev issue") == 0
+    assert json.loads(capsys.readouterr().out)["receipt"] == receipt
+    assert len(client.calls) == writes
+
+
+@pytest.mark.usefixtures("scans")
+def test_duplicate_link_resumes_with_a_durable_receipt(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = RecordingClient()
+    mocker.patch.object(cw, "GitHubClient", autospec=True, return_value=client)
+    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    argv += ["--request-id", "dup"]
+    assert close.main(argv, prog="tbhbdev issue") == 0
+    receipt = json.loads(capsys.readouterr().out)["receipt"]
+    assert receipt["completed_steps"] == ["link_duplicate"]
+    writes = len(client.calls)
+    assert writes
+    assert close.main(argv, prog="tbhbdev issue") == 0
+    assert json.loads(capsys.readouterr().out)["receipt"] == receipt
+    assert len(client.calls) == writes
+
+
+@pytest.mark.usefixtures("scans")
+def test_multi_blocker_failure_reports_the_batch_request_id(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Failing(RecordingClient):
+        @override
+        def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+            if method == "POST" and path.endswith("/dependencies/blocked_by"):
+                raise subprocess.CalledProcessError(4, "gh", stderr="down\n")
+            return super().rest(method, path, payload)
+
+    client = Failing()
+    mocker.patch.object(cw, "GitHubClient", autospec=True, return_value=client)
+    argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
+    argv += ["--blocked-by", "example/other#10", "--request-id", "batch"]
+    assert close.main(argv, prog="tbhbdev issue") == 4
+    assert capsys.readouterr().err.endswith("request ID batch\n")
+
+
+def _unmark_reply(state: str) -> Json:
+    return {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": state}}}}
+
+
+@pytest.mark.usefixtures("scans")
+def test_duplicate_removal_resumes_at_the_reopen(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Reopening(RecordingClient):
+        down: bool = True
+        unmarks: int = 0
+
+        @override
+        def graphql(self, query: str, variables: Json) -> Json:
+            if "unmarkIssueAsDuplicate(" in query:
+                self.unmarks += 1
+                return _unmark_reply("CLOSED")
+            if "reopenIssue(" in query and self.down:
+                raise subprocess.CalledProcessError(4, "gh", stderr="down\n")
+            return super().graphql(query, variables)
+
+    client = Reopening()
+    mocker.patch.object(cw, "GitHubClient", autospec=True, return_value=client)
+    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    argv += ["--remove", "--request-id", "undup"]
+    assert close.main(argv, prog="tbhbdev issue") == 4
+    capsys.readouterr()
+    pending = IssueJournal().receipt("undup")
+    assert pending is not None
+    assert pending.pending_steps == ("reopen_duplicate",)
+
+    client.down = False
+    assert close.main(argv, prog="tbhbdev issue") == 0
+    receipt = json.loads(capsys.readouterr().out)["receipt"]
+    assert receipt["pending_steps"] == []
+    assert client.unmarks == 1
+
+
+@pytest.mark.usefixtures("scans")
+def test_rejected_duplicate_removal_lets_the_operator_correct_the_target(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Rejecting(RecordingClient):
+        rejecting: bool = True
+
+        @override
+        def graphql(self, query: str, variables: Json) -> Json:
+            if "unmarkIssueAsDuplicate(" in query:
+                if self.rejecting:
+                    message = "GitHub GraphQL write failed"
+                    raise RuntimeError(message)
+                return _unmark_reply("OPEN")
+            return super().graphql(query, variables)
+
+    client = Rejecting()
+    mocker.patch.object(cw, "GitHubClient", autospec=True, return_value=client)
+    argv = ["issue", "link", "example/demo#7", "--remove", "--request-id", "undup"]
+    wrong = [*argv, "--duplicate-of", "example/other#8"]
+    assert close.main(wrong, prog="tbhbdev issue") != 0
+    capsys.readouterr()
+    assert IssueJournal().receipt("undup") is None
+
+    client.rejecting = False
+    fixed = [*argv, "--duplicate-of", "example/other#9"]
+    assert close.main(fixed, prog="tbhbdev issue") == 0

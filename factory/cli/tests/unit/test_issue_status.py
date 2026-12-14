@@ -347,7 +347,9 @@ def test_link_duplicate_reports_the_written_edge(
                 "stateReason": "DUPLICATE",
             }
         }
-    assert json.loads(capsys.readouterr().out) == {
+    written = json.loads(capsys.readouterr().out)
+    assert written.pop("receipt")["pending_steps"] == []
+    assert written == {
         "issue": "example/demo#7",
         "target": "example/other#9",
         "forward": "duplicate_of",

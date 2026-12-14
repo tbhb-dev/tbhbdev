@@ -63,7 +63,9 @@ _REOPEN = """mutation($input: ReopenIssueInput!) {
 }"""
 
 
-def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None:
+def unmark_duplicate(api: Client, node_ids: tuple[str, str]) -> bool:
+    """Clear the duplicate relationship and say whether the issue is left closed."""
+    duplicate_id, canonical_id = node_ids
     sent: Json = {
         "duplicateId": duplicate_id,
         "canonicalId": canonical_id,
@@ -71,8 +73,12 @@ def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None
     reply = api.graphql(_UNMARK, {"input": sent})
     data = cast("Json", reply["data"])
     result = cast("Json", data["unmarkIssueAsDuplicate"])
-    if cast("Json", result["duplicate"]).get("state") == "CLOSED":
-        api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
+    return cast("Json", result["duplicate"]).get("state") == "CLOSED"
+
+
+def reopen_duplicate(api: Client, node_ids: tuple[str, str]) -> None:
+    """Reopen the issue that an unmark left closed."""
+    api.graphql(_REOPEN, {"input": {"issueId": node_ids[0]}})
 
 
 def check_duplicate(
@@ -91,22 +97,19 @@ def check_duplicate(
     return cast("str", duplicate["node_id"]), cast("str", canonical["node_id"])
 
 
-def send_duplicate(api: Client, node_ids: tuple[str, str], *, remove: bool) -> None:
-    """Set or remove the duplicate relationship between two checked node IDs."""
+def mark_duplicate(api: Client, node_ids: tuple[str, str]) -> None:
+    """Close the first issue as a duplicate of the second."""
     duplicate_id, canonical_id = node_ids
-    if remove:
-        _unmark_duplicate(api, duplicate_id, canonical_id)
-    else:
-        api.graphql(
-            _CLOSE,
-            {
-                "input": {
-                    "issueId": duplicate_id,
-                    "stateReason": "DUPLICATE",
-                    "duplicateIssueId": canonical_id,
-                }
-            },
-        )
+    api.graphql(
+        _CLOSE,
+        {
+            "input": {
+                "issueId": duplicate_id,
+                "stateReason": "DUPLICATE",
+                "duplicateIssueId": canonical_id,
+            }
+        },
+    )
 
 
 def write_duplicate(
@@ -119,8 +122,12 @@ def write_duplicate(
 ) -> Edge:
     """Check and set or remove a duplicate relationship through GitHub."""
     node_ids = check_duplicate(api, issue, target, remove=remove)
-    if not dry_run:
-        send_duplicate(api, node_ids, remove=remove)
+    if dry_run:
+        pass
+    elif not remove:
+        mark_duplicate(api, node_ids)
+    elif unmark_duplicate(api, node_ids):
+        reopen_duplicate(api, node_ids)
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

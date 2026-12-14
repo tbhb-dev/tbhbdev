@@ -390,6 +390,7 @@ def write_duplicate(
         issue_link_edges.check_duplicate(api, issue, target, remove=remove)
         return edge
     operation = "unlink_duplicate" if remove else "link_duplicate"
+    steps = (operation, "reopen_duplicate") if remove else (operation,)
     checked: list[tuple[str, str]] = []
 
     def validate(_pending: Sequence[str]) -> None:
@@ -401,17 +402,36 @@ def write_duplicate(
         (issue, target),
         operation,
         {"endpoint": target.issue_id},
-        (operation,),
+        steps,
         validate,
     ) as state:
         journal, receipt = state or (None, None)
-        if receipt is not None and not receipt.pending_steps:
-            return edge
-        issue_link_edges.send_duplicate(api, checked[-1], remove=remove)
-        _audit(issue, operation, caller="tbhbdev issue")
-        if journal is not None and receipt is not None:
-            journal.advance(receipt, operation, issue.issue_id)
+        closed = True
+        for step in steps if receipt is None else receipt.pending_steps:
+            try:
+                closed = _send_duplicate_step(api, checked[-1], step, closed=closed)
+            except RuntimeError:
+                if journal is not None and receipt is not None and step == steps[0]:
+                    journal.release(receipt, issue.issue_id)
+                raise
+            if step == operation:
+                _audit(issue, operation, caller="tbhbdev issue")
+            if journal is not None and receipt is not None:
+                receipt = journal.advance(receipt, step, issue.issue_id)
     return edge
+
+
+def _send_duplicate_step(
+    api: Client, node_ids: tuple[str, str], step: str, *, closed: bool
+) -> bool:
+    """Send one duplicate write and say whether the issue is still closed."""
+    if step == "link_duplicate":
+        issue_link_edges.mark_duplicate(api, node_ids)
+    elif step == "unlink_duplicate":
+        return issue_link_edges.unmark_duplicate(api, node_ids)
+    elif closed:
+        issue_link_edges.reopen_duplicate(api, node_ids)
+    return closed
 
 
 def add_to_project(  # noqa: PLR0913 -- Public plugin interface.
