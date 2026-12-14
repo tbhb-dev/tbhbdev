@@ -56,6 +56,7 @@ class FakeGitHub:
         self.issue_status: str | None = None
         self.fail_set = False
         self.stale_id: str | None = None
+        self.item_project = "PVT_work"
         self.work_title = "Work"
         self.work_options = ["Backlog", "Todo"]
 
@@ -120,7 +121,7 @@ class FakeGitHub:
         return {}
 
     def _read_status(self, _variables: Json) -> Json:
-        item = {"project": {"id": "PVT_work"}}
+        item = {"project": {"id": self.item_project}}
         return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
 
     def _add_item(self, _variables: Json) -> Json:
@@ -451,7 +452,7 @@ def test_create_refuses_a_markdown_body_with_an_empty_title(
 
 @pytest.mark.parametrize(
     "case",
-    [("id", "other", "ID")],
+    [("stale_id", "other", "ID"), ("item_project", "PVT_other", "Work project item")],
 )
 def test_create_stays_pending_when_the_read_back_differs(
     create_args: list[str],
@@ -459,8 +460,8 @@ def test_create_stays_pending_when_the_read_back_differs(
     capsys: pytest.CaptureFixture[str],
     case: tuple[str, str, str],
 ) -> None:
-    stale, value, mismatch = case
-    setattr(github, f"stale_{stale}", value)
+    attribute, value, mismatch = case
+    setattr(github, attribute, value)
     assert issue_creation.main(create_args, _PROG) == 1
     captured = capsys.readouterr()
     receipt = json.loads(captured.out)
