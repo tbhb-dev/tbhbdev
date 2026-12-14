@@ -412,6 +412,60 @@ def test_snapshot_type_filter_and_legacy_missing_type_diagnostic(
     assert len(_list_json(capsys, "--offline", "--state", "open")["issues"]) == 2
 
 
+def test_snapshot_list_matches_an_exact_alias_from_the_stored_issue_body(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = _seed(tmp_path, monkeypatch, ["Renamed", "Unrelated"])
+    store = snap.IssueSnapshotStore(db, snap.SnapshotScope("default", (_REPO,)))
+    row = store.list_rows("issue")[0]
+    body = (
+        "\n```json tbhbdev-record\n"
+        '{"version": 1, "values": {"aliases": ["old-name"]}}\n'
+        "```\n"
+    )
+    store.apply_refresh({"issue": {f"{_REPO}#1": row | {"body": body}}}, {}, 1)
+
+    matches = _list_json(capsys, "--offline", "--alias", "old-name")
+    assert [issue["title"] for issue in matches["issues"]] == ["Renamed"]
+    assert _list_json(capsys, "--offline", "--alias", "old")["issues"] == []
+
+
+def test_list_reads_a_historical_revision_after_the_snapshot_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _seed(tmp_path, monkeypatch, ["First", "Second"])
+    pin = _list_json(capsys, "--revision", "--limit", "1")
+    assert [row["title"] for row in pin["issues"]] == ["First"]
+    assert pin["next_cursor"] == 1
+
+    _seed(tmp_path, monkeypatch, ["Replaced"])
+    revision = pin["revision"]
+    page = _list_json(capsys, "--revision", revision, "--cursor", "1")
+    assert page["revision"] == revision
+    assert [row["title"] for row in page["issues"]] == ["Second"]
+    assert page["next_cursor"] is None
+
+    base = ["issue", "list", "--repo", _REPO, "--revision"]
+    assert cli.main([*base, revision]) == 0
+    assert capsys.readouterr().out.startswith(f"Revision {revision}\n")
+    missing = f"missing:{revision.partition(':')[2]}"
+    assert cli.main([*base, missing]) == 1
+    assert "unknown snapshot revision" in capsys.readouterr().err
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_READER", "another-reader")
+    assert cli.main([*base, revision]) == 1
+    assert "invalid snapshot revision for this reader" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flags", [["--fresh"], ["--cursor", "snap:abc"]])
+def test_list_rejects_incompatible_revision_flags(
+    capsys: pytest.CaptureFixture[str], flags: list[str]
+) -> None:
+    assert cli.main(["issue", "list", "--revision", *flags]) == 64
+    assert "--revision cannot be used" in capsys.readouterr().err
+
+
 def test_list_rejects_snap_cursor_with_filter_before_reading_store(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -9,8 +9,10 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
+from tbhbdev.content.issue import read_filters
 from tbhbdev.content.issue import read_queries as queries
 from tbhbdev.content.issue.read_snapshot import (
+    CURRENT_REVISION,
     SnapshotReadOps,
     issue_repository,
     run_snapshot_read,
@@ -27,8 +29,6 @@ if TYPE_CHECKING:
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _LOCAL_REFERENCE = re.compile(r"#?(?P<number>[1-9][0-9]*)")
-_FILTERS = ("state", "type", "status", "priority", "label", "run", "pr", "query")
-SECTIONS = ("body", "fields", "relations", "notes", "runs")
 _UNFETCHED = object()
 _REPO = r"[a-z0-9-]+/[a-z0-9_.-]+"
 _RUN_REF = re.compile(
@@ -57,9 +57,18 @@ def add_live_read_flags(
     add_freshness_flags(view)
     for parser in (listing, view):
         parser.add_argument("--repo", action="append", metavar="OWNER/REPO")
-        parser.add_argument("--include", action="append", choices=SECTIONS)
-    for name in _FILTERS:
-        listing.add_argument(f"--{name}", type=non_blank)
+        parser.add_argument("--include", action="append", choices=read_filters.SECTIONS)
+    for name in read_filters.FILTERS:
+        help_text = "Match an issue name or alias exactly." if name == "alias" else None
+        listing.add_argument(f"--{name}", type=non_blank, help=help_text)
+    listing.add_argument(
+        "--revision",
+        nargs="?",
+        const=CURRENT_REVISION,
+        type=non_blank,
+        metavar="REVISION",
+        help="Pin the current stored snapshot or list an earlier pinned revision.",
+    )
 
 
 def qualified_ref(source: str) -> IssueRef | None:
@@ -99,6 +108,7 @@ class _GitHubReader:
     def __init__(self) -> None:
         self.api = GitHubClient()
         self.problems: list[str] = []
+        self.incomplete_page = False
         self.issue_nodes: dict[object, Json] = {}
 
     def fetch(self, query: str, variables: Json) -> Json:
@@ -107,10 +117,14 @@ class _GitHubReader:
         except OSError, RuntimeError, ValueError, SubprocessError:
             return {}
 
+    def _page_problem(self, context: str, reason: str) -> None:
+        self.problems.append(f"{context}: {reason}")
+        self.incomplete_page = True
+
     def visible_nodes(self, batch: list[object], context: str) -> list[Json]:
         visible = [node for node in batch if isinstance(node, dict)]
-        if len(batch) != len(visible):
-            self.problems.append(f"{context}: restricted endpoint")
+        if len(visible) != len(batch):
+            self._page_problem(context, "restricted endpoint")
         return visible
 
     def pages(
@@ -133,7 +147,7 @@ class _GitHubReader:
             batch, info = _at(page, "nodes"), _at(page, "pageInfo")
             if not isinstance(batch, list) or not isinstance(info, dict):
                 reason = "missing page" if cursor else "restricted or unavailable"
-                self.problems.append(f"{context}: {reason}")
+                self._page_problem(context, reason)
                 return nodes
             nodes.extend(self.visible_nodes(cast("list[object]", batch), context))
             match info:
@@ -144,11 +158,11 @@ class _GitHubReader:
                     cursor = end
                     page = _UNFETCHED
                 case _:
-                    self.problems.append(f"{context}: missing page cursor")
+                    self._page_problem(context, "missing page cursor")
                     return nodes
         count = _at(page, "totalCount")
-        if not isinstance(count, int) or count != len(nodes):
-            self.problems.append(f"{context}: restricted endpoints or missing results")
+        if type(count) is not int or count != len(nodes):
+            self._page_problem(context, "restricted endpoints or missing results")
         return nodes
 
     def related(
@@ -276,30 +290,6 @@ class _GitHubReader:
         return rows
 
 
-def _matches(row: Json, filters: Mapping[str, str]) -> bool:
-    query = f"{row['title']}\n{row['body']}\n{_at(row, 'fields', 'Name') or ''}"
-    prs = cast("list[str]", row.get("pull_requests", []))
-    values = {
-        "state": [row["state"]],
-        "type": [row.get("type")],
-        "status": [_at(row, "fields", "Work status")],
-        "priority": [_at(row, "fields", "Priority")],
-        "label": cast("list[str]", row.get("labels", [])),
-        "run": cast("list[str]", row.get("runs", [])),
-        "pr": prs + [pr.rpartition("#")[2] for pr in prs],
-    }
-    return all(
-        value.casefold() in query.casefold()
-        if key == "query"
-        else any(
-            value.casefold() == str(candidate).casefold()
-            for candidate in values[key]
-            if candidate is not None
-        )
-        for key, value in filters.items()
-    )
-
-
 def _resolve_reference(rows: list[Json], reference: str) -> list[Json]:
     if identifier := _uuid(reference):
         return [
@@ -307,12 +297,7 @@ def _resolve_reference(rows: list[Json], reference: str) -> list[Json]:
             for row in rows
             if (row.get("id") or _uuid(_at(row, "fields", "ID"))) == identifier
         ]
-    return [
-        row
-        for row in rows
-        if reference == _at(row, "fields", "Name")
-        or reference in cast("list[str]", _at(row, "fields", "aliases") or [])
-    ]
+    return [row for row in rows if read_filters.matches_alias(row, reference)]
 
 
 def _read_github_issues(
@@ -330,12 +315,10 @@ def _read_github_issues(
             return [], reader.problems
     if reference is None or len(rows) == 1:
         detailed = (reader.details(row, sections, filters) for row in rows)
-        rows = [row for row in detailed if _matches(row, filters)]
-    keep = {"id", "address", "repo", "title", "state", "type", "revisions", "labels"}
-    keep.update(sections)
-    rows.sort(key=lambda row: (row["id"] is None, str(row["id"]), str(row["address"])))
-    rows = [{key: value for key, value in row.items() if key in keep} for row in rows]
-    return rows, reader.problems
+        rows = [row for row in detailed if read_filters.matches(row, filters)]
+    if reference is None and reader.incomplete_page:
+        return [], reader.problems
+    return read_filters.project_sections(rows, sections), reader.problems
 
 
 def run_if_requested(args: argparse.Namespace) -> int | None:
@@ -349,13 +332,19 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
         if getattr(args, "plan", None) is not None:
             msg = "--plan requires the local JSON issue store"
             raise argparse.ArgumentTypeError(msg)
+        if args.layers:
+            msg = "--layers requires the local JSON issue store"
+            raise argparse.ArgumentTypeError(msg)
         flags = vars(args)
-        return _run(args, {n: flags[n] for n in _FILTERS if flags[n] is not None})
+        return _run(
+            args, {n: flags[n] for n in read_filters.FILTERS if flags[n] is not None}
+        )
     return None
 
 
 def _selects_backend(args: argparse.Namespace) -> bool:
     flags = vars(args)
+    local_options = args.plan is not None or args.layers
     snapshot_flag = (args.offline or args.snapshot) and bool(
         os.environ.get("TBHBDEV_ISSUE_SNAPSHOT")
     )
@@ -363,9 +352,13 @@ def _selects_backend(args: argparse.Namespace) -> bool:
         args.repo
         or args.fresh
         or args.include
-        or any(flags[name] is not None for name in _FILTERS)
+        or any(
+            flags[name] is not None for name in read_filters.FILTERS if name != "alias"
+        )
+        or (args.alias is not None and not local_options)
         or isinstance(args.cursor, str)
         or snapshot_flag
+        or args.revision is not None
     )
 
 
@@ -419,6 +412,8 @@ def _emit_result(
     if args.json:
         print(json.dumps(result))
     else:
+        if "revision" in result:
+            print(f"Revision {result['revision']}")
         _print_rows(rows, sections, problems)
     return 2 if problems else 0
 
@@ -427,15 +422,19 @@ def _run(
     args: argparse.Namespace, filters: dict[str, str], ref: IssueRef | str | None = None
 ) -> int:
     cursor = getattr(args, "cursor", 0)
+    revision = getattr(args, "revision", None)
+    if revision is not None and (args.fresh or isinstance(cursor, str)):
+        msg = "--revision cannot be used with --fresh or a snapshot cursor"
+        raise argparse.ArgumentTypeError(msg)
     if args.fresh and isinstance(cursor, str):
         msg = "snapshot cursor cannot be used with --fresh"
         raise argparse.ArgumentTypeError(msg)
-    if args.offline or args.snapshot or isinstance(cursor, str):
+    if args.offline or args.snapshot or isinstance(cursor, str) or revision is not None:
         ops = SnapshotReadOps(
             validate_repo=issue_repository,
             resolve_reference=_resolve_reference,
             view_issue=_view_issue,
-            matches=_matches,
+            matches=read_filters.matches,
             emit=_emit_result,
         )
         return run_snapshot_read(args, filters, ref, ops)

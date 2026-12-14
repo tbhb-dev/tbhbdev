@@ -18,6 +18,10 @@ const (
 	github   = "github"
 	pullReq  = "pull_request"
 	maxInput = 8 << 10
+
+	planWorkflowID  = "plan/I_plan99"
+	planEventSignal = "plan_event"
+	planOpenSignal  = "plan_opened"
 )
 
 var errDenied = errors.New("denied")
@@ -325,7 +329,7 @@ func TestGitHubStartFixtures(t *testing.T) {
 		{
 			name: "plan issue opened", eventName: issuesEvent,
 			payload: issuePayload(openedAction, planIssueType, "I_plan99", 99),
-			wantID:  "plan/I_plan99", wantType: planIssueType, wantSignal: "plan_opened",
+			wantID:  planWorkflowID, wantType: planIssueType, wantSignal: planOpenSignal,
 			wantRule: "plan-open", wantNumber: "99", wantNodeID: "I_plan99",
 			wantIssueTyp: planIssueType, wantBranch: "",
 		},
@@ -407,8 +411,8 @@ func TestPlanIssueEventsSignalAndBypassIssueWorkflow(t *testing.T) {
 		}
 
 		call := temporal.calls[0]
-		if call.WorkflowID != "plan/I_plan99" || call.WorkflowType != "" ||
-			call.Signal != "plan_event" || call.Input.Rule != "plan-event" {
+		if call.WorkflowID != planWorkflowID || call.WorkflowType != "" ||
+			call.Signal != planEventSignal || call.Input.Rule != "plan-event" {
 			t.Fatalf("%s: got %+v, want signal to plan/I_plan99", delivery.Name, call)
 		}
 	}
@@ -466,5 +470,53 @@ func TestGitHubRulesDefaultNotLive(t *testing.T) {
 
 	if len(temporal.calls) != 0 {
 		t.Fatalf("expected 0 calls when rules are not live, got %+v", temporal.calls)
+	}
+}
+
+func TestPlanReplayWithIssueRouteIdle(t *testing.T) {
+	t.Parallel()
+
+	rules := GitHubRules()
+	for i := range rules {
+		rules[i].Live = rules[i].IssueType == planIssueType
+	}
+
+	opened := event(issuesEvent, issuePayload(openedAction, planIssueType, "I_plan99", 99))
+	closed := event(issuesEvent, issuePayload("closed", planIssueType, "I_plan99", 99))
+	comment := event("issue_comment", issuePayload("created", planIssueType, "I_plan99", 99))
+	ordinary := event(issuesEvent, issuePayload(openedAction, "Task", "I_task", 42))
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	parks := fakeParks{}
+	dispatcher := newDispatcher(temporal, parks, rules...)
+
+	for _, step := range []struct {
+		answer error
+		signal string
+		event  Event
+	}{
+		{nil, "", ordinary},
+		{nil, planOpenSignal, opened},
+		{nil, planEventSignal, closed},
+		{ErrNotFound, planEventSignal, comment},
+		{ErrAlreadyStarted, planOpenSignal, opened},
+		{ErrNotFound, planEventSignal, closed},
+	} {
+		temporal.err, temporal.calls = step.answer, nil
+		if decision := dispatcher.Handle(t.Context(), step.event, 1); !decision.Ack || len(parks) != 0 {
+			t.Fatalf("%s with answer %v: decision = %+v, parks = %v", step.event.Name, step.answer, decision, parks)
+		}
+
+		if step.signal == "" {
+			if len(temporal.calls) != 0 {
+				t.Fatalf("idle Issue route called Temporal: %+v", temporal.calls)
+			}
+
+			continue
+		}
+
+		if len(temporal.calls) != 1 || temporal.calls[0].WorkflowID != planWorkflowID ||
+			temporal.calls[0].Signal != step.signal {
+			t.Fatalf("calls = %+v, want %s with answer %v", temporal.calls, step.signal, step.answer)
+		}
 	}
 }
