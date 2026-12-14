@@ -13,6 +13,7 @@ components:
   channel: {in: internal/channel}
   debounce: {in: internal/debounce}
   escalations: {in: internal/escalations}
+  github: {in: internal/github}
 
 vendors:
   mcp:
@@ -28,3 +29,5 @@ deps:
   escalations:
     mayDependOn: [escalations]
     canUse: [support_files]
+  github:
+    mayDependOn: [github]

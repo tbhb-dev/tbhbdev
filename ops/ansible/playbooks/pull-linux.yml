@@ -32,6 +32,10 @@
       vars:
         agy_cli_activate: true
       when: ansible_facts.distribution == 'Ubuntu'
+    - role: codex_acp
+      when: ansible_facts.distribution == 'Ubuntu'
+    - role: claude_agent_acp
+      when: ansible_facts.distribution == 'Ubuntu'
     - role: agent_harness
       when: ansible_facts.distribution == 'Ubuntu'
 

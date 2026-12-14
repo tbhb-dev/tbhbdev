@@ -41,6 +41,11 @@ def _build_parser(prog: str) -> _Parser:
         "--section", action="append", type=_pair, default=[], metavar="NAME=TEXT"
     )
     parser.add_argument(
+        "--clear-preamble",
+        action="store_true",
+        help="Remove text preceding the first section.",
+    )
+    parser.add_argument(
         "--field", action="append", type=_pair, default=[], metavar="NAME=VALUE"
     )
     parser.add_argument("--clear-field", action="append", default=[], metavar="NAME")
@@ -60,6 +65,7 @@ def _parse(argv: list[str], prog: str) -> tuple[IssueRef, IssueEdit, bool]:
         labels=args.label,
         assignees=args.assignee,
         sections=dict(args.section) or None,
+        clear_preamble=args.clear_preamble,
         fields=dict(args.field) or None,
         clear_fields=args.clear_field,
         expected_version=args.if_version,

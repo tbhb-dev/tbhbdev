@@ -112,6 +112,7 @@ ops_py_test(
 )
 
 HOST_AND_SERVICES_TESTS = [
+    "test_acp_adapters.py",
     "test_agent_account_bazel_remote_cache.py",
     "test_agent_account_git_credentials.py",
     "test_agent_account_sweep_schedule.py",
@@ -171,6 +172,8 @@ ops_py_test(
     data = TEST_DATA + [
         "//:mise.lock",
         "//:mise.toml",
+        "//:renovate.json5",
+        "//ops/ansible:molecule/image/Dockerfile",
         "//ops/apps/nats:nats.conf.j2",
         "//ops/apps/temporal:compose.yaml",
     ],

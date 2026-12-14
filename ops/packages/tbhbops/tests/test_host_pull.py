@@ -212,7 +212,7 @@ def test_macos_plays_guard_the_invoker_before_gathering_facts() -> None:
 def test_macos_entry_playbook_limits_convergence_to_agent_and_harness() -> None:
     assert refusals(MACOS_PLAYBOOK) == []
     (play,) = yaml.safe_load(MACOS_PLAYBOOK.read_text(encoding="utf-8"))
-    expected = "agent_account agent_reconverge codex_cli cue_cli gitleaks_cli claude_code agy_cli agent_harness"
+    expected = "agent_account agent_reconverge codex_cli cue_cli gitleaks_cli claude_code agy_cli codex_acp claude_agent_acp agent_harness"
     assert role_names(play) == expected.split()
 
 
@@ -567,6 +567,8 @@ def test_linux_entry_uses_local_python_and_limits_roles_to_ubuntu() -> None:
         "gitleaks_cli",
         "claude_code",
         "agy_cli",
+        "codex_acp",
+        "claude_agent_acp",
         "agent_harness",
     ]
     assert {role["when"] for role in play["roles"]} == {

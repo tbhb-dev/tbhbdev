@@ -34,7 +34,9 @@ def _item_names(items: object, key: str) -> list[str]:
     ]
 
 
-def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
+def _patch_sections(
+    prose: str, sections: Mapping[str, str], *, clear_preamble: bool = False
+) -> str:
     lines = prose.splitlines()
     tokens = MarkdownIt("commonmark").parse(prose)
     headings = [
@@ -43,29 +45,31 @@ def _patch_sections(prose: str, sections: Mapping[str, str]) -> str:
         if (token.type, token.markup, token.level) == ("heading_open", "##", 0)
     ]
     headings.append((len(lines), ""))
+    if not sections and headings[0][0] == 0:
+        return prose
     by_key = {
         name.strip().casefold(): (name.strip(), text) for name, text in sections.items()
     }
     matched: set[str] = set()
     for (start, key), (end, _) in reversed(list(pairwise(headings))):
-        if key in by_key:
-            matched.add(key)
-            text = by_key[key][1].strip("\r\n")
-            if not text.strip():
-                del lines[start:end]
-            else:
-                lines[start + 1 : end] = [
-                    "",
-                    text,
-                    *([""] if end < len(lines) else []),
-                ]
+        if key not in by_key:
+            continue
+        matched.add(key)
+        text = by_key[key][1].strip("\r\n")
+        if not text.strip():
+            del lines[start:end]
+            continue
+        lines[start + 1 : end] = ["", text, ""]
+    if clear_preamble:
+        del lines[: headings[0][0]]
     blocks = ["\n".join(lines).rstrip("\r\n")]
     blocks.extend(
         f"## {name}\n\n{text.strip()}"
         for key, (name, text) in by_key.items()
         if key not in matched and text.strip()
     )
-    return "\n\n".join(filter(None, blocks)) + "\n"
+    body = "\n\n".join(filter(None, blocks))
+    return f"{body}\n" if body else ""
 
 
 def _issue_type(issue: Mapping[str, object]) -> str | None:
@@ -112,6 +116,7 @@ class IssueEdit:
     labels: Sequence[str] | None = None
     assignees: Sequence[str] | None = None
     sections: Mapping[str, str] | None = None
+    clear_preamble: bool = False
     fields: Mapping[str, object] | None = None
     clear_fields: Sequence[str] = ()
     expected_version: int | None = None
@@ -123,11 +128,21 @@ def _edited_body(raw_body: str, patch: IssueEdit) -> str:
     record.update(patch.fields or {})
     for key in patch.clear_fields:
         record.pop(key, None)
-    if not (patch.sections or patch.fields or record != (existing or {})):
+    record_changed = bool(patch.fields) or record != (existing or {})
+    new_prose = (
+        _patch_sections(
+            prose, patch.sections or {}, clear_preamble=patch.clear_preamble
+        )
+        if patch.sections or patch.clear_preamble
+        else prose
+    )
+    if not record_changed and new_prose == prose:
         return raw_body
-    if patch.sections:
-        prose = _patch_sections(prose, patch.sections)
-    return render_issue_body(prose, record) if existing is not None or record else prose
+    return (
+        render_issue_body(new_prose, record)
+        if existing is not None or record
+        else new_prose
+    )
 
 
 def _build_edit_payload(current: Json, patch: IssueEdit) -> tuple[Json, str, str]:
