@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
-from tbhbdev.content.issue_client import SubprocessError
+from tbhbdev.content.issue_client import SubprocessError, rejected
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
@@ -133,8 +133,10 @@ def _send_step(
             return unmark_duplicate(api, node_ids)
         elif closed:
             reopen_duplicate(api, node_ids)
-    except RuntimeError, SubprocessError:
-        if release is not None:
+    except (RuntimeError, SubprocessError) as exc:
+        # A lost reply may hide a write GitHub applied, so only a rejection
+        # drops the reservation and with it the pending reopen.
+        if release is not None and rejected(exc):
             release()
         raise
     return closed

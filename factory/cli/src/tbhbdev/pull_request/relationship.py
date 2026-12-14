@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue import journal
+from tbhbdev.content.issue_client import rejected
 from tbhbdev.pull_request import repository as pr_repository
 
 if TYPE_CHECKING:
@@ -98,11 +99,16 @@ def write_edge(
                 )
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
+        receipt = ledger.receipt(request_id) if ledger and request_id else None
+        if ledger and receipt and rejected(exc):
+            ledger.release(receipt, first_ref.issue_id)
         if batch_id:
             print(f"request ID {batch_id}", file=sys.stderr)
         return exc.returncode
     except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)
+        if batch_id and batch_id != request_id:
+            print(f"request ID {batch_id}", file=sys.stderr)
         return 1
     receipt = ledger.receipt(request_id) if ledger and request_id else None
     _print_result(args, (edge, result), receipt)
