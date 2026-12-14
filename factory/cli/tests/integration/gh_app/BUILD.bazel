@@ -127,3 +127,21 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_issue_budget",
+    srcs = ["test_issue_budget.py"],
+    data = ["//factory/cli/src/tbhbdev:module_entrypoint"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/testing:files",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
