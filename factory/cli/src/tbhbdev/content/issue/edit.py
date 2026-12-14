@@ -197,7 +197,9 @@ def _validate_edit(
             api, f"{ref.owner}/{ref.repo}", payload, prose_edited=bool(patch.sections)
         )
     if "set_org_fields" in pending:
-        return org_fields.preview_org_fields(ref, fields, client=api)
+        return org_fields.preview_org_fields(
+            ref, fields, client=api, issue_type=patch.issue_type
+        )
     return None
 
 

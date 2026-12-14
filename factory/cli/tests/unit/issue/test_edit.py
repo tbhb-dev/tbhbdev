@@ -1,6 +1,7 @@
 import copy
 import json
 import uuid
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -17,7 +18,6 @@ lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from types import SimpleNamespace
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -128,6 +128,8 @@ class _EditClient:
         assert (method, payload is not None) == ("PATCH", True)
         self.patched, cur = True, self.issues[path]
         cur.update(payload)
+        if isinstance(new_type := payload.get("type"), str):
+            cur["type"] = {"name": new_type}
         if isinstance(ver := cur.get("version"), int):
             cur["version"] = ver + 1
         return copy.deepcopy(cur)
@@ -267,3 +269,31 @@ def test_edit_issue_rejects_workflow_fields(
             with pytest.raises(Refused, match="cannot set workflow field"):
                 edit_issue(ref, patch, client=client, dry_run=dry_mode)
             assert (client.patched, client.mutations) == (False, [])
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_edit_issue_retype_validates_org_fields_against_new_type(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TBHBDEV_JOURNAL_DIR", str(tmp_path / "journal"))
+    monkeypatch.setattr(
+        "tbhbdev.content.issue.edit.lint",
+        lambda *_a, **_k: SimpleNamespace(refusals=()),
+    )
+    ref = IssueRef("example", "demo", 7)
+    incident = {**_defect(), "type": {"name": "Incident"}}
+    client = _EditClient({ref.path: copy.deepcopy(incident)})
+    to_defect = IssueEdit(issue_type="Defect", fields={"Work type": "Planned"})
+    dry = edit_issue(ref, to_defect, client=client, dry_run=True)
+    assert (dry["changed_keys"], client.patched) == (["org_fields", "type"], False)
+    res = edit_issue(ref, to_defect, client=client)
+    assert (res["changed_keys"], client.patched) == (["org_fields", "type"], True)
+    assert client.issues[ref.path]["type"] == {"name": "Defect"}
+    assert client.mutations == [_mut("ISSUE_7", ("F_WORK", "O_PLANNED"))]
+
+    defect_client = _EditClient({ref.path: _defect()})
+    to_incident = IssueEdit(issue_type="Incident", fields={"Work type": "Planned"})
+    for dry_mode in (True, False):
+        with pytest.raises(Refused, match="Incident"):
+            edit_issue(ref, to_incident, client=defect_client, dry_run=dry_mode)
+        assert (defect_client.patched, defect_client.mutations) == (False, [])
