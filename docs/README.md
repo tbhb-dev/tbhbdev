@@ -11,6 +11,22 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Decision records](decisions/index.md). Choices and their consequences.
 - [Models](models/README.md) — Formal and semi-formal system models.
 
+### Architecture
+
+- [Agent capacity](architecture/agent-capacity/index.md) — Arc42 pages for agent capacity.
+- [API](architecture/api/index.md) — Arc42 pages for the factory API service.
+- [Command-line tool](architecture/cli/index.md) — Arc42 pages for `tbhbdev-next`, the Go command-line tool.
+- [Events](architecture/events/README.md) — Arc42 pages for the events service.
+- [Factory](architecture/factory/01-introduction-and-goals.md) — Introduction and goals of the factory architecture.
+- [Metrics](architecture/metrics/README.md) — Arc42 pages for the GitHub metrics service.
+- [Web](architecture/web/index.md) — Arc42 pages for the web application.
+- [Workflows](architecture/workflows/README.md) — Arc42 pages for the workflow engine.
+
+### Designs
+
+- [Break-glass deploy](designs/break-glass-deploy.md) — Releasing a fix when the normal PR workflow is blocked.
+- [Factory database schema](designs/factory-database-schema.md) — Tables of the factory database.
+
 ### Practices
 
 - [Command-line UX for agents](standards/ux-cli-agent.md) — Rules for command output and repeatable writes.
