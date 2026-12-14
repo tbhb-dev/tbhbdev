@@ -838,7 +838,9 @@ def _skip_run(
     return paths
 
 
-@pytest.mark.parametrize("kind", ["Incident", "Problem", "Request", "Decision", None])
+@pytest.mark.parametrize(
+    "kind", ["Incident", "Problem", "Request", "Decision", "Plan", None]
+)
 def test_skip_other_types_leaves_other_issue_types_alone(
     kind: str | None,
     monkeypatch: pytest.MonkeyPatch,
@@ -848,7 +850,10 @@ def test_skip_other_types_leaves_other_issue_types_alone(
     check = Mock(side_effect=AssertionError("must not check"))
     monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
-    code = issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev")
+    code = issue.main(
+        ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"],
+        "tbhbdev",
+    )
 
     assert code == 0
     assert paths == ["/repos/o/r/issues/1"]

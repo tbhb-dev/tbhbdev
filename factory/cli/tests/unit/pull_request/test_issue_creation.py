@@ -11,8 +11,12 @@ lazy from pathlib import Path
 import pytest
 lazy from pytest_mock import MockerFixture, MockType
 
+from tbhbdev import issue_check
+from tbhbdev.content.issue import read, read_snapshot
+from tbhbdev.issue import command as issue
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support.gh_command import GHCommandError
+from tbhbdev.testing.fakes import snapshot_graphql as snapshot_fake
 lazy from tbhbdev.content.issue_client import IssueRef
 lazy from tbhbdev.support.json import Json
 
@@ -647,6 +651,95 @@ def test_create_dry_run_checks_a_markdown_plan_draft(
     assert issue_creation.main(args, _PROG) == 0
     lint.assert_called_once_with("# Sequence the rollout\n", "plan")
     assert "POST /issues" not in github.calls
+
+
+def test_plan_create_check_read_and_replay_while_refresh_is_idle(
+    create_args: list[str],
+    github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
+) -> None:
+    draft = Path(create_args[create_args.index("--body-file") + 1])
+    monkeypatch.setenv(
+        "TBHBDEV_ISSUE_SNAPSHOT", str(draft.with_name("snapshot.sqlite3"))
+    )
+    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "https://events.example")
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "default")
+    store = read_snapshot.snapshot_store([_REPO])
+    store.bootstrap(
+        snapshot_fake.SnapClient(lambda _q, _v: snapshot_fake.snap_repo([]))
+    )
+    draft.write_text(
+        "## Outcome\n\nReaders receive reports on time.\n\n"
+        "## Verification\n\n- Check the delivery timestamp.\n",
+        encoding="utf-8",
+    )
+    args = [arg.replace("--type=Chore", "--type=Plan") for arg in create_args]
+    assert issue.main(["create", *args, "--label=area:reports"], "tbhbdev") == 0
+    ref = f"{_REPO}#7"
+    assert _receipt(capsys)["issue_id"] == ref
+    mocker.patch.object(issue_check, "GitHubClient", autospec=True, return_value=github)
+    assert issue.main(["check", ref, "--json"], "tbhbdev") == 0
+    assert _receipt(capsys)["outcome"] == "pass"
+
+    page = {"totalCount": 0, "nodes": [], "pageInfo": {"hasNextPage": False}}
+    node = {
+        "id": github.issue["node_id"],
+        "number": 7,
+        "title": github.issue["title"],
+        "body": github.issue["body"],
+        "state": "OPEN",
+        "issueType": github.issue["type"],
+        "updatedAt": "2026-12-06T12:00:00Z",
+        "issueFieldValues": page
+        | {
+            "totalCount": 1,
+            "nodes": [{"field": {"name": "ID"}, "text": github.values["ID"]}],
+        },
+        "labels": page,
+    }
+    reader = mocker.patch.object(read, "GitHubClient", autospec=True).return_value
+    reader.graphql.side_effect = [
+        {"data": {"repository": {"page": page | {"totalCount": 1, "nodes": [node]}}}},
+        {"data": {"repository": {"issue": node}}},
+        {"data": {"node": {"page": node["issueFieldValues"]}}},
+        {"data": {"node": {"page": page}}},
+    ]
+    assert (
+        issue.main(["list", "--repo", _REPO, "--type", "Plan", "--json"], "tbhbdev")
+        == 0
+    )
+    assert [
+        row["address"] for row in cast("list[Json]", _receipt(capsys)["issues"])
+    ] == [ref]
+    assert issue.main(["view", ref, "--json"], "tbhbdev") == 0
+    assert cast("Json", _receipt(capsys)["issue"])["type"] == "Plan"
+
+    deliveries: list[Json] = [
+        {
+            "delivery_id": str(seq),
+            "payload": {
+                "action": action,
+                "issue": github.issue,
+                "repository": {"full_name": _REPO},
+            },
+        }
+        for seq, action in enumerate(("opened", "edited", "closed"), 1)
+    ]
+    gateway = mocker.patch.object(read_snapshot, "read_gateway_page", autospec=True)
+    pages: list[tuple[Json, list[Json], int]] = [
+        ({}, deliveries, 3),
+        ({}, [], 3),
+        ({}, deliveries, 3),
+    ]
+    gateway.side_effect = pages
+    fetch = mocker.patch.object(read_snapshot, "fetch_issue", autospec=True)
+    for _ in range(2):
+        assert issue.main(["refresh", "--repo", _REPO], "tbhbdev") == 0
+        assert _receipt(capsys) == {"cursor": 3}
+    fetch.assert_not_called()
+    assert store.list_rows("issue") == []
 
 
 def test_create_dry_run_warns_for_a_markdown_decision_without_a_schema(

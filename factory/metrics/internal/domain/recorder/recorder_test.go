@@ -694,6 +694,7 @@ func TestRecordIssueCycleTimeSkipsIssuesBeforeTheEpoch(t *testing.T) {
 	const (
 		closedAt = "2026-12-21T10:00:00Z"
 		earlier  = "2026-12-12T10:00:00Z"
+		taskType = "Task"
 	)
 
 	epoch := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
@@ -701,18 +702,20 @@ func TestRecordIssueCycleTimeSkipsIssuesBeforeTheEpoch(t *testing.T) {
 	for _, test := range []struct {
 		epoch                     time.Time
 		name, createdAt, closedAt string
+		issueType                 string
 		want                      uint64
 	}{
-		{epoch, "created before the epoch", earlier, closedAt, 0},
-		{epoch, "created after the epoch", "2026-12-20T10:00:00Z", closedAt, 1},
-		{epoch, "created at the epoch", "2026-12-20T00:00:00Z", closedAt, 1},
-		{time.Time{}, "no epoch set", earlier, closedAt, 1},
-		{time.Time{}, "closed before created", closedAt, earlier, 0},
+		{epoch, "created before the epoch", earlier, closedAt, taskType, 0},
+		{epoch, "created after the epoch", "2026-12-20T10:00:00Z", closedAt, taskType, 1},
+		{epoch, "created at the epoch", "2026-12-20T00:00:00Z", closedAt, taskType, 1},
+		{time.Time{}, "no epoch set", earlier, closedAt, "", 1},
+		{time.Time{}, "closed before created", closedAt, earlier, taskType, 0},
+		{time.Time{}, "staged Plan issue", earlier, closedAt, "Plan", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			reader := recordIssueClose(t, test.epoch, test.createdAt, test.closedAt)
+			reader := recordIssueClose(t, test.epoch, test.createdAt, test.closedAt, test.issueType)
 
 			if got := issueCycleCount(t, reader); got != test.want {
 				t.Fatalf("issue cycle times recorded = %d, want %d", got, test.want)
@@ -722,7 +725,7 @@ func TestRecordIssueCycleTimeSkipsIssuesBeforeTheEpoch(t *testing.T) {
 }
 
 // recordIssueClose delivers the same issue close twice, which must count once.
-func recordIssueClose(t *testing.T, epoch time.Time, createdAt, closedAt string) *sdkmetric.ManualReader {
+func recordIssueClose(t *testing.T, epoch time.Time, createdAt, closedAt, issueType string) *sdkmetric.ManualReader {
 	t.Helper()
 
 	reader := sdkmetric.NewManualReader()
@@ -742,6 +745,7 @@ func recordIssueClose(t *testing.T, epoch time.Time, createdAt, closedAt string)
 			"node_id":    "I_1",
 			"created_at": createdAt,
 			"closed_at":  closedAt,
+			"type":       map[string]string{"name": issueType},
 		},
 	})
 	if err != nil {

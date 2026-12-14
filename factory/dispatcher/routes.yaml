@@ -42,6 +42,7 @@ rules:
     workflow_type: Plan
     workflow_id: "plan/{{.issue.node_id}}"
     signal: plan_opened
+    reject_duplicate: true
     live: false
 
   - name: plan-event
