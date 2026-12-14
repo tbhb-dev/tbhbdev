@@ -182,10 +182,9 @@ def _receipt(capsys: pytest.CaptureFixture[str]) -> Json:
 
 @pytest.fixture
 def feature_args(
-    create_args: list[str],
-    github: FakeGitHub,  # noqa: ARG001 - patches the client before the create runs
-    tmp_path: Path,
+    create_args: list[str], github: FakeGitHub, tmp_path: Path
 ) -> list[str]:
+    del github
     (tmp_path / "body.md").write_text(
         "criteria:\n- Reports reach readers\n- Readers can check delivery times\n"
         "verification:\n- Check the delivery timestamp\n",
@@ -850,13 +849,12 @@ def test_private_repository_create_files_the_issue_and_reads_work_status_back(
     assert receipt["status"] == "completed"
     assert receipt["issue_id"] == "tbhb-dev/work-private#7"
     assert github.calls[0] == "GET "
-    assert github.work_status == "Todo"
+    assert github.work_status == github.issue_status == "Todo"
     assert github.values.pop("ID") == receipt["request_id"]
     assert github.values == {
         "Readiness": "Ready",
         "Priority": "Low",
     }
-    assert github.issue_status == "Todo"
     assert github.apps == ["issues"]
 
 
