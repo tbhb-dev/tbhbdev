@@ -59,10 +59,10 @@ def branch_trailers(base: str) -> list[tuple[str, str]]:
     The range is BASE..HEAD, which starts at the merge base. The PR targets the
     remote branch, so refs/remotes/origin/BASE is the base when it exists, else
     refs/heads/BASE. A stacked branch also carries main commits merged into it,
-    so the range excludes main and skips merge commits: only commits the branch
-    itself wrote count. Full ref names keep a tag named origin/BASE out. Git runs
-    in the current directory, because the branch belongs to the repository the
-    script is run from.
+    so the range excludes main: only commits the branch itself wrote count. Full
+    ref names keep a tag named origin/BASE out. Git runs in the current
+    directory, because the branch belongs to the repository the script is run
+    from.
     """
     ref = _base_ref(base)
     main = _base_ref("main")
@@ -72,7 +72,6 @@ def branch_trailers(base: str) -> list[tuple[str, str]]:
     code, out = pr_tools.git(
         "log",
         "--reverse",
-        "--no-merges",
         "--format=%x1e%(trailers:only,unfold)",
         *span,
     )

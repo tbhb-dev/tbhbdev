@@ -113,22 +113,22 @@ def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
     answer: bool = False,
     reason: bool = False,
     end_fields: bool = False,
+    terminal: bool = False,
     timeout: float = 30,
 ) -> Reading:
     name, owner = target
-    text = shell(
-        settings,
-        host,
-        remote_run.read(
+    script = (
+        remote_run.terminal(name, settings.sockets_dir)
+        if terminal
+        else remote_run.read(
             name,
             settings.sockets_dir,
             answer=answer,
             reason=reason,
             end_fields=end_fields,
-        ),
-        Stdin(owner),
-        timeout=timeout,
+        )
     )
+    text = shell(settings, host, script, Stdin(owner), timeout=timeout)
     phase, rc, launched, session, tail = text.split("\n", 4)
     phase = bytes.fromhex(phase).decode(errors="replace").removesuffix("\n")
     if re.fullmatch(r"[a-z-]{1,32}", phase) is None:
