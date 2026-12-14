@@ -1,154 +1,166 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for the receipts that issue relationship writes return."""
+"""Relationship retries through gh and a durable issue journal."""
 
+import argparse
 import json
 import subprocess
-from dataclasses import dataclass, field
-from typing import cast
-lazy from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-lazy from pytest_mock import MockerFixture
 
-from tbhbdev.content import issues as cw
+from tbhbdev import issue_link
 from tbhbdev.content.issue.journal import IssueJournal
-from tbhbdev.pull_request import close
-lazy from tbhbdev.support.json import Json
+from tbhbdev.pull_request import relationship
 
-DOWN = subprocess.CalledProcessError(4, "gh", stderr="down\n")
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+    from pathlib import Path
 
+    from pytest_mock import MockerFixture
 
-@dataclass
-class Boundary:
-    """A GitHub boundary that answers relationship reads and records writes."""
-
-    failing: dict[str, Exception] = field(default_factory=dict)
-    writes: list[tuple[str, str]] = field(default_factory=list)
-
-    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
-        del payload
-        if path.startswith("/repos/example/") and path.count("/") == 3:
-            return {"visibility": "private", "full_name": path.removeprefix("/repos/")}
-        if method != "GET":
-            self.writes.append((method, path))
-            if method in self.failing:
-                raise self.failing[method]
-        if path.endswith("per_page=100"):
-            return cast("Json", cast("object", []))
-        number = int(path.rsplit("/", 1)[-1]) if path[-1].isdigit() else 0
-        return {
-            "number": number,
-            "id": 100 + number,
-            "node_id": f"N{number}",
-            "url": f"https://api.github.com{path}",
-        }
+ISSUE = "/repos/example/demo/issues/7"
+TARGET = "/repos/example/demo/issues/9"
+BLOCKERS = f"{ISSUE}/dependencies/blocked_by"
+CHILDREN = f"{ISSUE}/sub_issues"
+DOWN = (4, "unexpected response", "lost reply")
+MISSING = (1, None, "gh: Not Found (HTTP 404)")
+UNBLOCK = ["unblock", "example/demo#7", "--by", "example/demo#9"]
+UNLINK = ["unlink-sub", "example/demo#7", "example/demo#9"]
+type Reply = tuple[str, object]
 
 
 @pytest.fixture
-def boundary(
-    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> Boundary:
+def github(
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> Iterator[Callable[..., None]]:
+    replies: list[Reply] = []
+
+    def gh(argv: list[str], **_kwargs: str) -> subprocess.CompletedProcess[str]:
+        route, answer = replies.pop(0)
+        assert route == " ".join(argv[3:5])
+        status, body, error = answer if isinstance(answer, tuple) else (0, answer, "")
+        return subprocess.CompletedProcess(
+            argv,
+            status,
+            "" if body is None else json.dumps(body),
+            f"{error}\n" if error else "",
+        )
+
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=gh)
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    client = Boundary()
-    mocker.patch.object(cw, "GitHubClient", autospec=True, return_value=client)
-    mocker.patch.object(cw.secret_scan, "scan", autospec=True)
-    return client
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GH_TOKEN", "test-token")
+
+    def queue(*answers: Reply) -> None:
+        replies.extend(answers)
+
+    yield queue
+    assert replies == []
 
 
-def run(argv: list[str]) -> int:
-    return close.main(argv, prog="tbhbdev issue")
-
-
-def test_issue_relationship_resumes_with_a_durable_receipt(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    boundary.failing = {"POST": DOWN}
-    argv = ["issue", "link-sub", "example/demo#7", "example/other#9"]
-    argv += ["--request-id", "retry"]
-    assert run(argv) == 4
-    assert capsys.readouterr().err == "down\nrequest ID retry\n"
-    pending = IssueJournal().receipt("retry")
-    assert pending is not None
-    assert pending.completed_steps == ("resolve_endpoint",)
-    assert pending.pending_steps == ("link_sub_issue",)
-
-    boundary.failing = {}
-    assert run(argv) == 0
-    receipt = json.loads(capsys.readouterr().out)["receipt"]
-    assert receipt["opaque_marker"] == pending.opaque_marker
-    assert (receipt["completed_steps"], receipt["pending_steps"]) == (
-        ["resolve_endpoint", "link_sub_issue"],
-        [],
+def run(argv: list[str], request_id: str = "retry") -> int:
+    parser = argparse.ArgumentParser()
+    verbs = parser.add_subparsers(dest="verb", required=True)
+    issue_link.add_arguments(verbs.add_parser, str)
+    return relationship.write_relationship(
+        parser.parse_args([*argv, "--request-id", request_id])
     )
-    writes = len(boundary.writes)
-    assert run(argv) == 0
-    assert json.loads(capsys.readouterr().out)["receipt"] == receipt
-    assert len(boundary.writes) == writes
-
-
-def test_multi_blocker_failure_reports_the_batch_request_id(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    boundary.failing = {"POST": DOWN}
-    argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
-    argv += ["--blocked-by", "example/other#10", "--request-id", "batch"]
-    assert run(argv) == 4
-    assert capsys.readouterr().err.endswith("request ID batch\n")
 
 
 @pytest.mark.parametrize(
-    "arguments",
-    [
-        ["link", "example/demo#7", "--duplicate-of", "example/other#9"],
-        ["link", "example/demo#7", "--duplicate-of", "example/other#9", "--remove"],
-        ["unlink-sub", "example/demo#7", "example/other#9"],
-        ["link", "example/other#9", "--parent", "example/demo#7", "--remove"],
-        ["unblock", "example/demo#7", "--by", "example/other#9"],
-        ["link", "example/demo#7", "--blocked-by", "example/other#9", "--remove"],
-    ],
+    ("argv", "delete", "listing"),
+    [(UNBLOCK, f"{BLOCKERS}/109", BLOCKERS), (UNLINK, f"{ISSUE}/sub_issue", CHILDREN)],
 )
-def test_removal_or_duplicate_link_refuses_a_request_id(
-    arguments: list[str], boundary: Boundary, capsys: pytest.CaptureFixture[str]
+def test_removal_retry_checks_github_and_keeps_the_receipt(
+    argv: list[str],
+    delete: str,
+    listing: str,
+    github: Callable[..., None],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert run(["issue", *arguments, "--request-id", "retry"]) == 1
-    assert capsys.readouterr().err == (
-        "--request-id does not apply to a removal or duplicate link yet; "
-        "see the removal-receipts slice of tbhb-dev/tbhbdev#3154\n"
-    )
-    assert boundary.writes == []
+    target = (f"GET {TARGET}", {"id": 109})
+    delete = f"DELETE {delete}"
+    listing = f"GET {listing}?per_page=100"
+    first_page = f"{listing}&page=1"
+    github(target, (delete, DOWN))
+    assert run(argv) == 4
+    assert capsys.readouterr().err.endswith("request ID retry\n")
+    pending = IssueJournal().receipt("retry")
+    assert pending is not None
 
+    assert run([*argv[:-1], "example/demo#8"]) == 1
+    assert IssueJournal().receipt("retry") == pending
+    wrong_id = (f"GET {TARGET}", {"id": 110})
+    invalid = (first_page, False)
+    present = (first_page, [{"id": 109}])
+    for reads in [(wrong_id,), (target, invalid), (target, present)]:
+        github((delete, MISSING), *reads)
+        assert run(argv) == 1
+        assert capsys.readouterr().err.endswith("request ID retry\n")
+        assert IssueJournal().receipt("retry") == pending
 
-def test_multi_blocker_refusal_reports_the_batch_request_id(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    boundary.failing = {"POST": cw.Refused("no App token")}
-    argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
-    argv += ["--blocked-by", "example/other#10", "--request-id", "batch"]
-    assert run(argv) == 1
-    assert capsys.readouterr().err == "no App token\nrequest ID batch\n"
-
-
-def test_single_blocker_refusal_frees_the_issue_for_a_corrected_link(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    boundary.failing = {"POST": cw.Refused("no App token")}
-    argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
-    assert run([*argv, "--request-id", "single"]) == 1
-    assert capsys.readouterr().err == "no App token\n"
-    assert IssueJournal().receipt("single") is None
-
-    boundary.failing = {}
-    argv[-1] = "example/other#8"
+    full_page = [{"id": number} for number in range(100)]
+    last_page: Reply = (f"{listing}&page=2", [])
+    github((delete, MISSING), target, (first_page, full_page), last_page)
     assert run(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["receipt"]["opaque_marker"] == pending.opaque_marker
+    assert result["receipt"]["status"] == "completed"
+    assert run(argv) == 0
+    assert json.loads(capsys.readouterr().out) == result
+
+    github(target, (delete, None))
+    assert run(argv, "later") == 0
 
 
-def test_single_blocker_client_rejection_frees_the_issue_for_a_corrected_link(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("app_refusal", [False, True])
+def test_rejected_removal_releases_the_issue(
+    app_refusal: bool,
+    github: Callable[..., None],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    boundary.failing = {"POST": RuntimeError("GitHub refused the write")}
-    argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
-    assert run([*argv, "--request-id", "single"]) == 1
-    assert capsys.readouterr().err == "GitHub refused the write\n"
-    assert IssueJournal().receipt("single") is None
+    target = (f"GET {TARGET}", {"id": 109})
+    if app_refusal:
+        monkeypatch.setenv("GITHUB_ACTIONS", "false")
+        github(target)
+    else:
+        github(target, (f"DELETE {ISSUE}/sub_issue", MISSING))
+    assert run(UNLINK) == 1
+    err = capsys.readouterr().err
+    assert ("config cannot" if app_refusal else "HTTP 404") in err
+    assert err.endswith("request ID retry\n")
+    assert IssueJournal().receipt("retry") is None
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    github(
+        ("GET /repos/example/demo/issues/8", {"id": 108}),
+        (f"DELETE {ISSUE}/sub_issue", None),
+    )
+    assert run([*UNLINK[:-1], "example/demo#8"], "corrected") == 0
+
+
+def test_multi_blocker_failure_reports_the_batch_request_id(
+    github: Callable[..., None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github((f"GET {TARGET}", {"id": 109}), (f"DELETE {BLOCKERS}/109", DOWN))
+    argv = ["link", "example/demo#7", "--remove", "--blocked-by", "example/demo#9"]
+    assert run([*argv, "--blocked-by", "example/demo#10"], "batch") == 4
+    assert capsys.readouterr().err.endswith("request ID batch\n")
+
+
+@pytest.mark.parametrize("flags", [[], ["--remove"]])
+def test_duplicate_relationship_still_refuses_a_request_id(
+    flags: list[str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert (
+        run(["link", "example/demo#7", "--duplicate-of", "example/demo#9", *flags]) == 1
+    )
+    assert "duplicate links do not yet support --request-id" in capsys.readouterr().err

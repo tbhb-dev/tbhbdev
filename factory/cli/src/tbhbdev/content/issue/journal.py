@@ -13,6 +13,7 @@ from subprocess import CalledProcessError  # nosec B404
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import userconfig
+from tbhbdev.content.issue_client import rejected
 from tbhbdev.content.model import Refused
 from tbhbdev.support import locks
 
@@ -72,6 +73,7 @@ class _ActiveRequest:
     request_id: str
     expected_revision: int | None = None
     origin: str | None = None
+    release_rejected: bool = False
 
 
 current_request: ContextVar[_ActiveRequest | None] = ContextVar(
@@ -145,10 +147,13 @@ class IssueJournal:
         *,
         expected_revision: int | None = None,
         origin: str | None = None,
+        release_rejected: bool = False,
     ) -> Generator[None]:
         """Bind a request ID and expected revision for writes in this scope."""
         token = current_request.set(
-            _ActiveRequest(self, request_id, expected_revision, origin)
+            _ActiveRequest(
+                self, request_id, expected_revision, origin, release_rejected
+            )
         )
         try:
             yield
@@ -311,51 +316,20 @@ def write_request(
     journal = active.journal
     issue_ids = sorted(endpoint.issue_id for endpoint in refs)
     with journal.lock_ids([f"request:{active.request_id}", *issue_ids]):
+        existing = journal.receipt(active.request_id)
         with journal.reservation(digest, steps, ref.issue_id) as receipt:
-            if receipt.pending_steps or journal.receipt(active.request_id) is None:
+            if receipt.pending_steps or existing is None:
                 validate(receipt.pending_steps)
-        yield journal, receipt
-
-
-def write_relationship(
-    refs: tuple[IssueRef, IssueRef],
-    route: tuple[str, str, str, str],
-    ops: tuple[Client, str, Callable[..., None]],
-    resolve: Callable[[Client, tuple[IssueRef, IssueRef], str], int],
-    *,
-    dry_run: bool,
-) -> Json | None:
-    """Resolve an endpoint and send the pending relationship mutation."""
-    ref, other = refs
-    api, caller, audit = ops
-    operation, method, suffix, field = route
-    steps = ("resolve_endpoint", operation)
-    resolved: dict[str, int] = {}
-
-    def validate(pending: Sequence[str]) -> None:
-        if steps[0] in pending:
-            resolved["github_id"] = resolve(api, refs, operation)
-
-    if dry_run:
-        validate(steps)
-        return {field: resolved["github_id"]}
-    with write_request(
-        refs, operation, {"endpoint": other.issue_id}, steps, validate
-    ) as state:
-        journal, receipt = state or (None, None)
-        if receipt is not None and not receipt.pending_steps:
-            return None
-        if journal is not None and receipt is not None and resolved:
-            receipt = journal.advance(receipt, steps[0], ref.issue_id, data=resolved)
-        github_id = (receipt.data if receipt is not None else resolved)["github_id"]
-        if operation == "unlink_dependency":
-            api.rest(method, f"{ref.path}{suffix}/{github_id}")
-        else:
-            api.rest(method, f"{ref.path}{suffix}", {field: github_id})
-        audit(ref, operation, caller=caller)
-        if journal is not None and receipt is not None:
-            journal.advance(receipt, operation, ref.issue_id)
-    return None
+        try:
+            yield journal, receipt
+        except (CalledProcessError, Refused) as exc:
+            if (
+                active.release_rejected
+                and existing is None
+                and (isinstance(exc, Refused) or rejected(exc))
+            ):
+                journal.release(receipt, ref.issue_id)
+            raise
 
 
 def apply_text_writes(
