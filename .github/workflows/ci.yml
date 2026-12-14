@@ -496,13 +496,30 @@ jobs:
         env:
           TBHBDEV_LIVE_ISSUES_BOT: ${{ secrets.TBHBDEV_LIVE_ISSUES_BOT }}
           TBHBDEV_LIVE_REQUESTS_BOT: ${{ secrets.TBHBDEV_LIVE_REQUESTS_BOT }}
-          GH_TOKEN: ${{ secrets.TBHBDEV_LIVE_GITHUB_READ_TOKEN }}
+          # The Issues App token reads the private repository and the Work
+          # project through its organization_projects write grant, so no
+          # personal token is stored.
+          GH_TOKEN: ${{ steps.live-issues.outputs.token }}
           TBHBDEV_LIVE_ISSUES_WRITE_TOKEN: ${{ steps.live-issues.outputs.token }}
           TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN: ${{ steps.live-requests.outputs.token }}
           XDG_DATA_HOME: ${{ runner.temp }}/live-issues-data
           ISSUE_CHECKS_SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
         run: |
           target=//factory/cli/tests/integration/pull_request:test_issue_creation_live
+          # The suite skips when a setting is empty, and Bazel counts a skip as
+          # a pass. This step is selected to run live, so fail on a missing
+          # setting by its name, and never print a value.
+          missing=0
+          for name in GH_TOKEN TBHBDEV_LIVE_ISSUES_BOT TBHBDEV_LIVE_REQUESTS_BOT \
+            TBHBDEV_LIVE_ISSUES_WRITE_TOKEN TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN; do
+            if [[ -z ${!name} ]]; then
+              echo "::error::The live private-issue setting $name is empty."
+              missing=1
+            fi
+          done
+          if ((missing)); then
+            exit 1
+          fi
           umask 077
           config="${HOME}/.config/gitleaks/private.toml"
           mkdir -p -- "${config%/*}"
@@ -521,7 +538,9 @@ jobs:
           # Inherit each value from this step's environment, so no secret is on
           # a command line. The values reach the test's action, so keep it off
           # the remote cache and never reuse a cached result.
+          log="${RUNNER_TEMP}/live-issues-test.log"
           bazel test --config=ci --remote_cache= --nocache_test_results \
+            --test_output=all \
             --sandbox_writable_path="$XDG_DATA_HOME" \
             --test_env=HOME \
             --test_env=XDG_DATA_HOME \
@@ -531,7 +550,13 @@ jobs:
             --test_env=TBHBDEV_LIVE_REQUESTS_BOT \
             --test_env=TBHBDEV_LIVE_ISSUES_WRITE_TOKEN \
             --test_env=TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN \
-            "$target"
+            "$target" 2>&1 | tee -- "$log"
+          # A skip passes in Bazel, so read pytest's summary from the log. The
+          # run is live only when cases passed and none skipped.
+          if grep -Eq '[0-9]+ skipped' "$log" || ! grep -Eq '[0-9]+ passed' "$log"; then
+            echo '::error::The live private-issue suite skipped cases or ran none.'
+            exit 1
+          fi
 
       # The rules library and its nested modules are separate Bazel modules, so
       # the affected-target shards above never select their lint targets. These
