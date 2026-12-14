@@ -19,7 +19,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
-from tbhbdev.testing.fixtures.guard_policy import PRIVATE_CONFIG, RULES_BEYOND_ONE
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -30,6 +29,28 @@ __all__ = ["pytestmark"]
 pytestmark = HOST_FIXTURES
 
 BRANCH, START_REF = "agent/example", "refs/heads/topic"
+# A stand-in for the host's private gitleaks config: it extends the committed
+# config and defines the canary rule that marks it as the private one.
+PRIVATE_CONFIG = """[extend]
+path = ".gitleaks.toml"
+
+[[rules]]
+id = "tbhb-private-canary"
+description = "Test canary"
+regex = '''test-canary-[0-9a-f]{16}'''
+"""
+
+# One repository rule, which no scan keeps, and one host rule, which a scan of a
+# private repository drops.
+RULES_BEYOND_ONE = """
+[[rules]]
+id = "private-repo-1"
+regex = '''repo-x'''
+
+[[rules]]
+id = "tailnet-host-1"
+regex = '''host-x'''
+"""
 MISSING = "push failed: run never pushed"
 CONFLICT_LOG = f"republish: conflict, published to {BRANCH}\n"
 KEPT_LOG = "publication: kept local: secret scan found a secret in commit "

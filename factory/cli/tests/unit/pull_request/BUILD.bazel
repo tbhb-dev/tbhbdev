@@ -54,7 +54,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
-        "//factory/cli/src/tbhbdev/testing/fixtures:guard_policy",
         "@cli_pip//pytest",
     ],
 )
@@ -193,7 +192,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
-        "//factory/cli/src/tbhbdev/testing/fixtures:guard_policy",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",

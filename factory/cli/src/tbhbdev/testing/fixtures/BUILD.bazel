@@ -56,10 +56,3 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["@cli_pip//pytest"],
 )
-
-cli_py_library(
-    name = "guard_policy",
-    srcs = ["guard_policy.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-)

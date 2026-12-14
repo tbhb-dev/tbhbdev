@@ -14,10 +14,26 @@ import pytest
 import tbhbdev
 from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.testing.fixtures.fake_tool import write_fake
-from tbhbdev.testing.fixtures.guard_policy import (
-    PRIVATE_CONFIG,
-    write_private_config,
-)
+
+# A stand-in for the host's private gitleaks config: it extends the committed
+# config and defines the canary rule that marks it as the private one.
+PRIVATE_CONFIG = """[extend]
+path = ".gitleaks.toml"
+
+[[rules]]
+id = "tbhb-private-canary"
+description = "Test canary"
+regex = '''test-canary-[0-9a-f]{16}'''
+"""
+
+
+def write_private_config(home: Path, text: str = PRIVATE_CONFIG) -> Path:
+    """Write the private gitleaks config under HOME and return its path."""
+    path = home / ".config" / "gitleaks" / "private.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
 
 # A committed config with one rule of its own and none of gitleaks' defaults,
 # so each finding below comes from exactly one of the two configs.

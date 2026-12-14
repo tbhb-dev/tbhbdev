@@ -246,7 +246,6 @@ cli_py_library(
         ":fake_github",
         "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
-        "//factory/cli/src/tbhbdev/testing/fixtures:guard_policy",
         "@cli_pip//pytest",
     ],
 )

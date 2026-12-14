@@ -83,7 +83,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:scan_config_path",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
-        "//factory/cli/src/tbhbdev/testing/fixtures:guard_policy",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

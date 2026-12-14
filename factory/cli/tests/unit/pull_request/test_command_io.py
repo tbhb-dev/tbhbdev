@@ -23,7 +23,6 @@ from tbhbdev.support import tools as support_tools
 from tbhbdev.support.git import git
 from tbhbdev.testing.builders.pr_draft_samples import replace_once
 from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN
-from tbhbdev.testing.fixtures.guard_policy import PRIVATE_CONFIG
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -237,7 +236,7 @@ def test_create_refuses_a_public_bundle_despite_the_private_home_config(
 def test_create_scans_under_the_private_bundle_and_calls_gh(
     world: World, shipped_config: Path
 ) -> None:
-    shipped_config.write_text(PRIVATE_CONFIG)
+    shipped_config.write_text(pr_test_support.PRIVATE_CONFIG)
     write_draft(world)
 
     assert run_main("create") == 0
