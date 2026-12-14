@@ -303,6 +303,15 @@ def test_close_issue_pins_the_view_to_origin(gh: Gh) -> None:
     ]
 
 
+def test_close_issue_accepts_a_hash_number_for_the_named_repo(gh: Gh) -> None:
+    gh.view = {"state": "OPEN", "url": "x"}
+    argv = ["issue", "close", "#3", "--repo", "example/other", "--reason", "completed"]
+    assert close.main(argv, env=ENV) == 0
+    pin = ["3", "--repo", "github.com/example/other"]
+    assert gh.calls[0][:5] == ["issue", "view", *pin]
+    assert gh.calls[-1][:5] == ["issue", "close", *pin]
+
+
 def test_close_issue_without_a_comment_uses_a_default(gh: Gh) -> None:
     gh.view = {"state": "OPEN", "url": "x"}
     assert close.main(["issue", "close", "3", "--reason", "completed"], env=ENV) == 0

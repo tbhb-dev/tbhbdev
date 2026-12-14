@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
+_LOCAL_REFERENCE = re.compile(r"#?(?P<number>[1-9][0-9]*)")
 _FILTERS = ("state", "type", "status", "priority", "label", "run", "pr", "query")
 SECTIONS = ("body", "fields", "relations", "notes", "runs")
 _UNFETCHED = object()
@@ -64,6 +65,16 @@ def add_live_read_flags(
 def qualified_ref(source: str) -> IssueRef | None:
     if match := _REFERENCE.fullmatch(source):
         return IssueRef(match["owner"], match["repo"], int(match["number"]))
+    return None
+
+
+def resolve_ref(source: str, repo: str | None) -> IssueRef | None:
+    """Read an owner/repo#N reference, or #N and N against the repository REPO."""
+    if (ref := qualified_ref(source)) is not None:
+        return ref
+    if repo and (match := _LOCAL_REFERENCE.fullmatch(source)):
+        owner, name = repo.split("/", 1)
+        return IssueRef(owner, name, int(match["number"]))
     return None
 
 
