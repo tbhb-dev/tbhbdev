@@ -415,7 +415,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
             closing.add_argument("--reason", required=True, choices=sorted(REASONS))
             closing.add_argument("--comment", type=non_blank)
             closing.add_argument("--repo", type=issue_repository, metavar="OWNER/REPO")
-            issue_link.add_arguments(one.add_parser)
+            issue_link.add_arguments(one.add_parser, non_blank)
     return parser
 
 

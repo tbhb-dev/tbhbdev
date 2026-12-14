@@ -26,9 +26,7 @@ DOWN = subprocess.CalledProcessError(4, "gh", stderr="down\n")
 class Boundary:
     """A GitHub boundary that answers relationship reads and records writes."""
 
-    failing: set[str] = field(default_factory=set)
-    rejected: set[str] = field(default_factory=set)
-    unmarks: int = 0
+    failing: dict[str, Exception] = field(default_factory=dict)
     writes: list[tuple[str, str]] = field(default_factory=list)
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
@@ -38,7 +36,7 @@ class Boundary:
         if method != "GET":
             self.writes.append((method, path))
             if method in self.failing:
-                raise DOWN
+                raise self.failing[method]
         if path.endswith("per_page=100"):
             return cast("Json", cast("object", []))
         number = int(path.rsplit("/", 1)[-1]) if path[-1].isdigit() else 0
@@ -53,13 +51,9 @@ class Boundary:
         del variables
         name = cast("re.Match[str]", re.search(r"\{\s*(\w+)\(", query))[1]
         self.writes.append(("graphql", name))
-        if name in self.rejected:
-            message = "GitHub GraphQL write failed"
-            raise RuntimeError(message)
         if name in self.failing:
-            raise DOWN
+            raise self.failing[name]
         if name == "unmarkIssueAsDuplicate":
-            self.unmarks += 1
             return {"data": {name: {"duplicate": {"state": "CLOSED"}}}}
         return {"data": {name: {}}}
 
@@ -82,7 +76,7 @@ def run(argv: list[str]) -> int:
 def test_issue_relationship_resumes_with_a_durable_receipt(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    boundary.failing = {"DELETE"}
+    boundary.failing = {"DELETE": DOWN}
     argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
     argv += ["--request-id", "retry"]
     assert run(argv) == 4
@@ -92,7 +86,7 @@ def test_issue_relationship_resumes_with_a_durable_receipt(
     assert pending.completed_steps == ("resolve_endpoint",)
     assert pending.pending_steps == ("unlink_sub_issue",)
 
-    boundary.failing = set()
+    boundary.failing = {}
     assert run(argv) == 0
     receipt = json.loads(capsys.readouterr().out)["receipt"]
     assert receipt["opaque_marker"] == pending.opaque_marker
@@ -123,7 +117,7 @@ def test_duplicate_link_resumes_with_a_durable_receipt(
 def test_multi_blocker_failure_reports_the_batch_request_id(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    boundary.failing = {"POST"}
+    boundary.failing = {"POST": DOWN}
     argv = ["issue", "link", "example/demo#7", "--blocked-by", "example/other#9"]
     argv += ["--blocked-by", "example/other#10", "--request-id", "batch"]
     assert run(argv) == 4
@@ -133,7 +127,7 @@ def test_multi_blocker_failure_reports_the_batch_request_id(
 def test_duplicate_removal_resumes_at_the_reopen(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    boundary.failing = {"reopenIssue"}
+    boundary.failing = {"reopenIssue": DOWN}
     argv = [*LINK, "--remove", "--request-id", "undup"]
     assert run(argv) == 4
     capsys.readouterr()
@@ -141,21 +135,21 @@ def test_duplicate_removal_resumes_at_the_reopen(
     assert pending is not None
     assert pending.pending_steps == ("reopen_duplicate",)
 
-    boundary.failing = set()
+    boundary.failing = {}
     assert run(argv) == 0
     receipt = json.loads(capsys.readouterr().out)["receipt"]
     assert receipt["pending_steps"] == []
-    assert boundary.unmarks == 1
+    assert boundary.writes.count(("graphql", "unmarkIssueAsDuplicate")) == 1
 
 
 def test_rejected_duplicate_removal_lets_the_operator_correct_the_target(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    boundary.rejected = {"unmarkIssueAsDuplicate"}
+    boundary.failing = {"unmarkIssueAsDuplicate": RuntimeError("rejected")}
     argv = ["issue", "link", "example/demo#7", "--remove", "--request-id", "undup"]
     assert run([*argv, "--duplicate-of", "example/other#8"]) != 0
     capsys.readouterr()
     assert IssueJournal().receipt("undup") is None
 
-    boundary.rejected = set()
+    boundary.failing = {}
     assert run([*argv, "--duplicate-of", "example/other#9"]) == 0
