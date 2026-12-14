@@ -413,11 +413,11 @@ def test_lint_draft_per_type(kind: str) -> None:
 
 
 def test_a_posted_plan_body_passes_the_live_check_with_or_without_its_heading() -> None:
-    _, body = parse_frontmatter(
-        (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
-    )
+    text = (TESTDATA / "plan" / "blocked-by.valid.md").read_text(encoding="utf-8")
+    _, body = parse_frontmatter(text)
     title = "Sequence the report rollout"
-    for posted in (body, body.split("\n", 2)[2]):
+    unheaded = text.replace(f"# {title}\n\n", "")
+    for posted in (text, unheaded, body, body.split("\n", 2)[2]):
         draft = issue_check.titled_draft(title, posted)
         assert issue_check.lint_draft(draft, "plan", SCHEMAS).refusals == ()
 

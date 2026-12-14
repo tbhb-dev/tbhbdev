@@ -18,7 +18,11 @@ from tbhbdev.content.issues import IssueRef
 from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import prose as pr_prose
-from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
+from tbhbdev.pull_request.frontmatter import (
+    FRONTMATTER,
+    FrontmatterError,
+    parse_frontmatter,
+)
 lazy from tbhbdev.support.json import JSON
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
@@ -35,11 +39,14 @@ _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 def titled_draft(title: str, body: str) -> str:
     """Return the issue text with one title, as `issue create` checks it.
 
-    A body that keeps the draft's own heading already has its title.
+    A body that keeps the draft's own heading already has its title. Retained
+    frontmatter stays first, so the title goes after it.
     """
-    if body.lstrip().startswith("# "):
+    match = FRONTMATTER.match(body)
+    end = match.end() if match else 0
+    if body[end:].lstrip().startswith("# "):
         return body
-    return f"# {title}\n\n{body}"
+    return f"{body[:end]}# {title}\n\n{body[end:]}"
 
 
 def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
