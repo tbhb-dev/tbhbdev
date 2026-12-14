@@ -143,6 +143,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "usage_slices",
+    srcs = ["usage_slices.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "republish",
     srcs = ["republish.py"],
     imports = ["../../.."],
