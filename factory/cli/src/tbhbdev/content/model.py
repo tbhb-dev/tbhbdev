@@ -64,24 +64,26 @@ def _checked(node: SyntaxTreeNode) -> bool | None:
     return 'checked="checked"' in node.children[0].children[0].children[0].content
 
 
+_BLOCK_METRICS = {
+    "bullet_list": "unorderedLists",
+    "ordered_list": "orderedLists",
+    "list_item": "listItems",
+    "hr": "thematicBreaks",
+    "fence": "fencedCodeBlocks",
+    "code_block": "indentedCodeBlocks",
+    "html_block": "htmlBlocks",
+    "definition": "linkReferenceDefinitions",
+    "paragraph": "paragraphs",
+    "table": "tables",
+    "blockquote": "blockQuotes",
+}
+
+
 def _structure(
     node: SyntaxTreeNode, counts: Counter[str], depth: int = 0, list_depth: int = 0
 ) -> None:
-    names = {
-        "bullet_list": "unorderedLists",
-        "ordered_list": "orderedLists",
-        "list_item": "listItems",
-        "hr": "thematicBreaks",
-        "fence": "fencedCodeBlocks",
-        "code_block": "indentedCodeBlocks",
-        "html_block": "htmlBlocks",
-        "definition": "linkReferenceDefinitions",
-        "paragraph": "paragraphs",
-        "table": "tables",
-        "blockquote": "blockQuotes",
-    }
-    if node.type in names:
-        counts[names[node.type]] += 1
+    if node.type in _BLOCK_METRICS:
+        counts[_BLOCK_METRICS[node.type]] += 1
     if node.type in {"bullet_list", "ordered_list"}:
         counts["lists"] += 1
         counts["taskLists"] += node.attrs.get("class") == "contains-task-list"
@@ -94,7 +96,7 @@ def _structure(
         counts["uncheckedItems"] += checked is False
     if node.type in {"fence", "code_block"}:
         counts["codeLines"] += len(node.content.splitlines())
-    if node.type in names or node.type == "heading":
+    if node.type in _BLOCK_METRICS or node.type == "heading":
         depth += 1
         counts["maxBlockDepth"] = max(counts["maxBlockDepth"], depth)
         counts["maxListDepth"] = max(counts["maxListDepth"], list_depth)
@@ -107,25 +109,15 @@ def _metrics(source: str, visible: str, nodes: list[SyntaxTreeNode]) -> JSON:
     counts: Counter[str] = Counter(
         dict.fromkeys(
             (
+                *_BLOCK_METRICS.values(),
                 "lists",
-                "listItems",
-                "unorderedLists",
-                "orderedLists",
                 "taskLists",
                 "taskItems",
                 "uncheckedItems",
-                "thematicBreaks",
                 "atxHeadings",
                 "setextHeadings",
-                "indentedCodeBlocks",
-                "fencedCodeBlocks",
                 "codeLines",
-                "htmlBlocks",
-                "linkReferenceDefinitions",
-                "paragraphs",
                 "blankLines",
-                "tables",
-                "blockQuotes",
                 "maxBlockDepth",
                 "maxListDepth",
             ),
