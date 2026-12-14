@@ -173,6 +173,17 @@ def test_lost_duplicate_removal_reply_keeps_the_pending_reopen(
     assert pending is not None
     assert pending.pending_steps == ("unlink_duplicate", "reopen_duplicate")
 
+    boundary.failing = {
+        "unmarkIssueAsDuplicate": subprocess.CalledProcessError(
+            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
+        )
+    }
+    assert run(argv) != 0
+    capsys.readouterr()
+    retained = IssueJournal().receipt("undup")
+    assert retained is not None
+    assert retained.pending_steps == ("unlink_duplicate", "reopen_duplicate")
+
 
 def test_rejected_sub_issue_removal_lets_the_operator_correct_the_parent(
     boundary: Boundary, capsys: pytest.CaptureFixture[str]

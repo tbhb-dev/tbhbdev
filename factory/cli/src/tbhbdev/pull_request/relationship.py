@@ -79,12 +79,13 @@ def write_edge(
     first_ref = refs[0]
     request_id, batch_id = keys
     ledger = journal.IssueJournal() if request_id else None
+    retried = _reserved(ledger, request_id)
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
             edge, result = _send(args, verb, refs)
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
-        if ledger and request_id:
+        if ledger and request_id and not retried:
             _release_rejected(ledger, request_id, first_ref, exc)
         if batch_id:
             print(f"request ID {batch_id}", file=sys.stderr)
@@ -133,6 +134,9 @@ def _release_rejected(
     exc: subprocess.CalledProcessError,
 ) -> None:
     """Free the reservation when GitHub rejected the first write of a request.
+
+    A retry keeps its receipt: an earlier lost reply may have hidden a write
+    that GitHub applied, and the receipt still holds the steps left to run.
 
     A write that already completed must stay in the receipt so a retry resumes
     after it instead of repeating it; resolving an endpoint is only a read.

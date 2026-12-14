@@ -169,11 +169,13 @@ def write_journaled_duplicate(
         journal, receipt = state or (None, None)
         closed = True
         for step in steps if receipt is None else receipt.pending_steps:
-            release = (
-                partial(journal.release, receipt, issue.issue_id)
-                if journal and receipt and step == steps[0]
-                else None
-            )
+            release = None
+            if journal and receipt and step == steps[0]:
+                # A retry may follow a lost reply that hid an applied write, so
+                # only the first send may drop the reservation on a rejection.
+                receipt, retried = journal.attempt(receipt)
+                if not retried:
+                    release = partial(journal.release, receipt, issue.issue_id)
             closed = _send_step(api, checked[-1], step, closed=closed, release=release)
             if step == operation:
                 audit(operation)

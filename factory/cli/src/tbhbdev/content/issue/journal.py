@@ -224,6 +224,14 @@ class IssueJournal:
         self._save(key, {**(self._load(key) or {}), "active_request_id": None})
         (self.root / f"{req}.json").unlink(missing_ok=True)
 
+    def attempt(self, receipt: IssueReceipt) -> tuple[IssueReceipt, bool]:
+        """Record that a write is about to be sent; say whether one was before."""
+        if receipt.data.get("sent"):
+            return receipt, True
+        marked = replace(receipt, data={**receipt.data, "sent": 1})
+        self._save_receipt(marked)
+        return marked, False
+
     def advance(
         self,
         receipt: IssueReceipt,
