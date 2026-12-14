@@ -467,7 +467,6 @@ jobs:
           private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
           repositories: tbhbdev-testing-private
           permission-issues: write
-          permission-issue-fields: write
           permission-organization-projects: write
 
       - name: Mint the Requests App token
@@ -497,8 +496,8 @@ jobs:
         env:
           TBHBDEV_LIVE_ISSUES_BOT: ${{ secrets.TBHBDEV_LIVE_ISSUES_BOT }}
           TBHBDEV_LIVE_REQUESTS_BOT: ${{ secrets.TBHBDEV_LIVE_REQUESTS_BOT }}
-          # The Issues App token reads the private repository, the Work project
-          # and the organization issue fields through its write grants, so no
+          # The Issues App token reads the private repository and the Work
+          # project through its organization_projects write grant, so no
           # personal token is stored.
           GH_TOKEN: ${{ steps.live-issues.outputs.token }}
           TBHBDEV_LIVE_ISSUES_WRITE_TOKEN: ${{ steps.live-issues.outputs.token }}
