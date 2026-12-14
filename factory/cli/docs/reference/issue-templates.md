@@ -21,6 +21,7 @@ For issues with acceptance criteria, write one observable outcome per criterion 
 | Defect | 1 to 3 | 1 to 3, including a `Regression test:` entry | 1 to 3 |
 | Task | None | 1 to 3 | 1 to 3 |
 | Spike | 1 to 3 | 1 to 3 | 1 to 3 |
+| Plan | None | 1 to 3 | 1 to 3 |
 | Research | None | 1 | 1 to 3 |
 | Epic | 1 to 6 | 1 to 3 | 1 to 3 |
 | Initiative | 1 to 6 | 1 to 3 | 1 to 3 |
@@ -32,6 +33,8 @@ Each criterion and verification item has 2 to 20 visible words, including its ID
 A Spike's criteria describe what the findings must establish for the decision. Epic criteria describe observable parts of a capability, and Initiative criteria describe measurable results.
 
 Initiatives have no parent, while an Epic requires an Initiative parent and a Feature requires an Epic parent. A Defect, Chore, or Spike can appear without a parent or under one. A Task requires a parent of any issue type except Task, and its draft allows up to 160 visible words and 1,300 source characters.
+
+A Plan sequences related issues and has the same sections as a Chore, with Outcome, optional Context, Verification, and optional Out of scope, but it takes no work type. The draft allows up to 150 visible words and 1,500 source characters.
 
 Research is an investigation that delivers a written report without a build or experiment, whereas a Spike runs an experiment. After a title that ends with a question mark, a Research issue requires Question, Decision, Scope, Deliverable location, and Verification in that order. The one Verification item states that the report exists at the stated deliverable location. A Research issue can appear without a parent or under an Epic or Initiative. The draft allows up to 170 visible words and 1,200 source characters.
 
