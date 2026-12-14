@@ -131,6 +131,9 @@ class FakeGitHub:
             name = names[cast("str", sent["fieldId"])]
             value = sent.get("textValue") or sent.get("singleSelectOptionId")
             self.values[name] = cast("str", value).removeprefix("O_")
+        if "Todo" in self.values.values() and "Ready" not in self.values.values():
+            message = "Readiness must be Ready for this Work status"
+            raise RuntimeError(message)
         return {}
 
     def _read_fields(self, _variables: Json) -> Json:
@@ -354,7 +357,7 @@ def test_feature_create_links_the_parent_and_sets_fields_without_work_status(
         f"https://api.github.com/repos/{_REPO}/issues/2645"
     )
     assert github.work_status == "Todo"
-    assert github.values == {"ID": _REQUEST, "Readiness": "Draft", "Priority": "Low"}
+    assert github.values == {"ID": _REQUEST, "Readiness": "Ready", "Priority": "Low"}
 
 
 def test_create_prints_the_issue_and_records_the_caller_reason(
@@ -840,7 +843,12 @@ def test_private_repository_create_files_the_issue_and_reads_work_status_back(
     assert receipt["issue_id"] == "tbhb-dev/work-private#7"
     assert github.calls[0] == "GET "
     assert github.work_status == "Todo"
-    assert github.values["Work status"] == "Todo"
+    assert github.values.pop("ID") == receipt["request_id"]
+    assert github.values == {
+        "Readiness": "Ready",
+        "Priority": "Low",
+        "Work status": "Todo",
+    }
     assert github.apps == ["issues"]
 
 
