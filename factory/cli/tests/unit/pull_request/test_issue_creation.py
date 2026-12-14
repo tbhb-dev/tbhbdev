@@ -532,6 +532,8 @@ def test_create_dry_run_accepts_a_markdown_body_from_outside_the_repository(
     assert payload["type"] == kind
     assert payload["body"].startswith(text)
     assert "POST /issues" not in github.calls
+    if kind == "Plan":
+        issue_creation.close.vet.lint.assert_called_once_with(text, "plan")
 
 
 def test_create_dry_run_accepts_a_markdown_body_with_frontmatter(
