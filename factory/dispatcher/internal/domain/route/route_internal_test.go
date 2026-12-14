@@ -63,7 +63,7 @@ func prEvent() Event {
 func prRule() Rule {
 	return Rule{
 		Name: "pr-activity", Provider: github, WorkflowID: "pr/{{.repository}}/{{.number}}",
-		WorkflowType: "", Signal: "", IssueType: "", ExcludeIssueType: "", ExcludeAction: "",
+		WorkflowType: "", Signal: "", IssueType: "", ExcludeAction: "",
 		Events: []string{pullReq}, Actions: []string{"synchronize"},
 		IDFromWorkflowID: false, DropNotFound: true, RejectDuplicate: false,
 		EmptyBuildKey: false, Live: true,
@@ -423,7 +423,7 @@ func TestPlanIssueEventsSignalAndBypassIssueWorkflow(t *testing.T) {
 
 	issueActivity := Rule{
 		Name: "issue-activity", Provider: github, WorkflowID: "issue/{{.repository}}/{{.number}}",
-		WorkflowType: "", Signal: "issue_event", IssueType: "", ExcludeIssueType: planIssueType,
+		WorkflowType: "", Signal: "issue_event", IssueType: "",
 		ExcludeAction: openedAction, Events: []string{issuesEvent, "issue_comment"}, Actions: nil,
 		IDFromWorkflowID: false, DropNotFound: true, RejectDuplicate: false, EmptyBuildKey: false, Live: true,
 	}
