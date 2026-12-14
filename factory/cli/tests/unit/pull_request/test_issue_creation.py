@@ -11,6 +11,7 @@ lazy from pathlib import Path
 import pytest
 lazy from pytest_mock import MockerFixture, MockType
 
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support.gh_command import GHCommandError
 lazy from tbhbdev.content.issue_client import IssueRef
@@ -515,6 +516,31 @@ def test_resumed_create_finishes_the_pending_steps(
     assert github.calls.count("add item") == 1
     assert github.calls.count("POST /issues/2645/sub_issues") == 1
     assert github.values["ID"] == _REQUEST
+
+
+def test_resumed_create_finishes_a_link_journaled_under_the_old_key(
+    feature_args: list[str],
+    mocker: MockerFixture,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    parent = IssueRef("tbhb-dev", "tbhbdev", 2645)
+    journal = issue_journal.IssueJournal(root=tmp_path / "journal")
+    with journal.request(f"{_REQUEST}:parent"):
+        journal.reserve(
+            "digest", ("resolve_endpoint", "link_sub_issue"), parent.issue_id
+        )
+    keys: list[str] = []
+
+    def record(*_args: object, **_kwargs: object) -> None:
+        active = issue_journal.current_request.get()
+        assert active is not None
+        keys.append(active.request_id)
+
+    mocker.patch("tbhbdev.content.issues.link_sub_issue", side_effect=record)
+    assert issue_creation.main([*feature_args, "--json"], _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
+    assert keys == [f"{_REQUEST}:parent"]
 
 
 @pytest.mark.parametrize("flags", [["--dry-run"], ["--dry-run", "--json"]])
