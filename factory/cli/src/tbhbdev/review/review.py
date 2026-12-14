@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -278,7 +277,7 @@ def scan_draft(text: str, *, document: bool = False) -> list[pr_body.Problem]:
                 for line, rule in cast("tuple[tuple[int, str], ...]", findings)
             ]
         return [(first, str(exc))]
-    except OSError, UnicodeError, subprocess.TimeoutExpired:
+    except OSError, UnicodeError:
         return [(first, "cannot scan the review for secrets")]
     return []
 
