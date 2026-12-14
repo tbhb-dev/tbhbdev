@@ -131,10 +131,15 @@ def test_replayed_sub_issue_removal_rejected_with_404_frees_the_parent(
     }
     assert run(argv) == 1
     capsys.readouterr()
-    assert IssueJournal().receipt("lost") is None
+    receipt = IssueJournal().receipt("lost")
+    assert receipt is not None
+    assert receipt.status == "completed"
 
     boundary.failing = {}
     assert run([*argv[:3], "example/other#8", "--request-id", "next"]) == 0
+    writes = len(boundary.writes)
+    assert run(argv) == 0
+    assert len(boundary.writes) == writes
 
 
 def test_replayed_blocker_removal_rejected_with_404_frees_the_issue(
@@ -153,10 +158,15 @@ def test_replayed_blocker_removal_rejected_with_404_frees_the_issue(
     }
     assert run(argv) == 1
     capsys.readouterr()
-    assert IssueJournal().receipt("lost") is None
+    receipt = IssueJournal().receipt("lost")
+    assert receipt is not None
+    assert receipt.status == "completed"
 
     boundary.failing = {}
     assert run([*argv[:4], "example/other#8", "--request-id", "next"]) == 0
+    writes = len(boundary.writes)
+    assert run(argv) == 0
+    assert len(boundary.writes) == writes
 
 
 def test_pending_removal_receipt_survives_a_corrected_target_with_its_id(

@@ -86,10 +86,10 @@ def write_edge(
     request_id, batch_id = keys
     ledger = journal.IssueJournal() if request_id else None
     # A retry keeps its receipt: an earlier lost reply may hide an applied write.
-    # A removal is the exception: repeating it is harmless, and a replay that
-    # GitHub rejects, such as a 404 for a link the lost reply already removed,
-    # must free the parent instead of reserving it for every later write.
-    replay = _reserved(ledger, request_id) and verb not in REMOVALS
+    # A replayed removal that GitHub rejects, such as a 404 for a link the lost
+    # reply already removed, completes its receipt: that frees the parent for
+    # later writes, and the same ID cannot remove a link restored since.
+    replay = _reserved(ledger, request_id)
     fresh = None if replay else ledger
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
@@ -97,12 +97,18 @@ def write_edge(
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         _release_rejected(fresh, request_id, first_ref, exc)
+        _settle_replayed_removal(
+            ledger, request_id, first_ref, exc, replay=replay and verb in REMOVALS
+        )
         if batch_id:
             print(f"request ID {batch_id}", file=sys.stderr)
         return exc.returncode
     except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)
         _release_rejected(fresh, request_id, first_ref, exc)
+        _settle_replayed_removal(
+            ledger, request_id, first_ref, exc, replay=replay and verb in REMOVALS
+        )
         if batch_id and (batch_id != request_id or _reserved(ledger, request_id)):
             print(f"request ID {batch_id}", file=sys.stderr)
         return 1
@@ -162,6 +168,31 @@ def _release_rejected(
         and (isinstance(exc, content.Refused) or rejected(exc))
     ):
         ledger.release(receipt, ref.issue_id)
+
+
+def _settle_replayed_removal(
+    ledger: journal.IssueJournal | None,
+    request_id: str | None,
+    ref: content.IssueRef,
+    exc: Exception,
+    *,
+    replay: bool,
+) -> None:
+    """Complete a replayed removal's receipt once GitHub rejects the replay.
+
+    The rejection means the lost reply had already removed the link. Keeping
+    the receipt, completed, frees the issue and makes any later retry with the
+    same ID a no-op instead of removing a link the operator restored.
+    """
+    if not (replay and ledger and request_id) or isinstance(
+        exc, journal.JournalConflict
+    ):
+        return
+    receipt = ledger.receipt(request_id)
+    if receipt is None or not rejected(exc):
+        return
+    for step in receipt.pending_steps:
+        receipt = ledger.advance(receipt, step, ref.issue_id)
 
 
 def _print_result(
