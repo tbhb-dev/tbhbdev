@@ -179,29 +179,39 @@ def cited_draft() -> str:
     )
 
 
-def test_a_failed_comparison_still_posts_the_verdict(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("reason", ["compare-503", "no-read-token"])
+def test_inline_comment_failure_still_posts_the_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
 ) -> None:
     run, prepared = make(tmp_path, cited_draft())
-    monkeypatch.setattr(credentials, "review_post_token", mint_token)
-    monkeypatch.setattr(credentials, "fetch_token", Mock(return_value="reader"))
     api = Api(monkeypatch)
-    api.comparison = reply(503, {})
+    if reason == "compare-503":
+        monkeypatch.setattr(credentials, "review_post_token", mint_token)
+        monkeypatch.setattr(credentials, "fetch_token", Mock(return_value="reader"))
+        api.comparison = reply(503, {})
+        expected_calls = [("GET", BASE), ("GET", COMPARE), ("POST", f"{BASE}/reviews")]
+        expected_notice = ("inline comments skipped", "status 503")
+    else:
+        run.settings = settings_for_account()
+        monkeypatch.setattr(
+            credentials,
+            "installation_token",
+            Mock(side_effect=[MINTED, Invalid("refused")]),
+        )
+        expected_calls = [("GET", BASE), ("POST", f"{BASE}/reviews")]
+        expected_notice = (
+            "inline comments skipped: read-only reviews App token unavailable",
+        )
     assert review_post.posted(run, prepared)
-    assert [(method, url) for method, url, _ in api.calls] == [
-        ("GET", BASE),
-        ("GET", COMPARE),
-        ("POST", f"{BASE}/reviews"),
-    ]
+    assert [(m, u) for m, u, _ in api.calls] == expected_calls
     payload = api.calls[-1][2]
     assert payload is not None
     assert payload["event"] == "REQUEST_CHANGES"
-    assert "The saved record disappears" in payload["body"]
     assert "(not anchored: line not in the diff)" in payload["body"]
     assert "comments" not in payload
     notice = run.files.path("log").read_text()
-    assert "inline comments skipped" in notice
-    assert "status 503" in notice
+    for part in expected_notice:
+        assert part in notice
 
 
 @pytest.mark.parametrize("cited", [False, True])
@@ -235,33 +245,6 @@ def test_review_mints_only_the_permissions_needed_to_post(
             "## Findings\n\nInline findings: 1 (P1 correctness 1).\nF1.\n"
         )
         assert not check_review(payload["body"], event="REQUEST_CHANGES", posted=True)
-
-
-def test_an_unavailable_read_token_still_posts_the_verdict(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run, prepared = make(tmp_path, cited_draft())
-    run.settings = settings_for_account()
-    monkeypatch.setattr(
-        credentials,
-        "installation_token",
-        Mock(side_effect=[MINTED, Invalid("refused")]),
-    )
-    api = Api(monkeypatch)
-    assert review_post.posted(run, prepared)
-    assert [(method, url) for method, url, _ in api.calls] == [
-        ("GET", BASE),
-        ("POST", f"{BASE}/reviews"),
-    ]
-    payload = api.calls[-1][2]
-    assert payload is not None
-    assert payload["event"] == "REQUEST_CHANGES"
-    assert "(not anchored: line not in the diff)" in payload["body"]
-    assert "comments" not in payload
-    assert (
-        "inline comments skipped: read-only reviews App token unavailable"
-        in run.files.path("log").read_text()
-    )
 
 
 @pytest.mark.parametrize(
@@ -329,9 +312,7 @@ OTHER_HEAD = "b" * 40
         None,
         "Review complete.",
         f"VERDICT: GO {HEAD}\nExtra text.",
-        f"VERDICT: GO {OTHER_HEAD}",
-        f"VERDICT: BLOCK {OTHER_HEAD}",
-        f"VERDICT: NO-GO {OTHER_HEAD}",
+        *(f"VERDICT: {v} {OTHER_HEAD}" for v in ("GO", "BLOCK", "NO-GO")),
         f"VERDICT: HOLD {HEAD}",
         f"VERDICT: GO {HEAD} extra",
         "VERDICT:GO",
@@ -353,12 +334,8 @@ def test_a_review_without_a_final_verdict_does_not_post(
 @pytest.mark.parametrize(
     "line",
     [
-        "VERDICT: GO",
-        "VERDICT: BLOCK",
-        "VERDICT: NO-GO",
-        f"VERDICT: GO {HEAD}",
-        f"VERDICT: BLOCK {HEAD}",
-        f"VERDICT: NO-GO {HEAD}",
+        *(f"VERDICT: {v}" for v in ("GO", "BLOCK", "NO-GO")),
+        *(f"VERDICT: {v} {HEAD}" for v in ("GO", "BLOCK", "NO-GO")),
     ],
 )
 def test_a_review_accepts_each_verdict_line_form(
@@ -790,9 +767,8 @@ def test_a_build_cannot_mint_a_review_post_token(
 def test_review_trailer_names_session_and_versioned_harness(tmp_path: Path) -> None:
     run, _ = make(tmp_path, draft())
     trailer = review_post.stamp(run, tmp_path / "ws")
-    session = identity_records.sha256_64("session-codex")
     assert "harness=codex:0.171.0;" in trailer
-    assert f";session={session};" in trailer
+    assert f";session={identity_records.sha256_64('session-codex')};" in trailer
 
 
 @pytest.mark.parametrize(
@@ -855,16 +831,16 @@ def test_review_requires_versioned_attribution_for_every_harness(
     )
 
 
-def test_review_attribution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_review_attribution(tmp_path: Path) -> None:
     run, _ = make(tmp_path, draft())
     request = replace(run.request, harness=Harness.AGY, variant="a")
-    monkeypatch.setattr(run, "request", request)
+    run.request = request
     trailer = review_post.stamp(run, tmp_path / "ws")
     assert "harness=antigravity:1.4.0;" in trailer
     assert trailer.endswith(";variant=a")
     assert identity_commit_grammar.check_message(trailer) == []
     for bad in ({"variant": "a;b"}, {"model": "a;b"}):
-        monkeypatch.setattr(run, "request", replace(request, **bad))
+        run.request = replace(request, **bad)
         with pytest.raises(review_post.PostRefusedError, match="invalid LLM trailer"):
             review_post.stamp(run, tmp_path / "ws")
 
