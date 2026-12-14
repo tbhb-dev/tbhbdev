@@ -653,6 +653,8 @@ class TransitionClient:
     values: list[Json] = field(default_factory=list)
     set_statuses: list[tuple[str, str]] = field(default_factory=list)
     comments: list[Json] = field(default_factory=list)
+    status: str | None = None
+    patch_state: str = "open"
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         if method == "GET" and path.startswith(f"{REF.path}/comments"):
@@ -662,7 +664,7 @@ class TransitionClient:
             return self.comments[-1]
         if method == "PATCH":
             assert payload == {"state": "open", "state_reason": "reopened"}
-            self.issue["state"] = "open"
+            self.issue["state"] = self.patch_state
         repo = {"full_name": "example/demo", "visibility": "private"}
         return {"node_id": "ISSUE", **repo, **self.issue}
 
@@ -671,14 +673,15 @@ class TransitionClient:
             nodes = {"nodes": self.statuses}
             return {"data": {"organization": {"planningStatuses": nodes}}}
         if "setIssueStatus(" in query:
-            self.set_statuses.append(
-                (cast("str", variables["issue"]), cast("str", variables["status"]))
-            )
+            status = cast("str", variables["status"])
+            self.set_statuses.append((cast("str", variables["issue"]), status))
+            self.status = status.removeprefix("PS_")
             return {"data": {"setIssueStatus": {"issue": {"id": variables["issue"]}}}}
         if "issueFieldValues(" in query:
             issue = {"issueFieldValues": {"nodes": self.values}}
             return {"data": {"repository": {"issue": issue}}}
-        return {}
+        issue = {"status": {"id": "PS", "name": self.status}}
+        return {"data": {"repository": {"issue": issue}}}
 
 
 def _retry(
@@ -693,12 +696,9 @@ def _retry(
         issue_id: str,
         data: dict[str, int | str] | None = None,
     ) -> issue_journal.IssueReceipt:
-        if step == failed_step == "add_comment":
-            raise RuntimeError(step)
-        result = advance(receipt, step, issue_id, data=data)
         if step == failed_step:
             raise RuntimeError(step)
-        return result
+        return advance(receipt, step, issue_id, data=data)
 
     with monkeypatch.context() as patch, journal.request("r", expected_revision=0):
         patch.setattr(journal, "advance", crash)
@@ -716,18 +716,31 @@ def test_move_retries(monkeypatch: pytest.MonkeyPatch, failed_step: str) -> None
         monkeypatch, failed_step, lambda: issues.move_issue(REF, "Todo", "R", ctx=ctx)
     )
     assert (result["work_status"], len(client.comments)) == ("Todo", 1)
+    assert client.status == "Todo"
 
 
-def test_reopen_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "failed_step", ["reopen_issue", "set_work_status", "add_comment"]
+)
+def test_reopen_retries(monkeypatch: pytest.MonkeyPatch, failed_step: str) -> None:
     client = TransitionClient(issue={"state": "closed"})
     ctx = TransitionContext(actor="Closed-by: worker/wf-1", client=client)
     result = _retry(
         monkeypatch,
-        "add_comment",
+        failed_step,
         lambda: issues.reopen_issue(REF, reason="Fix", ctx=ctx),
     )
     assert result["state"] == client.issue["state"] == "open"
     assert (result["work_status"], len(client.comments)) == ("Backlog", 1)
+    assert client.status == "Backlog"
+
+
+def test_reopen_stops_if_github_still_reports_closed() -> None:
+    client = TransitionClient(issue={"state": "closed"}, patch_state="closed")
+    with pytest.raises(RuntimeError, match="read-back failed for reopened state"):
+        issues.reopen_issue(REF, ctx=TransitionContext(client=client))
+    assert client.values == client.comments == []
+    assert client.status is None
 
 
 def test_move_request_modes() -> None:

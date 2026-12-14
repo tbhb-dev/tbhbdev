@@ -10,7 +10,7 @@ from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.support.gh_command import GHCommandError
 
 if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
+    from pytest_mock import MockerFixture, MockType
 
 
 @pytest.mark.parametrize(
@@ -118,42 +118,111 @@ def test_reopen_resumes_after_github_applies_the_patch(
     assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
 
 
-@pytest.mark.usefixtures("private_issue_scans")
-def test_transition_previews_and_returns_a_durable_receipt(
-    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
-) -> None:
+class TransitionGitHub:
+    def __init__(self, status: str, failure: str) -> None:
+        self.status = status
+        self.failure = failure
+        self.stored_status = "Before"
+        self.writes = 0
+
+    def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
+        if "planningStatuses(" in query:
+            nodes = {"nodes": [{"id": f"PS_{self.status}", "name": self.status}]}
+            return {"data": {"organization": {"planningStatuses": nodes}}}
+        if "issueFieldValues(" in query:
+            nodes = [{"selected": "Ready", "field": {"name": "Readiness"}}]
+            issue = {"issueFieldValues": {"nodes": nodes}}
+            return {"data": {"repository": {"issue": issue}}}
+        if "setIssueStatus(" not in query:
+            issue = {"status": {"id": "PS", "name": self.stored_status}}
+            return {"data": {"repository": {"issue": issue}}}
+        assert variables == {"issue": "I1", "status": f"PS_{self.status}"}
+        self.writes += 1
+        if self.failure != "stale read-back" or self.writes == 2:
+            self.stored_status = self.status
+        if self.failure == "lost reply":
+            raise TimeoutError(self.failure)
+        return {}
+
+
+@pytest.fixture
+def transition_github(
+    status: str, failure: str, mocker: MockerFixture
+) -> tuple[MockType, TransitionGitHub, list[str]]:
     api = mocker.patch(
         "tbhbdev.content.issues.GitHubClient", autospec=True
     ).return_value
-    api.rest.return_value = {
+    issue: dict[str, object] = {
         "state": "open",
         "node_id": "I1",
         "visibility": "private",
         "full_name": "example/demo",
         "id": 3,
     }
-    statuses = {"nodes": [{"name": "Backlog", "id": "B"}]}
-    api.graphql.return_value = {
-        "data": {"organization": {"planningStatuses": statuses}}
-    }
-    argv = [
-        "issue",
-        "transition",
-        "example/demo#2",
-        "--reason",
-        "Plan later",
-        "--request-id",
-        "req",
-    ]
-    assert cli.main([*argv, "--status", "Done"]) == 64
+    rest_methods: list[str] = []
+
+    def rest(
+        method: str, path: str, *_payload: object
+    ) -> list[object] | dict[str, object]:
+        rest_methods.append(method)
+        return [] if "/comments?" in path else issue
+
+    github = TransitionGitHub(status, failure)
+    api.rest.side_effect = rest
+    api.graphql.side_effect = github.graphql
+    return api, github, rest_methods
+
+
+TRANSITION = [
+    "issue",
+    "transition",
+    "example/demo#2",
+    "--reason",
+    "Plan later",
+    "--request-id",
+    "req",
+]
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(
+    ("status", "failure"),
+    [
+        ("Backlog", ""),
+        ("Todo", ""),
+        ("In progress", ""),
+        ("In review", ""),
+        ("In review", "lost reply"),
+        ("In review", "stale read-back"),
+    ],
+)
+def test_transition_previews_and_returns_a_durable_receipt(
+    status: str,
+    failure: str,
+    transition_github: tuple[MockType, TransitionGitHub, list[str]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api, github, rest_methods = transition_github
+    assert cli.main([*TRANSITION, "--status", "Done"]) == 64
     capsys.readouterr()
-    argv += ["--status", "Backlog"]
+    argv = [*TRANSITION, "--status", status]
     assert cli.main([*argv, "--dry-run"]) == 0
     assert json.loads(capsys.readouterr().out)["dry_run"] is True
     assert IssueJournal().receipt("req") is None
-    assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
+    assert github.stored_status == "Before"
+    assert set(rest_methods) == {"GET"}
+
+    if failure:
+        assert cli.main(argv) == 2
+        assert "request ID req" in capsys.readouterr().err
+        pending = IssueJournal().receipt("req")
+        assert pending is not None
+        assert pending.pending_steps == ("set_work_status", "add_comment")
+        assert set(rest_methods) == {"GET"}
 
     assert cli.main(argv) == 0
+    assert github.stored_status == status
+    assert github.writes == (2 if failure == "stale read-back" else 1)
     result = json.loads(capsys.readouterr().out)
     receipt = result["receipt"]
     stored = IssueJournal().receipt("req")
@@ -163,12 +232,12 @@ def test_transition_previews_and_returns_a_durable_receipt(
         ("set_work_status", "add_comment"),
     )
     assert receipt["data"]["comment_id"] == 3
-    api.rest.reset_mock()
+    rest_methods.clear()
     api.graphql.reset_mock()
     assert cli.main(argv) == 0
     assert json.loads(capsys.readouterr().out) == result
     api.graphql.assert_not_called()
-    assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
+    assert rest_methods == (["GET"] if status == "In progress" else [])
 
 
 @pytest.mark.usefixtures("private_issue_scans")
