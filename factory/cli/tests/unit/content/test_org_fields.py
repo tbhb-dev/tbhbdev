@@ -2,7 +2,6 @@ import copy
 import json
 import os
 import subprocess
-import uuid
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import cast
@@ -573,64 +572,6 @@ def _defect() -> Json:
         "version": 1,
         "body": body,
     }
-
-
-def test_edit_issue_sections_fields_and_journal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    ref, path = REF, REF.path
-    client = _edit_client(monkeypatch, tmp_path, {path: _defect()})
-    assert (
-        edit_issue(ref, IssueEdit(), client=client, dry_run=True)["changed_keys"] == []
-    )
-    assert edit_issue(ref, IssueEdit(), client=client)["changed_keys"] == []
-    assert edit_issue(ref, IssueEdit(title="Export"), client=client)[
-        "changed_keys"
-    ] == ["title"]
-    dry = edit_issue(
-        ref,
-        IssueEdit(title="Dry", clear_fields=("Severity",)),
-        client=client,
-        dry_run=True,
-    )
-    assert (dry["dry_run"], dry["changed_keys"], dry["proposed_version"]) == (
-        True,
-        ["body", "title"],
-        3,
-    )
-    res = edit_issue(
-        ref,
-        IssueEdit(
-            sections={"Outcome": "New.", "Notes": "Added."},
-            clear_fields=("Severity", "Estimate"),
-            expected_version=2,
-        ),
-        client=client,
-    )
-    assert res["changed_keys"] == ["body"]
-    after = client.issues[path]
-    assert all(
-        s in str(after["body"])
-        for s in (
-            "## Outcome\n\nNew.\n\n## Context\n\n```\n## Outcome\n```",
-            "## Notes\n\nAdded.",
-            '"Priority": "P1"',
-        )
-    )
-    assert "Severity" not in str(after["body"])
-    assert "Estimate" not in str(after["body"])
-    req_id, pre_req = str(uuid.uuid4()), copy.deepcopy(after)
-    patch = IssueEdit(
-        title="New", labels=("bug",), assignees=(), fields={"Severity": "SEV1"}
-    )
-    with issue_journal.IssueJournal().request(req_id):
-        edit_issue(ref, patch, client=client)
-    assert (after["title"], after["labels"], after["assignees"]) == ("New", ["bug"], [])
-    assert '"Severity": "SEV1"' in str(after["body"])
-    replay_client = _EditClient({path: pre_req})
-    with issue_journal.IssueJournal().request(req_id):
-        assert edit_issue(ref, patch, client=replay_client)["version"] == 3
-    assert not replay_client.patched
 
 
 def test_edit_issue_refusals_and_conflicts(

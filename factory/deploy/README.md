@@ -13,15 +13,15 @@ Use a JSON object with these configuration fields.
 | `environment` | Environment name from the lock. |
 | `key` | Public Ed25519 key in Base64. |
 | `lock_url` | Endpoint serving the signed lock. |
-| `listen` | Address and port for `GET /v1/applied`. |
+| `listen` | Address and port for `GET /v1/applied` and `GET /v1/receipts`. |
 | `compose` | Component names and their local Compose files. Define a service with the component's name in each file and use `IMAGE` for its image reference. |
 | `checks` | Component names and their HTTP version check URLs. An HTTP `2xx` response passes the check. For `db`, define a Compose service named `check` that depends on `db` with the `service_completed_successfully` condition. |
 
 The agent rejects a lock that has a component with no `compose` entry, or, except for `db`, no `checks` entry, and the error says which component is missing it. Each environment's configuration lists every component that its lock contains. For the web components, point `frontend` at `ops/apps/bff-web/compose.yaml` and its check at `/api/v1/version` on the environment's `factory` name, and point `web` at `ops/apps/web/compose.yaml` and its check at `/version.json` on the same name. One `key` verifies the whole lock, so the web components don't take a key of their own.
 
-Encode the lock's `payload` and `signature` as Base64 strings in a JSON object. Sign the exact bytes of the JSON payload. Inside the payload, `environment` names the environment and `images` maps component names to image references pinned with `@sha256:`. During a rollout, the agent skips components absent from the lock.
+Encode the lock's `payload` and `signature` as Base64 strings in a JSON object. Sign the exact bytes of the JSON payload. Inside the payload, `environment` names the environment and `images` maps component names to image references pinned with `@sha256:`. Optional payload fields set `rehearsal`, `attempt`, and per-component `rollouts` (`commits`, `purpose`, `intervention`, `incident`). During a rollout, the agent skips components absent from the lock.
 
-`GET /v1/applied` returns each deployed component's `image` and `check` outcome. When rollback restores an image, the image reference contains the previous digest.
+`GET /v1/applied` returns each deployed component's `image` and `check` outcome. When rollback restores an image, the image reference contains the previous digest. For `prd` locks without `rehearsal: true`, the agent appends deterministic rollout receipts to `receipts.jsonl` in `CONFIG.json.rejected` and serves them on `GET /v1/receipts`.
 
 ## Promote
 
