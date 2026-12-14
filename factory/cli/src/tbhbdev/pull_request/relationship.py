@@ -92,6 +92,9 @@ def write_edge(
         return exc.returncode
     except (content.Refused, RuntimeError) as exc:
         print(exc, file=sys.stderr)
+        graphql_rejected = not isinstance(exc, content.Refused)
+        if ledger and request_id and not retried and graphql_rejected:
+            _release_rejected(ledger, request_id, first_ref, exc)
         if batch_id and (batch_id != request_id or _reserved(ledger, request_id)):
             print(f"request ID {batch_id}", file=sys.stderr)
         return 1
@@ -131,7 +134,7 @@ def _release_rejected(
     ledger: journal.IssueJournal,
     request_id: str,
     ref: content.IssueRef,
-    exc: subprocess.CalledProcessError,
+    exc: Exception,
 ) -> None:
     """Free the reservation when GitHub rejected the first write of a request.
 

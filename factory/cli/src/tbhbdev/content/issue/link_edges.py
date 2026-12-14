@@ -7,12 +7,10 @@ satisfied only by a merge: closing the pull request unmerged does not count.
 
 from dataclasses import dataclass
 from enum import StrEnum
-from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
-from tbhbdev.content.issue_client import SubprocessError, rejected
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
@@ -118,27 +116,15 @@ def mark_duplicate(api: Client, node_ids: tuple[str, str]) -> None:
 
 
 def _send_step(
-    api: Client,
-    node_ids: tuple[str, str],
-    step: str,
-    *,
-    closed: bool,
-    release: Callable[[], None] | None = None,
+    api: Client, node_ids: tuple[str, str], step: str, *, closed: bool
 ) -> bool:
     """Send one duplicate write and say whether the issue is still closed."""
-    try:
-        if step == "link_duplicate":
-            mark_duplicate(api, node_ids)
-        elif step == "unlink_duplicate":
-            return unmark_duplicate(api, node_ids)
-        elif closed:
-            reopen_duplicate(api, node_ids)
-    except (RuntimeError, SubprocessError) as exc:
-        # A lost reply may hide a write GitHub applied, so only a rejection
-        # drops the reservation and with it the pending reopen.
-        if release is not None and rejected(exc):
-            release()
-        raise
+    if step == "link_duplicate":
+        mark_duplicate(api, node_ids)
+    elif step == "unlink_duplicate":
+        return unmark_duplicate(api, node_ids)
+    elif closed:
+        reopen_duplicate(api, node_ids)
     return closed
 
 
@@ -169,14 +155,7 @@ def write_journaled_duplicate(
         journal, receipt = state or (None, None)
         closed = True
         for step in steps if receipt is None else receipt.pending_steps:
-            release = None
-            if journal and receipt and step == steps[0]:
-                # A retry may follow a lost reply that hid an applied write, so
-                # only the first send may drop the reservation on a rejection.
-                receipt, retried = journal.attempt(receipt)
-                if not retried:
-                    release = partial(journal.release, receipt, issue.issue_id)
-            closed = _send_step(api, checked[-1], step, closed=closed, release=release)
+            closed = _send_step(api, checked[-1], step, closed=closed)
             if step == operation:
                 audit(operation)
             if journal and receipt:
