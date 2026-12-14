@@ -11,9 +11,10 @@ import subprocess  # nosec B404
 from pathlib import Path
 
 REPO = r"[a-z0-9][a-z0-9-]*/[a-z0-9_.-]+"
+ISSUE_URL = rf"https://github\.com/{REPO}/issues/[0-9]+"
 CLOSING_REFERENCE = re.compile(
     r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)(?:\s*:\s*|\s+)"
-    rf"(?:https://github\.com/{REPO}/issues/|(?:{REPO})?#)[0-9]+\b",
+    rf"(?:{ISSUE_URL}\b|<{ISSUE_URL}>|(?:{REPO})?#[0-9]+\b)",
     re.IGNORECASE | re.ASCII,
 )
 
