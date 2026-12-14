@@ -22,6 +22,7 @@ from tbhbdev.issue import edit as issue_edit
 from tbhbdev.issue import help as issue_help
 from tbhbdev.issue import rehearse as issue_rehearse
 from tbhbdev.issue import title as issue_title
+from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
 lazy from tbhbdev.pull_request import close, issue_creation
@@ -285,10 +286,22 @@ def _run_new(argv: list[str], prog: str) -> int:
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 1 if isinstance(exc, content.Refused) else 64
-    except (OSError, RuntimeError, TypeError, ValueError, SubprocessError) as exc:
+    except (
+        GHCommandError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        SubprocessError,
+    ) as exc:
         request = getattr(args, "request_id", None)
         suffix = f" (request ID {request})" if request else ""
-        print(f"{prog}: {exc}{suffix}", file=sys.stderr)
+        if isinstance(exc, GHCommandError):
+            reason = f"GitHub is unreachable or refused the request: {exc}"
+            print(f"{prog}: {reason}{suffix}", file=sys.stderr)
+            print(exc.stderr, end="", file=sys.stderr)
+        else:
+            print(f"{prog}: {exc}{suffix}", file=sys.stderr)
         return 2
     print(output)
     return 0
