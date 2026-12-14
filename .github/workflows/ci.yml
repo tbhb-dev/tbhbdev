@@ -423,6 +423,116 @@ jobs:
           bazel test --config=ci --build_tests_only \
             --test_env="GITLEAKS_HISTORY_RANGE=$base..$head" //:gitleaks_history_test
 
+      # The live private-issue tests need credentials in --test_env, which would
+      # change the key of every test in a shared run. They run apart from the
+      # shards, on one, and skip everywhere the credentials are absent. A pull
+      # request from a fork gets no secrets, so it never reaches this step.
+      #
+      # Select first, so an unrelated change, a fork or a missing App credential
+      # never reaches a token step, which fails when its key is empty.
+      - name: Select the live private-issue tests
+        id: live-select
+        if: >-
+          matrix.shard == 1 && needs.affected-targets.outputs.count != '0' &&
+          (github.event_name != 'pull_request' ||
+            github.event.pull_request.head.repo.full_name == github.repository)
+        shell: bash
+        env:
+          TARGETS: ${{ runner.temp }}/affected-targets.txt
+          ISSUES_CLIENT_ID: ${{ secrets.ISSUES_CLIENT_ID }}
+          ISSUES_PRIVATE_KEY: ${{ secrets.ISSUES_PRIVATE_KEY }}
+          REQUESTS_CLIENT_ID: ${{ secrets.REQUESTS_CLIENT_ID }}
+          REQUESTS_PRIVATE_KEY: ${{ secrets.REQUESTS_PRIVATE_KEY }}
+        run: |
+          target=//factory/cli/tests/integration/pull_request:test_issue_creation_live
+          pattern="(@@)?(${target}|//\.\.\.|//factory/cli/tests/integration/pull_request:(all|\.\.\.))"
+          if ! grep -Eqx "$pattern" "$TARGETS"; then
+            echo 'The live private-issue tests are not selected.'
+            exit 0
+          fi
+          if [[ -z $ISSUES_CLIENT_ID || -z $ISSUES_PRIVATE_KEY ||
+            -z $REQUESTS_CLIENT_ID || -z $REQUESTS_PRIVATE_KEY ]]; then
+            echo 'The live private-issue App credentials are absent.'
+            exit 0
+          fi
+          echo 'run=true' >>"$GITHUB_OUTPUT"
+
+      - name: Mint the Issues App token
+        id: live-issues
+        if: steps.live-select.outputs.run == 'true'
+        # The action masks the installation token before publishing its output.
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.ISSUES_CLIENT_ID }}
+          private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
+          repositories: tbhbdev-testing-private
+          permission-issues: write
+          permission-organization-projects: write
+
+      - name: Mint the Requests App token
+        id: live-requests
+        if: steps.live-issues.outcome == 'success'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.REQUESTS_CLIENT_ID }}
+          private-key: ${{ secrets.REQUESTS_PRIVATE_KEY }}
+          repositories: tbhbdev-testing-private
+          permission-issues: write
+
+      # Vale runs at its mise pin, which the resolver reads from the mise data
+      # directory and never from PATH. Nothing is cached, so a restore cannot
+      # supply a stale tool.
+      - name: Install the pinned Vale
+        if: steps.live-requests.outcome == 'success'
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+          install_args: vale
+
+      - name: Run the live private-issue tests
+        if: steps.live-requests.outcome == 'success'
+        shell: bash
+        env:
+          TBHBDEV_LIVE_ISSUES_BOT: ${{ secrets.TBHBDEV_LIVE_ISSUES_BOT }}
+          TBHBDEV_LIVE_REQUESTS_BOT: ${{ secrets.TBHBDEV_LIVE_REQUESTS_BOT }}
+          GH_TOKEN: ${{ secrets.TBHBDEV_LIVE_GITHUB_READ_TOKEN }}
+          TBHBDEV_LIVE_ISSUES_WRITE_TOKEN: ${{ steps.live-issues.outputs.token }}
+          TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN: ${{ steps.live-requests.outputs.token }}
+          XDG_DATA_HOME: ${{ runner.temp }}/live-issues-data
+          ISSUE_CHECKS_SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
+        run: |
+          target=//factory/cli/tests/integration/pull_request:test_issue_creation_live
+          umask 077
+          config="${HOME}/.config/gitleaks/private.toml"
+          mkdir -p -- "${config%/*}"
+          trap 'rm -f -- "$config"' EXIT
+          printf '%s\n' "$ISSUE_CHECKS_SCAN_CONFIG" >"$config"
+          unset ISSUE_CHECKS_SCAN_CONFIG
+          # Vale copies its packaged configuration under the XDG data directory.
+          # The sandbox mounts the filesystem read-only, so name that directory
+          # as writable. The mise data directory keeps the home default, where
+          # the step above installed the pinned Vale, since the resolver looks
+          # for the pin under XDG_DATA_HOME otherwise.
+          mkdir -p -- "$XDG_DATA_HOME"
+          export MISE_DATA_DIR="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+          # The target supplies Gitleaks through its path_tools, and its
+          # requires-network tag lets the sandbox reach GitHub and sync Vale's styles.
+          # Inherit each value from this step's environment, so no secret is on
+          # a command line. The values reach the test's action, so keep it off
+          # the remote cache and never reuse a cached result.
+          bazel test --config=ci --remote_cache= --nocache_test_results \
+            --sandbox_writable_path="$XDG_DATA_HOME" \
+            --test_env=HOME \
+            --test_env=XDG_DATA_HOME \
+            --test_env=MISE_DATA_DIR \
+            --test_env=GH_TOKEN \
+            --test_env=TBHBDEV_LIVE_ISSUES_BOT \
+            --test_env=TBHBDEV_LIVE_REQUESTS_BOT \
+            --test_env=TBHBDEV_LIVE_ISSUES_WRITE_TOKEN \
+            --test_env=TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN \
+            "$target"
+
       # The rules library and its nested modules are separate Bazel modules, so
       # the affected-target shards above never select their lint targets. These
       # run from the main workspace, on one shard, and a cached result is reused.

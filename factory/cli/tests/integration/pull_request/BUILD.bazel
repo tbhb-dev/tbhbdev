@@ -11,39 +11,18 @@ repo_files(
     visibility = ["//factory/cli:__subpackages__"],
 )
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//factory/cli/tests/integration/ci:__pkg__"],
+)
+
 filegroup(
     name = "package_files",
     testonly = False,
     srcs = glob([
-        "*.mjs",
         "*.py",
     ]),
     visibility = ["//factory/cli/tests:__pkg__"],
-)
-
-cli_py_test(
-    name = "test_issue_creation_live",
-    timeout = "long",
-    srcs = ["test_issue_creation_live.py"],
-    data = ["private_issue_relay.mjs"],
-    imports = ["../.."],
-    local = True,
-    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
-    tags = [
-        "manual",
-        "requires-network",
-    ],
-    deps = [
-        "//factory/cli/src/tbhbdev:issue_check",
-        "//factory/cli/src/tbhbdev/agent:credentials",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content:org_fields",
-        "//factory/cli/src/tbhbdev/pull_request:issue_creation",
-        "//factory/cli/src/tbhbdev/support:gh_command",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
 )
 
 cli_py_test(
@@ -82,5 +61,25 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing:git",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_creation_live",
+    srcs = ["test_issue_creation_live.py"],
+    imports = ["../.."],
+    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    tags = ["requires-network"],
+    deps = [
+        "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:org_fields",
+        "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/support:gh_command",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
