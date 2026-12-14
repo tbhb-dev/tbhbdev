@@ -320,7 +320,10 @@ cli_py_test(
     name = "test_issue_check_lint",
     srcs = ["test_issue_check_lint.py"],
     imports = [".."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
+    pyi_deps = [
+        "@cli_pip//pytest_mock",
+        "@cli_pip//pytest",
+    ],
     deps = [
         "//factory/cli/src/tbhbdev:issue_check",
         "//factory/cli/src/tbhbdev/content:vet",
