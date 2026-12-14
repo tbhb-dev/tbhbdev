@@ -495,6 +495,8 @@ filegroup(
             "tmp/**",
         ],
     ) + [
+        "//docs/architecture/agent-capacity:repo_files",
+        "//docs/architecture/cli:repo_files",
         "//docs/architecture/factory:repo_files",
         "//docs/models/pr-loop:repo_files",
         "//docs/standards:repo_files",

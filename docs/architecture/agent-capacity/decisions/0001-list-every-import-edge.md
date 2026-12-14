@@ -18,4 +18,4 @@ Give each package its own component in `.go-arch-lint.yml`, with an explicit `ma
 
 A new edge needs a change to the contract, which a reviewer reads beside the code that needs it. The contract maps today's directories onto the layers, and a package that moves changes only its `in:` path.
 
-[Import contract](../../../../agent-capacity/.go-arch-lint.yml)
+[Import contract](../../../../factory/agent-capacity/.go-arch-lint.yml)
