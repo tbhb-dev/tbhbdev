@@ -7,9 +7,8 @@ import subprocess  # nosec B404
 import sys
 from contextlib import nullcontext
 from dataclasses import asdict
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 from uuid import uuid4
-lazy from collections.abc import Callable
 
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue import journal
@@ -89,7 +88,7 @@ def write_edge(
     fresh = None if _reserved(ledger, request_id) else ledger
     try:
         with ledger.request(request_id) if ledger and request_id else nullcontext():
-            edge, result = _send_replay(args, verb, refs, (ledger, fresh, request_id))
+            edge, result = _send(args, verb, refs)
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         _release_rejected(fresh, request_id, first_ref, exc)
@@ -129,67 +128,9 @@ def _send(
     return blocker, result
 
 
-def _send_replay(
-    args: argparse.Namespace,
-    verb: str,
-    refs: tuple[content.IssueRef, content.IssueRef],
-    state: tuple[journal.IssueJournal | None, journal.IssueJournal | None, str | None],
-) -> tuple[content.Edge, object | None]:
-    """Send one edge, finishing a replayed removal whose link is already gone."""
-    try:
-        return _send(args, verb, refs)
-    except subprocess.CalledProcessError as exc:
-        if not _finish_removed(*state, exc, lambda: _edge_gone(verb, refs)):
-            raise
-        return _send(args, verb, refs)
-
-
 def _reserved(ledger: journal.IssueJournal | None, request_id: str | None) -> bool:
     """Say whether the write reserved its journal entry, so a retry can resume."""
     return bool(ledger and request_id and ledger.receipt(request_id))
-
-
-def _finish_removed(
-    ledger: journal.IssueJournal | None,
-    fresh: journal.IssueJournal | None,
-    request_id: str | None,
-    exc: subprocess.CalledProcessError,
-    gone: Callable[[], bool],
-) -> bool:
-    """Complete a replayed removal that finds its link already gone.
-
-    The first attempt applied the removal and lost its reply, so the retry's
-    404 means the work is done, once ``gone`` reads the edge back to confirm
-    it; leaving the receipt pending would reserve the parent for every later
-    write.
-    """
-    receipt = ledger.receipt(request_id) if ledger and request_id else None
-    if (
-        ledger is None
-        or fresh is not None
-        or receipt is None
-        or receipt.pending_steps not in {("unlink_sub_issue",), ("unlink_dependency",)}
-        or "(HTTP 404)" not in (exc.stderr or "")
-        or not gone()
-    ):
-        return False
-    ledger.advance(receipt, receipt.pending_steps[0], str(receipt.issue_id))
-    return True
-
-
-def _edge_gone(verb: str, refs: tuple[content.IssueRef, content.IssueRef]) -> bool:
-    """Read the edge back, since a 404 may be an App token without access."""
-    first, second = refs
-    api = content.GitHubClient()
-    try:
-        if verb == "unlink-sub":
-            child = cast("dict[str, object]", api.rest("GET", second.path))
-            return not str(child.get("parent_issue_url") or "").endswith(first.path)
-        listed = api.rest("GET", f"{first.path}/dependencies/blocked_by?per_page=100")
-    except subprocess.CalledProcessError, RuntimeError, content.Refused:
-        return False
-    blockers = cast("list[dict[str, object]]", cast("object", listed))
-    return not any(str(b.get("url")).endswith(second.path) for b in blockers)
 
 
 def _release_rejected(

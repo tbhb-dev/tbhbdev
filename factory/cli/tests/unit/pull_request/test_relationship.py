@@ -26,7 +26,6 @@ class Boundary:
 
     failing: dict[str, Exception] = field(default_factory=dict)
     writes: list[tuple[str, str]] = field(default_factory=list)
-    parent_url: str | None = None
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         del payload
@@ -44,7 +43,6 @@ class Boundary:
             "id": 100 + number,
             "node_id": f"N{number}",
             "url": f"https://api.github.com{path}",
-            "parent_issue_url": self.parent_url,
         }
 
 
@@ -115,48 +113,6 @@ def test_rejected_sub_issue_removal_lets_the_operator_correct_the_parent(
 
     boundary.failing = {}
     assert run([*argv[:3], "example/other#8", "--request-id", "fix"]) == 0
-
-
-def test_replayed_sub_issue_removal_completes_when_the_link_is_already_gone(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    boundary.failing = {"DELETE": DOWN}
-    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
-    argv += ["--request-id", "lost"]
-    assert run(argv) == 4
-    capsys.readouterr()
-
-    boundary.failing = {
-        "DELETE": subprocess.CalledProcessError(
-            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
-        )
-    }
-    assert run(argv) == 0
-    receipt = IssueJournal().receipt("lost")
-    assert receipt is not None
-    assert receipt.pending_steps == ()
-    assert run(["issue", "unlink-sub", "example/demo#7", "example/other#8"]) == 1
-
-
-def test_replayed_removal_keeps_its_receipt_while_the_link_remains(
-    boundary: Boundary, capsys: pytest.CaptureFixture[str]
-) -> None:
-    boundary.failing = {"DELETE": DOWN}
-    argv = ["issue", "unlink-sub", "example/demo#7", "example/other#9"]
-    argv += ["--request-id", "denied"]
-    assert run(argv) == 4
-    capsys.readouterr()
-
-    boundary.parent_url = "https://api.github.com/repos/example/demo/issues/7"
-    boundary.failing = {
-        "DELETE": subprocess.CalledProcessError(
-            1, "gh", stderr="gh: Not Found (HTTP 404)\n"
-        )
-    }
-    assert run(argv) == 1
-    receipt = IssueJournal().receipt("denied")
-    assert receipt is not None
-    assert receipt.pending_steps == ("unlink_sub_issue",)
 
 
 def test_duplicate_link_refuses_a_request_id(
