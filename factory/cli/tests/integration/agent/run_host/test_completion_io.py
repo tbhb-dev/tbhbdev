@@ -295,6 +295,11 @@ def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -
         "cost_usd": NOT_REPORTED,
         "source": "codex log",
     }
+    (account_slice,) = row["usage_slices"]  # type: ignore[misc]
+    assert account_slice["account"] == run.request.account
+    assert account_slice["run_id"] == run.files.name
+    assert account_slice["basis"] == "unmeasured"
+    assert account_slice["units"] is None
     assert row["phase_seconds"] == {
         "setup": 2.0,
         "cli_bundle": 0.5,
