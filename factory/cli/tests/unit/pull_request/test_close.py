@@ -895,10 +895,8 @@ def test_set_duplicate_closes_the_issue_against_the_canonical_node() -> None:
             },
         )
     ]
-    assert api.canonical == {node(1): node(2)}
-    assert api.status == "Done"
+    assert (api.canonical, api.status, api.writes) == ({node(1): node(2)}, "Done", [])
     assert api.status_writes == [{"issue": node(1), "status": "PS_Done"}]
-    assert api.writes == []
 
 
 def test_remove_duplicate_clears_the_relationship_and_reopens_the_issue() -> None:
