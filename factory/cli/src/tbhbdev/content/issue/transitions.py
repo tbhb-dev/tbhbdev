@@ -8,6 +8,7 @@ from uuid import uuid4
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue import work_notes as issue_work_notes
+from tbhbdev.content.issue.native_status import StatusWrite
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
@@ -35,12 +36,6 @@ class TransitionContext:
     client: Client | None = None
     caller: str = "tbhbdev"
     dry_run: bool = False
-
-
-@dataclass(frozen=True)
-class _StatusWrite:
-    status_id: str
-    current: str | None
 
 
 def _refuse(msg: str) -> NoReturn:
@@ -80,7 +75,7 @@ def _check_entry_gates(values: dict[str, str], issue: Json, status: str) -> None
 
 def _validate_work_status(
     api: Client, ref: IssueRef, issue: Json, status: str
-) -> _StatusWrite:
+) -> StatusWrite:
     """Check the move and return the native issue status to set."""
     if status not in OPEN_WORK_STATUSES:
         _refuse(f"invalid Work status: {status!r}")
@@ -89,19 +84,7 @@ def _validate_work_status(
         _check_entry_gates(_read_field_values(api, ref), issue, status)
     # An unset status belongs in Backlog and follows the same entry gates.
     # Keep the native value so an explicit move to Backlog still sets it.
-    return _StatusWrite(status_id, native_status.read_status(api, ref))
-
-
-def _apply_work_status(
-    api: Client, ref: IssueRef, issue: Json, plan: _StatusWrite, ctx: tuple[str, str]
-) -> None:
-    status, caller = ctx
-    if plan.current != status:
-        native_status.set_status(api, cast("str", issue["node_id"]), plan.status_id)
-        _audit(ref, "set_work_status", caller=caller)
-    if native_status.read_status(api, ref) != status:
-        msg = "GitHub issue read-back failed for Work status"
-        raise RuntimeError(msg)
+    return StatusWrite(status_id, native_status.read_status(api, ref))
 
 
 def _check_note(api: Client, ref: IssueRef, text: str, check_text: CheckText) -> None:
@@ -143,7 +126,7 @@ def _validate_transition(
     pending: Sequence[str],
     *,
     existing: bool,
-) -> _StatusWrite | None:
+) -> StatusWrite | None:
     api, ref, check_text = target
     status, reopen, note = state
     if reopen and not existing and issue.get("state") == "open":
@@ -160,7 +143,7 @@ def _validate_transition(
 def _execute_step(
     step: str,
     target: tuple[Client, IssueRef, CheckText],
-    issue_and_plan: tuple[Json, _StatusWrite | None],
+    issue_and_plan: tuple[Json, StatusWrite | None],
     opts: TransitionContext,
     info: tuple[str, str | None, bool, str, str, bool],
 ) -> Mapping[str, str | int]:
@@ -178,8 +161,12 @@ def _execute_step(
                 raise RuntimeError(msg)
             _audit(ref, "reopen_issue", caller=opts.caller)
         return {"state": "open"}
-    _apply_work_status(
-        api, ref, issue, cast("_StatusWrite", plan), (status, opts.caller)
+    native_status.apply_status(
+        api,
+        ref,
+        cast("str", issue["node_id"]),
+        cast("StatusWrite", plan),
+        (status, opts.caller),
     )
     return (
         {"work_status": status}

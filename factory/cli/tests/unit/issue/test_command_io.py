@@ -6,8 +6,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content.issue.close_status import set_closed_done
 from tbhbdev.content.issue.journal import IssueJournal
+from tbhbdev.content.issue_client import GitHubClient, IssueRef
+from tbhbdev.content.issues import close_issue
 from tbhbdev.support.gh_command import GHCommandError
+from tbhbdev.testing.fakes.native_status import status_reply
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture, MockType
@@ -238,6 +242,133 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert json.loads(capsys.readouterr().out) == result
     api.graphql.assert_not_called()
     assert rest_methods == (["GET"] if status == "In progress" else [])
+
+
+class CloseGitHub:
+    """Fake GitHub whose native status and Work project Status sync on write."""
+
+    def __init__(self, failure: str) -> None:
+        self.failure = failure
+        self.state = "open"
+        self.patches = 0
+        self.status_writes = 0
+        self.status = "In review"
+
+    def rest(
+        self, method: str, path: str, *_payload: object
+    ) -> list[object] | dict[str, object]:
+        if "/comments?" in path:
+            return []
+        if method == "PATCH":
+            self.patches += 1
+            self.state = "closed"
+            if self.failure == "lost reply" and self.patches == 1:
+                raise TimeoutError(self.failure)
+        return {
+            "state": self.state,
+            "node_id": "I1",
+            "visibility": "private",
+            "full_name": "example/demo",
+            "id": 3,
+            "body": "",
+        }
+
+    def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
+        if (reply := status_reply(query, self.status)) is not None:
+            return reply
+        assert variables == {"issue": "I1", "status": "PS_Done"}
+        self.status_writes += 1
+        if self.failure != "stale read-back" or self.status_writes == 2:
+            self.status = "Done"
+        return {}
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize("failure", ["", "lost reply", "stale read-back"])
+def test_close_sets_done_and_reads_back_org_and_project_status(
+    failure: str, mocker: MockerFixture
+) -> None:
+    github = CloseGitHub(failure)
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    journal = IssueJournal()
+    steps = ("close_issue", "set_work_status")
+
+    def close() -> None:
+        with journal.request("req"):
+            close_issue(IssueRef("example", "demo", 2), "not-planned")
+
+    if failure:
+        with pytest.raises((TimeoutError, RuntimeError)) as caught:
+            close()
+        pending = journal.receipt("req")
+        assert pending is not None
+        assert pending.pending_steps == steps[failure == "stale read-back" :]
+        if failure == "stale read-back":
+            assert "read-back failed" in str(caught.value)
+            assert "retry with request ID req" in str(caught.value)
+    close()
+    assert (github.status, github.state) == ("Done", "closed")
+    assert github.status_writes == (2 if failure == "stale read-back" else 1)
+    assert github.patches == (2 if failure == "lost reply" else 1)
+    stored = journal.receipt("req")
+    assert stored is not None
+    assert stored.completed_steps[-2:] == steps
+    assert stored.pending_steps == ()
+    close()
+    assert (github.status_writes, github.patches) == (
+        2 if failure == "stale read-back" else 1,
+        2 if failure == "lost reply" else 1,
+    )
+
+
+def test_set_closed_done_sets_the_status_of_an_issue_closed_elsewhere(
+    mocker: MockerFixture,
+) -> None:
+    github = CloseGitHub("")
+    api = mocker.create_autospec(GitHubClient, instance=True)
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    set_closed_done(api, IssueRef("example", "demo", 2))
+    assert (github.status, github.status_writes) == ("Done", 1)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_update_to_closed_sets_the_work_status_to_done(mocker: MockerFixture) -> None:
+    github = CloseGitHub("")
+    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    assert cli.main(["issue", "update", "example/demo#2", "--state", "closed"]) == 0
+    assert (github.state, github.status, github.status_writes) == ("closed", "Done", 1)
+    api.configure.assert_called_once_with("example/demo", projects=True)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_close_fails_when_the_project_status_has_not_synced(
+    mocker: MockerFixture,
+) -> None:
+    github = CloseGitHub("")
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.rest.side_effect = github.rest
+
+    def graphql(query: str, variables: dict[str, object]) -> dict[str, object]:
+        if "projectItems(" in query:
+            return {"data": {"node": {"projectItems": {"nodes": []}}}}
+        return github.graphql(query, variables)
+
+    api.graphql.side_effect = graphql
+    with (
+        IssueJournal().request("req"),
+        pytest.raises(RuntimeError, match=r"Work project Status.*request ID req"),
+    ):
+        close_issue(IssueRef("example", "demo", 2), "completed")
+    assert github.status == "Done"
 
 
 @pytest.mark.usefixtures("private_issue_scans")

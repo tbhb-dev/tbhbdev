@@ -521,7 +521,7 @@ def test_github_title_update_refuses_when_vale_cannot_run(
 uses_env = pytest.mark.usefixtures("private_issue_scans")
 
 PLANNING_STATUSES: list[Json] = [
-    {"id": f"PS_{name}", "name": name} for name in issues.OPEN_WORK_STATUSES
+    {"id": f"PS_{name}", "name": name} for name in (*issues.OPEN_WORK_STATUSES, "Done")
 ]
 
 API = "https://api.github.com/repos/example/demo/issues"
@@ -591,6 +591,10 @@ class TreeClient:
             nodes = [{"selected": ready, "field": {"name": "Readiness"}}]
             issue = {"issueFieldValues": {"nodes": nodes}}
             return {"data": {"repository": {"issue": issue}}}
+        if "projectItems(" in query:
+            work = self.tree[int(cast("str", variables["issue"])[1:])][3]
+            item = {"project": {"title": "Work"}, "fieldValueByName": {"name": work}}
+            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
         if "setIssueStatus(" not in query:
             work = self.tree[cast("int", variables["number"])][3]
             issue = {"status": {"id": f"PS_{work}", "name": work}}
@@ -620,7 +624,7 @@ def _start_task(client: TreeClient, how: str) -> None:
 def test_starting_or_closing_a_sub_issue_rolls_up_ready_ancestors(how: str) -> None:
     client = TreeClient()
     _start_task(client, how)
-    expected = [(4, "In progress")] if how == "move" else []
+    expected = [(4, "In progress" if how == "move" else "Done")]
     assert client.moves == [*expected, (2, "In progress"), (1, "In progress")]
     assert client.comments[-2:] == [2, 1]
 

@@ -38,6 +38,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:vet",
+        "//factory/cli/src/tbhbdev/content/issue:close_status",
         "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/content/issue:plans",
         "//factory/cli/src/tbhbdev/content/issue:read",

@@ -337,12 +337,15 @@ def apply_text_writes(
     writes: Mapping[str, Json],
     ops: tuple[Client, str, Callable[..., None]],
     state: tuple[IssueJournal, IssueReceipt] | None,
+    custom: Mapping[str, Callable[[], None]] | None = None,
 ) -> None:
-    """Apply pending comment and close writes and advance the journal receipt."""
+    """Apply pending comment, close, and custom writes and advance the receipt."""
     api, caller, audit = ops
     journal, receipt = state or (None, None)
     for step in receipt.pending_steps if receipt is not None else writes:
-        if step == "add_comment":
+        if custom is not None and step in custom:
+            custom[step]()
+        elif step == "add_comment":
             api.rest("POST", f"{ref.path}/comments", writes[step])
             audit(ref, step, "pass", caller=caller)
         else:
