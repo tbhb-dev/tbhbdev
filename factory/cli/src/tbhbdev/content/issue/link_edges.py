@@ -62,9 +62,13 @@ _UNMARK = """mutation($input: UnmarkIssueAsDuplicateInput!) {
 _REOPEN = """mutation($input: ReopenIssueInput!) {
   reopenIssue(input: $input) { issue { state } }
 }"""
+_REOPEN_STATUS = "Backlog"
 
 
-def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None:
+def _unmark_duplicate(
+    api: Client, issue: IssueRef, duplicate_id: str, canonical_id: str
+) -> None:
+    plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
     sent: Json = {
         "duplicateId": duplicate_id,
         "canonicalId": canonical_id,
@@ -72,8 +76,13 @@ def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None
     reply = api.graphql(_UNMARK, {"input": sent})
     data = cast("Json", reply["data"])
     result = cast("Json", data["unmarkIssueAsDuplicate"])
-    if cast("Json", result["duplicate"]).get("state") == "CLOSED":
+    reopened = cast("Json", result["duplicate"]).get("state") == "CLOSED"
+    if reopened:
         api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
+    if reopened or plan.current == close_status.DONE:
+        native_status.apply_status(
+            api, issue, duplicate_id, plan, (_REOPEN_STATUS, "tbhbdev")
+        )
 
 
 def write_duplicate(
@@ -98,7 +107,7 @@ def write_duplicate(
         duplicate_id = cast("str", duplicate["node_id"])
         canonical_id = cast("str", canonical["node_id"])
         if remove:
-            _unmark_duplicate(api, duplicate_id, canonical_id)
+            _unmark_duplicate(api, issue, duplicate_id, canonical_id)
         else:
             plan = native_status.plan_status(api, issue, close_status.DONE)
             api.graphql(

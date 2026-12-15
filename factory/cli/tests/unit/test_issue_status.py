@@ -366,6 +366,53 @@ def test_link_duplicate_reports_the_written_edge(
     }
 
 
+@pytest.mark.parametrize("unmark_state", ["CLOSED", "OPEN"])
+def test_remove_duplicate_restores_done_issue_to_backlog(
+    unmark_state: str, link_api: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status = "Done"
+    calls: list[tuple[str, Json]] = []
+    status_writes: list[Json] = []
+
+    def graphql(query: str, variables: Json) -> Json:
+        nonlocal status
+        if (reply := status_reply(query, status)) is not None:
+            return reply
+        if "setIssueStatus(" in query:
+            assert variables == {"issue": "DUP", "status": "PS_Backlog"}
+            status = "Backlog"
+            status_writes.append(variables)
+            return {}
+        calls.append((query, variables))
+        if "unmarkIssueAsDuplicate(" in query:
+            duplicate = {"state": unmark_state}
+            return {"data": {"unmarkIssueAsDuplicate": {"duplicate": duplicate}}}
+        assert "reopenIssue(" in query
+        return {"data": {"reopenIssue": {"issue": {"state": "OPEN"}}}}
+
+    link_api.graphql.side_effect = graphql
+    argv = [
+        "issue",
+        "link",
+        "example/demo#7",
+        "--duplicate-of",
+        "example/other#9",
+        "--remove",
+    ]
+    assert cli.main(argv) == 0
+    assert status == "Backlog"
+    assert status_writes == [{"issue": "DUP", "status": "PS_Backlog"}]
+    unmark_input: Json = {"duplicateId": "DUP", "canonicalId": "CANONICAL"}
+    expected_calls: list[tuple[str, Json]] = [("unmarkIssueAsDuplicate", unmark_input)]
+    if unmark_state == "CLOSED":
+        expected_calls.append(("reopenIssue", {"issueId": "DUP"}))
+    assert len(calls) == len(expected_calls)
+    for (query, sent), (mutation, payload) in zip(calls, expected_calls, strict=True):
+        assert mutation in query
+        assert sent == {"input": payload}
+    assert json.loads(capsys.readouterr().out)["forward"] == "duplicate_of"
+
+
 def test_issue_unblock_accepts_githubs_empty_delete_response(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

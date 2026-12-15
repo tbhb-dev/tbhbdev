@@ -909,9 +909,9 @@ def test_remove_duplicate_clears_the_relationship_and_reopens_the_issue() -> Non
         ("unmarkIssueAsDuplicate", {"duplicateId": node(1), "canonicalId": node(2)}),
         ("reopenIssue", {"issueId": node(1)}),
     ]
-    assert api.canonical == {}
-    assert api.closed == set()
-    assert api.writes == []
+    assert (api.canonical, api.closed, api.writes) == ({}, set(), [])
+    assert api.status == "Backlog"
+    assert api.status_writes[-1] == {"issue": node(1), "status": "PS_Backlog"}
 
 
 def test_remove_duplicate_does_not_reopen_an_issue_the_unmark_left_open() -> None:
