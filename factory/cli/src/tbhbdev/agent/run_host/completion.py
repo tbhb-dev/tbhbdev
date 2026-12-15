@@ -31,8 +31,6 @@ from tbhbdev.bazel import build_events
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 OUTPUT_LIMIT = 4 * 1024 * 1024
@@ -238,7 +236,7 @@ def run_outcome(run: Run, rc: int) -> JSON:
         bazel, first_bazel = build_events.run_summary(lines)
     outcome: JSON = {
         "usage": usage,
-        "usage_slices": _usage_slices(run, usage),
+        "usage_slices": _usage_slices(run),
         "bazel": bazel,
         "first_bazel": first_bazel,
         "phase_seconds": phases,
@@ -255,47 +253,14 @@ def run_outcome(run: Run, rc: int) -> JSON:
     return outcome
 
 
-def _provider_lines(directory: Path, pattern: str) -> Iterator[str]:
-    if directory.is_symlink() or not directory.is_dir():
-        return
-    for path in sorted(directory.glob(pattern)):
-        if path.is_symlink() or not path.is_file():
-            continue
-        with suppress(OSError), path.open(encoding="utf-8", errors="replace") as stream:
-            yield from stream
-
-
-def _provider_windows(run: Run) -> tuple[usage_slices.Window, ...]:
-    if run.request.harness is not Harness.CODEX:
-        return ()
-    kept = (
-        runfiles.state_home(run.home)
-        / "tbhbdev/sessions/kept"
-        / run.files.name
-        / "codex"
-    )
-    return usage_slices.codex_windows(_provider_lines(kept, "rollout-*.jsonl"))
-
-
-def _usage_slices(run: Run, usage: JSON) -> list[JSON]:
-    """The run's charge as account slices, one per provider reset window.
-
-    Retained Codex rollouts supply provider reset boundaries when present.
-    Missing or uncovered evidence exports one unmeasured slice.
-    """
-    total = usage.get("total_tokens")
-    charged = total if isinstance(total, int) else None
-    span = (run.started, max(run.started, time.time()))
-    windows: tuple[usage_slices.Window, ...] = ()
-    with suppress(OSError):
-        windows = _provider_windows(run)
-    slices = usage_slices.collect(
-        run.files.name,
-        run.request.account,
-        span,
-        charged=charged,
-        windows=windows,
-    )
+def _usage_slices(run: Run) -> list[JSON]:
+    """Export the provider charge and allowances from the run's usage receipt."""
+    receipt = ""
+    with suppress(OSError, Invalid, UnicodeError):
+        receipt = runfiles.read_owned(
+            run.files.path("provider-usage.json"), 1024 * 1024, "provider usage receipt"
+        )
+    slices = usage_slices.from_receipt(run.files.name, run.request.account, receipt)
     return [dict(dataclasses.asdict(item)) for item in slices]
 
 

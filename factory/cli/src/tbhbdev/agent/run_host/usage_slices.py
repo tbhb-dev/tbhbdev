@@ -1,12 +1,24 @@
-"""Cut a run's provider usage at each account reset, one slice per window."""
+"""Cut a run's provider usage at each account reset, one slice per window.
+
+Before host completion, a metering source can atomically publish
+`<run>.provider-usage.json` alongside the run files. The receipt identifies the
+`run_id` and `account`, gives the metered interval as Unix seconds (`started_at` and
+`ended_at`), and gives the run's total `charged_units`. Each entry in `windows`
+gives Unix `reset_start` and `reset_end` bounds and a positive `allowance` in
+the same units as the charge. Supply a single cadence across the interval.
+"""
 
 import json
 from dataclasses import dataclass
+from fractions import Fraction
 from itertools import pairwise
+from sys import float_info
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.support.json import as_dict
+
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Sequence
 
 MEASURED = "measured"
 MODELED = "modeled"
@@ -19,7 +31,7 @@ class Window:
 
     start: float
     end: float
-    allowance: int | None
+    allowance: int
 
 
 @dataclass(frozen=True)
@@ -42,13 +54,18 @@ class Slice:
 
 def _apportion(total: int, weights: Sequence[float]) -> list[int]:
     """Split TOTAL by WEIGHTS into whole units that add back to TOTAL."""
-    weight_sum = sum(weights)
-    exact = [total * weight / weight_sum for weight in weights]
+    durations = [Fraction(weight) for weight in weights]
+    weight_sum = sum(durations)
+    exact = [total * duration / weight_sum for duration in durations]
     shares = [int(value) for value in exact]
     by_remainder = sorted(range(len(shares)), key=lambda i: shares[i] - exact[i])
     for index in by_remainder[: total - sum(shares)]:
         shares[index] += 1
     return shares
+
+
+def _unmeasured(run_id: str, account: str) -> tuple[Slice, ...]:
+    return (Slice(run_id, account, None, None, None, None, UNMEASURED),)
 
 
 def collect(
@@ -82,7 +99,7 @@ def collect(
         and all(a.end == b.start for a, b in pairwise(inside))
     )
     if charged is None or not covered:
-        return (Slice(run_id, account, None, None, None, None, UNMEASURED),)
+        return _unmeasured(run_id, account)
     if len(inside) == 1:
         only = inside[0]
         return (
@@ -103,52 +120,50 @@ def measured_units(slices: Sequence[Slice]) -> int:
     return sum(item.units or 0 for item in slices if item.basis == MEASURED)
 
 
-def _as_dict(value: object) -> dict[str, object] | None:
-    return cast("dict[str, object]", value) if isinstance(value, dict) else None
+def _span(start: object, end: object) -> tuple[float, float] | None:
+    match start, end:
+        case bool(), _:
+            return None
+        case _, bool():
+            return None
+        case (int() | float(), int() | float()) if 0 <= start <= end <= float_info.max:
+            return float(start), float(end)
+        case _:
+            return None
 
 
-def _positive_float(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        return None
-    return float(value)
+def _units(value: object) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
 
 
-def _add_codex_record(
-    rec: dict[str, object], by_duration: dict[int, set[float]]
-) -> None:
-    payload = _as_dict(rec.get("payload"))
-    if payload is None or payload.get("type") != "token_count":
-        return
-    limits = _as_dict(payload.get("rate_limits"))
-    if limits is None or limits.get("limit_name") not in (None, "Codex"):
-        return
-    for key in ("primary", "secondary"):
-        entry = _as_dict(limits.get(key))
-        if entry is None:
-            continue
-        minutes = entry.get("window_minutes")
-        if isinstance(minutes, bool) or not isinstance(minutes, int) or minutes <= 0:
-            continue
-        resets_at = _positive_float(entry.get("resets_at"))
-        if resets_at is not None:
-            by_duration.setdefault(minutes * 60, set()).add(resets_at)
+def from_receipt(run_id: str, account: str, text: str) -> tuple[Slice, ...]:
+    """Read a provider charge and its allowance windows for this run and account."""
+    try:
+        receipt = as_dict(json.loads(text))
+    except ValueError, RecursionError:
+        return _unmeasured(run_id, account)
 
+    if receipt is None or (receipt.get("run_id"), receipt.get("account")) != (
+        run_id,
+        account,
+    ):
+        return _unmeasured(run_id, account)
+    span = _span(receipt.get("started_at"), receipt.get("ended_at"))
+    charged = _units(receipt.get("charged_units"))
+    records = receipt.get("windows")
+    if span is None or charged is None or not isinstance(records, list):
+        return _unmeasured(run_id, account)
 
-def codex_windows(lines: Iterable[str]) -> tuple[Window, ...]:
-    """Read non-overlapping Codex reset windows at the shortest reported cadence."""
-    by_duration: dict[int, set[float]] = {}
-    for line in lines:
-        if "rate_limits" not in line:
-            continue
-        try:
-            rec: object = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(rec, dict) and rec.get("type") == "event_msg":
-            _add_codex_record(rec, by_duration)
-    if not by_duration:
-        return ()
-    duration = min(by_duration)
-    return tuple(
-        Window(end - duration, end, None) for end in sorted(by_duration[duration])
-    )
+    windows: list[Window] = []
+    for item in cast("list[object]", records):
+        window = as_dict(item)
+        if window is None:
+            return _unmeasured(run_id, account)
+        bounds = _span(window.get("reset_start"), window.get("reset_end"))
+        allowance = _units(window.get("allowance"))
+        if bounds is None or bounds[0] >= bounds[1] or not allowance:
+            return _unmeasured(run_id, account)
+        windows.append(Window(*bounds, allowance))
+    return collect(run_id, account, span, charged=charged, windows=windows)
