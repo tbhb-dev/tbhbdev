@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent import runfiles, settings
 from tbhbdev.agent.decisions import request
@@ -35,7 +36,7 @@ __all__ = ["pytestmark"]
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-pytestmark = pytest.mark.usefixtures("host_run")
+pytestmark = HOST_FIXTURES
 
 
 @pytest.mark.parametrize("source", ["file", "stdin", "recorded"])

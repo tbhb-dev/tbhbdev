@@ -1,10 +1,8 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
-import getpass
-import hashlib
 import os
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,46 +13,32 @@ from tbhbdev.agent import (
     admission,
     bazel_servers,
     credentials,
-    process_group,
     push,
     runfiles,
 )
-from tbhbdev.agent.bundle import home
-from tbhbdev.agent.model import Harness, Invalid, RunPaths
-from tbhbdev.agent.run_host import auth as host_auth
-from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
-from tbhbdev.agent.run_host import harness as host_harness
-from tbhbdev.agent.run_host import state, sweep_first
+from tbhbdev.agent.model import Harness
+from tbhbdev.agent.run_host import sweep_first
 from tbhbdev.agent.run_host.auth import finish_auth
 from tbhbdev.agent.run_host.state import Prepared
 from tbhbdev.support import host_tools
-from tbhbdev.testing.builders.agent_host_example import (
-    isolate_host_git,
-    make_run,
-)
+from tbhbdev.testing.builders.agent_host_example import isolate_host_git
 from tbhbdev.testing.builders.credential_values import VALUES
-from tbhbdev.testing.fakes.child import Child
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
-    from contextlib import AbstractContextManager
+    from contextlib import AbstractContextManager, ExitStack
 
     from pytest_mock import MockerFixture
 
+    from tbhbdev.agent.model import RunPaths
     from tbhbdev.agent.run_host.state import Run
 
 __all__ = [
     "agent_suffix_case",
-    "bazel_base_path",
     "codex_auth",
     "fake_host_bin",
     "fake_secrets",
     "host_run",
-    "make_bazel_base",
-    "make_bazel_run",
-    "make_host_runtime",
-    "make_shipped_bundle",
-    "prep",
 ]
 
 
@@ -217,169 +201,3 @@ def agent_suffix_case(mocker: MockerFixture) -> None:
         return original(files, suffix)
 
     mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
-
-
-def _shipped_bundle(tmp_path: Path, mocker: MockerFixture) -> Path:
-    bundle = tmp_path / "state with spaces/agent-runs/n.cli"
-    target = str(bundle / "lib/tbhbdev/__init__.py")
-    mocker.patch.object(home, "module_file", autospec=True, return_value=target)
-    return bundle
-
-
-def _preparation(run: Run) -> Prepared:
-    paths = RunPaths(
-        str(run.home),
-        str(runfiles.private_dir(run.home / "worktree")),
-        str(run.tmpdir),
-        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
-        str(run.tmpdir / "audit"),
-    )
-    return Prepared(paths, credentials.Delivery({}, None, claude_profile=None), None)
-
-
-def _bazel_run(tmp_path: Path) -> tuple[state.Run, state.Prepared]:
-    run = make_run(tmp_path)
-    prepared = _preparation(run)
-    bases = host_bazel_cache.bazel_bases(run.home, prepared.paths.worktree)
-    return run, dataclasses.replace(prepared, bases=bases)
-
-
-def _make_base(prepared: state.Prepared) -> Path:
-    base = prepared.bases[0]
-    base.mkdir(parents=True)
-    return base
-
-
-def _bazel_base(run: state.Run, worktree: Path) -> Path:
-    name = hashlib.md5(
-        os.path.realpath(worktree).encode(), usedforsecurity=False
-    ).hexdigest()
-    return run.home / ".cache/bazel" / f"_bazel_{getpass.getuser()}" / name
-
-
-class HostRuntime:
-    def __init__(
-        self, run: state.Run, prepared: state.Prepared, failure: str | None
-    ) -> None:
-        self.run, self.prepared, self.failure = run, prepared, failure
-        self.events: list[str] = []
-        self.phases: list[str] = []
-        self.agent = Child()
-        self.write_file = run.files.write
-
-    def prepare(
-        self,
-        operation: Callable[[], object],
-        files: runfiles.RunFiles,
-        deadline: float,
-        grace: float,
-    ) -> state.Prepared:
-        assert callable(operation)
-        assert files is self.run.files
-        assert deadline == self.run.deadline
-        assert grace == self.run.settings.kill_grace_seconds
-        if self.failure == "timeout":
-            raise TimeoutError
-        if self.failure == "interrupt":
-            raise state.RunInterruptedError
-        if self.failure == "invalid":
-            message = "safe preparation error"
-            raise Invalid(message)
-        if self.failure == "os":
-            message = "unprinted-error-material"
-            raise OSError(message)
-        return self.prepared
-
-    def harness(
-        self, run: state.Run, prepared: state.Prepared, stack: ExitStack
-    ) -> int:
-        assert run is self.run
-        assert prepared is self.prepared
-        assert isinstance(stack, ExitStack)
-        self.events.append("group-stopped")
-        return 7
-
-    def sign(self, key: str, temp_dir: Path, deadline: float) -> Child:
-        assert key == "example-key"
-        assert temp_dir == self.run.tmpdir
-        assert deadline == self.run.deadline
-        self.events.append("agent-started")
-        return self.agent
-
-    def write_back(self, source: Path, destination: Path, before: str | None) -> None:
-        assert source == self.run.home / ".codex" / "auth.json"
-        assert destination == Path(self.prepared.paths.codex_home) / "auth.json"
-        assert before == "example-before"
-        self.events.append("auth")
-        if self.failure == "auth":
-            raise OSError
-
-    def stop(self, agent: Child) -> None:
-        assert agent is self.agent
-        self.events.append("agent-stopped")
-
-    def write(self, suffix: str, text: str) -> None:
-        if suffix == "phase":
-            self.phases.append(text)
-        if suffix == "rc":
-            assert self.phases[-1] == "ended"
-            entry = runfiles.latest(self.run.files.root).get("example")
-            assert entry is None or entry["rc"] is None
-        self.write_file(suffix, text)
-
-    def patch(self, mocker: MockerFixture) -> None:
-        mocker.patch.object(
-            process_group, "prepare", autospec=True, side_effect=self.prepare
-        )
-        mocker.patch.object(
-            host_harness, "run_harness", autospec=True, side_effect=self.harness
-        )
-        mocker.patch.object(
-            credentials, "signing_agent", autospec=True, side_effect=self.sign
-        )
-        mocker.patch.object(
-            credentials, "auth_write_back", autospec=True, side_effect=self.write_back
-        )
-        mocker.patch.object(
-            host_auth, "stop_agent", autospec=True, side_effect=self.stop
-        )
-        mocker.patch.object(
-            self.run.files, "write", autospec=True, side_effect=self.write
-        )
-
-
-@pytest.fixture
-def make_shipped_bundle(tmp_path: Path, mocker: MockerFixture) -> Callable[[], Path]:
-    return lambda: _shipped_bundle(tmp_path, mocker)
-
-
-@pytest.fixture
-def make_bazel_run() -> Callable[[Path], tuple[Run, Prepared]]:
-    return _bazel_run
-
-
-@pytest.fixture
-def make_bazel_base() -> Callable[[Prepared], Path]:
-    return _make_base
-
-
-@pytest.fixture
-def bazel_base_path() -> Callable[[Run, Path], Path]:
-    return _bazel_base
-
-
-@pytest.fixture
-def prep() -> Callable[[Run], Prepared]:
-    return _preparation
-
-
-@pytest.fixture
-def make_host_runtime(
-    mocker: MockerFixture,
-) -> Callable[[Run, Prepared, str | None], HostRuntime]:
-    def create(run: Run, prepared: Prepared, failure: str | None) -> HostRuntime:
-        runtime = HostRuntime(run, prepared, failure)
-        runtime.patch(mocker)
-        return runtime
-
-    return create

@@ -19,9 +19,24 @@ lazy import subprocess
 lazy from collections.abc import Callable
 
 import pytest
+from run_host_fixtures import (
+    HOST_FIXTURES,
+    PUSH_RUN,
+    Child,
+    bazel_run,
+    make_base,
+    preparation,
+)
 
-from tbhbdev.agent import credentials, lifecycle, process_group, push, rescue, runfiles
-from tbhbdev.agent.model import Invalid, Profile, RunPaths
+from tbhbdev.agent import (
+    credentials,
+    lifecycle,
+    process_group,
+    push,
+    rescue,
+    runfiles,
+)
+from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import completion as host_completion
@@ -36,7 +51,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
-from tbhbdev.testing.fakes.child import Child
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -44,16 +58,7 @@ if TYPE_CHECKING:
 
 __all__ = ["pytestmark"]
 
-pytestmark = pytest.mark.usefixtures("host_run")
-
-PUSH_RUN = push.run
-
-
-def _prep(run: state.Run) -> state.Prepared:
-    h, t, p = run.home, run.tmpdir, runfiles.private_dir
-    ps = [str(x) for x in (h, p(h / "worktree"), t, p(t.parent / "codex"), t / "audit")]
-    dlv = credentials.Delivery({}, None, claude_profile=None)
-    return state.Prepared(RunPaths(*ps), dlv, None)
+pytestmark = HOST_FIXTURES
 
 
 @pytest.mark.parametrize("code", [0, 7], ids=["finished", "failed"])
@@ -61,7 +66,7 @@ def test_finished_run_writes_host_audit_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
 ) -> None:
     run = make_run(tmp_path)
-    prepared = _prep(run)
+    prepared = preparation(run)
     _, workspace = repository(tmp_path / "repository")
 
     def harness(*_args: object) -> int:
@@ -126,8 +131,10 @@ def test_cleanup_failures_cannot_skip_rc(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     run = make_run(tmp_path)
-    dlv = credentials.Delivery({}, "key", claude_profile=None)
-    prepared = dataclasses.replace(_prep(run), delivery=dlv)
+    prepared = dataclasses.replace(
+        preparation(run),
+        delivery=credentials.Delivery({}, "key", claude_profile=None),
+    )
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
     monkeypatch.setattr(host_harness, "run_harness", constant(7))
     monkeypatch.setattr(credentials, "signing_agent", constant(Child()))
@@ -169,8 +176,11 @@ def check_cleanup_result(run: state.Run, stopped: list[str], failure: str) -> No
     )
     assert stopped == ([] if failure == "initial-index" else ["stopped"])
     if failure == "final-index":
-        log = run.files.path("log").read_text()
-        assert log.endswith("completion index append failed\n")
+        assert (
+            run.files.path("log")
+            .read_text()
+            .endswith("completion index append failed\n")
+        )
 
 
 def test_signer_stop_denial_keeps_harness_rc(
@@ -189,13 +199,10 @@ def test_signer_stop_denial_keeps_harness_rc(
 
 
 def test_finish_survives_a_locked_base_and_a_failing_cleanup(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    make_bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
-    make_bazel_base: Callable[[state.Prepared], Path],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run, prepared = make_bazel_run(tmp_path)
-    base = make_bazel_base(prepared)
+    run, prepared = bazel_run(tmp_path)
+    base = make_base(prepared)
     (base / "dead").mkdir()
     (base / "dead").chmod(0)
     entries: list[dict[str, object]] = []
@@ -216,8 +223,9 @@ def test_finish_records_rc_phase_and_index_when_cleanup_raises(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
 ) -> None:
     run = make_run(tmp_path)
-    mp = monkeypatch.setattr
-    mp(host_bazel_shutdown, "shutdown_bazel", Mock(side_effect=TypeError))
+    monkeypatch.setattr(
+        host_bazel_shutdown, "shutdown_bazel", Mock(side_effect=TypeError)
+    )
     if rc == 3:
         monkeypatch.setattr(rescue, "on_fault", Mock(side_effect=RuntimeError))
     assert host_completion.finish(run, None, None, rc) == rc
@@ -233,19 +241,22 @@ def test_finish_records_rc_phase_and_index_when_cleanup_raises(
 
 @pytest.mark.parametrize("job_kind", ["mech-fix", "build-issue"])
 def test_finish_rescues_without_opening_a_draft_pr(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job_kind: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    job_kind: str,
 ) -> None:
     run = make_run(tmp_path, job_kind=job_kind)
-    prepared = _prep(run)
+    prepared = preparation(run)
     workspace = Path(prepared.paths.worktree)
 
     def publish(target: state.Run, *_args: object) -> None:
         target.files.write("branch", "agent/example")
         target.files.write("head", "a" * 40)
 
-    mp = monkeypatch.setattr
-    mp(rescue, "on_fault", on_fault := Mock(side_effect=publish))
-    mp(host_publication, "record_pull_request", record_pr := Mock(return_value=""))
+    on_fault = Mock(side_effect=publish)
+    record_pr = Mock(return_value="")
+    monkeypatch.setattr(rescue, "on_fault", on_fault)
+    monkeypatch.setattr(host_publication, "record_pull_request", record_pr)
 
     assert host_completion.finish(run, prepared, None, 124) == 124
 
@@ -264,7 +275,7 @@ def end_row(run: state.Run) -> dict[str, object]:
 
 def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -> None:
     run = make_run(tmp_path)
-    prepared = _prep(run)
+    prepared = preparation(run)
     run.files.write("log", CODEX_LOG)
     run.files.write("branch", "agent/example")
     run.files.write("pr", "example-org/example-repo#12")
@@ -365,7 +376,7 @@ def test_finish_rescues_before_it_writes_the_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
-    prepared = _prep(run)
+    prepared = preparation(run)
     seen: list[bool] = []
 
     def on_fault(*_args: object) -> None:
@@ -385,7 +396,10 @@ def test_finish_rescues_before_it_writes_the_end(
     ids=["failed", "empty", "found"],
 )
 def test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lookup: str | None, recorded: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lookup: str | None,
+    recorded: str,
 ) -> None:
     run = make_run(tmp_path)
     run.exit_producer = "harness"
@@ -410,10 +424,9 @@ def build_workspace(
     """Point the run at a real checkout and skip the setup that needs a host."""
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
-    p = _prep(run)
-    prepared = dataclasses.replace(
-        p, paths=dataclasses.replace(p.paths, worktree=str(workspace))
-    )
+    prepared = preparation(run)
+    paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
+    prepared = dataclasses.replace(prepared, paths=paths)
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
     mocker.patch.object(push, "run", autospec=False, new=PUSH_RUN)
@@ -540,7 +553,7 @@ def test_publication_seconds_run_from_the_end_of_the_wait(
     monkeypatch.setattr(host_execution, "time", SimpleNamespace(monotonic=lambda: 14.5))
     mocker.patch.object(push, "run", autospec=True, return_value=0)
     monkeypatch.setattr(host_publication, "require_commit", constant(0))
-    assert host_execution.run_and_check(run, _prep(run), ExitStack()) == 0
+    assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
     assert run.publication_seconds == 4.5
 
 
@@ -552,13 +565,16 @@ def test_a_read_run_ends_with_exit_code_0_and_posts_no_review(
         run.request, profile=Profile.READ, expect_commit=False
     )
     mocker.patch.object(push, "run", autospec=True, return_value=0)
-    mp = monkeypatch.setattr
-    mp(host_publication, "post_review", Mock(side_effect=AssertionError))
-    assert host_execution.run_and_check(run, _prep(run), ExitStack()) == 0
+    monkeypatch.setattr(
+        host_publication, "post_review", Mock(side_effect=AssertionError)
+    )
+    assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
 
 
 def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:
-    run = make_run(tmp_path, harness="claude", claude_profile="primary", reason="ex")
+    run = make_run(
+        tmp_path, harness="claude", claude_profile="primary", reason="example"
+    )
     run.files.write("out", "You've hit your weekly limit \xb7 resets 3am (UTC)\n")
     assert host_completion.finish(run, None, None, 1) == 1
     row = end_row(run)
@@ -639,18 +655,18 @@ def test_build_end_reason_survives_rescue(
     mocker: MockerFixture,
     case: tuple[int, str, str],
 ) -> None:
+    code, harness_log, reason = case
     run = make_run(tmp_path, expect_commit=True)
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
-    p = _prep(run)
-    prepared = dataclasses.replace(
-        p, paths=dataclasses.replace(p.paths, worktree=str(workspace))
-    )
+    prepared = preparation(run)
+    paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
+    prepared = dataclasses.replace(prepared, paths=paths)
 
     def harness(*_args: object) -> int:
         run.files.write("launched", "\n")
-        run.files.write("log", case[1])
-        return case[0]
+        run.files.write("log", harness_log)
+        return code
 
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
@@ -659,7 +675,8 @@ def test_build_end_reason_survives_rescue(
 
     assert host_execution.execute(run, "example") == 6
     assert "fault publication: nothing to publish" in run.files.path("log").read_text()
-    assert (end_row(run)["exit_code"], end_row(run)["end_reason"]) == (6, case[2])
+    row = end_row(run)
+    assert (row["exit_code"], row["end_reason"]) == (6, reason)
 
 
 def test_other_harness_failure_records_last_log_line_as_end_reason(
@@ -713,7 +730,7 @@ def _run_split(
     lim, dl = timeout if isinstance(timeout, tuple) else (timeout, None)
     run = make_run(tmp_path, timeout=lim, plan_model=_P[1], model=_B[1], **_SP)
     run.deadline = run.deadline if dl is None else dl
-    prep, rec = _prep(run), tmp_path / "inv.jsonl"
+    prep, rec = preparation(run), tmp_path / "inv.jsonl"
     if hasattr(host_harness.gh_refresh.serve, "assert_called"):
         dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
         prep = dataclasses.replace(prep, delivery=dlv)
@@ -754,10 +771,7 @@ def _run_split(
     return rc, run, rows
 
 
-def test_split_handoff(
-    tmp_path: Path,
-    mocker: MockerFixture,
-) -> None:
+def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     at = host_preflight.agent_host_tools
     pins = mocker.patch.object(at, "install_pins", autospec=True)
     (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
@@ -774,8 +788,9 @@ def test_split_handoff(
         active_run.append(run_obj)
         return orig_exec(run_obj, text, **kw)  # type: ignore[arg-type]
 
-    mp = mocker.patch.object
-    mp(runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write)
+    mocker.patch.object(
+        runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write
+    )
     mocker.patch.object(host_execution, "execute", autospec=True, side_effect=_capture)
     rc, run, inv = _run_split(tmp_path, mocker)
     assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
@@ -813,9 +828,7 @@ def test_split_handoff(
     ],
 )
 def test_split_plan_failure(
-    tmp_path: Path,
-    mocker: MockerFixture,
-    case: tuple[tuple[int, int], int, str],
+    tmp_path: Path, mocker: MockerFixture, case: tuple[tuple[int, int], int, str]
 ) -> None:
     rc, run, inv = _run_split(tmp_path, mocker, plan=case[0])
     assert (rc, [c["mode"] for c in inv]) == (case[1], ["plan"])
@@ -824,10 +837,7 @@ def test_split_plan_failure(
         assert end_row(run)["end_reason"] == "empty plan file"
 
 
-def test_split_plan_limit_notice(
-    tmp_path: Path,
-    mocker: MockerFixture,
-) -> None:
+def test_split_plan_limit_notice(tmp_path: Path, mocker: MockerFixture) -> None:
     notice = ' print("You\\x27ve hit your weekly limit · resets Apr 20")\n'
     rc, run, _ = _run_split(tmp_path, mocker, plan=(1, 0), extra=(notice, "", ""))
     row = end_row(run)
@@ -848,11 +858,7 @@ def _before_stop(mocker: MockerFixture, fn: Callable[[], object]) -> None:
 
 
 @pytest.mark.parametrize("plan_stop", [True, False])
-def test_split_sighup(
-    tmp_path: Path,
-    mocker: MockerFixture,
-    plan_stop: bool,
-) -> None:
+def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) -> None:
     b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
     wanted, runs_want = ["plan", "bypassPermissions"], [(*_P, 0), (*_B, 143)]
     if plan_stop:
@@ -903,11 +909,7 @@ def _timeout_case(
 @pytest.mark.parametrize(
     "case", ["build", "stop", "version", "cred", "cred-stop", "startup"]
 )
-def test_split_timeout(
-    tmp_path: Path,
-    mocker: MockerFixture,
-    case: str,
-) -> None:
+def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
     resolve, t0 = mocker.spy(host_preflight, "resolve_harness"), time.monotonic()
     extra, lim, wanted = _timeout_case(tmp_path, mocker, case)
     rc, run, inv = _run_split(tmp_path, mocker, extra=extra, timeout=lim)
@@ -920,10 +922,7 @@ def test_split_timeout(
     assert case != "version" or time.monotonic() - t0 < 3.0
 
 
-def test_split_local_kill(
-    tmp_path: Path,
-    mocker: MockerFixture,
-) -> None:
+def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
     seen, patch = threading.Event(), mocker.patch.object
     orig_k, orig_w = process_group.kill_recorded, host_harness.wait_harness
 

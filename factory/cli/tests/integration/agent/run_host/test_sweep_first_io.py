@@ -8,6 +8,7 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
+from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent import admission, credentials, process_group, sweep
 from tbhbdev.agent.run_host import design_report as host_design_report
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 
 __all__ = ["pytestmark"]
 
-pytestmark = pytest.mark.usefixtures("host_run")
+pytestmark = HOST_FIXTURES
 REAL_SWEEP = sweep_first.run_sweep
 
 
