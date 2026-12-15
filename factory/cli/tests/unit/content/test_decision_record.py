@@ -1,6 +1,6 @@
 from dataclasses import replace
 from datetime import date
-from typing import cast
+from typing import cast, override
 lazy from collections.abc import Callable
 
 import pytest
@@ -437,6 +437,7 @@ class DecisionClient(NativeStatusClient):
             raise OSError(msg)
         return self.comments[-1] if method == "POST" else {}
 
+    @override
     def other_graphql(self, query: str, variables: Json) -> Json:
         raise AssertionError(query, variables)
 
