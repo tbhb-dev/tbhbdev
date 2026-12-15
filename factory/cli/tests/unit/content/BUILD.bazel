@@ -182,10 +182,7 @@ cli_py_test(
     srcs = ["test_close_status_guard.py"],
     data = ["//factory/cli:source_files"],
     imports = ["../.."],
-    deps = [
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
+    deps = ["//factory/cli/tests:conftest"],
 )
 
 cli_py_test(
