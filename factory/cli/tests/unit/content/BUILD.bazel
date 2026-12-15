@@ -189,7 +189,6 @@ cli_py_test(
     name = "test_decision_validity_io",
     srcs = ["test_decision_validity_io.py"],
     imports = ["../.."],
-    tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:model",
