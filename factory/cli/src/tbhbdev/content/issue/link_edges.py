@@ -122,17 +122,15 @@ def _run_duplicate(
     api: Client, state: _State | None, ids: tuple[str, str, str], rm: tuple[bool, bool]
 ) -> None:
     issue_id, dup_id, canon_id = ids
-    remove, replay = rm
-    if not remove:
-        sent: Json = {"issueId": dup_id, "stateReason": "DUPLICATE"}
-        sent["duplicateIssueId"] = canon_id
-        api.graphql(_CLOSE, {"input": sent})
+    if not rm[0]:
+        sent: Json = {"issueId": dup_id, "duplicateIssueId": canon_id}
+        api.graphql(_CLOSE, {"input": {**sent, "stateReason": "DUPLICATE"}})
         _advance(state, "link_duplicate", issue_id)
         return
     rec = state[1] if state is not None else None
     dup_state = rec.data.get("duplicate_state") if rec else None
     if rec is None or "unlink_duplicate" in rec.pending_steps:
-        dup_state = _unmark_or_reconcile(api, dup_id, canon_id, replay=replay)
+        dup_state = _unmark_or_reconcile(api, dup_id, canon_id, replay=rm[1])
         data = {"duplicate_state": dup_state}
         state = _advance(state, "unlink_duplicate", issue_id, data)
     if dup_state == "CLOSED":

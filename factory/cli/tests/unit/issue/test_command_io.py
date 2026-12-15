@@ -111,7 +111,6 @@ def test_update_retry_and_refusal_recovery(
                 with lock.open("r+b") as fh:
                     try:
                         fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
                     except BlockingIOError:
                         held += 1
             assert held == 2

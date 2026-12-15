@@ -169,9 +169,7 @@ def test_duplicate_relationship_reports_request_id_on_failure(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     github((f"GET {ISSUE}", DOWN))
-    assert (
-        run(["link", "example/demo#7", "--duplicate-of", "example/demo#9", *flags]) == 1
-    )
+    assert run([*DUP_UNLINK[:2], *DUP_UNLINK[3:], *flags]) == 1
     assert capsys.readouterr().err.endswith("request ID retry\n")
 
 
