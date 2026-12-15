@@ -34,38 +34,32 @@ func Run(ctx context.Context, env func(string) string, stderr io.Writer) int {
 	if cfg.Origin == "" {
 		logger.InfoContext(ctx, "Sign-in is off: none of "+strings.Join(signInSettings, ", ")+" is set")
 	}
-	return serve(ctx, cfg, logger, "Web frontend backend stopped")
-}
-
-// RunIOS serves the iOS BFF until ctx is canceled or serving fails.
-func RunIOS(ctx context.Context, env func(string) string, stderr io.Writer) int {
-	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	cfg, err := configureIOS(env)
-	if err != nil {
-		logger.ErrorContext(ctx, err.Error())
-		return 1
-	}
-	return serve(ctx, cfg, logger, "iOS frontend backend stopped")
-}
-
-func serve(ctx context.Context, cfg httpin.Config, logger *slog.Logger, stoppedMsg string) int {
 	if err := httpin.Serve(ctx, cfg); err != nil {
-		logger.ErrorContext(ctx, stoppedMsg, "error", err)
+		logger.ErrorContext(ctx, "Web frontend backend stopped", "error", err)
 		return 1
 	}
 	return 0
 }
 
+// RunIOS serves the iOS BFF until ctx is canceled or serving fails.
+func RunIOS(ctx context.Context, env func(string) string, stderr io.Writer) int {
+	return runApple(ctx, env, stderr, httpin.ServeIOS, "iOS frontend backend stopped")
+}
+
 // RunMacOS serves the macOS BFF until ctx is canceled or serving fails.
 func RunMacOS(ctx context.Context, env func(string) string, stderr io.Writer) int {
+	return runApple(ctx, env, stderr, httpin.ServeMacOS, "macOS frontend backend stopped")
+}
+
+func runApple(ctx context.Context, env func(string) string, stderr io.Writer, serve func(context.Context, httpin.Config) error, stoppedMsg string) int {
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	apiURL, err := configureAPIURL(env)
 	if err != nil {
 		logger.ErrorContext(ctx, err.Error())
 		return 1
 	}
-	if err := httpin.ServeMacOS(ctx, httpin.Config{Upstream: apiURL}); err != nil {
-		logger.ErrorContext(ctx, "macOS frontend backend stopped", "error", err)
+	if err := serve(ctx, httpin.Config{Upstream: apiURL}); err != nil {
+		logger.ErrorContext(ctx, stoppedMsg, "error", err)
 		return 1
 	}
 	return 0
@@ -78,14 +72,6 @@ func configureAPIURL(env func(string) string) (string, error) {
 		return "", errors.New("API_URL must be an absolute HTTP or HTTPS URL")
 	}
 	return apiURL, nil
-}
-
-func configureIOS(env func(string) string) (httpin.Config, error) {
-	apiURL, err := configureAPIURL(env)
-	if err != nil {
-		return httpin.Config{}, err
-	}
-	return httpin.Config{Upstream: apiURL, IOS: true}, nil
 }
 
 // configure reads the settings. With none of the sign-in settings it leaves sign-in off.
