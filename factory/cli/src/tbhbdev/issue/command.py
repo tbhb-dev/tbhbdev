@@ -196,10 +196,34 @@ def _validate_patch(
     return payload
 
 
+def _apply_patch_steps(
+    api: GitHubClient,
+    ref: client.IssueRef,
+    step: str,
+    state: tuple[journal.IssueJournal, journal.IssueReceipt],
+    patch: tuple[str, JSON, dict[str, str]],
+) -> tuple[JSON, journal.IssueReceipt]:
+    ledger, receipt = state
+    verb, current, desired = patch
+    if not receipt.pending_steps:
+        return api.rest("GET", ref.path), receipt
+    if step in receipt.pending_steps:
+        if any(current.get(key) != value for key, value in desired.items()):
+            current = api.rest("PATCH", ref.path, dict(desired))
+            client.audit(ref, verb, "pass")
+        receipt = ledger.advance(receipt, step, ref.issue_id)
+    if close_status.STEP in receipt.pending_steps:
+        close_status.set_closed_done(api, ref)
+        receipt = ledger.advance(receipt, close_status.STEP, ref.issue_id)
+    return current, receipt
+
+
 def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
     verb = cast("str", args.verb)
     is_reopen = verb == "reopen"
     step = "reopen_issue" if is_reopen else "update_issue"
+    closing = not is_reopen and args.state == "closed"
+    steps: tuple[str, ...] = (step, close_status.STEP) if closing else (step,)
     inputs: JSON = {"if_version": args.if_version}
     if not is_reopen:
         issue_title.refuse_vale(getattr(args, "title", None))
@@ -213,22 +237,18 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
         current.update(api.rest("GET", ref.path))
         if ledger.receipt(args.request_id) is None:
             payload.update(_validate_patch(api, ref, args, current))
+        elif not is_reopen:
+            api.configure(f"{ref.owner}/{ref.repo}", projects=closing)
 
     with (
         ledger.request(args.request_id, release_rejected=True),
-        journal.write_request((ref,), step, inputs, (step,), validate) as state,
+        journal.write_request((ref,), step, inputs, steps, validate) as state,
     ):
-        _, receipt = cast("tuple[journal.IssueJournal, journal.IssueReceipt]", state)
-        if receipt.pending_steps:
-            desired = payload or _fields(args, None)
-            if any(current.get(key) != value for key, value in desired.items()):
-                current = api.rest("PATCH", ref.path, dict(desired))
-                client.audit(ref, verb, "pass")
-                if desired.get("state") == "closed":
-                    close_status.set_closed_done(api, ref)
-            receipt = ledger.advance(receipt, step, ref.issue_id)
-        else:
-            current = api.rest("GET", ref.path)
+        typed = cast("tuple[journal.IssueJournal, journal.IssueReceipt]", state)
+        desired = payload or _fields(args, None)
+        current, receipt = _apply_patch_steps(
+            api, ref, step, typed, (verb, current, desired)
+        )
     return {"dry_run": False, "issue": current, "receipt": asdict(receipt)}
 
 

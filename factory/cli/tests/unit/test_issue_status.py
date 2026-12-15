@@ -362,15 +362,8 @@ def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
     link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     link_api.graphql.side_effect = [TimeoutError("lost reply"), {}]
-    argv = [
-        "issue",
-        "link",
-        "example/demo#7",
-        "--duplicate-of",
-        "example/other#9",
-        "--request-id",
-        "dup-1",
-    ]
+    dup = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    argv = [*dup, "--request-id", "dup-1"]
     assert cli.main(argv) == 1
     assert "request ID dup-1" in capsys.readouterr().err
     link_api.rest.reset_mock()
@@ -386,24 +379,26 @@ def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
     assert json.loads(capsys.readouterr().out) == result
 
 
+@pytest.mark.parametrize(
+    "reopen_error",
+    [
+        TimeoutError("lost reply"),
+        subprocess.CalledProcessError(
+            1, ["gh", "api"], stderr="gh: API rate limit exceeded (HTTP 429)\n"
+        ),
+        Refused("token rate limited"),
+    ],
+)
 def test_unlink_duplicate_journals_reopen_separately_on_retry(
-    link_api: Mock, capsys: pytest.CaptureFixture[str]
+    reopen_error: Exception, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     link_api.graphql.side_effect = [
         {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "CLOSED"}}}},
-        TimeoutError("lost reply"),
+        reopen_error,
         {},
     ]
-    argv = [
-        "issue",
-        "link",
-        "example/demo#7",
-        "--duplicate-of",
-        "example/other#9",
-        "--remove",
-        "--request-id",
-        "unlink-1",
-    ]
+    dup = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    argv = [*dup, "--remove", "--request-id", "unlink-1"]
     assert cli.main(argv) == 1
     assert "request ID unlink-1" in capsys.readouterr().err
     pending = IssueJournal().receipt("unlink-1")

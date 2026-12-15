@@ -101,17 +101,8 @@ def test_update_resumes_after_lost_reply_with_request_id(
     mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
     audit = mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
 
-    argv = [
-        "issue",
-        "update",
-        "example/demo#2",
-        "--title",
-        title,
-        "--if-version",
-        "3",
-        "--request-id",
-        "upd-1",
-    ]
+    upd = ["issue", "update", "example/demo#2", "--title", title, "--if-version", "3"]
+    argv = [*upd, "--request-id", "upd-1"]
     assert cli.main(argv) == 2
     assert "(request ID upd-1)" in capsys.readouterr().err
     pending = IssueJournal().receipt("upd-1")
@@ -366,6 +357,11 @@ class CloseGitHub:
         if (reply := status_reply(query, self.status)) is not None:
             return reply
         assert variables == {"issue": "I1", "status": "PS_Done"}
+        if self.failure == "rate limit" and self.status_writes == 0:
+            self.failure = ""
+            raise GHCommandError(
+                1, ["gh", "api"], "", "gh: API rate limit exceeded (HTTP 429)\n"
+            )
         self.status_writes += 1
         if self.failure != "stale read-back" or self.status_writes == 2:
             self.status = "Done"
@@ -426,14 +422,37 @@ def test_set_closed_done_sets_the_status_of_an_issue_closed_elsewhere(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-def test_update_to_closed_sets_the_work_status_to_done(mocker: MockerFixture) -> None:
-    github = CloseGitHub("")
+@pytest.mark.parametrize("failure", ["", "lost reply", "rate limit"])
+def test_update_to_closed_sets_the_work_status_to_done(
+    failure: str, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github = CloseGitHub(failure)
     api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
     api.rest.side_effect = github.rest
     api.graphql.side_effect = github.graphql
-    assert cli.main(["issue", "update", "example/demo#2", "--state", "closed"]) == 0
-    assert (github.state, github.status, github.status_writes) == ("closed", "Done", 1)
-    api.configure.assert_called_once_with("example/demo", projects=True)
+    argv = ["issue", "update", "example/demo#2", "--state", "closed"]
+    argv = [*argv, "--request-id", "c"]
+    if failure:
+        assert cli.main(argv) == 2
+        assert "(request ID c)" in capsys.readouterr().err
+        pending = IssueJournal().receipt("c")
+        assert pending is not None
+        expected = ("update_issue", "set_work_status")[failure == "rate limit" :]
+        assert pending.pending_steps == expected
+    assert cli.main(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["receipt"]["completed_steps"] == ["update_issue", "set_work_status"]
+    assert (github.state, github.status, github.status_writes, github.patches) == (
+        "closed",
+        "Done",
+        1,
+        1,
+    )
+    assert api.configure.call_args_list == [
+        mocker.call("example/demo", projects=True)
+    ] * (2 if failure else 1)
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out) == result
 
 
 @pytest.mark.usefixtures("private_issue_scans")
