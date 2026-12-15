@@ -16,8 +16,8 @@ importers:
         specifier: 2.6.10
         version: 2.6.10
       '@cloudflare/vitest-plugin':
-        specifier: 1.11.2
-        version: 1.11.2(@types/node@26.6.11)(vitest@5.1.2)
+        specifier: 1.11.3
+        version: 1.11.3(@types/node@26.6.11)(vitest@5.1.2)
       '@stryker-mutator/core':
         specifier: 10.1.1
         version: 10.1.1(@types/node@26.6.11)
@@ -354,8 +354,8 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@cloudflare/vitest-plugin@1.11.2':
-    resolution: {integrity: sha512-j6ylNBOCsbZPlLu2oBb8xShPYm/SzidBDXqlqfIzz/9F51hL4yrELA4bZvkfGtd0lORimC6JPT3/G+F3p55Y3w==}
+  '@cloudflare/vitest-plugin@1.11.3':
+    resolution: {integrity: sha512-52s6ushNz9dXK5IDWL+HKdhulSalEAm4fUk6P0EdF9wDnKfC1KTiGsNOh9rgCWI2JCFofK7OtGDA5G6QuLeC6w==}
     peerDependencies:
       vitest: ^4.1.0 || ^5.0.0
 
@@ -2192,8 +2192,8 @@ packages:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
     engines: {node: '>= 0.4'}
 
-  miniflare@5.20261208.0:
-    resolution: {integrity: sha512-SLGtClwWmqFP4i5wDVr1XLEgdlueux3NyWqTuibS5YBo77m1N4uRvF/HrDAxQV/g8kpJ/H1hLIMDhhhei8AhOA==}
+  miniflare@5.20261208.1:
+    resolution: {integrity: sha512-sw2IubEPKq5wjnFbSUUsb3kFv2VBaAKf52rzM9FZbAR1Le0euWVSAIfb1BIcpsE42kShKYl6zmsrpI5uDkELOQ==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       kerberos: ^2.0.0
@@ -3061,11 +3061,11 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@cloudflare/vitest-plugin@1.11.2(@types/node@26.6.11)(vitest@5.1.2)':
+  '@cloudflare/vitest-plugin@1.11.3(@types/node@26.6.11)(vitest@5.1.2)':
     dependencies:
       cjs-module-lexer: 1.2.3
       esbuild: 0.28.2
-      miniflare: 5.20261208.0(@types/node@26.6.11)
+      miniflare: 5.20261208.1(@types/node@26.6.11)
       vitest: 5.1.2(@types/node@26.6.11)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       zod: 4.6.6
     transitivePeerDependencies:
@@ -4631,7 +4631,7 @@ snapshots:
 
   math-intrinsics@1.1.0: {}
 
-  miniflare@5.20261208.0(@types/node@26.6.11):
+  miniflare@5.20261208.1(@types/node@26.6.11):
     dependencies:
       '@cloudflare/workers-types': 5.20261208.1
       '@cspotcode/source-map-support': 0.8.1
