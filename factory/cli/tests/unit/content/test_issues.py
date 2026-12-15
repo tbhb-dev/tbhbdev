@@ -51,6 +51,12 @@ class RecordingClient(NativeStatusClient):
             self.reads.append(path)
             return {"visibility": self.other_visibility, "full_name": "example/other"}
         self.calls.append((method, path, payload))
+        if (
+            method == "PATCH"
+            and isinstance(payload, dict)
+            and "state_reason" in payload
+        ):
+            self.state_reason = str(payload["state_reason"]).upper()
         if path.endswith(BLOCKED_BY):
             return cast("Json", cast("object", []))
         return {

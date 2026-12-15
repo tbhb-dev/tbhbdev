@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue.native_status import StatusWrite
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue_client import Client, IssueRef
@@ -49,10 +50,12 @@ def plan_close(api: Client, ref: IssueRef, reason: str) -> StatusWrite:
     return StatusWrite(native_status.status_option_id(api, ref.owner, status), None)
 
 
-def _failure(message: object) -> RuntimeError:
+def _failure(
+    message: object, *, error: type[RuntimeError] = RuntimeError
+) -> RuntimeError:
     active = issue_journal.current_request.get()
     retry = f" (retry with request ID {active.request_id})" if active else ""
-    return RuntimeError(f"{message}{retry}")
+    return error(f"{message}{retry}")
 
 
 def set_done(
@@ -66,9 +69,14 @@ def set_done(
     """Set the status, then read back native status, stateReason, and project Status."""
     status, expected_reason = _CLOSE_TARGETS[reason]
     node_id = str(api.rest("GET", ref.path)["node_id"])
-    current = native_status.StatusWrite(
-        plan.status_id, native_status.read_status(api, ref), expected_reason
-    )
+    current_status, actual_reason = native_status.read_status_and_reason(api, ref)
+    if actual_reason != expected_reason:
+        msg = (
+            "GitHub issue state_reason mismatch before setting status: "
+            f"expected {expected_reason}, got {actual_reason}"
+        )
+        raise _failure(msg, error=Refused)
+    current = native_status.StatusWrite(plan.status_id, current_status, expected_reason)
     try:
         native_status.apply_status(api, ref, node_id, current, (status, caller))
     except RuntimeError as exc:

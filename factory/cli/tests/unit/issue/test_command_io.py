@@ -492,10 +492,60 @@ def test_close_skips_status_write_when_close_already_synced_native_status(
     assert github.status_writes == 0
 
 
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(
+    ("new_status", "new_reason", "match"),
+    [
+        ("Duplicate", "DUPLICATE", r"state_reason.*NOT_PLANNED.*DUPLICATE"),
+        ("In review", None, r"state_reason.*NOT_PLANNED.*None"),
+    ],
+)
+def test_resume_not_planned_receipt_refuses_reclassified_or_missing_reason(
+    new_status: str,
+    new_reason: str | None,
+    match: str,
+    mocker: MockerFixture,
+) -> None:
+    github = CloseGitHub("rate limit")
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    journal = IssueJournal()
+
+    def close() -> None:
+        with journal.request("req"):
+            close_issue(IssueRef("example", "demo", 2), "not-planned")
+
+    with pytest.raises(GHCommandError):
+        close()
+    pending = journal.receipt("req")
+    assert pending is not None
+    assert pending.pending_steps == ("set_work_status",)
+    assert (github.patches, github.status_writes) == (1, 0)
+
+    github.status = new_status
+    github.state_reason = new_reason
+    with pytest.raises(Refused, match=match):
+        close()
+    assert (github.patches, github.status_writes) == (1, 0)
+    assert (github.state, github.status, github.state_reason) == (
+        "closed",
+        new_status,
+        new_reason,
+    )
+    preserved = journal.receipt("req")
+    assert preserved is not None
+    assert preserved.pending_steps == ("set_work_status",)
+
+
 def test_set_closed_done_sets_the_status_of_an_issue_closed_elsewhere(
     mocker: MockerFixture,
 ) -> None:
     github = CloseGitHub("")
+    github.state = "closed"
+    github.state_reason = "COMPLETED"
     api = mocker.create_autospec(GitHubClient, instance=True)
     api.rest.side_effect = github.rest
     api.graphql.side_effect = github.graphql

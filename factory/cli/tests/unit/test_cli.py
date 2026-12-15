@@ -559,6 +559,7 @@ class TreeClient:
     )
     moves: list[tuple[int, str]] = field(default_factory=list)
     comments: list[int] = field(default_factory=list)
+    reasons: dict[int, str] = field(default_factory=dict)
 
     def _issue(self, number: int) -> Json:
         kind, parent, state, _, _ = self.tree[number]
@@ -580,6 +581,7 @@ class TreeClient:
         elif method == "PATCH":
             assert payload is not None
             assert payload["state"] == "closed"
+            self.reasons[number] = str(payload["state_reason"]).upper()
             self.tree[number] = (
                 *self.tree[number][:2],
                 "closed",
@@ -604,10 +606,11 @@ class TreeClient:
             item = {"project": {"title": "Work"}, "fieldValueByName": {"name": work}}
             return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
         if "setIssueStatus(" not in query:
-            work = self.tree[cast("int", variables["number"])][3]
+            number = cast("int", variables["number"])
+            work = self.tree[number][3]
             issue = {
                 "status": {"id": f"PS_{work}", "name": work},
-                "stateReason": _TREE_STATE_REASONS.get(work),
+                "stateReason": self.reasons.get(number, _TREE_STATE_REASONS.get(work)),
             }
             return {"data": {"repository": {"issue": issue}}}
         number = int(cast("str", variables["issue"])[1:])
