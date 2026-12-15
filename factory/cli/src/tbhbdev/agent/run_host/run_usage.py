@@ -2,17 +2,12 @@
 
 import json
 import re
-from typing import TYPE_CHECKING
 
 from tbhbdev.agent.model import Harness
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
 
 NOT_REPORTED = "not reported"
 LOG_TAIL_BYTES = 8 * 1024
 type Value = int | float | str
-type _Counts = tuple[int | float | None, int | float | None, int | float | None]
 
 # Codex prints the count on the line after the label, with thousands separators.
 _CODEX_TOKENS = re.compile(r"^tokens used\n([0-9][0-9,]*)$", re.MULTILINE)
@@ -76,7 +71,14 @@ def parse(harness: Harness, log_tail: str, out: str) -> dict[str, Value]:
     return unreported()
 
 
-def _claude_counts(usage: dict[str, object]) -> _Counts:
+def _result(text: str) -> dict[str, Value]:
+    try:
+        item = json.loads(text)
+    except ValueError:
+        return unreported()
+    usage = item.get("usage") if isinstance(item, dict) else None
+    if not isinstance(usage, dict):
+        return unreported()
     input_tokens = _number(usage.get("input_tokens"))
     output_tokens = _number(usage.get("output_tokens"))
     total = _number(usage.get("total_tokens"))
@@ -89,64 +91,6 @@ def _claude_counts(usage: dict[str, object]) -> _Counts:
             _number(usage.get("cache_creation_input_tokens")),
         )
         total = sum(count for count in counted if count is not None)
-    return input_tokens, output_tokens, total
-
-
-def _sum_counts(values: Iterable[int | float | None]) -> int | float | None:
-    numbers = [value for value in values if value is not None]
-    return sum(numbers) if numbers else None
-
-
-def _transcript_entry(line: str) -> tuple[object, _Counts] | None:
-    try:
-        record = json.loads(line)
-    except ValueError:
-        return None
-    if not isinstance(record, dict) or record.get("type") != "assistant":
-        return None
-    message = record.get("message")
-    if not isinstance(message, dict):
-        return None
-    usage = message.get("usage")
-    if not isinstance(usage, dict):
-        return None
-    counts = _claude_counts(usage)
-    if counts == (None, None, None):
-        return None
-    msg_id = message.get("id")
-    return (msg_id if isinstance(msg_id, str) and msg_id else object()), counts
-
-
-def claude_transcript(lines: Iterable[str]) -> dict[str, Value]:
-    """Sum token counts from Claude assistant lines, deduplicated by message id."""
-    seen: dict[object, _Counts] = {}
-    for line in lines:
-        if (
-            "assistant" in line
-            and "usage" in line
-            and (entry := _transcript_entry(line)) is not None
-        ):
-            seen[entry[0]] = entry[1]
-    if not seen:
-        return unreported()
-    entries = seen.values()
-    return _record(
-        "claude transcript",
-        input_tokens=_sum_counts(item[0] for item in entries),
-        output_tokens=_sum_counts(item[1] for item in entries),
-        total_tokens=_sum_counts(item[2] for item in entries),
-    )
-
-
-def _result(text: str) -> dict[str, Value]:
-    try:
-        item = json.loads(text)
-    except ValueError:
-        return unreported()
-    usage = item.get("usage") if isinstance(item, dict) else None
-    if not isinstance(usage, dict):
-        return unreported()
-    input_tokens, output_tokens, total = _claude_counts(usage)
     if {input_tokens, output_tokens, total} == {None}:
         return unreported()
     return _record(

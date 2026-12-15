@@ -1,7 +1,6 @@
 """Provider rollout and transcript usage slice tests for host completion."""
 
 import json
-import re
 import time
 from pathlib import Path
 from typing import cast
@@ -10,7 +9,7 @@ import pytest
 
 from tbhbdev.agent import credentials, runfiles
 from tbhbdev.agent.run_host import completion as host_completion
-from tbhbdev.agent.run_host import state
+from tbhbdev.agent.run_host import state, usage_slices
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.testing.builders.agent_host_example import make_run
 
@@ -31,17 +30,18 @@ def _prepare(run: state.Run) -> state.Prepared:
 
 
 def _finish_codex(
-    tmp_path: Path, offset: float, *resets: int
+    tmp_path: Path, offset: float, *resets: int, log: str = "tokens used\n54,534\n"
 ) -> tuple[state.Run, list[dict[str, object]]]:
     run = make_run(tmp_path)
     run.started = time.time() - offset
     prepared = _prepare(run)
-    run.files.write("log", "tokens used\n54,534\n")
+    run.files.write("log", log)
     sessions = Path(prepared.paths.codex_home) / "sessions"
     sessions.mkdir(parents=True)
-    (sessions / "rollout-1.jsonl").write_text(
-        "\n".join(_codex_ev(v) for v in resets) + "\n"
-    )
+    if resets:
+        (sessions / "rollout-1.jsonl").write_text(
+            "\n".join(_codex_ev(v) for v in resets) + "\n"
+        )
     if len(resets) == 1:
         (tmp_path / "out.jsonl").write_text(_codex_ev(resets[0] + 99999) + "\n")
         sub = f"tbhbdev/sessions/kept/{run.files.name}/codex"
@@ -61,30 +61,35 @@ def test_codex_rollout_windows_measure_and_split_run_slices(tmp_path: Path) -> N
     assert [sl["reset_start"], sl["reset_end"]] == [resets_at - 18000.0, resets_at]
 
     boundary = int(time.time() - 100.0)
-    _, (before, after) = _finish_codex(
-        tmp_path / "two", 400.0, boundary, boundary + 18000
-    )
+    _, crossing = _finish_codex(tmp_path / "two", 400.0, boundary, boundary + 18000)
+    before, after = crossing
     assert (before["basis"], after["basis"]) == ("modeled", "modeled")
     assert (before["reset_end"], after["reset_start"]) == (float(boundary),) * 2
     assert cast("int", before["units"]) + cast("int", after["units"]) == 54534
+    modeled = [usage_slices.Slice(**item) for item in crossing]  # type: ignore[arg-type]
+    assert usage_slices.measured_units(modeled) == 0
 
 
-def test_claude_transcript_window_measures_completed_run_slice(tmp_path: Path) -> None:
-    run = make_run(tmp_path, harness="claude", claude_profile="primary", reason="x")
-    run.started = time.time() - 10.0
-    run.files.write("out", "Build finished.\n")
-    resets_at = int(run.started) + 3600
-    slug = re.sub(r"[^A-Za-z0-9]", "-", planned_paths(run).worktree)
-    project = run.home / ".claude/projects" / slug
-    project.mkdir(parents=True)
-    w = {"five_hour": {"resetsAt": resets_at}}
-    ev = {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": w}}
-    u = {"input_tokens": 10, "output_tokens": 5}
-    msg = {"type": "assistant", "message": {"id": "m1", "usage": u}}
-    (project / "session-1.jsonl").write_text(f"{json.dumps(msg)}\n{json.dumps(ev)}\n")
-    assert host_completion.finish(run, None, None, 0) == 0
-    row = runfiles.latest(run.files.root)[run.files.name]
-    assert row["usage"]["source"] == "claude transcript"  # type: ignore[index]
-    (sl,) = cast("list[dict[str, object]]", row["usage_slices"])
-    assert (sl["units"], sl["basis"]) == (15, "measured")
-    assert [sl["reset_start"], sl["reset_end"]] == [resets_at - 18000.0, resets_at]
+@pytest.mark.parametrize(
+    ("reset_delta", "log"),
+    [
+        (None, "tokens used\n54,534\n"),
+        (-10, "tokens used\n54,534\n"),
+        (3600, ""),
+    ],
+    ids=["missing_rollout", "incomplete_coverage", "reset_without_tokens"],
+)
+def test_codex_missing_or_incomplete_evidence_exports_unmeasured_slice(
+    tmp_path: Path, reset_delta: int | None, log: str
+) -> None:
+    resets = () if reset_delta is None else (int(time.time()) + reset_delta,)
+    run, (sl,) = _finish_codex(tmp_path, 10.0, *resets, log=log)
+    assert sl == {
+        "run_id": run.files.name,
+        "account": run.request.account,
+        "units": None,
+        "allowance": None,
+        "reset_start": None,
+        "reset_end": None,
+        "basis": "unmeasured",
+    }

@@ -2,17 +2,15 @@
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
 from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Iterable, Sequence
 
 MEASURED = "measured"
 MODELED = "modeled"
 UNMEASURED = "unmeasured"
-_CLAUDE_WINDOWS = (("five_hour", 5 * 3600), ("seven_day", 7 * 86400))
 
 
 @dataclass(frozen=True)
@@ -109,44 +107,10 @@ def _as_dict(value: object) -> dict[str, object] | None:
     return cast("dict[str, object]", value) if isinstance(value, dict) else None
 
 
-def _scan_windows(
-    lines: Iterable[str],
-    marker: str,
-    kind: str,
-    parse: Callable[[dict[str, object], dict[int, set[float]]], None],
-) -> tuple[Window, ...]:
-    by_duration: dict[int, set[float]] = {}
-    for line in lines:
-        if marker not in line:
-            continue
-        try:
-            rec: object = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(rec, dict) and rec.get("type") == kind:
-            parse(rec, by_duration)
-    if not by_duration:
-        return ()
-    duration = min(by_duration)
-    return tuple(
-        Window(end - duration, end, None) for end in sorted(by_duration[duration])
-    )
-
-
 def _positive_float(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         return None
     return float(value)
-
-
-def _timestamp(value: object) -> float | None:
-    if not isinstance(value, str):
-        return _positive_float(value)
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return _positive_float(parsed.timestamp()) if parsed.tzinfo else None
 
 
 def _add_codex_record(
@@ -172,28 +136,19 @@ def _add_codex_record(
 
 def codex_windows(lines: Iterable[str]) -> tuple[Window, ...]:
     """Read non-overlapping Codex reset windows at the shortest reported cadence."""
-    return _scan_windows(lines, "rate_limits", "event_msg", _add_codex_record)
-
-
-def _add_claude_record(
-    rec: dict[str, object], by_duration: dict[int, set[float]]
-) -> None:
-    info = _as_dict(rec.get("rate_limit_info"))
-    unified = _as_dict(info.get("unifiedWindows")) if info is not None else None
-    if unified is None:
-        return
-    for key, duration in _CLAUDE_WINDOWS:
-        entry = _as_dict(unified.get(key))
-        if entry is None:
+    by_duration: dict[int, set[float]] = {}
+    for line in lines:
+        if "rate_limits" not in line:
             continue
-        raw = entry.get("resetsAt")
-        resets_at = _timestamp(entry.get("reset_time") if raw is None else raw)
-        if resets_at is not None:
-            by_duration.setdefault(duration, set()).add(resets_at)
-
-
-def claude_windows(lines: Iterable[str]) -> tuple[Window, ...]:
-    """Read non-overlapping Claude reset windows at the shortest reported cadence."""
-    return _scan_windows(
-        lines, "rate_limit_event", "rate_limit_event", _add_claude_record
+        try:
+            rec: object = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and rec.get("type") == "event_msg":
+            _add_codex_record(rec, by_duration)
+    if not by_duration:
+        return ()
+    duration = min(by_duration)
+    return tuple(
+        Window(end - duration, end, None) for end in sorted(by_duration[duration])
     )

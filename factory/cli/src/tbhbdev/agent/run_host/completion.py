@@ -92,7 +92,7 @@ def finish(
         audit_summary(run, prepared, rc)
     except OSError, ValueError:
         run.files.write("log", "audit summary write failed\n")
-    outcome = run_outcome(run, prepared, rc)
+    outcome = run_outcome(run, rc)
     try:
         record_index(
             run,
@@ -178,7 +178,7 @@ def record_index(
     record_export.append(run, index_entry(facts, rc, ended=ended) | details)
 
 
-def run_outcome(run: Run, prepared: Prepared | None, rc: int) -> JSON:
+def run_outcome(run: Run, rc: int) -> JSON:
     """The end record's usage, phases, published state, limit and error tail."""
     setup = run.setup_seconds
     if setup is None:
@@ -216,9 +216,6 @@ def run_outcome(run: Run, prepared: Prepared | None, rc: int) -> JSON:
                 out,
             )
         )
-        if harness is Harness.CLAUDE and usage.get("source") == run_usage.NOT_REPORTED:
-            lines = _provider_lines(_claude_transcripts(run, prepared), "*.jsonl")
-            usage = dict(run_usage.claude_transcript(lines))
         notice = run_usage.limit_notice(log if harness is Harness.AGY else out)
         if want_tail:
             tail = [
@@ -241,7 +238,7 @@ def run_outcome(run: Run, prepared: Prepared | None, rc: int) -> JSON:
         bazel, first_bazel = build_events.run_summary(lines)
     outcome: JSON = {
         "usage": usage,
-        "usage_slices": _usage_slices(run, prepared, usage),
+        "usage_slices": _usage_slices(run, usage),
         "bazel": bazel,
         "first_bazel": first_bazel,
         "phase_seconds": phases,
@@ -268,42 +265,30 @@ def _provider_lines(directory: Path, pattern: str) -> Iterator[str]:
             yield from stream
 
 
-def _claude_transcripts(run: Run, prepared: Prepared | None) -> Path:
-    paths = planned_paths(run) if prepared is None else prepared.paths
-    project = re.sub(r"[^A-Za-z0-9]", "-", paths.worktree)
-    return run.home / ".claude" / "projects" / project
+def _provider_windows(run: Run) -> tuple[usage_slices.Window, ...]:
+    if run.request.harness is not Harness.CODEX:
+        return ()
+    kept = (
+        runfiles.state_home(run.home)
+        / "tbhbdev/sessions/kept"
+        / run.files.name
+        / "codex"
+    )
+    return usage_slices.codex_windows(_provider_lines(kept, "rollout-*.jsonl"))
 
 
-def _provider_windows(
-    run: Run, prepared: Prepared | None
-) -> tuple[usage_slices.Window, ...]:
-    if run.request.harness is Harness.CODEX:
-        kept = (
-            runfiles.state_home(run.home)
-            / "tbhbdev/sessions/kept"
-            / run.files.name
-            / "codex"
-        )
-        return usage_slices.codex_windows(_provider_lines(kept, "rollout-*.jsonl"))
-    if run.request.harness is Harness.CLAUDE:
-        return usage_slices.claude_windows(
-            _provider_lines(_claude_transcripts(run, prepared), "*.jsonl")
-        )
-    return ()
-
-
-def _usage_slices(run: Run, prepared: Prepared | None, usage: JSON) -> list[JSON]:
+def _usage_slices(run: Run, usage: JSON) -> list[JSON]:
     """The run's charge as account slices, one per provider reset window.
 
-    Codex rollouts and Claude transcripts supply provider reset boundaries when
-    present. Missing or uncovered evidence exports one unmeasured slice.
+    Retained Codex rollouts supply provider reset boundaries when present.
+    Missing or uncovered evidence exports one unmeasured slice.
     """
     total = usage.get("total_tokens")
     charged = total if isinstance(total, int) else None
     span = (run.started, max(run.started, time.time()))
     windows: tuple[usage_slices.Window, ...] = ()
     with suppress(OSError):
-        windows = _provider_windows(run, prepared)
+        windows = _provider_windows(run)
     slices = usage_slices.collect(
         run.files.name,
         run.request.account,

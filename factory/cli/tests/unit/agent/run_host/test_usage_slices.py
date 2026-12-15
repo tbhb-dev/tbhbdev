@@ -144,31 +144,3 @@ def test_codex_windows_extracts_single_and_crossing_resets() -> None:
         *bad,
     ]
     assert usage_slices.codex_windows(ignored) == ()
-
-
-def _claude(w: object, kind: str = "rate_limit_event") -> str:
-    return json.dumps({"type": kind, "rate_limit_info": {"unifiedWindows": w}})
-
-
-def test_claude_windows_selects_shortest_cadence_and_crossing_resets() -> None:
-    both = _claude({"five_hour": {"resetsAt": 36000}, "seven_day": {"resetsAt": 999}})
-    assert usage_slices.claude_windows([both]) == (W5,)
-    c = [
-        _claude({"five_hour": {"resetsAt": 18000}}),
-        _claude({"five_hour": {"reset_time": "1970-01-01T10:00:00Z"}}),
-    ]
-    assert usage_slices.claude_windows(c) == (Window(0.0, 18000.0, None), W5)
-    w7 = _claude({"seven_day": {"resetsAt": 700000}})
-    assert usage_slices.claude_windows([w7]) == (W7,)
-    vals = (False, 0, "x", "2026-01-03T05:00:00")
-    bad: list[object] = ["bad", {}, *({"resetsAt": v} for v in vals)]
-    ignored = [
-        "no",
-        '{"rate_limit_event": x',
-        '["rate_limit_event"]',
-        _claude({"five_hour": {"resetsAt": 36000}}, "assistant"),
-        '{"type": "rate_limit_event", "rate_limit_info": "bad"}',
-        '{"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": "bad"}}',
-        *(_claude({"five_hour": item}) for item in bad),
-    ]
-    assert usage_slices.claude_windows(ignored) == ()
