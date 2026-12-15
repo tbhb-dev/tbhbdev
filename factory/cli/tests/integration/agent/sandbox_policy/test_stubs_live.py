@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tbhbdev.agent import push
 from tbhbdev.agent.worktree import clone as worktree_clone
 
 
@@ -110,6 +111,14 @@ def test_clean_clone_has_empty_status_with_pinned_srt_stubs(
     _materialize_stubs(clone, stub_paths)
     assert _git(clone, "status", "--porcelain") == ""
     assert _git(clone, "status", "--porcelain", "-uall") == ""
+    with push.publication(
+        tmp_path, clone, _git(clone, "rev-parse", "HEAD")
+    ) as directory:
+        location = ("--git-dir", str(directory), "--work-tree", str(clone))
+        flags = ("--no-optional-locks", "status", "--porcelain", "-uall")
+        env = {"GIT_INDEX_FILE": str(clone / ".git/index")}
+        status = push.history_git(directory, *location, *flags, extra_env=env)
+    assert status == ""
 
 
 @pytest.mark.parametrize("variant", ["plain", "claude_and_mcp"])
