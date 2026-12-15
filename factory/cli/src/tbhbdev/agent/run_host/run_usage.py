@@ -98,6 +98,32 @@ def _sum_counts(values: Iterable[int | float | None]) -> int | float | None:
     return sum(numbers) if numbers else None
 
 
+def _transcript_entry(
+    line: str,
+) -> (
+    tuple[object, tuple[int | float | None, int | float | None, int | float | None]]
+    | None
+):
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(record, dict) or record.get("type") != "assistant":
+        return None
+    message = record.get("message")
+    if not isinstance(message, dict):
+        return None
+    usage = message.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    counts = _claude_counts(usage)
+    if counts == (None, None, None):
+        return None
+    msg_id = message.get("id")
+    key: object = msg_id if isinstance(msg_id, str) and msg_id else object()
+    return key, counts
+
+
 def claude_transcript(lines: Iterable[str]) -> dict[str, Value]:
     """Sum token counts from Claude assistant lines, deduplicated by message id."""
     seen: dict[
@@ -106,24 +132,9 @@ def claude_transcript(lines: Iterable[str]) -> dict[str, Value]:
     for line in lines:
         if "assistant" not in line or "usage" not in line:
             continue
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(record, dict) or record.get("type") != "assistant":
-            continue
-        message = record.get("message")
-        if not isinstance(message, dict):
-            continue
-        usage = message.get("usage")
-        if not isinstance(usage, dict):
-            continue
-        counts = _claude_counts(usage)
-        if counts == (None, None, None):
-            continue
-        msg_id = message.get("id")
-        key: object = msg_id if isinstance(msg_id, str) and msg_id else object()
-        seen[key] = counts
+        entry = _transcript_entry(line)
+        if entry is not None:
+            seen[entry[0]] = entry[1]
     if not seen:
         return unreported()
     entries = seen.values()

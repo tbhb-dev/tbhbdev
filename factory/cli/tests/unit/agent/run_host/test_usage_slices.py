@@ -106,36 +106,18 @@ def test_overlapping_gap_and_empty_windows_leave_run_unmeasured() -> None:
     ) == (UNMEASURED,)
 
 
-def _codex_line(
-    rate_limits: object,
-    *,
-    event_type: str = "event_msg",
-    payload_type: str = "token_count",
-) -> str:
-    return json.dumps(
-        {
-            "type": event_type,
-            "payload": {"type": payload_type, "rate_limits": rate_limits},
-        }
-    )
+def _codex(limits: object, kind: str = "event_msg", sub: str = "token_count") -> str:
+    return json.dumps({"type": kind, "payload": {"type": sub, "rate_limits": limits}})
 
 
 def test_codex_windows_extracts_single_and_crossing_resets() -> None:
-    single = _codex_line(
-        {"limit_name": None, "primary": {"window_minutes": 300, "resets_at": 36000}}
-    )
+    p18 = {"window_minutes": 300, "resets_at": 18000}
+    p36 = {"window_minutes": 300, "resets_at": 36000}
+    single = _codex({"limit_name": None, "primary": p36})
     assert usage_slices.codex_windows([single]) == (Window(18000.0, 36000.0, None),)
-
     lines = [
-        _codex_line(
-            {"limit_name": None, "primary": {"window_minutes": 300, "resets_at": 18000}}
-        ),
-        _codex_line(
-            {
-                "limit_name": "Codex",
-                "primary": {"window_minutes": 300, "resets_at": 18000},
-            }
-        ),
+        _codex({"limit_name": None, "primary": p18}),
+        _codex({"limit_name": "Codex", "primary": p18}),
         single,
     ]
     windows = usage_slices.codex_windows(lines)
@@ -151,79 +133,49 @@ def test_codex_windows_extracts_single_and_crossing_resets() -> None:
 
 
 def test_codex_windows_selects_shortest_cadence_and_ignores_invalid() -> None:
-    both = _codex_line(
-        {
-            "primary": {"window_minutes": 300, "resets_at": 36000},
-            "secondary": {"window_minutes": 10080, "resets_at": 700000},
-        }
+    ok = {"window_minutes": 300, "resets_at": 36000}
+    wk = {"window_minutes": 10080, "resets_at": 700000}
+    assert usage_slices.codex_windows([_codex({"primary": ok, "secondary": wk})]) == (
+        Window(18000.0, 36000.0, None),
     )
-    assert usage_slices.codex_windows([both]) == (Window(18000.0, 36000.0, None),)
-
-    weekly_only = _codex_line(
-        {
-            "limit_name": "Codex",
-            "secondary": {"window_minutes": 10080, "resets_at": 700000},
-        }
-    )
-    assert usage_slices.codex_windows([weekly_only]) == (
+    weekly = _codex({"limit_name": "Codex", "secondary": wk})
+    assert usage_slices.codex_windows([weekly]) == (
         Window(700000.0 - 7 * DAY, 700000.0, None),
     )
-
     ignored = [
         "not rate limits at all",
         '{"rate_limits": broken',
         '["rate_limits"]',
-        _codex_line(
-            {"primary": {"window_minutes": 300, "resets_at": 36000}}, event_type="other"
-        ),
+        _codex({"primary": ok}, kind="other"),
         json.dumps({"type": "event_msg", "payload": "rate_limits"}),
-        _codex_line(
-            {"primary": {"window_minutes": 300, "resets_at": 36000}},
-            payload_type="other",
-        ),
-        _codex_line("rate_limits"),
-        _codex_line(
-            {
-                "limit_name": "Other",
-                "primary": {"window_minutes": 300, "resets_at": 36000},
-            }
-        ),
-        _codex_line(
-            {
-                "primary": "bad",
-                "secondary": {"window_minutes": True, "resets_at": 36000},
-            }
-        ),
-        _codex_line({"primary": {"window_minutes": 0, "resets_at": 36000}}),
-        _codex_line({"primary": {"window_minutes": 300, "resets_at": True}}),
-        _codex_line({"primary": {"window_minutes": 300, "resets_at": -5}}),
+        _codex({"primary": ok}, sub="other"),
+        _codex("rate_limits"),
+        _codex({"limit_name": "Other", "primary": ok}),
+        _codex({"primary": "bad", "secondary": {"window_minutes": True}}),
+        _codex({"primary": {"window_minutes": 0, "resets_at": 36000}}),
+        _codex({"primary": {"window_minutes": 300, "resets_at": True}}),
+        _codex({"primary": {"window_minutes": 300, "resets_at": -5}}),
     ]
     assert usage_slices.codex_windows(ignored) == ()
 
 
-def _claude_line(windows: object, *, event_type: str = "rate_limit_event") -> str:
-    return json.dumps(
-        {"type": event_type, "rate_limit_info": {"unifiedWindows": windows}}
-    )
+def _claude(windows: object, kind: str = "rate_limit_event") -> str:
+    return json.dumps({"type": kind, "rate_limit_info": {"unifiedWindows": windows}})
 
 
 def test_claude_windows_selects_shortest_cadence_and_crossing_resets() -> None:
-    both = _claude_line(
-        {"five_hour": {"resetsAt": 36000}, "seven_day": {"resetsAt": 700000}}
-    )
+    both = _claude({"five_hour": {"resetsAt": 36000}, "seven_day": {"resetsAt": 999}})
     assert usage_slices.claude_windows([both]) == (Window(18000.0, 36000.0, None),)
-
     crossing = [
-        _claude_line({"five_hour": {"resetsAt": 18000}}),
-        _claude_line({"five_hour": {"reset_time": "1970-01-01T10:00:00Z"}}),
+        _claude({"five_hour": {"resetsAt": 18000}}),
+        _claude({"five_hour": {"reset_time": "1970-01-01T10:00:00Z"}}),
     ]
     assert usage_slices.claude_windows(crossing) == (
         Window(0.0, 18000.0, None),
         Window(18000.0, 36000.0, None),
     )
-
-    weekly_only = _claude_line({"seven_day": {"resetsAt": 700000}})
-    assert usage_slices.claude_windows([weekly_only]) == (
+    weekly = _claude({"seven_day": {"resetsAt": 700000}})
+    assert usage_slices.claude_windows([weekly]) == (
         Window(700000.0 - 7 * DAY, 700000.0, None),
     )
 
@@ -233,16 +185,14 @@ def test_claude_windows_ignores_invalid_lines() -> None:
         "no marker here",
         '{"rate_limit_event": broken',
         '["rate_limit_event"]',
-        _claude_line({"five_hour": {"resetsAt": 36000}}, event_type="assistant"),
+        _claude({"five_hour": {"resetsAt": 36000}}, kind="assistant"),
         json.dumps({"type": "rate_limit_event", "rate_limit_info": "bad"}),
-        json.dumps(
-            {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": "bad"}}
-        ),
-        _claude_line({"five_hour": "bad"}),
-        _claude_line({"five_hour": {}}),
-        _claude_line({"five_hour": {"resetsAt": False}}),
-        _claude_line({"five_hour": {"resetsAt": 0}}),
-        _claude_line({"five_hour": {"resetsAt": "not-a-timestamp"}}),
-        _claude_line({"five_hour": {"resetsAt": "2026-01-03T05:00:00"}}),
+        '{"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": "bad"}}',
+        _claude({"five_hour": "bad"}),
+        _claude({"five_hour": {}}),
+        _claude({"five_hour": {"resetsAt": False}}),
+        _claude({"five_hour": {"resetsAt": 0}}),
+        _claude({"five_hour": {"resetsAt": "not-a-timestamp"}}),
+        _claude({"five_hour": {"resetsAt": "2026-01-03T05:00:00"}}),
     ]
     assert usage_slices.claude_windows(ignored) == ()
