@@ -174,38 +174,22 @@ def test_duplicate_relationship_reports_request_id_on_failure(
 _CASES = [(1, UNPROC, 1), (0, UNPROC, 1), (1, INTERN, 0), (0, PART, 0), (1, None, 0)]
 
 
+def _status_gql(name: str) -> Reply:
+    return GQL, {
+        "data": {"repository": {"issue": {"status": {"id": "PS", "name": name}}}}
+    }
+
+
+_PLAN_NODES = {"planningStatuses": {"nodes": [{"id": "PS_B", "name": "Backlog"}]}}
 _PLAN_REPLIES: list[Reply] = [
-    (
-        GQL,
-        {
-            "data": {
-                "organization": {
-                    "planningStatuses": {"nodes": [{"id": "PS_B", "name": "Backlog"}]}
-                }
-            }
-        },
-    ),
-    (
-        GQL,
-        {
-            "data": {
-                "repository": {"issue": {"status": {"id": "PS", "name": "In review"}}}
-            }
-        },
-    ),
+    (GQL, {"data": {"organization": _PLAN_NODES}}),
+    _status_gql("In review"),
 ]
 _RESTORE_REPLIES: list[Reply] = [
     *_PLAN_REPLIES,
     (f"GET {ISSUE}", {"id": 107, "node_id": "DUP", "state": "open"}),
     (GQL, {}),
-    (
-        GQL,
-        {
-            "data": {
-                "repository": {"issue": {"status": {"id": "PS", "name": "Backlog"}}}
-            }
-        },
-    ),
+    _status_gql("Backlog"),
 ]
 
 

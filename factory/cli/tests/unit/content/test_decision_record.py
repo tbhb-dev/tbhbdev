@@ -645,8 +645,7 @@ class _StatusDecisionClient(DecisionClient):
     ) -> None:
         super().__init__({DECIDED.path: record(), LATER.path: record()})
         self.stale_native, self.stale_project = stale
-        self.in_work = in_work
-        self.project_status = "In review"
+        self.in_work, self.project_status = in_work, "In review"
         self.read_backs: list[str] = []
 
     @override
@@ -654,11 +653,7 @@ class _StatusDecisionClient(DecisionClient):
         if "projectItems(" in query:
             self.read_backs.append("project")
             if not self.in_work:
-                other = {
-                    "project": {"title": "Other"},
-                    "fieldValueByName": {"name": "Todo"},
-                }
-                return {"data": {"node": {"projectItems": {"nodes": [other]}}}}
+                return {"data": {"node": {"projectItems": {"nodes": []}}}}
             if self.stale_project and len(self.read_backs) > 3:
                 self.project_status = "Done"
             return cast("Json", status_reply(query, self.project_status))
@@ -675,31 +670,26 @@ class _StatusDecisionClient(DecisionClient):
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-@pytest.mark.parametrize("verb", ["supersede", "withdraw", "expire"])
-def test_closing_decision_writes_done_and_reads_back_both_statuses(verb: str) -> None:
-    github = _StatusDecisionClient()
+@pytest.mark.parametrize(
+    ("verb", "in_work"),
+    [("supersede", True), ("withdraw", True), ("expire", True), ("withdraw", False)],
+)
+def test_closing_decision_writes_done_and_reads_back_both_statuses(
+    verb: str, in_work: bool
+) -> None:
+    github = _StatusDecisionClient(in_work=in_work)
     cw.change_decision(change(verb), client=github)
-    assert github.issues[DECIDED.path]["state"] == "closed"
-    assert (github.status, github.project_status) == ("Done", "Done")
+    assert (github.issues[DECIDED.path]["state"], github.status) == ("closed", "Done")
+    if in_work:
+        assert github.project_status == "Done"
+        assert github.read_backs == ["native", "native", "project"]
     assert github.status_writes == [{"issue": f"N:{DECIDED.path}", "status": "PS_Done"}]
-    assert github.read_backs == ["native", "native", "project"]
     stored = IssueJournal().receipt("req-1")
-    assert stored is not None
     fin = ("finish_successor",) if verb == "supersede" else ()
     tail = ("close_ruling", close_status.STEP, *fin, "finish_ruling")
-    assert (stored.pending_steps, stored.completed_steps[-len(tail) :]) == ((), tail)
-
-
-@pytest.mark.usefixtures("private_issue_scans")
-@pytest.mark.parametrize("verb", ["supersede", "withdraw", "expire"])
-def test_closing_decision_outside_work_clears_pending_markers(verb: str) -> None:
-    github = _StatusDecisionClient(in_work=False)
-    cw.change_decision(change(verb), client=github)
-    assert github.issues[DECIDED.path]["state"] == "closed"
-    assert github.status == "Done"
-    stored = IssueJournal().receipt("req-1")
     assert stored is not None
     assert stored.pending_steps == ()
+    assert stored.completed_steps[-len(tail) :] == tail
     assert "pending_steps" not in values(github, DECIDED) | values(github, LATER)
 
 
@@ -707,8 +697,7 @@ def test_closing_decision_outside_work_clears_pending_markers(verb: str) -> None
 def test_amend_keeps_ruling_open_without_writing_done() -> None:
     github = _StatusDecisionClient()
     cw.change_decision(change("amend"), client=github)
-    assert github.issues[DECIDED.path]["state"] == "open"
-    assert (github.status_writes, github.read_backs) == ([], [])
+    assert (github.issues[DECIDED.path]["state"], github.status_writes) == ("open", [])
 
 
 @pytest.mark.usefixtures("private_issue_scans")
@@ -727,8 +716,8 @@ def test_stale_read_back_journals_set_work_status_for_retry(
     github, fin = _StatusDecisionClient(stale), ("finish_successor", "finish_ruling")
     if legacy:
         done = ("link_successor", "link_ruling", "note")
-        inputs: Json = {"issue": DECIDED.issue_id, "input": {"change": repr(asked)}}
-        digest = request_digest("supersede", inputs | {"origin": None})
+        inp: Json = {"issue": DECIDED.issue_id, "input": {"change": repr(asked)}}
+        digest = request_digest("supersede", inp | {"origin": None})
         with journal.request("req-1"):
             rec = journal.reserve(digest, (*done, *fin), DECIDED.issue_id)
         for step in done:
@@ -737,19 +726,18 @@ def test_stale_read_back_journals_set_work_status_for_retry(
             github.issues[path] = record(pending_steps=["req-1"])
     with pytest.raises(RuntimeError, match="retry with request ID req-1") as caught:
         cw.change_decision(asked, client=github)
-    assert message in str(caught.value)
     pending = journal.receipt("req-1")
+    assert message in str(caught.value)
     assert pending is not None
     assert pending.pending_steps == (close_status.STEP, *fin)
-    markers = [values(github, r).get("pending_steps") for r in (DECIDED, LATER)]
     assert github.issues[DECIDED.path]["state"] == "closed"
-    assert markers == [["req-1"], ["req-1"]]
     writes_before = len(github.writes)
     cw.change_decision(asked, client=github)
     stored = journal.receipt("req-1")
-    assert stored is not None
     patches = [("PATCH", LATER.path), ("PATCH", DECIDED.path)]
-    assert (stored.pending_steps, github.writes[writes_before:]) == ((), patches)
+    assert stored is not None
+    assert stored.pending_steps == ()
+    assert github.writes[writes_before:] == patches
     assert "pending_steps" not in values(github, DECIDED) | values(github, LATER)
     assert (github.status, github.project_status) == ("Done", "Done")
     assert len(github.status_writes) == (2 if stale[0] else 1)

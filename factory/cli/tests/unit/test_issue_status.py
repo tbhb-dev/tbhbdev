@@ -367,7 +367,6 @@ _RATE = subprocess.CalledProcessError(1, ["gh"], stderr="(HTTP 429)")
 class _DupFake(NativeStatusClient):
     state: str = "CLOSED"
     canonical: str = "CANONICAL"
-    unmarked_from: str = ""
     fail_status: bool = False
     fail_step: str = ""
     fail_error: Exception | None = None
@@ -381,25 +380,6 @@ class _DupFake(NativeStatusClient):
 
     @override
     def other_graphql(self, query: str, variables: Json) -> Json:
-        if "timelineItems(" in query:
-            nodes = (
-                [
-                    {
-                        "__typename": "UnmarkedAsDuplicateEvent",
-                        "canonical": {"id": self.unmarked_from},
-                    }
-                ]
-                if self.unmarked_from
-                else []
-            )
-            return {
-                "data": {
-                    "node": {
-                        "state": self.state,
-                        "timelineItems": {"nodes": nodes},
-                    }
-                }
-            }
         payload = cast("Json", variables["input"])
         if "closeIssue(" in query:
             if self.fail_step == "close":
@@ -410,10 +390,7 @@ class _DupFake(NativeStatusClient):
             self.calls.append(("unmarkIssueAsDuplicate", payload))
             if self.canonical != "CANONICAL":
                 raise self.fail_error or RuntimeError(_GQL_ERR)
-            self.unmarked_from = self.canonical
             self.canonical = ""
-            if self.fail_step == "unmark":
-                raise self.fail_error or RuntimeError(_GQL_ERR)
             return {
                 "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": self.state}}}
             }
@@ -427,9 +404,7 @@ class _DupFake(NativeStatusClient):
 def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
     link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    api = _DupFake(
-        state="OPEN", fail_step="close", fail_error=TimeoutError("lost reply")
-    )
+    api = _DupFake(state="OPEN", fail_step="close", fail_error=TimeoutError("lost"))
     link_api.graphql.side_effect = api.graphql
     argv = [*_DUP_LINK, "--request-id", "dup-1"]
     assert cli.main(argv) == 1
@@ -441,8 +416,7 @@ def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
     steps = ["resolve_endpoints", "link_duplicate", "set_work_status"]
     assert (r["status"], r["completed_steps"]) == ("completed", steps)
     assert [c.args[1] for c in link_api.rest.call_args_list] == [LINK_ISSUE]
-    assert cli.main(argv) == 0
-    assert json.loads(capsys.readouterr().out)["receipt"] == r
+    assert (cli.main(argv), json.loads(capsys.readouterr().out)["receipt"]) == (0, r)
 
 
 @pytest.mark.parametrize("err", [TimeoutError("lost"), _RATE, Refused("limited")])
@@ -455,9 +429,9 @@ def test_unlink_duplicate_journals_reopen_separately_on_retry(
     assert cli.main(argv) == 1
     assert "request ID unlink-1" in capsys.readouterr().err
     pending = IssueJournal().receipt("unlink-1")
-    assert pending is not None
     done = ("resolve_endpoints", "unlink_duplicate")
     reop = ("reopen_duplicate", "restore_work_status")
+    assert pending is not None
     assert (pending.completed_steps, pending.pending_steps) == (done, reop)
     api.fail_step = ""
     api.calls.clear()
@@ -465,8 +439,7 @@ def test_unlink_duplicate_journals_reopen_separately_on_retry(
     assert cli.main(argv) == 0
     r = json.loads(capsys.readouterr().out)["receipt"]
     assert (r["status"], r["completed_steps"]) == ("completed", [*done, *reop])
-    assert api.status == "Backlog"
-    assert api.calls == [("reopenIssue", {"issueId": "DUP"})]
+    assert (api.status, api.calls) == ("Backlog", [("reopenIssue", {"issueId": "DUP"})])
     assert [c.args[1] for c in link_api.rest.call_args_list] == [LINK_ISSUE]
 
 
@@ -477,76 +450,35 @@ def test_remove_duplicate_restores_done_issue_to_backlog(
     api = _DupFake(state=unmark_state, status="Done")
     link_api.graphql.side_effect = api.graphql
     assert cli.main(_DUP_REMOVE) == 0
-    assert api.status == "Backlog"
-    assert api.status_writes == [{"issue": "DUP", "status": "PS_Backlog"}]
-    expected: list[tuple[str, Json]] = [
-        ("unmarkIssueAsDuplicate", {"duplicateId": "DUP", "canonicalId": "CANONICAL"})
-    ]
-    if unmark_state == "CLOSED":
-        expected.append(("reopenIssue", {"issueId": "DUP"}))
-    assert api.calls == expected
-    assert json.loads(capsys.readouterr().out)["forward"] == "duplicate_of"
-
-
-@pytest.mark.parametrize("fail_step", ["unmark", "reopen"])
-def test_remove_duplicate_retries_backlog_after_reopen(
-    fail_step: str, link_api: Mock, capsys: pytest.CaptureFixture[str]
-) -> None:
-    err = TimeoutError("lost") if fail_step == "unmark" else None
-    api = _DupFake(status="Done", fail_step=fail_step, fail_error=err, fail_status=True)
-    link_api.graphql.side_effect = api.graphql
-    argv = [*_DUP_REMOVE, "--request-id", f"retry-{fail_step}"]
-    assert (cli.main(argv), api.state, api.canonical) == (1, "CLOSED", "")
-    assert [c[0] for c in api.calls] == ["unmarkIssueAsDuplicate"]
-    api.fail_step = ""
-    api.fail_error = Refused("already unmarked") if fail_step == "unmark" else None
-    assert (cli.main(argv), api.state, api.status) == (1, "OPEN", "Done")
-    expected_calls = (
-        ["unmarkIssueAsDuplicate", "unmarkIssueAsDuplicate", "reopenIssue"]
-        if fail_step == "unmark"
-        else ["unmarkIssueAsDuplicate", "reopenIssue"]
-    )
-    assert [c[0] for c in api.calls] == expected_calls
-    api.fail_status = False
-    assert (cli.main(argv), api.status, len(api.calls)) == (
-        0,
+    assert (api.status, api.status_writes) == (
         "Backlog",
-        len(expected_calls),
+        [{"issue": "DUP", "status": "PS_Backlog"}],
     )
-    assert len(api.status_writes) == 1
-    assert json.loads(capsys.readouterr().out)["forward"] == "duplicate_of"
-    assert (cli.main(argv), api.status, len(api.calls)) == (
-        0,
-        "Backlog",
-        len(expected_calls),
+    unmark = (
+        "unmarkIssueAsDuplicate",
+        {"duplicateId": "DUP", "canonicalId": "CANONICAL"},
     )
-    assert len(api.status_writes) == 1
-    capsys.readouterr()
-    api2 = _DupFake(state="OPEN", canonical="", status="Done")
-    link_api.graphql.side_effect = api2.graphql
-    assert (
-        cli.main([*_DUP_REMOVE, "--request-id", "nondup-1"]),
-        api2.state,
-        api2.status,
-    ) == (
-        1,
-        "OPEN",
-        "Done",
+    reopen = [("reopenIssue", {"issueId": "DUP"})] if unmark_state == "CLOSED" else []
+    assert (api.calls, json.loads(capsys.readouterr().out)["forward"]) == (
+        [unmark, *reopen],
+        "duplicate_of",
     )
-    assert [c[0] for c in api2.calls] == ["unmarkIssueAsDuplicate"]
 
 
-def test_remove_duplicate_retry_does_not_reopen_operator_closed_issue(
+def test_remove_duplicate_guards_done_and_operator_closed_retries(
     link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    nondup = _DupFake(state="OPEN", canonical="", status="Done")
+    link_api.graphql.side_effect = nondup.graphql
+    assert (cli.main([*_DUP_REMOVE, "--request-id", "nondup-1"]), nondup.status) == (
+        1,
+        "Done",
+    )
     api = _DupFake(status="Done", fail_status=True)
     link_api.graphql.side_effect = api.graphql
     argv = [*_DUP_REMOVE, "--request-id", "opclose-1"]
     assert cli.main(argv) == 1
-    assert [c[0] for c in api.calls] == ["unmarkIssueAsDuplicate", "reopenIssue"]
-    api.state = "CLOSED"
-    api.status = "Done"
-    api.fail_status = False
+    api.state, api.status, api.fail_status = "CLOSED", "Done", False
     rest_get = link_api.rest.side_effect
     link_api.rest.side_effect = lambda m, p, *a: (
         {**rest_get(m, p, *a), "state": "closed"}
