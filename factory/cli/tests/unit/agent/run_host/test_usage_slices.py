@@ -167,7 +167,7 @@ def test_claude_windows_selects_shortest_cadence_and_crossing_resets() -> None:
 
 def test_claude_windows_ignores_invalid_lines() -> None:
     vals = (False, 0, "x", "2026-01-03T05:00:00")
-    bad = ["bad", {}, *({"resetsAt": v} for v in vals)]
+    bad: list[object] = ["bad", {}, *({"resetsAt": v} for v in vals)]
     ignored = [
         "no",
         '{"rate_limit_event": x',

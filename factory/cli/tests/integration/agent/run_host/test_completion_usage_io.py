@@ -4,19 +4,18 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
-from run_host_fixtures import HOST_FIXTURES, preparation
+import pytest
 
-from tbhbdev.agent import runfiles
+from tbhbdev.agent import credentials, runfiles
 from tbhbdev.agent.run_host import completion as host_completion
+from tbhbdev.agent.run_host import state
+from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.testing.builders.agent_host_example import make_run
 
-if TYPE_CHECKING:
-    from tbhbdev.agent.run_host import state
-
 __all__ = ["pytestmark"]
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 def _codex_ev(resets_at: int) -> str:
@@ -26,12 +25,18 @@ def _codex_ev(resets_at: int) -> str:
     )
 
 
+def _prepare(run: state.Run) -> state.Prepared:
+    return state.Prepared(
+        planned_paths(run), credentials.Delivery({}, None, claude_profile=None), None
+    )
+
+
 def _finish_codex(
     tmp_path: Path, offset: float, *resets: int
 ) -> tuple[state.Run, list[dict[str, object]]]:
     run = make_run(tmp_path)
     run.started = time.time() - offset
-    prepared = preparation(run)
+    prepared = _prepare(run)
     run.files.write("log", "tokens used\n54,534\n")
     sessions = Path(prepared.paths.codex_home) / "sessions"
     sessions.mkdir(parents=True)
@@ -68,7 +73,7 @@ def test_codex_rollout_windows_measure_and_split_run_slices(tmp_path: Path) -> N
 def test_claude_transcript_window_measures_completed_run_slice(tmp_path: Path) -> None:
     run = make_run(tmp_path, harness="claude", claude_profile="primary", reason="x")
     run.started = time.time() - 10.0
-    prepared = preparation(run)
+    prepared = _prepare(run)
     run.files.write("out", "Build finished.\n")
     resets_at = int(run.started) + 3600
     slug = re.sub(r"[^A-Za-z0-9]", "-", prepared.paths.worktree)
