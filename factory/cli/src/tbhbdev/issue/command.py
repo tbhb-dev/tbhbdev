@@ -260,11 +260,7 @@ def _run_write(args: argparse.Namespace) -> str:
     issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
     current = api.rest("GET", ref.path)
-    _check_version(args, current.get("version"))
-    payload = _fields(args, current.get("state"))
-    issue_title.scan(api, ref, payload.get("title"))
-    if payload.get("state") == "closed":
-        content.close_issue(ref, "completed", client=api, dry_run=True)
+    payload = _validate_patch(api, ref, args, current)
     return json.dumps({"dry_run": True, "issue": current | payload})
 
 
