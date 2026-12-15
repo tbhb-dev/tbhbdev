@@ -868,20 +868,18 @@ def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) ->
     assert [(r["phase"], r["model"], r["exit_code"]) for r in idx] == runs_want
 
 
-@pytest.mark.parametrize(
-    "case", ["build", "stop", "version", "cred", "cred-stop", "startup"]
-)
-def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
-    resolve, wanted = mocker.spy(host_preflight, "resolve_harness"), ["plan"]
+def _timeout_case(
+    tmp_path: Path, mocker: MockerFixture, case: str
+) -> tuple[tuple[str, str, str], int | tuple[int | None, float] | None, list[str]]:
     v = f'f={shlex.quote(str(tmp_path / "v"))};[ -f "$f" ]&&exec sleep 5;touch "$f";'
-    extra, t0 = ("", "", ""), time.monotonic()
     lim: int | tuple[int | None, float] | None = None if case == "cred-stop" else 1
     if case == "stop":
         _before_stop(mocker, lambda: time.sleep(1.1))
-    elif case == "version":
+        return ("", "", ""), lim, ["plan"]
+    if case == "version":
         assert not host_harness.launch_version("x", deadline=-1.0)
-        extra = (" time.sleep(0.5)\n", "", f"{v} ")
-    elif case.startswith("cred"):
+        return (" time.sleep(0.5)\n", "", f"{v} "), lim, ["plan"]
+    if case.startswith("cred"):
         gh, s = host_harness.gh_refresh, (r := tmp_path / "runs") / "example.stop"
 
         def _s(*_a: object, **_kw: object) -> ExitStack:
@@ -890,13 +888,22 @@ def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None
             return ExitStack()
 
         mocker.patch.object(gh, "serve", autospec=True, side_effect=_s)
-    elif case == "startup":
-        lim = (None, 0.0)
-        wanted.clear()
-    else:
-        lim = 6
-        extra = (" time.sleep(3)\n", 'if m != "plan": time.sleep(4)\n', "")
-        wanted = ["plan", "bypassPermissions"]
+        return ("", "", ""), lim, ["plan"]
+    if case == "startup":
+        return ("", "", ""), (None, 0.0), []
+    return (
+        (" time.sleep(3)\n", 'if m != "plan": time.sleep(4)\n', ""),
+        6,
+        ["plan", "bypassPermissions"],
+    )
+
+
+@pytest.mark.parametrize(
+    "case", ["build", "stop", "version", "cred", "cred-stop", "startup"]
+)
+def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
+    resolve, t0 = mocker.spy(host_preflight, "resolve_harness"), time.monotonic()
+    extra, lim, wanted = _timeout_case(tmp_path, mocker, case)
     rc, run, inv = _run_split(tmp_path, mocker, extra=extra, timeout=lim)
     want_rc = 143 if case == "cred-stop" else 124
     assert (rc, [c["mode"] for c in inv]) == (want_rc, wanted)
