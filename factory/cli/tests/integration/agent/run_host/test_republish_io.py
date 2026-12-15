@@ -105,11 +105,11 @@ def scene(
     key_text = None if no_sign else (tmp_path / "k").read_text()
     ref = "refs/heads/main" if case == "protected" else START_REF
     run = make_run(tmp_path / "r", expect_commit=True, start_ref=ref, fetch_refs=[ref])
-    prep = prep(run)
+    base_prep = prep(run)
     sock = str(run.tmpdir / "ssh.sock") if key_text else None
-    paths = dataclasses.replace(prep.paths, worktree=str(ws), signing_socket=sock)
+    paths = dataclasses.replace(base_prep.paths, worktree=str(ws), signing_socket=sock)
     delivery = credentials.Delivery({}, key_text, claude_profile=None)
-    ready = dataclasses.replace(prep, paths=paths, delivery=delivery)
+    ready = dataclasses.replace(base_prep, paths=paths, delivery=delivery)
 
     def fake_push(*_args: object) -> int:
         if case in ("conflict", "unsigned", "second_refusal"):
