@@ -79,16 +79,14 @@ pytestmark = HOST_FIXTURES
     ],
 )
 def test_execute_records_slot_refusal(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    reason: str,
-    rc: int,
+    tmp_path: Path, mocker: MockerFixture, reason: str, rc: int
 ) -> None:
     run = make_run(tmp_path)
     message = f"{run.host.name}: {reason}"
-    reserve = Mock(side_effect=host_execution.admission.SlotFullError(message))
-    monkeypatch.setattr(host_execution.admission, "reserve", reserve)
+    error = host_execution.admission.SlotFullError(message)
+    mocker.patch.object(
+        host_execution.admission, "reserve", autospec=True, side_effect=error
+    )
     mocker.patch.object(host_execution.sweep_first, "run_sweep", autospec=True)
 
     assert host_execution.execute(run, "example") == rc
@@ -189,10 +187,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
 
 @pytest.mark.parametrize("phase", ["fetch", "secret"])
 def test_startup_deadline_stops_the_recorded_setup_group(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    phase: str,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, phase: str
 ) -> None:
     run = make_run(tmp_path)
     _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")

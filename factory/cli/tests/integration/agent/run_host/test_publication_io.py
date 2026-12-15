@@ -11,25 +11,10 @@ from unittest.mock import ANY, Mock, call
 
 import httpx2
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    PUSH_RUN,
-    HostRuntime,
-    preparation,
-)
+from run_host_fixtures import HOST_FIXTURES, PUSH_RUN, HostRuntime, preparation
 
-from tbhbdev.agent import (
-    credentials,
-    process_group,
-    push,
-    review_post,
-    runfiles,
-)
-from tbhbdev.agent.model import (
-    Harness,
-    Invalid,
-    Profile,
-)
+from tbhbdev.agent import credentials, process_group, push, review_post, runfiles
+from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import preflight as host_preflight
@@ -709,10 +694,7 @@ def test_require_commit_reports_the_failed_push(
 
 @pytest.mark.parametrize("rc", [0, 124])
 def test_execute_reports_a_timed_out_affected_tests_stage(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    rc: int,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, rc: int
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     run.files.write("head", "a" * 40)
