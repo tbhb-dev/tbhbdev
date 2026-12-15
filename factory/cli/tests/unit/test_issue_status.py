@@ -473,13 +473,8 @@ def test_remove_duplicate_guards_done_and_operator_closed_retries(
     link_api.rest.side_effect = lambda m, p, *a: (
         closed if m == "GET" and p == LINK_ISSUE else rest_get(m, p, *a)
     )
-    assert cli.main(argv) == 0
-    out = json.loads(capsys.readouterr().out)
-    assert (api.status, api.status_writes, out["receipt"]["status"]) == (
-        "Done",
-        [],
-        "completed",
-    )
+    assert (cli.main(argv), api.status, api.status_writes) == (0, "Done", [])
+    assert json.loads(capsys.readouterr().out)["receipt"]["status"] == "completed"
     nondup = _DupFake(state="OPEN", canonical="", status="Done")
     link_api.graphql.side_effect = nondup.graphql
     res = cli.main([*_DUP_REMOVE, "--request-id", "nondup-1"])

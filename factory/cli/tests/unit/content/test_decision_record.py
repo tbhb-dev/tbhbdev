@@ -679,10 +679,8 @@ def test_closing_decision_writes_done_and_reads_back_both_statuses(
     cw.change_decision(change(verb), client=github)
     assert (github.issues[DECIDED.path]["state"], github.status) == ("closed", "Done")
     if in_work:
-        assert (github.project_status, github.read_backs) == (
-            "Done",
-            ["native", "native", "project"],
-        )
+        rb = ["native", "native", "project"]
+        assert (github.project_status, github.read_backs) == ("Done", rb)
     assert github.status_writes == [{"issue": f"N:{DECIDED.path}", "status": "PS_Done"}]
     stored = IssueJournal().receipt("req-1")
     fin = ("finish_successor",) if verb == "supersede" else ()
@@ -715,12 +713,8 @@ def test_stale_read_back_journals_set_work_status_for_retry(
     github, fin = _StatusDecisionClient(stale), ("finish_successor", "finish_ruling")
     if legacy:
         done = ("link_successor", "link_ruling", "note")
-        inp: Json = {
-            "issue": DECIDED.issue_id,
-            "input": {"change": repr(asked)},
-            "origin": None,
-        }
-        digest = request_digest("supersede", inp)
+        inp: Json = {"issue": DECIDED.issue_id, "input": {"change": repr(asked)}}
+        digest = request_digest("supersede", inp | {"origin": None})
         with journal.request("req-1"):
             rec = journal.reserve(digest, (*done, *fin), DECIDED.issue_id)
         for step in done:
