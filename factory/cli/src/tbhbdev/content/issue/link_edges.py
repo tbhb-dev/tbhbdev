@@ -72,7 +72,8 @@ _REOPEN = """mutation($input: ReopenIssueInput!) {
 _REOPEN_STATUS = "Backlog"
 
 
-def _duplicate_state(api: Client, duplicate_id: str) -> tuple[str | None, str | None]:
+def duplicate_state(api: Client, duplicate_id: str) -> tuple[str | None, str | None]:
+    """Read an issue's state and duplicate target through GitHub GraphQL."""
     reply = api.graphql(_DUPLICATE_STATE, {"id": duplicate_id})
     data = reply.get("data")
     node = data.get("node") if isinstance(data, dict) else None
@@ -94,7 +95,7 @@ def _unmark_duplicate(
     api: Client, issue: IssueRef, duplicate_id: str, canonical_id: str
 ) -> None:
     plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
-    state, current_canonical = _duplicate_state(api, duplicate_id)
+    state, current_canonical = duplicate_state(api, duplicate_id)
     marker = _unmark_marker(duplicate_id, canonical_id)
     pending = current_canonical is None and marker.is_file()
     reopened = state == "CLOSED" and pending

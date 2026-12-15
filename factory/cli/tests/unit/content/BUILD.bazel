@@ -118,6 +118,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:decision_record",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/content/issue:close_status",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing/fakes:native_status",
         "//factory/cli/tests:conftest",
@@ -184,21 +186,4 @@ cli_py_test(
     data = ["//factory/cli:source_files"],
     imports = ["../.."],
     deps = ["//factory/cli/tests:conftest"],
-)
-
-cli_py_test(
-    name = "test_decision_validity_io",
-    srcs = ["test_decision_validity_io.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/content/issue:close_status",
-        "//factory/cli/src/tbhbdev/content/issue:decision_validity",
-        "//factory/cli/src/tbhbdev/content/issue:journal",
-        "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/src/tbhbdev/testing/fakes:native_status",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
 )
