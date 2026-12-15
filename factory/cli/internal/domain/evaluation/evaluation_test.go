@@ -180,6 +180,10 @@ func TestExportRerun(t *testing.T) {
 		func(st *evaluation.State) { st.JudgeRepeats[0].RawScore = 0.1 },
 		func(st *evaluation.State) { st.Frozen.Calibration.Threshold = 0.9 },
 		func(st *evaluation.State) { st.Runs[1].AssignmentID = "gone" },
+		func(st *evaluation.State) { st.JudgeRepeats[0].Blinded = false },
+		func(st *evaluation.State) { st.JudgeRepeats[0].BlindID = sysID },
+		func(st *evaluation.State) { st.JudgeRepeats[0].JudgeVersion = "jv2" },
+		func(st *evaluation.State) { st.JudgeRepeats[1].Repeat = 1 },
 	} {
 		var bad evaluation.State
 
@@ -195,6 +199,33 @@ func TestExportRerun(t *testing.T) {
 
 	_, err = evaluation.Rerun([]byte("not-json"))
 	assertErr(t, err, evaluation.ErrInvalid)
+}
+
+func checkPropertyRun(draw *rapid.T, state *evaluation.State, repeats int, must func(error)) {
+	_, err := state.RecordRun(makeRun("r-ok", assignOne, evaluation.RunCompleted))
+	must(err)
+
+	for rep := 1; rep <= repeats; rep++ {
+		must(state.RecordRepeat(makeRep(assignOne, "r-ok", "blind", rep,
+			float64(rapid.IntRange(0, 10).Draw(draw, "score"))/10)))
+	}
+
+	verdict, judgeErr := state.Judge("r-ok")
+	must(judgeErr)
+
+	if verdict.Passed != (verdict.MeanScore >= 0.7-0.1) {
+		draw.Fatalf("unexpected verdict pass=%v for mean=%v", verdict.Passed, verdict.MeanScore)
+	}
+
+	exported, exportErr := state.Export()
+	must(exportErr)
+
+	got, rerunErr := evaluation.Rerun(exported)
+	must(rerunErr)
+
+	if len(got) != 1 || got[0] != verdict {
+		draw.Fatalf("rerun=%+v, want %+v", got, verdict)
+	}
 }
 
 func TestStateProperty(t *testing.T) {
@@ -214,13 +245,7 @@ func TestStateProperty(t *testing.T) {
 			time.Unix(1700000000, 0).UTC()))
 
 		if rapid.Bool().Draw(draw, "didRun") {
-			_, err := state.RecordRun(makeRun("r-ok", assignOne, evaluation.RunCompleted))
-			must(err)
-
-			for rep := 1; rep <= repeats; rep++ {
-				must(state.RecordRepeat(makeRep(assignOne, "r-ok", "blind", rep,
-					float64(rapid.IntRange(0, 10).Draw(draw, "score"))/10)))
-			}
+			checkPropertyRun(draw, &state, repeats, must)
 		}
 
 		raw, err := json.Marshal(state)
@@ -253,6 +278,11 @@ func FuzzStateJSON(f *testing.F) {
 			if pendErr != nil {
 				return
 			}
+		}
+
+		_, rerunErr := evaluation.Rerun(data)
+		if rerunErr != nil {
+			return
 		}
 	})
 }

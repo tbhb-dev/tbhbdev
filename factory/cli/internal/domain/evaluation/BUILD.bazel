@@ -19,6 +19,7 @@ go_library(
 go_test(
     name = "evaluation_test",
     srcs = ["evaluation_test.go"],
+    data = glob(["testdata/**"]),
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [
         ":evaluation",
