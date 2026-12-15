@@ -412,7 +412,7 @@
     "want": null
   },
   {
-    "name": "store_false_availability_and_prior_retained",
+    "name": "store_false_availability_keeps_first_detected",
     "now": "2026-12-13T12:00:00-05:00",
     "kinds": ["store_app"],
     "prior": [
@@ -468,15 +468,6 @@
         "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
         "direction": "receipt_to_destination",
         "field": "store_submission",
-        "expected": "true",
-        "actual": "false"
-      },
-      {
-        "detectedAt": "2026-12-13T17:00:00Z",
-        "kind": "store_app",
-        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
-        "direction": "receipt_to_destination",
-        "field": "store_availability",
         "expected": "true",
         "actual": "false"
       }
