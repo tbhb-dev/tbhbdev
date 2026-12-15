@@ -12,6 +12,12 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+from run_host_fixtures import (
+    HOST_FIXTURES,
+    bazel_base,
+    bazel_run,
+    make_base,
+)
 
 from tbhbdev.agent import bazel_servers, process_group
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
@@ -19,15 +25,11 @@ from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.testing.builders.agent_host_example import constant, make_run
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from pytest_mock import MockerFixture
-
-    from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 
-pytestmark = pytest.mark.usefixtures("host_run")
+pytestmark = HOST_FIXTURES
 
 
 def server_row(base: Path, workspace: Path, pid: int, parent: int, group: int) -> str:
@@ -44,22 +46,18 @@ def server_row(base: Path, workspace: Path, pid: int, parent: int, group: int) -
 
 
 def test_shutdown_bazel_discovers_and_stops_only_the_runs_servers(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    make_bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
-    bazel_base_path: Callable[[state.Run, Path], Path],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    run, prepared = make_bazel_run(tmp_path)
+    run, prepared = bazel_run(tmp_path)
     worktree = Path(prepared.paths.worktree).resolve()
     nested = worktree / ".worktrees" / "nested --checkout"
     nested.mkdir(parents=True)
     sibling = worktree.with_name("worktree-other")
     sibling.mkdir()
     recorded = prepared.bases[0]
-    other = bazel_base_path(run, sibling)
+    other = bazel_base(run, sibling)
     prepared = dataclasses.replace(prepared, bases=(*prepared.bases, other))
-    base = bazel_base_path(run, nested)
+    base = bazel_base(run, nested)
     memory = tmp_path / "memory"
     monkeypatch.setattr(bazel_servers, "MEMORY_DISK", memory)
     descendant = memory / "nested" / "custom base"
@@ -112,12 +110,10 @@ def test_shutdown_bazel_discovers_and_stops_only_the_runs_servers(
 def test_shutdown_bazel_uses_recorded_bases_without_listed_servers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    make_bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
-    make_bazel_base: Callable[[state.Prepared], Path],
     available: bool,
 ) -> None:
-    run, prepared = make_bazel_run(tmp_path)
-    base = make_bazel_base(prepared)
+    run, prepared = bazel_run(tmp_path)
+    base = make_base(prepared)
 
     def listing(command: list[str], **options: object) -> str:
         assert Path(command[0]).name == "ps"
@@ -138,12 +134,9 @@ def test_shutdown_bazel_uses_recorded_bases_without_listed_servers(
 
 
 def test_timed_out_run_kills_bazel_and_removes_its_output_base(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    make_bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    run, prepared = make_bazel_run(tmp_path)
+    run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]
     workspace = Path(prepared.paths.worktree)
     client = Mock(side_effect=subprocess.TimeoutExpired("bazel", 60))
@@ -304,11 +297,9 @@ def start_server(
 
 
 def test_shutdown_ends_the_processes_the_server_started(
-    tmp_path: Path,
-    mocker: MockerFixture,
-    make_bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    run, prepared = make_bazel_run(tmp_path)
+    run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]
     workspace = Path(prepared.paths.worktree)
     server, child, rows = start_server(base, workspace, STAY)

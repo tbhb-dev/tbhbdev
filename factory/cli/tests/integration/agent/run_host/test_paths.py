@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import (
@@ -14,7 +15,7 @@ from tbhbdev.testing.builders.agent_host_example import make_run
 
 __all__ = ["pytestmark"]
 
-pytestmark = pytest.mark.usefixtures("host_run")
+pytestmark = HOST_FIXTURES
 
 
 @pytest.mark.parametrize("common", [False, True])

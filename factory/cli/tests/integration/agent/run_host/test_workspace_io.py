@@ -11,6 +11,11 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+from run_host_fixtures import (
+    HOST_FIXTURES,
+    preparation,
+    shipped_bundle,
+)
 
 from tbhbdev.agent import credentials, push, runfiles, worktree_checkout
 from tbhbdev.agent.model import (
@@ -38,10 +43,9 @@ lazy from tbhbdev.agent.run_host import state
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-
 __all__ = ["pytestmark"]
 
-pytestmark = pytest.mark.usefixtures("host_run")
+pytestmark = HOST_FIXTURES
 
 
 @pytest.mark.parametrize(
@@ -66,11 +70,7 @@ def test_workspace_failure_names_its_step_and_safe_cause(
     monkeypatch.setenv("EXAMPLE_CREDENTIAL", "sensitive-exception")
     monkeypatch.setenv("EXAMPLE_STDERR", "sensitive-stderr")
     run = make_run(tmp_path)
-    monkeypatch.setattr(
-        credentials,
-        "deliver",
-        constant(credentials.Delivery({}, None, claude_profile=None)),
-    )
+    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
     monkeypatch.setattr(worktree_checkout, "create", constant(run.home / "workspace"))
 
     fail = partial(preparation_failure, error)
@@ -126,14 +126,12 @@ def test_hook_probe_refuses_before_credentials(
 
 
 def test_scratch_workspace_is_one_private_directory_without_a_clone(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    prep: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path, profile="scratch", repo="")
     monkeypatch.setattr(worktree_checkout, "create", preparation_failure)
     monkeypatch.setattr(worktree_mirror, "fetch_commit", preparation_failure)
-    monkeypatch.setattr(credentials, "deliver", constant(prep(run).delivery))
+    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
     result = host_workspace.prepare_workspace(run)
     scratch = Path(result.paths.worktree)
     assert scratch.is_dir()
@@ -262,11 +260,7 @@ def otel_run(
     settings = dataclasses.replace(run.settings, otel_endpoint=endpoint)
     run = dataclasses.replace(run, settings=settings)
     runfiles.private_dir(run.home / ".codex")
-    monkeypatch.setattr(
-        credentials,
-        "deliver",
-        constant(credentials.Delivery({}, None, claude_profile=None)),
-    )
+    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
     monkeypatch.setattr(worktree_checkout, "create", constant(run.home / "workspace"))
     monkeypatch.setattr(push, "head", constant("a" * 40))
     monkeypatch.setattr(credentials, "auth_copy", constant(None))
@@ -308,14 +302,10 @@ def test_codex_run_config_holds_the_otel_table(
 
 @pytest.mark.parametrize("shipped", [False, True])
 def test_codex_run_without_an_endpoint_writes_stop_config(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    make_shipped_bundle: Callable[[], Path],
-    *,
-    shipped: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
 ) -> None:
     run = otel_run(tmp_path, monkeypatch, Harness.CODEX)
-    bundle = make_shipped_bundle() if shipped else None
+    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
     program = f"'{bundle}/bin/tbhbdev'" if bundle is not None else "tbhbdev"
     result = host_workspace.prepare_workspace(run)
     assert_stop_config(Path(result.paths.codex_home), program)
