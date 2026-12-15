@@ -54,6 +54,15 @@ def test_a_run_crossing_a_reset_splits_there_and_the_totals_reconcile() -> None:
     assert sum(item.units or 0 for item in slices) == 101
 
 
+def test_split_reconciles_large_integer_charges() -> None:
+    total = 10**18 + 123
+    before, after = usage_slices.collect(
+        "run-2", "acct", (DAY - 100, DAY + 100), charged=total, windows=(FIRST, SECOND)
+    )
+
+    assert (before.units, after.units) == (total // 2 + 1, total // 2)
+
+
 def test_split_bins_are_modeled_and_never_count_as_measured() -> None:
     crossing = usage_slices.collect(
         "run-3", "acct", (DAY - 50.0, DAY + 50.0), charged=10, windows=(FIRST, SECOND)
@@ -106,41 +115,30 @@ def test_overlapping_gap_and_empty_windows_leave_run_unmeasured() -> None:
     ) == (UNMEASURED,)
 
 
-def _codex(r: object = 36000, m: object = 300, k: str = "primary", **kw: object) -> str:
-    rate = {k: {"window_minutes": m, "resets_at": r}, **kw}
-    return json.dumps(
-        {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": rate}}
+def test_receipt_preserves_a_measured_zero_charge() -> None:
+    receipt = {
+        "run_id": "run-6",
+        "account": "acct",
+        "started_at": 10,
+        "ended_at": 20,
+        "charged_units": 0,
+        "windows": [{"reset_start": 0, "reset_end": DAY, "allowance": 1000}],
+    }
+
+    (only,) = usage_slices.from_receipt("run-6", "acct", json.dumps(receipt))
+
+    assert (only.units, only.allowance, only.basis) == (0, 1000, "measured")
+
+    bad_fields = (
+        {"started_at": True},
+        {"ended_at": False},
+        {"ended_at": 9},
+        {"charged_units": -1},
+        {"charged_units": False},
+        {"windows": [None]},
     )
-
-
-W5 = Window(18000.0, 36000.0, None)
-W7 = Window(700000.0 - 7 * DAY, 700000.0, None)
-
-
-def test_codex_windows_extracts_single_and_crossing_resets() -> None:
-    single = _codex(limit_name=None)
-    assert usage_slices.codex_windows([single]) == (W5,)
-    lines = [_codex(18000, limit_name=None), _codex(18000, limit_name="Codex"), single]
-    windows = usage_slices.codex_windows(lines)
-    assert windows == (Window(0.0, 18000.0, None), W5)
-    slices = usage_slices.collect(
-        "r", "a", (17700.0, 18100.0), charged=101, windows=windows
-    )
-    assert [(s.units, s.basis) for s in slices] == [(76, "modeled"), (25, "modeled")]
-    both = _codex(secondary={"window_minutes": 10080, "resets_at": 700000})
-    assert usage_slices.codex_windows([both]) == (W5,)
-    w7 = _codex(700000, 10080, "secondary", limit_name="Codex")
-    assert usage_slices.codex_windows([w7]) == (W7,)
-    bad = [_codex(m=0), _codex(r=True), _codex(r=-5), _codex(limit_name="Other")]
-    ignored = [
-        "no",
-        '{"rate_limits": x',
-        '["rate_limits"]',
-        '{"type": "other", "rate_limits": 1}',
-        '{"type": "event_msg", "payload": "rate_limits"}',
-        '{"type": "event_msg", "payload": {"type": "other", "rate_limits": 1}}',
-        '{"type": "event_msg", "payload": {"type": "token_count", "rate_limits": 1}}',
-        _codex(1, m=True, k="secondary", primary="bad"),
-        *bad,
-    ]
-    assert usage_slices.codex_windows(ignored) == ()
+    for fields in bad_fields:
+        assert usage_slices.from_receipt(
+            "run-6", "acct", json.dumps(receipt | fields)
+        ) == (UNMEASURED,)
+    assert usage_slices.from_receipt("run-6", "acct", "{") == (UNMEASURED,)
