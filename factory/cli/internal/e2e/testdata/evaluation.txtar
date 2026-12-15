@@ -33,12 +33,27 @@ exec $CLI_BINARY evaluation record-repeat $WORK/state/eval.json
 exec $CLI_BINARY evaluation judge $WORK/state/eval.json r2
 stdout '"passed":true'
 
+stdin second.json
+exec $CLI_BINARY evaluation record-run $WORK/state/eval.json
+stdout '"attempt":1'
+
+stdin second-rep1.json
+exec $CLI_BINARY evaluation record-repeat $WORK/state/eval.json
+
+stdin second-rep2.json
+exec $CLI_BINARY evaluation record-repeat $WORK/state/eval.json
+
+exec $CLI_BINARY evaluation judge $WORK/state/eval.json r3
+stdout '"passed":false'
+
 exec $CLI_BINARY evaluation export $WORK/state/eval.json
+stdout '"referenceId": "ref"'
+stdout '"threshold": 0.1'
+stdout '"rawScore": 0.2'
 cp stdout export.json
 
 exec $CLI_BINARY evaluation rerun export.json
-stdout '"assignmentId":"a1"'
-stdout '"passed":true'
+cmp stdout verdicts.json
 
 ! exec $CLI_BINARY evaluation rerun tampered.json
 stderr 'does not reproduce'
@@ -53,5 +68,13 @@ stderr 'does not reproduce'
 {"assignmentId":"a1","runId":"r2","judgeVersion":"jv1","blindId":"b1","rawScore":0.9,"repeat":1,"blinded":true}
 -- rep2.json --
 {"assignmentId":"a1","runId":"r2","judgeVersion":"jv1","blindId":"b1","rawScore":0.7,"repeat":2,"blinded":true}
+-- second.json --
+{"runId":"r3","assignmentId":"a2","status":"completed"}
+-- second-rep1.json --
+{"assignmentId":"a2","runId":"r3","judgeVersion":"jv1","blindId":"b2","rawScore":0.2,"repeat":1,"blinded":true}
+-- second-rep2.json --
+{"assignmentId":"a2","runId":"r3","judgeVersion":"jv1","blindId":"b2","rawScore":0.3,"repeat":2,"blinded":true}
+-- verdicts.json --
+[{"assignmentId":"a1","runId":"r2","meanScore":0.8,"passed":true},{"assignmentId":"a2","runId":"r3","meanScore":0.25,"passed":false}]
 -- tampered.json --
 {"frozen":{"frozenAt":"2026-01-15T00:00:00Z","suiteId":"s1","suiteVersion":"v1","digest":"bad","assignments":[{"id":"a1","taskId":"t1","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"}],"calibration":{"judgeId":"j1","judgeVersion":"jv1","rubricDigest":"rsha","referenceId":"ref","referenceScore":0.7,"threshold":0.1,"repeats":2,"blinded":true}},"runs":[],"judgeRepeats":[],"verdicts":[]}
