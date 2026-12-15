@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import cast, override
 lazy from collections.abc import Callable
@@ -408,18 +408,15 @@ def record(status: str = "active", by: str = "tbhb", **extra: object) -> Json:
     return {"state": "open", "body": render_issue_body("# Ruling", values | extra)}
 
 
+@dataclass
 class DecisionClient(NativeStatusClient):
-    def __init__(
-        self,
-        issues: dict[str, Json],
-        visibility: dict[str, str] | None = None,
-    ) -> None:
-        super().__init__()
-        self.issues = issues
-        self.visibility = visibility or {"demo": "private", "other": "private"}
-        self.comments: list[Json] = []
-        self.writes: list[tuple[str, str]] = []
-        self.fail_on: int | None = None
+    issues: dict[str, Json] = field(default_factory=dict)
+    visibility: dict[str, str] = field(
+        default_factory=lambda: {"demo": "private", "other": "private"}
+    )
+    comments: list[Json] = field(default_factory=list)
+    writes: list[tuple[str, str]] = field(default_factory=list)
+    fail_on: int | None = None
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         repo = path.split("/")[3]
@@ -717,14 +714,18 @@ def test_stale_read_back_journals_set_work_status_for_retry(
     github, fin = _StatusDecisionClient(stale), ("finish_successor", "finish_ruling")
     if legacy:
         done = ("link_successor", "link_ruling", "note")
-        inp: Json = {"issue": DECIDED.issue_id, "input": {"change": repr(asked)}}
-        digest = request_digest("supersede", inp | {"origin": None})
+        inp: Json = {
+            "issue": DECIDED.issue_id,
+            "input": {"change": repr(asked)},
+            "origin": None,
+        }
+        digest = request_digest("supersede", inp)
         with journal.request("req-1"):
             rec = journal.reserve(digest, (*done, *fin), DECIDED.issue_id)
         for step in done:
             rec = journal.advance(rec, step, DECIDED.issue_id)
-        github.issues[DECIDED.path] = record(pending_steps=["req-1"])
-        github.issues[LATER.path] = record(pending_steps=["req-1"])
+        for p in (DECIDED.path, LATER.path):
+            github.issues[p] = record(pending_steps=["req-1"])
     with pytest.raises(RuntimeError, match="retry with request ID req-1") as caught:
         cw.change_decision(asked, client=github)
     pending = journal.receipt("req-1")
@@ -737,10 +738,8 @@ def test_stale_read_back_journals_set_work_status_for_retry(
     stored = journal.receipt("req-1")
     assert stored is not None
     assert stored.pending_steps == ()
-    assert github.writes[writes_before:] == [
-        ("PATCH", LATER.path),
-        ("PATCH", DECIDED.path),
-    ]
+    exp_w = [("PATCH", r.path) for r in (LATER, DECIDED)]
+    assert github.writes[writes_before:] == exp_w
     assert "pending_steps" not in values(github, DECIDED) | values(github, LATER)
     assert (github.status, github.project_status) == ("Done", "Done")
     assert len(github.status_writes) == (2 if stale[0] else 1)

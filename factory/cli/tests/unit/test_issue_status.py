@@ -457,10 +457,7 @@ def test_remove_duplicate_restores_done_issue_to_backlog(
     assert (
         [c[0] for c in api.calls],
         json.loads(capsys.readouterr().out)["forward"],
-    ) == (
-        expected,
-        "duplicate_of",
-    )
+    ) == (expected, "duplicate_of")
 
 
 def test_remove_duplicate_guards_done_and_operator_closed_retries(
@@ -468,24 +465,25 @@ def test_remove_duplicate_guards_done_and_operator_closed_retries(
 ) -> None:
     nondup = _DupFake(state="OPEN", canonical="", status="Done")
     link_api.graphql.side_effect = nondup.graphql
-    assert (cli.main([*_DUP_REMOVE, "--request-id", "nondup-1"]), nondup.status) == (
-        1,
-        "Done",
-    )
+    res = cli.main([*_DUP_REMOVE, "--request-id", "nondup-1"])
+    assert (res, nondup.status) == (1, "Done")
     api = _DupFake(status="Done", fail_status=True)
     link_api.graphql.side_effect = api.graphql
     argv = [*_DUP_REMOVE, "--request-id", "opclose-1"]
     assert cli.main(argv) == 1
     api.state, api.status, api.fail_status = "CLOSED", "Done", False
     rest_get = link_api.rest.side_effect
+    closed = {"id": 456, "node_id": "DUP", "state": "closed"}
     link_api.rest.side_effect = lambda m, p, *a: (
-        {"id": 456, "node_id": "DUP", "state": "closed"}
-        if m == "GET" and p == LINK_ISSUE
-        else rest_get(m, p, *a)
+        closed if m == "GET" and p == LINK_ISSUE else rest_get(m, p, *a)
     )
     assert cli.main(argv) == 0
-    assert (api.status, api.status_writes) == ("Done", [])
-    assert json.loads(capsys.readouterr().out)["receipt"]["status"] == "completed"
+    out = json.loads(capsys.readouterr().out)
+    assert (api.status, api.status_writes, out["receipt"]["status"]) == (
+        "Done",
+        [],
+        "completed",
+    )
 
 
 def test_issue_unblock_accepts_githubs_empty_delete_response(

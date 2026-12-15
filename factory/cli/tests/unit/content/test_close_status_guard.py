@@ -14,10 +14,9 @@ def test_every_issue_close_write_routes_through_close_status_set_done() -> None:
         for p in root.rglob("*.py")
         if _CLOSE_PATTERN.search(p.read_text(encoding="utf-8"))
     }
-    violations = [
+    bad = [
         r
         for r in sorted(matched - _ALLOWLIST)
         if "close_status.set_done" not in (root / r).read_text(encoding="utf-8")
     ]
-    assert not violations, f"Must route through close_status.set_done: {violations}"
-    assert matched >= _ALLOWLIST
+    assert (bad, matched >= _ALLOWLIST) == ([], True)
