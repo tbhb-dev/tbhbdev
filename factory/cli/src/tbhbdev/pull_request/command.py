@@ -112,9 +112,6 @@ def _create_from_draft(
 
 def _edit(args: argparse.Namespace, checked: Checked, env: Mapping[str, str]) -> int:
     """Rebuild the body of the pull request from the checked draft."""
-    if args.issue is not None and not valid_issue_reference(args.issue):
-        _refuse_create("--issue must be OWNER/REPO#N", "edit")
-        return 1
     line, note, url, live_issue = live_pr(args.pr)
     target = target_of_pr(url)
     if note and note not in checked.rendered:
@@ -142,16 +139,15 @@ def _edit(args: argparse.Namespace, checked: Checked, env: Mapping[str, str]) ->
 
 def _run_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     """Check the draft and carry out the requested action."""
-    issue = None
-    if args.command == "create":
-        issue = getattr(args, "issue", None)
-        if issue is None:
-            issue = env.get("TBHBDEV_ISSUE")
-        if issue is not None and not valid_issue_reference(issue):
-            _refuse_create("--issue or TBHBDEV_ISSUE must be OWNER/REPO#N")
-            return 1
-        if not _can_create(env):
-            return 1
+    issue = getattr(args, "issue", None)
+    if args.command == "create" and issue is None:
+        issue = env.get("TBHBDEV_ISSUE")
+    if issue is not None and not valid_issue_reference(issue):
+        labels = {"create": "--issue or TBHBDEV_ISSUE", "edit": "--issue"}
+        _refuse_create(f"{labels[args.command]} must be OWNER/REPO#N", args.command)
+        return 1
+    if args.command == "create" and not _can_create(env):
+        return 1
     checked = pr_draft_io.read_checked(args.draft)
     if args.command in ("check", "create"):
         pr_sizing.check_size(args, checked)

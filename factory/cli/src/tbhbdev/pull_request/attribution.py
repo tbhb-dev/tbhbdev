@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from tbhbdev.pull_request.draft import Checked
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.pull_request.body import fence_flags
 from tbhbdev.pull_request.description import (
     ISSUE_KEY,
     OPENED_KEY,
@@ -170,15 +171,24 @@ def live_pr(
     return opened_line(live), note_line(live), data.get("url"), issue_of(live)
 
 
+def _issue_ref(line: str) -> str | None:
+    """The valid ``OWNER/REPO#N`` reference on an ``Issue:`` line, or None."""
+    prefix = f"{ISSUE_KEY}:"
+    if not line.startswith(prefix):
+        return None
+    ref = line[len(prefix) :].strip()
+    return ref if valid_issue_reference(ref) else None
+
+
 def issue_of(body: str) -> str | None:
     """The reference of the last valid ``Issue`` line of a PR body, or None."""
-    prefix = f"{ISSUE_KEY}:"
-    refs = [
-        line[len(prefix) :].strip()
-        for line in body.splitlines()
-        if line.startswith(prefix)
+    raw = body.splitlines()
+    flags, _ = fence_flags(raw)
+    valid = [
+        ref
+        for line, in_code in zip(raw, flags, strict=True)
+        if not in_code and (ref := _issue_ref(line)) is not None
     ]
-    valid = [ref for ref in refs if valid_issue_reference(ref)]
     return valid[-1] if valid else None
 
 
@@ -232,11 +242,20 @@ def with_issue_paragraph(checked: Checked, issue: str) -> Checked:
     """The draft with one ``Issue`` line, in a paragraph after its body.
 
     ``description`` adds the trailer paragraph after it, so the line lands in
-    the paragraph before the final trailer paragraph. A line the draft already
-    has is dropped.
+    the paragraph before the final trailer paragraph. Any valid ``Issue`` line
+    the draft already has outside fenced code is dropped.
     """
-    prefix = f"{ISSUE_KEY}:"
-    lines = [line for line in checked.rendered if not line.startswith(prefix)]
+    flags, _ = fence_flags(checked.rendered)
+    lines: list[str] = []
+    dropped = False
+    for line, in_code in zip(checked.rendered, flags, strict=True):
+        if not in_code and _issue_ref(line) is not None:
+            dropped = True
+            continue
+        if dropped and not line.strip() and (not lines or not lines[-1].strip()):
+            continue
+        dropped = False
+        lines.append(line)
     while lines and not lines[-1].strip():
         lines.pop()
-    return replace(checked, rendered=[*lines, "", f"{prefix} {issue}"])
+    return replace(checked, rendered=[*lines, "", f"{ISSUE_KEY}: {issue}"])
