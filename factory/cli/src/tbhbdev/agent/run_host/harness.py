@@ -7,7 +7,7 @@ import subprocess  # nosec B404
 import time
 from contextlib import ExitStack, suppress
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TextIO
 
 from tbhbdev.agent import (
     app_server,
@@ -77,6 +77,68 @@ def _command(
     return harness_command(*args, plan=plan) if plan else harness_command(*args)
 
 
+def _harness_env(
+    run: Run,
+    prepared: Prepared,
+    value: Policy,
+    executable: str,
+    plan: tuple[str, Path] | None,
+) -> dict[str, str]:
+    active_request, _, stop_start, _ = _phase_inputs(run, prepared, plan)
+    otel = run.settings.otel_endpoint
+    stop_ctx = (
+        run_stop_hook.plan_context(
+            prepared.paths.worktree, run.files, run.tmpdir, plan[1]
+        )
+        if plan is not None
+        else run_stop_hook.run_context(
+            active_request, prepared.paths.worktree, run.files, run.tmpdir, stop_start
+        )
+    )
+    return (
+        value.env
+        | prepared.delivery.env
+        | telemetry.resource_attributes(
+            otel, active_request, host=run.host.name, run_name=run.files.name
+        )
+        | (
+            {"TBHB_TELEMETRY_ENDPOINT": otel.removesuffix("/")}
+            if otel is not None
+            else {}
+        )
+        | telemetry.claude_export(otel, run.request.harness)
+        | {RUN_MODEL_ENV: active_request.model}
+        | launch_version(executable, deadline=run.timeout_deadline)
+        | trace.environment(run.files.name, run.traceparent)
+        | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
+        | {run_stop_hook.ENV: json.dumps(stop_ctx)}
+    )
+
+
+def _open_streams(
+    run: Run, stack: ExitStack, out_name: str, plan: tuple[str, Path] | None
+) -> tuple[TextIO, TextIO | None, tuple[TextIO, TextIO, TextIO]]:
+    out = stack.enter_context(run.files.path(out_name).open("w"))
+    events = (
+        stack.enter_context(
+            (run.tmpdir / "agy-output.jsonl").open(
+                "w+", encoding="utf-8", errors="replace"
+            )
+        )
+        if run.request.harness is Harness.AGY
+        else None
+    )
+    prompt = stack.enter_context(
+        (run.tmpdir / "plan.prompt" if plan else run.files.path("prompt")).open()
+    )
+    streams = (
+        prompt,
+        events if events is not None else out,
+        stack.enter_context(open_log(run.files.path("log"))),
+    )
+    return out, events, streams
+
+
 def run_harness(
     run: Run,
     prepared: Prepared,
@@ -88,28 +150,9 @@ def run_harness(
     starting = time.monotonic()
     if _timeout_expired(run, skip=preflight_only):
         return TIMEOUT_EXIT
-    active_request, paths, stop_start, out_name = _phase_inputs(run, prepared, plan)
+    _, paths, _, out_name = _phase_inputs(run, prepared, plan)
     value, executable = preflight.resolve_harness(run, paths, install=not run.sub_runs)
-    env = (
-        value.env
-        | prepared.delivery.env
-        | telemetry.resource_attributes(
-            run.settings.otel_endpoint,
-            active_request,
-            host=run.host.name,
-            run_name=run.files.name,
-        )
-        | (
-            {"TBHB_TELEMETRY_ENDPOINT": run.settings.otel_endpoint.removesuffix("/")}
-            if run.settings.otel_endpoint is not None
-            else {}
-        )
-        | telemetry.claude_export(run.settings.otel_endpoint, run.request.harness)
-        | {RUN_MODEL_ENV: active_request.model}
-        | launch_version(executable, deadline=run.timeout_deadline)
-        | trace.environment(run.files.name, run.traceparent)
-        | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
-    )
+    env = _harness_env(run, prepared, value, executable, plan)
     command = _command(run, prepared, value, executable, plan)
     if preflight_only:
         log_hook_tools(run, prepared.paths)
@@ -119,28 +162,7 @@ def run_harness(
     if run.steer:
         socket = app_server.socket_path(run.files.root, run.files.name)
         command = app_server.launch_command(command, socket)
-    env[run_stop_hook.ENV] = json.dumps(
-        run_stop_hook.run_context(
-            active_request, prepared.paths.worktree, run.files, run.tmpdir, stop_start
-        )
-    )
-    out = stack.enter_context(run.files.path(out_name).open("w"))
-    events = (
-        stack.enter_context(
-            (run.tmpdir / "agy-output.jsonl").open(
-                "w+", encoding="utf-8", errors="replace"
-            )
-        )
-        if run.request.harness is Harness.AGY
-        else None
-    )
-    streams = (
-        stack.enter_context(
-            (run.tmpdir / "plan.prompt" if plan else run.files.path("prompt")).open()
-        ),
-        events if events is not None else out,
-        stack.enter_context(open_log(run.files.path("log"))),
-    )
+    out, events, streams = _open_streams(run, stack, out_name, plan)
     if _timeout_expired(run, deadline=True):
         return TIMEOUT_EXIT
     child, launched, rc = None, 0.0, 143
@@ -149,8 +171,11 @@ def run_harness(
         nonlocal child, launched
         child = value
         launched = time.monotonic()
-        run.setup_seconds = launched - run.begun
-        run.setup_steps["harness_start"] = launched - starting
+        if run.setup_seconds is None:
+            run.setup_seconds, run.setup_steps["harness_start"] = (
+                launched - run.begun,
+                launched - starting,
+            )
         process_group.record(run.files, child.pid)
         run.files.write("launched", "\n")
 
@@ -313,8 +338,11 @@ def wait_harness(run: Run, child: subprocess.Popen[str]) -> int:
 
 def _limit_log_line(run: Run) -> str | None:
     """Format the provider limit notice from the run output, if one was written."""
+    out_path = (
+        o if (o := run.files.path("out")).is_file() else run.files.path("plan.out")
+    )
     with suppress(OSError):
-        with run.files.path("out").open("rb") as stream:
+        with out_path.open("rb") as stream:
             out = stream.read(run_usage.LOG_TAIL_BYTES).decode(errors="replace")
         if notice := run_usage.limit_notice(out):
             resets = notice["resets"]
