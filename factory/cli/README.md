@@ -39,6 +39,10 @@ Run `tbhbdev-next report extract.json events.jsonl` to print a read-only JSON re
 - For a linked admission, `followUp.startedAt` records when both engines were exposed. Each `followUp.loop` or `followUp.workflow` observation can carry the boolean guard decision `guardBlocked` and the timestamps `escapeAt` and `observedThrough`.
 - An escape from exposure through day 14 counts as an escape. An escape-free result needs observation through day 14. Calibration counts agreements between the recorded admission decision and the confirmed outcome. Guard totals are grouped by the UTC date of exposure.
 
+## Export and rerun evaluation evidence
+
+Run `tbhbdev-next evaluation freeze STATE` to lock the suite, task, system, assignment, and calibration versions into an atomic state file before executing runs. Record attempts with `record-run`, list unrun or retried work after a reset with `pending`, record blinded scores with `record-repeat`, and compute verdicts with `judge`. Write the evidence bundle with `export` and verify recorded judgments with `tbhbdev-next evaluation rerun EXPORT`.
+
 ## Configure the Work project
 
 The coordinator approves the project access, field options and views. The organization administrator applies the approved settings in GitHub and verifies access. Keep pilot access disabled during setup.

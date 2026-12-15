@@ -26,9 +26,14 @@ func Serve(ctx context.Context, cfg Config) error {
 	return serve(ctx, handler(ctx, cfg), "web BFF")
 }
 
+// ServeIOS listens on the BFF port for the iOS backend until ctx is canceled.
+func ServeIOS(ctx context.Context, cfg Config) error {
+	return serve(ctx, appleHandler(ctx, cfg, "/bff/ios/v1/version"), "iOS BFF")
+}
+
 // ServeMacOS listens on the BFF port for the macOS backend until ctx is canceled.
 func ServeMacOS(ctx context.Context, cfg Config) error {
-	return serve(ctx, macosHandler(ctx, cfg), "macOS BFF")
+	return serve(ctx, appleHandler(ctx, cfg, "/bff/macos/v1/version"), "macOS BFF")
 }
 
 func serve(ctx context.Context, h http.Handler, name string) error {
@@ -101,10 +106,6 @@ func serveVersion(client *apiclient.ClientWithResponses) http.HandlerFunc {
 
 func handler(ctx context.Context, cfg Config) http.Handler {
 	mux, client := baseMux(ctx, cfg)
-	if cfg.IOS {
-		mux.HandleFunc("GET /bff/ios/v1/version", serveVersion(client))
-		return mux
-	}
 	mux.HandleFunc("GET /api/v1/version", bodyless(serveVersion(client)))
 	private := http.NewServeMux()
 	me := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
@@ -143,9 +144,9 @@ func bodyless(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func macosHandler(ctx context.Context, cfg Config) http.Handler {
+func appleHandler(ctx context.Context, cfg Config, versionPath string) http.Handler {
 	mux, client := baseMux(ctx, cfg)
-	mux.HandleFunc("GET /bff/macos/v1/version", serveVersion(client))
+	mux.HandleFunc("GET "+versionPath, bodyless(serveVersion(client)))
 	return mux
 }
 

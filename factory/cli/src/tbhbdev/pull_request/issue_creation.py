@@ -134,6 +134,15 @@ def _finish(receipt: Json | None, step: str) -> None:
         cast("list[str]", receipt["completed_steps"]).append(step)
 
 
+def default_priority(specs: dict[str, Json]) -> str:
+    """Return Low, or the last listed Priority option when the org lacks Low."""
+    options = [
+        cast("str", option["name"])
+        for option in cast("list[Json]", specs.get("Priority", {}).get("options", []))
+    ]
+    return "Low" if "Low" in options or not options else options[-1]
+
+
 def _org_values(
     api: GitHubClient, args: argparse.Namespace, request_id: str
 ) -> tuple[dict[str, str], str]:
@@ -141,13 +150,14 @@ def _org_values(
     work_status = _BACKLOG if status in _BACKLOG_READINESS else status
     # A started Work status is a Ready row; GitHub refuses it with other Readiness.
     readiness = status if status in _BACKLOG_READINESS else "Draft"
+    specs = org_fields.org_field_specs(api, args.repo.partition("/")[0])
     values = {
         "Readiness": "Ready" if status in _STARTED else readiness,
-        "Priority": "Low",
+        "Priority": default_priority(specs),
         **dict(args.field),
         "ID": request_id,
     }
-    if "Work status" in org_fields.org_field_specs(api, args.repo.partition("/")[0]):
+    if "Work status" in specs:
         values.setdefault("Work status", work_status)
     return values, values.get("Work status", work_status)
 

@@ -547,7 +547,6 @@ def test_edit_keeps_the_live_issue_line_without_the_flag(
 def test_edit_rejects_invalid_issue_before_any_write(
     world: World, capsys: pytest.CaptureFixture[str], issue: str
 ) -> None:
-    write_draft(world)
     assert run_main("edit", str(DRAFT), "--pr", "7", "--issue", issue) == 1
     assert "--issue must be OWNER/REPO#N" in capsys.readouterr().err
     assert world.calls("gh") == []

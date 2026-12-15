@@ -89,11 +89,14 @@ def test_stub_list_matches_pinned_srt_version() -> None:
     manifest = json.loads(
         _runfiles_path("SRT_PACKAGE_JSON").read_text(encoding="utf-8")
     )
-    pinned = json.loads(
+    pinned_text = (
         files("tbhbdev.agent.sandbox_policy")
         .joinpath("srt_stubs.json")
         .read_text(encoding="utf-8")
     )
+    pinned = json.loads(pinned_text)
+    go_pinned_text = _runfiles_path("GO_SRT_STUBS").read_text(encoding="utf-8")
+    assert go_pinned_text == pinned_text
     pinned_version = pinned["srtVersion"]
     package_version = manifest["dependencies"]["@anthropic-ai/sandbox-runtime"]
     assert pinned_version == package_version
