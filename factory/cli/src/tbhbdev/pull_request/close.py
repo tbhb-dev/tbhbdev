@@ -74,7 +74,7 @@ def view(
     fields = "state,url,body"
     if kind == "pr":
         fields += ",author,headRefName,isCrossRepository"
-    elif kind == "issue":
+    else:
         fields += ",stateReason"
     pin = [] if repo is None else ["--repo", f"github.com/{repo}"]
     done = gh([kind, "view", str(number), *pin, "--json", fields])
