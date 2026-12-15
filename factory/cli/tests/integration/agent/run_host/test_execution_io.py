@@ -55,10 +55,10 @@ from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
-    type Prep = Callable[[state.Run], state.Prepared]
-    type Runtime = Callable[[state.Run, state.Prepared, str | None], _HostRuntime]
     from collections.abc import Callable
     from typing import Protocol
+
+    from pytest_mock import MockerFixture
 
     class _HostRuntime(Protocol):
         events: list[str]
@@ -66,7 +66,8 @@ if TYPE_CHECKING:
 
         def patch(self, mocker: MockerFixture) -> None: ...
 
-    from pytest_mock import MockerFixture
+    type Prep = Callable[[state.Run], state.Prepared]
+    type Runtime = Callable[[state.Run, state.Prepared, str | None], _HostRuntime]
 
 __all__ = ["pytestmark"]
 
