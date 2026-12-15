@@ -260,7 +260,10 @@ def change_decision(
         receipt = _normalize_pending(receipt, steps)
         for step in receipt.pending_steps:
             if step == close_status.STEP:
-                close_status.set_closed_done(ruling_api, change.ruling, caller)
+                reason = "completed" if change.verb == "supersede" else "not_planned"
+                close_status.set_closed_done(
+                    ruling_api, change.ruling, caller, reason=reason
+                )
                 data: dict[str, int] = {}
             else:
                 data = _write(step, change, apis, caller)

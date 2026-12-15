@@ -41,6 +41,7 @@ cli_py_library(
     name = "issues",
     srcs = ["issues.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/content/issue:native_status"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
@@ -51,7 +52,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content/issue:decision_validity",
         "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/content/issue:link_edges",
-        "//factory/cli/src/tbhbdev/content/issue:native_status",
         "//factory/cli/src/tbhbdev/content/issue:projects",
         "//factory/cli/src/tbhbdev/content/issue:relationships",
         "//factory/cli/src/tbhbdev/content/issue:roll_up",

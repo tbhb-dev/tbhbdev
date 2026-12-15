@@ -4,14 +4,28 @@ from dataclasses import dataclass, field
 
 lazy from tbhbdev.support.json import Json
 
-_STATUSES = {"PS_Backlog": "Backlog", "PS_Done": "Done"}
+_PLANNING_STATUSES = (
+    "Backlog",
+    "Todo",
+    "In progress",
+    "In review",
+    "Done",
+    "Not planned",
+    "Duplicate",
+)
+_STATE_REASONS = {
+    "Done": "COMPLETED",
+    "Not planned": "NOT_PLANNED",
+    "Duplicate": "DUPLICATE",
+}
+_UNSET = object()
 
 
-def status_reply(query: str, status: str) -> Json | None:
+def status_reply(query: str, status: str, state_reason: object = _UNSET) -> Json | None:
     """Answer the status, project Status, and planning status reads, else None."""
     if "planningStatuses(" in query:
         nodes = {
-            "nodes": [{"id": sid, "name": name} for sid, name in _STATUSES.items()]
+            "nodes": [{"id": f"PS_{name}", "name": name} for name in _PLANNING_STATUSES]
         }
         return {"data": {"organization": {"planningStatuses": nodes}}}
     if "projectItems(" in query:
@@ -19,7 +33,8 @@ def status_reply(query: str, status: str) -> Json | None:
         other = {"project": {"title": "Other"}, "fieldValueByName": {"name": "Todo"}}
         return {"data": {"node": {"projectItems": {"nodes": [other, item]}}}}
     if "issue(number" in query:
-        issue = {"status": {"id": "PS", "name": status}}
+        reason = _STATE_REASONS.get(status) if state_reason is _UNSET else state_reason
+        issue = {"status": {"id": "PS", "name": status}, "stateReason": reason}
         return {"data": {"repository": {"issue": issue}}}
     return None
 
@@ -38,6 +53,7 @@ class NativeStatusClient:
     """Serve native status reads, record status writes, and pass the rest on."""
 
     status: str = "In review"
+    state_reason: str | None = None
     status_writes: list[Json] = field(default_factory=list)
 
     def other_graphql(self, query: str, variables: Json) -> Json:
@@ -45,10 +61,12 @@ class NativeStatusClient:
         raise NotImplementedError
 
     def graphql(self, query: str, variables: Json) -> Json:
-        if (reply := status_reply(query, self.status)) is not None:
+        reason: object = _UNSET if self.state_reason is None else self.state_reason
+        if (reply := status_reply(query, self.status, reason)) is not None:
             return reply
         if "setIssueStatus(" not in query:
             return self.other_graphql(query, variables)
-        self.status = _STATUSES[str(variables["status"])]
+        self.status = str(variables["status"]).removeprefix("PS_")
+        self.state_reason = _STATE_REASONS.get(self.status)
         self.status_writes.append(variables)
         return {}

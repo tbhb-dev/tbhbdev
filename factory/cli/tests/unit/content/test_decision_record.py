@@ -438,6 +438,8 @@ class DecisionClient:
             self.comments.append({"id": len(self.comments) + 1, **(payload or {})})
         else:
             self.issues[path] |= payload or {}
+            if isinstance(payload, dict) and "state_reason" in payload:
+                self.native.state_reason = str(payload["state_reason"]).upper()
         if self.fail_on == len(self.writes) - 1:
             msg = "interrupted"
             raise OSError(msg)
@@ -568,7 +570,12 @@ def test_amend_keeps_the_ruling_active_and_ends_keep_the_reason(
     assert (old["status"], api.issues[DECIDED.path]["state"]) == (status, state)
     assert ("ended" in old) is (verb != "amend")
     assert "Effective 2026-12-01. Reason: clearer" in str(api.comments[0]["body"])
-    assert api.native.status == ("Done" if state == "closed" else "In review")
+    expected_status = (
+        "In review"
+        if state != "closed"
+        else ("Done" if verb == "supersede" else "Not planned")
+    )
+    assert api.native.status == expected_status
     assert bool(api.native.status_writes) == (state == "closed")
 
 
@@ -768,7 +775,12 @@ def test_fault_injection_preserves_markers_and_resumes(
     _assert_pending(api, verb, writes, tmp_path)
     api.fault = None
     run()
-    assert (api.native.status, api.applied) == ("Backlog" if remove else "Done", writes)
+    expected_status = (
+        "Backlog"
+        if remove
+        else ("Not planned" if verb in {"withdraw", "expire"} else "Done")
+    )
+    assert (api.native.status, api.applied) == (expected_status, writes)
     assert not list(tmp_path.glob("*.pending"))
     if verb:
         _assert_finished(api)

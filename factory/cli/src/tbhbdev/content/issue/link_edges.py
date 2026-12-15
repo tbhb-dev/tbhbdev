@@ -117,11 +117,20 @@ def _advance(
     return state[0], state[0].advance(state[1], step, issue_id, data=data)
 
 
+def _plan_status(
+    api: Client, issue: IssueRef, status: str
+) -> native_status.StatusWrite:
+    return native_status.StatusWrite(
+        native_status.status_option_id(api, issue.owner, status),
+        native_status.read_status(api, issue),
+    )
+
+
 def _mark_duplicate(
     api: Client, issue: IssueRef, ids: tuple[str, str], state: _State | None
 ) -> None:
     dup_id, canon_id = ids
-    plan = native_status.plan_status(api, issue, close_status.DONE)
+    plan = _plan_status(api, issue, close_status.DONE)
     marker = _intent("mark", dup_id, canon_id)
     already_marked = marker.is_file() and _duplicate_state(api, dup_id) == (
         "CLOSED",
@@ -163,7 +172,7 @@ def _unmark_duplicate(
 ) -> None:
     dup_id, canon_id = ids
     marker = _intent("unmark", dup_id, canon_id)
-    plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
+    plan = _plan_status(api, issue, _REOPEN_STATUS)
     current = _duplicate_state(api, dup_id)
     receipt = state[1] if state else None
     if receipt is None or "unlink_duplicate" in receipt.pending_steps:

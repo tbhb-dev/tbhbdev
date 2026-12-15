@@ -340,5 +340,6 @@ cli_py_library(
         ":journal",
         ":native_status",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:model",
     ],
 )
