@@ -15,7 +15,7 @@ status: draft
 | Contributor | Reads pages. | HTTPS requests and HTML responses. |
 | Traefik | Ends HTTPS and routes requests. | Forwards requests over HTTP. |
 | Factory API | Source of page data. | HTTP calls under `/api`. |
-| Auth service | Signs visitors in and seals the session. | Redirects under `/auth`. |
+| Auth service | Signs visitors in and seals the sign-in session. | Redirects under `/auth`. |
 | Events service | Receives GitHub events. | None. The web app doesn't call it. |
 
 ## Technical context
@@ -24,4 +24,4 @@ The browser talks to Traefik alone. Traefik sends the request to the web server 
 
 ## Scope
 
-In scope are page rendering, the session check, and the API client. Sign-in belongs to the auth service. Event intake belongs to the events service. Storage belongs to the API.
+In scope are page rendering, the sign-in session check, and the API client. Sign-in belongs to the auth service. Event intake belongs to the events service. Storage belongs to the API.

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES
 from tbhbdev.agent.model import Profile
+from tbhbdev.agent.sandbox_policy import stubs
 from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import host_tools, process
@@ -287,6 +288,8 @@ def publication(root: Path, workspace: Path, commit: str) -> Generator[Path]:
     with tempfile.TemporaryDirectory(dir=root, prefix="push-") as temporary:
         directory = Path(temporary)
         (directory / "refs").mkdir()
+        (directory / "info").mkdir()
+        (directory / "info" / "exclude").write_text(stubs.exclude_text())
         objects = directory / "objects" / "info"
         objects.mkdir(parents=True)
         (objects / "alternates").write_text(str(workspace / ".git" / "objects") + "\n")

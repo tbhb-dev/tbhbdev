@@ -46,7 +46,7 @@ var (
 
 // Subscription selects GitHub envelopes, matching awrel's subscription fields.
 type Subscription struct {
-	Provider     string   `json:"provider"`
+	Provider     string   `json:"provider,omitempty"`
 	Event        string   `json:"event,omitempty"`
 	Repository   string   `json:"repository,omitempty"`
 	Name         string   `json:"name,omitempty"`
@@ -208,12 +208,18 @@ func (s *Store) Unsubscribe(sub Subscription) ([]Subscription, error) {
 
 // Matches reports whether any active subscription matches event and payload.
 func (s *Store) Matches(event string, payload []byte) bool {
+	_, ok := s.match(event, payload)
+
+	return ok
+}
+
+func (s *Store) match(event string, payload []byte) (eventMeta, bool) {
 	meta := extractMeta(event, payload)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return slices.ContainsFunc(s.subs, func(sub Subscription) bool { return sub.matchesMeta(meta) })
+	return meta, slices.ContainsFunc(s.subs, func(sub Subscription) bool { return sub.matchesMeta(meta) })
 }
 
 func extractMeta(event string, payload []byte) eventMeta {
@@ -318,7 +324,7 @@ func keptFields(key string) []string {
 	switch key {
 	case "sender", "user", "pusher", "owner", "author", "committer", "requested_reviewers":
 		return []string{"login", "type"}
-	case "repository":
+	case "repository", "repo":
 		return []string{"full_name", "default_branch", "private"}
 	case "organization", "installation", "enterprise":
 		return []string{"id"}

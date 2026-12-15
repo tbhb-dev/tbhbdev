@@ -19,7 +19,7 @@ The module has one program at `cmd/agent-capacity`, and every other package sits
 
 ## Import contract
 
-`.go-arch-lint.yml` classifies every package as a component with an explicit `mayDependOn` list and an explicit `canUse` list of vendors (`go-boundaries-006`). The check refuses a vendor that a component doesn't list, so `cmd` has an empty vendor list and only `cli` may use the support, configuration, and OpenTelemetry API packages.
+`.go-arch-lint.yml` classifies every package as an architecture component with an explicit `mayDependOn` list and an explicit `canUse` list of vendors (`go-boundaries-006`). The check refuses a vendor that an architecture component doesn't list, so `cmd` has an empty vendor list and only `cli` may use the support, configuration, and OpenTelemetry API packages.
 
 ## Bazel checks
 

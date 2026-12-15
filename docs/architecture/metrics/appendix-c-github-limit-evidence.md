@@ -45,13 +45,13 @@ The design sizes its request budget from these figures. The budget in `internal/
 
 ## Webhook delivery and payload limits
 
-The receiver exists today. The design plans the rest of its delivery handling.
+The receiver exists today. The design plans the rest of its webhook delivery handling.
 
 | Claim | Label | Source |
 | --- | --- | --- |
 | GitHub caps webhook payloads at 25 MB | Existing, re-read 2026-11-13 | Webhook events and payloads |
 | The webhook signature is a Hash-based Message Authentication Code (HMAC) over the payload contents. It excludes headers such as `X-GitHub-Delivery` | Existing, re-read 2026-11-13 | Validating webhook deliveries |
-| GitHub doesn't redeliver failed deliveries automatically | Existing | Handling failed webhook deliveries |
+| GitHub doesn't redeliver failed webhook deliveries automatically | Existing | Handling failed webhook deliveries |
 | Listing and redelivering App webhook deliveries needs a JSON Web Token (JWT) | Existing | GitHub App webhook endpoints |
 | A redelivery keeps its original `X-GitHub-Delivery` value | Unverified | The docs read for the design don't say |
 | Every App receives `installation` and `installation_repositories` by default | Existing | Webhook events and payloads |

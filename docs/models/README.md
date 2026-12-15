@@ -29,5 +29,5 @@ Create `docs/models/<name>/` with a `README.md` and the parts the model uses. Ad
 
 | Model | System |
 | --- | --- |
-| [`pr-loop/`](pr-loop/README.md) | Autonomous pull request loop |
+| [`pr-loop/`](pr-loop/README.md) | Autonomous legacy PR loop |
 | [`loop-self-improvement/`](loop-self-improvement/README.md) | Self-improvement loop |
