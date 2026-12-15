@@ -33,7 +33,6 @@ package_group(
 filegroup(
     name = "repo_files",
     srcs = glob(["**"]) + [
-        "//docs/architecture/workflows:repo_files",
         "//factory/agent-capacity:repo_files",
         "//factory/api:repo_files",
         "//factory/api-clients:repo_files",

@@ -308,3 +308,11 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "retries",
+    srcs = ["retries.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["@cli_pip//tenacity"],
+)

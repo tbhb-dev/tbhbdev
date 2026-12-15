@@ -240,6 +240,7 @@ cli_py_library(
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/sandbox_policy:stubs",
         "//factory/cli/src/tbhbdev/agent/worktree:mirror",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:host_tools",

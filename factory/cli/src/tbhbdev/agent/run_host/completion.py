@@ -1,5 +1,6 @@
 """Write the final outcome after bounded host cleanup."""
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -21,6 +22,7 @@ from tbhbdev.agent.run_host import (
     record_export,
     run_usage,
     trace,
+    usage_slices,
 )
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.agent.run_host.paths import planned_paths
@@ -229,6 +231,7 @@ def run_outcome(run: Run, rc: int) -> JSON:
         bazel, first_bazel = build_events.run_summary(lines)
     outcome: JSON = {
         "usage": usage,
+        "usage_slices": _usage_slices(run, usage),
         "bazel": bazel,
         "first_bazel": first_bazel,
         "phase_seconds": phases,
@@ -243,6 +246,27 @@ def run_outcome(run: Run, rc: int) -> JSON:
     if run.sub_runs:
         outcome["runs"] = run.sub_runs
     return outcome
+
+
+def _usage_slices(run: Run, usage: JSON) -> list[JSON]:
+    """The run's charge as account slices, one per provider reset window.
+
+    The host holds no provider reset times: a run's own start and finish are
+    not resets, so no window is claimed from them. Until a provider reports its
+    reset boundaries, the run exports one unmeasured slice rather than a charge
+    guessed against an invented window.
+    """
+    total = usage.get("total_tokens")
+    charged = total if isinstance(total, int) else None
+    span = (run.started, max(run.started, time.time()))
+    slices = usage_slices.collect(
+        run.files.name,
+        run.request.account,
+        span,
+        charged=charged,
+        windows=(),
+    )
+    return [dict(dataclasses.asdict(item)) for item in slices]
 
 
 def _end_reason(

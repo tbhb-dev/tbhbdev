@@ -18,6 +18,11 @@ components:
 vendors:
   mcp:
     in: [github.com/modelcontextprotocol/go-sdk/jsonrpc, github.com/modelcontextprotocol/go-sdk/mcp]
+  nats:
+    in:
+      - github.com/nats-io/nats.go
+      - github.com/nats-io/nats.go/**
+      - github.com/nats-io/nats-server/v2/server
   support_files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
 
 deps:
@@ -30,4 +35,5 @@ deps:
     mayDependOn: [escalations]
     canUse: [support_files]
   github:
-    mayDependOn: [github]
+    mayDependOn: [channel, github]
+    canUse: [mcp, nats]
