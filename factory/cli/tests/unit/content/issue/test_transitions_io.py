@@ -139,9 +139,9 @@ class _StubClient:
 
 
 def _check_issue_comment(
-    _api: Client, text: str, what: str, visibility: str, *, repo: str = ""
+    api: Client, text: str, what: str, visibility: str, *, repo: str = ""
 ) -> None:
-    del repo
+    del api, repo
     issue_client.check_private_and_prose(text, what, visibility)
 
 
