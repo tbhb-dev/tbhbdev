@@ -29,7 +29,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     constant,
     local_mirror_fetches,
     make_run,
-    preparation,
     preparation_failure,
     repository,
 )
@@ -67,7 +66,11 @@ def test_workspace_failure_names_its_step_and_safe_cause(
     monkeypatch.setenv("EXAMPLE_CREDENTIAL", "sensitive-exception")
     monkeypatch.setenv("EXAMPLE_STDERR", "sensitive-stderr")
     run = make_run(tmp_path)
-    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
+    monkeypatch.setattr(
+        credentials,
+        "deliver",
+        constant(credentials.Delivery({}, None, claude_profile=None)),
+    )
     monkeypatch.setattr(worktree_checkout, "create", constant(run.home / "workspace"))
 
     fail = partial(preparation_failure, error)
@@ -125,6 +128,7 @@ def test_hook_probe_refuses_before_credentials(
 def test_scratch_workspace_is_one_private_directory_without_a_clone(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, profile="scratch", repo="")
     monkeypatch.setattr(worktree_checkout, "create", preparation_failure)

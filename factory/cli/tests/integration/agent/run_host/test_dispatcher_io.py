@@ -127,10 +127,10 @@ def test_hangup_stops_harness_group_writes_auth_and_rc(
     script = r'''
 import dataclasses, os, signal, subprocess, sys
 from pathlib import Path
-from tbhbdev.testing.builders.agent_host_example import make_run, preparation
-from tbhbdev.agent import admission, process_group, push, runfiles
+from tbhbdev.testing.builders.agent_host_example import make_run
+from tbhbdev.agent import admission, credentials, model, process_group, push, runfiles
 from tbhbdev.support import host_tools
-from tbhbdev.agent.run_host import dispatcher, intake, sweep_first
+from tbhbdev.agent.run_host import dispatcher, intake, state, sweep_first
 sweep_first.run_sweep = lambda run: None
 binary = str(Path(sys.argv[2]) / "host-bin" / "true")
 host_tools.resolve = lambda *args, **kwargs: binary
@@ -140,8 +140,15 @@ run = make_run(Path(sys.argv[2]))
 run = dataclasses.replace(
     run, settings=dataclasses.replace(run.settings, kill_grace_seconds=0.2)
 )
-prepared = dataclasses.replace(
-    preparation(run), auth_before='{"value":"old"}'
+paths = model.RunPaths(
+    str(run.home), str(runfiles.private_dir(run.home / "worktree")),
+    str(run.tmpdir), str(runfiles.private_dir(run.tmpdir.parent / "codex")),
+    str(run.tmpdir / "audit"),
+)
+prepared = state.Prepared(
+    paths,
+    credentials.Delivery({}, None, claude_profile=None),
+    '{"value":"old"}',
 )
 source = runfiles.private_dir(run.home / ".codex") / "auth.json"
 source.write_text('{"value":"old"}')

@@ -48,7 +48,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     git,
     local_mirror_fetches,
     make_run,
-    preparation,
     repository,
 )
 from tbhbdev.testing.fakes.child import Child
@@ -103,6 +102,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     hook_tools: str,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
     (run.home / ".bazel_env" / "bin").mkdir(parents=True)
@@ -191,7 +191,11 @@ def test_preflight_prepares_and_stops_signing_without_launch(
 
 @pytest.mark.parametrize("phase", ["fetch", "secret"])
 def test_startup_deadline_stops_the_recorded_setup_group(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, phase: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    phase: str,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
     _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")
@@ -335,7 +339,9 @@ def test_claude_review_reaches_preparation(
 
 
 def test_failed_launch_still_records_completion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
     run.files.receive(run.request)
@@ -400,7 +406,11 @@ def test_execute_preserves_path_for_unsandboxed_runs(
     ],
 )
 def test_exec_removes_its_pytest_tree_after_each_outcome(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str, rc: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+    rc: int,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, timeout=1)
     other_tree = tmp_path / "pytest-of-another-run"
@@ -558,6 +568,7 @@ def test_preflight_skips_build_shims(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     make_host_runtime: Callable[[state.Run, state.Prepared, str | None], _HostRuntime],
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
@@ -583,7 +594,9 @@ def test_preflight_skips_build_shims(
 
 
 def test_codex_preflight_without_github_reference(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
     creds = tuple(dataclasses.replace(c, gh=None) for c in run.settings.credentials)
@@ -746,7 +759,7 @@ def test_go_evaluation_brief(
 
 
 @pytest.mark.parametrize(
-    ("failure", "code"),
+    "case",
     [
         (None, 7),
         ("timeout", 124),
@@ -759,10 +772,11 @@ def test_go_evaluation_brief(
 def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    failure: str | None,
-    code: int,
+    case: tuple[str | None, int],
     make_host_runtime: Callable[[state.Run, state.Prepared, str | None], _HostRuntime],
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
+    failure, code = case
     run = make_run(tmp_path)
     prepared = dataclasses.replace(
         preparation(run),
@@ -839,7 +853,9 @@ def test_bazel_shims_use_the_configured_tool_path(
 
 
 def test_auth_skip_reason_is_logged_with_failure_status(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
@@ -854,7 +870,9 @@ def test_auth_skip_reason_is_logged_with_failure_status(
 
 
 def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)

@@ -20,7 +20,7 @@ from tbhbdev.agent import (
     runfiles,
 )
 from tbhbdev.agent.bundle import home
-from tbhbdev.agent.model import Harness, Invalid
+from tbhbdev.agent.model import Harness, Invalid, RunPaths
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
 from tbhbdev.agent.run_host import harness as host_harness
@@ -31,7 +31,6 @@ from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     isolate_host_git,
     make_run,
-    preparation,
 )
 from tbhbdev.testing.builders.credential_values import VALUES
 from tbhbdev.testing.fakes.child import Child
@@ -42,7 +41,6 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
-    from tbhbdev.agent.model import RunPaths
     from tbhbdev.agent.run_host.state import Run
 
 __all__ = [
@@ -56,6 +54,7 @@ __all__ = [
     "make_bazel_run",
     "make_host_runtime",
     "make_shipped_bundle",
+    "preparation",
 ]
 
 
@@ -227,9 +226,20 @@ def _shipped_bundle(tmp_path: Path, mocker: MockerFixture) -> Path:
     return bundle
 
 
+def _preparation(run: Run) -> Prepared:
+    paths = RunPaths(
+        str(run.home),
+        str(runfiles.private_dir(run.home / "worktree")),
+        str(run.tmpdir),
+        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
+        str(run.tmpdir / "audit"),
+    )
+    return Prepared(paths, credentials.Delivery({}, None, claude_profile=None), None)
+
+
 def _bazel_run(tmp_path: Path) -> tuple[state.Run, state.Prepared]:
     run = make_run(tmp_path)
-    prepared = preparation(run)
+    prepared = _preparation(run)
     bases = host_bazel_cache.bazel_bases(run.home, prepared.paths.worktree)
     return run, dataclasses.replace(prepared, bases=bases)
 
@@ -356,6 +366,11 @@ def make_bazel_base() -> Callable[[Prepared], Path]:
 @pytest.fixture
 def bazel_base_path() -> Callable[[Run, Path], Path]:
     return _bazel_base
+
+
+@pytest.fixture
+def preparation() -> Callable[[Run], Prepared]:
+    return _preparation
 
 
 @pytest.fixture

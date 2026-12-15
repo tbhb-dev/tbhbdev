@@ -7,7 +7,6 @@ import subprocess
 import threading
 import time
 from contextlib import ExitStack
-from dataclasses import replace
 from functools import partial
 from unittest.mock import Mock
 lazy from pathlib import Path
@@ -15,8 +14,8 @@ lazy from pathlib import Path
 import httpx2
 import pytest
 
-from tbhbdev.agent import process_group, push, rescue, runfiles
-from tbhbdev.agent.model import Profile
+from tbhbdev.agent import credentials, process_group, push, rescue, runfiles
+from tbhbdev.agent.model import Profile, RunPaths
 from tbhbdev.agent.run_host import completion, harness, state
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.support import host_tools
@@ -26,7 +25,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     git,
     host_settings,
     make_run,
-    preparation,
     repository,
     run_request,
 )
@@ -516,8 +514,16 @@ def launched_run(
         fetch_refs=[start_ref] if start_ref else [],
     )
     run.bazel_shutdown = {}
-    ready = preparation(run)
-    ready = replace(ready, paths=replace(ready.paths, worktree=str(workspace)))
+    paths = RunPaths(
+        str(run.home),
+        str(workspace),
+        str(run.tmpdir),
+        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
+        str(run.tmpdir / "audit"),
+    )
+    ready = state.Prepared(
+        paths, credentials.Delivery({}, None, claude_profile=None), None
+    )
     run.files.write("launched", "\n")
     run.files.write("base", base)
     return run, ready

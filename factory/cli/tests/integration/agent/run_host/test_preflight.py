@@ -20,7 +20,7 @@ from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.bazel import bazel_launchers
 from tbhbdev.support import host_tools
-from tbhbdev.testing.builders.agent_host_example import make_run, preparation
+from tbhbdev.testing.builders.agent_host_example import make_run
 
 __all__ = ["pytestmark"]
 
@@ -28,6 +28,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from pytest_mock import MockerFixture, MockType
+
+    from tbhbdev.agent.run_host import state
 
 
 pytestmark = pytest.mark.usefixtures("host_run")
@@ -331,6 +333,7 @@ def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     profile: str,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(
         tmp_path, profile=profile, commit="0" * 40 if profile == "review" else None
@@ -349,6 +352,7 @@ def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
 def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, profile="review", commit="0" * 40)
     paths = preparation(run).paths
@@ -366,6 +370,7 @@ def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
 def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
     paths = preparation(run).paths
@@ -384,7 +389,9 @@ def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
     assert shutil.which("ruff", path=value.env["PATH"]) == str(pinned)
 
 
-def test_full_access_is_available_behind_the_existing_gate(tmp_path: Path) -> None:
+def test_full_access_is_available_behind_the_existing_gate(
+    tmp_path: Path, preparation: Callable[[state.Run], state.Prepared]
+) -> None:
     run = make_run(
         tmp_path,
         unsandboxed=True,
