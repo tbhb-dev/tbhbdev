@@ -1,5 +1,6 @@
 """Test coordinator launch decisions with literal values."""
 
+import argparse
 import dataclasses
 
 import pytest
@@ -145,3 +146,49 @@ def test_ref_branch_and_tag_may_share_a_commit() -> None:
 def test_a_read_run_needs_no_ref_and_pins_a_commit() -> None:
     run = dataclasses.replace(BUILD, profile=Profile.READ, commit="0" * 40)
     assert launch.check(run, CONFIG, LINUX, existing_name=None, ref=None) == run
+
+
+def test_plan_model_accepted_for_claude_build_and_refused_otherwise() -> None:
+    args = argparse.Namespace(
+        harness=None,
+        model="claude-sonnet-4-6",
+        effort="high",
+        profile="build",
+        repo="example-org/example-repo",
+        claude_profile="primary",
+        reason="split",
+        timeout=None,
+        class_=None,
+        variant=None,
+        role=None,
+        unsandboxed=None,
+        fetch_ref=[],
+        start_ref=None,
+        expect_commit=None,
+        allow_non_gemini=False,
+        job_kind=None,
+        plan_model="claude-opus-4-6",
+    )
+    req = launch.launch_request(CONFIG, args, LINUX)
+    checked = launch.check(req, CONFIG, LINUX, existing_name=None, ref=None)
+    assert (checked.harness, checked.plan_model, checked.claude_profile) == (
+        Harness.CLAUDE,
+        "claude-opus-4-6",
+        "primary",
+    )
+    with pytest.raises(Invalid, match="claude run"):
+        launch.check(
+            dataclasses.replace(BUILD, plan_model="claude-opus-4-6"),
+            CONFIG,
+            LINUX,
+            existing_name=None,
+            ref=None,
+        )
+    with pytest.raises(Invalid, match="build run"):
+        launch.check(
+            dataclasses.replace(checked, profile=Profile.REVIEW, commit=COMMIT),
+            CONFIG,
+            LINUX,
+            existing_name=None,
+            ref="topic",
+        )

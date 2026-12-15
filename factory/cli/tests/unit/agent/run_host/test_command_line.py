@@ -193,3 +193,29 @@ def test_command_refuses_unmatched_policy(
             final_message="/example/final",
             stop_hooks={},
         )
+
+
+def test_claude_plan_mode_passes_plan_permission_and_plans_directory() -> None:
+    value = request.parse(
+        BUILD
+        | {
+            "harness": Harness.CLAUDE.value,
+            "claude_profile": "primary",
+            "reason": "split",
+            "unsandboxed": True,
+        }
+    )
+    files = dataclasses.replace(paths("agent"), plans_dir="/example/plans")
+    policy = environment.build(settings(), LINUX, value, files, "/example/bin")
+    command = command_line.harness(
+        value,
+        policy,
+        worktree=files.worktree,
+        executable="/example/tool",
+        final_message="/example/final",
+        stop_hooks={"Stop": []},
+        permission_mode="plan",
+    )
+    assert command[command.index("--permission-mode") + 1] == "plan"
+    config = json.loads(command[command.index("--settings") + 1])
+    assert config["plansDirectory"] == "/example/plans"

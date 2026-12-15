@@ -70,13 +70,6 @@ def _phase_inputs(
     return req, paths, None, "plan.out"
 
 
-def _command(
-    run: Run, prep: Prepared, val: Policy, exe: str, plan: tuple[str, Path] | None
-) -> tuple[str, ...]:
-    args = (run, prep, val, exe)
-    return harness_command(*args, plan=plan) if plan else harness_command(*args)
-
-
 def _harness_env(
     run: Run,
     prepared: Prepared,
@@ -152,12 +145,12 @@ def run_harness(
         return TIMEOUT_EXIT
     _, paths, _, out_name = _phase_inputs(run, prepared, plan)
     value, executable = preflight.resolve_harness(run, paths, install=not run.sub_runs)
-    env = _harness_env(run, prepared, value, executable, plan)
-    command = _command(run, prepared, value, executable, plan)
+    command = harness_command(run, prepared, value, executable, plan=plan)
     if preflight_only:
         log_hook_tools(run, prepared.paths)
         run.files.write("log", f"preflight ok: {executable}\n")
         return 0
+    env = _harness_env(run, prepared, value, executable, plan)
     log_argv(run, command)
     if run.steer:
         socket = app_server.socket_path(run.files.root, run.files.name)
