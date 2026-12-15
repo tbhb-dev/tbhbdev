@@ -800,6 +800,12 @@ class EdgeClient(NativeStatusClient):
         if self.fail:
             message = "GitHub GraphQL write failed"
             raise RuntimeError(message)
+        if "duplicateOf {" in query:
+            iid = cast("str", variables["id"])
+            canon = self.canonical.get(iid)
+            node_state = "CLOSED" if iid in self.closed else "OPEN"
+            dup = {"id": canon} if canon else None
+            return {"data": {"node": {"state": node_state, "duplicateOf": dup}}}
         sent = cast("dict[str, str]", variables["input"])
         record: Json = dict(sent)
         if "closeIssue(" in query:

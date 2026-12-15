@@ -327,12 +327,15 @@ def test_link_duplicate_reports_the_written_edge(
     remove: bool, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     status = "In review"
-    calls: list[tuple[str, dict[str, dict[str, str]]]] = []
+    calls: list[tuple[str, Json]] = []
 
-    def graphql(query: str, variables: dict[str, dict[str, str]]) -> dict[str, object]:
+    def graphql(query: str, variables: Json) -> Json:
         nonlocal status
         if (reply := status_reply(query, status)) is not None:
             return reply
+        if "duplicateOf {" in query:
+            node = {"state": "OPEN", "duplicateOf": {"id": "CANONICAL"}}
+            return {"data": {"node": node}}
         if "setIssueStatus(" in query:
             status = "Done"
             return {}
@@ -378,6 +381,9 @@ def test_remove_duplicate_restores_done_issue_to_backlog(
         nonlocal status
         if (reply := status_reply(query, status)) is not None:
             return reply
+        if "duplicateOf {" in query:
+            node = {"state": unmark_state, "duplicateOf": {"id": "CANONICAL"}}
+            return {"data": {"node": node}}
         if "setIssueStatus(" in query:
             assert variables == {"issue": "DUP", "status": "PS_Backlog"}
             status = "Backlog"
@@ -411,6 +417,67 @@ def test_remove_duplicate_restores_done_issue_to_backlog(
         assert mutation in query
         assert sent == {"input": payload}
     assert json.loads(capsys.readouterr().out)["forward"] == "duplicate_of"
+
+
+def test_remove_duplicate_retries_backlog_after_reopen(
+    link_api: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    state, canonical, status, fail_status = "CLOSED", "CANONICAL", "Done", True
+    mutations: list[str] = []
+
+    def graphql(query: str, _variables: Json) -> Json:
+        nonlocal state, canonical, status
+        if (reply := status_reply(query, status)) is not None:
+            return reply
+        if "duplicateOf {" in query:
+            dup = {"id": canonical} if canonical else None
+            return {"data": {"node": {"state": state, "duplicateOf": dup}}}
+        if "unmarkIssueAsDuplicate(" in query:
+            mutations.append("unmark")
+            if canonical != "CANONICAL":
+                msg = "GitHub GraphQL write failed"
+                raise RuntimeError(msg)
+            canonical = ""
+            return {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": state}}}}
+        if "reopenIssue(" in query:
+            mutations.append("reopen")
+            state = "OPEN"
+            return {"data": {"reopenIssue": {"issue": {"state": state}}}}
+        mutations.append("status")
+        if fail_status:
+            msg = "GitHub GraphQL write failed"
+            raise RuntimeError(msg)
+        status = "Backlog"
+        return {}
+
+    link_api.graphql.side_effect = graphql
+    argv = [
+        "issue",
+        "link",
+        "example/demo#7",
+        "--duplicate-of",
+        "example/other#9",
+        "--remove",
+    ]
+    assert cli.main(argv) == 1
+    assert (state, canonical, status, mutations) == (
+        "OPEN",
+        "",
+        "Done",
+        ["unmark", "reopen", "status"],
+    )
+    fail_status = False
+    mutations.clear()
+    assert cli.main(argv) == 0
+    assert (status, mutations) == ("Backlog", ["status"])
+    assert json.loads(capsys.readouterr().out)["forward"] == "duplicate_of"
+    mutations.clear()
+    assert cli.main(argv) == 0
+    assert (status, mutations) == ("Backlog", [])
+    capsys.readouterr()
+    state, canonical, status = "CLOSED", "", "Done"
+    assert cli.main(argv) == 1
+    assert (state, status, mutations) == ("CLOSED", "Done", ["unmark"])
 
 
 def test_issue_unblock_accepts_githubs_empty_delete_response(
