@@ -5,6 +5,7 @@ import json
 import os
 import shlex
 from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import pytest
 
@@ -19,8 +20,6 @@ from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.testing.fakes.native_status import status_reply
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pytest_mock import MockerFixture, MockType
 
 
@@ -89,6 +88,15 @@ def test_github_title_update_lints_scans_and_patches(
     assert (ref.path, verb, result) == (path, "update", "pass")
 
 
+def _busy(path: Path) -> bool:
+    with path.open("r+b") as fh:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
 @pytest.mark.parametrize("error", [TimeoutError("lost"), Refused("missing key")])
 def test_update_retry_and_refusal_recovery(
     error: Exception,
@@ -106,14 +114,7 @@ def test_update_retry_and_refusal_recovery(
 
     def rest(method: str, path: str, *_payload: object) -> object:
         if method == "GET" and path.endswith("/issues/2"):
-            held = 0
-            for lock in IssueJournal().root.glob("lock-*.lock"):
-                with lock.open("r+b") as fh:
-                    try:
-                        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    except BlockingIOError:
-                        held += 1
-            assert held == 2
+            assert sum(_busy(x) for x in IssueJournal().root.glob("lock-*.lock")) == 2
         if isinstance(reply := replies.pop(0), Exception):
             raise reply
         return reply
