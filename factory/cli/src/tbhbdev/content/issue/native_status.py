@@ -1,8 +1,9 @@
-"""Read and set GitHub's native issue status (the organization's planning statuses)."""
+"""Keep GitHub's native issue status and the Work project Status in sync."""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.content.issue.journal import SET_FIELD
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
@@ -10,6 +11,7 @@ lazy from tbhbdev.support.json import Json
 if TYPE_CHECKING:
     from tbhbdev.content.issue_client import Client, IssueRef
 
+STEP = "set_work_status"
 _PLANNING_STATUSES_QUERY = (
     "query($owner: String!) { organization(login: $owner) "
     "{ planningStatuses(first: 20) { nodes { id name } } } }"
@@ -18,12 +20,27 @@ _ISSUE_STATUS_QUERY = (
     "query($owner: String!, $repo: String!, $number: Int!) { repository(owner: $owner, "
     "name: $repo) { issue(number: $number) { status { id name } } } }"
 )
-_PROJECT_STATUS_QUERY = (
-    "query($issue: ID!) { node(id: $issue) { ... on Issue { projectItems(first: 20) "
-    '{ nodes { project { title } fieldValueByName(name: "Status") { ... on '
-    "ProjectV2ItemFieldSingleSelectValue { name } } } } } } }"
-)
+_PROJECT_STATUS_QUERY = """query($issue: ID!, $cursor: String) {
+  node(id: $issue) { ... on Issue {
+    projectItems(first: 100, after: $cursor, includeArchived: true) {
+      nodes {
+        id
+        project {
+          id title owner { ... on Organization { login } }
+          field(name: "Status") { ... on ProjectV2SingleSelectField {
+            id options { id name }
+          } }
+        }
+        fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue {
+          name
+        } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  } }
+}"""
 _WORK_PROJECT = "Work"
+_PROJECT_READ_FAILURE = "GitHub issue read-back failed for Work project Status"
 _SET_STATUS_MUTATION = (
     "mutation($issue: ID!, $status: ID!) { "
     "setIssueStatus(input: {issueId: $issue, statusId: $status}) { issue { id } } }"
@@ -69,20 +86,35 @@ def read_status(api: Client, ref: IssueRef) -> str | None:
 
 
 def set_status(api: Client, issue_node_id: str, status_id: str) -> None:
-    """Set the issue's native status; the Work project Status syncs from it."""
+    """Set the issue's native planning status."""
     api.graphql(_SET_STATUS_MUTATION, {"issue": issue_node_id, "status": status_id})
 
 
-def read_project_status(api: Client, issue_node_id: str) -> str | None:
-    """Return the Status the Work project holds for the issue, or None."""
-    resp = api.graphql(_PROJECT_STATUS_QUERY, {"issue": issue_node_id})
-    items = _nodes(resp, "node", "projectItems", "nodes")
-    for item in cast("list[Json]", items) if isinstance(items, list) else []:
-        project, value = item.get("project"), item.get("fieldValueByName")
-        if isinstance(project, dict) and project.get("title") == _WORK_PROJECT:
-            name = value.get("name") if isinstance(value, dict) else None
-            return name if isinstance(name, str) else None
-    return None
+def _work_item(api: Client, ref: IssueRef, issue_node_id: str) -> Json:
+    cursor: object = None
+    work_project = (_WORK_PROJECT, ref.owner.casefold())
+    while True:
+        resp = api.graphql(
+            _PROJECT_STATUS_QUERY, {"issue": issue_node_id, "cursor": cursor}
+        )
+        items = cast("Json", _nodes(resp, "node", "projectItems") or {})
+        for node in cast("list[Json | None]", items.get("nodes") or []):
+            item = node or {}
+            project = cast("Json", item.get("project") or {})
+            owner = cast("Json", project.get("owner") or {})
+            if (
+                project.get("title"),
+                str(owner.get("login", "")).casefold(),
+            ) == work_project:
+                return item
+        page = cast("Json", items.get("pageInfo") or {})
+        cursor = page.get("endCursor")
+        if not (page.get("hasNextPage") and cursor):
+            raise RuntimeError(_PROJECT_READ_FAILURE)
+
+
+def _project_value(item: Json) -> object:
+    return cast("Json", item.get("fieldValueByName") or {}).get("name")
 
 
 def apply_status(
@@ -92,14 +124,36 @@ def apply_status(
     plan: StatusWrite,
     ctx: tuple[str, str],
 ) -> None:
-    """Set the native status unless it holds, then fail if GitHub reads another."""
+    """Write and verify both status fields, skipping writes already applied."""
     status, caller = ctx
     if plan.current != status:
         set_status(api, issue_node_id, plan.status_id)
-        _audit(ref, "set_work_status", caller=caller)
+        _audit(ref, STEP, caller=caller)
     if read_status(api, ref) != status:
         msg = "GitHub issue read-back failed for Work status"
         raise RuntimeError(msg)
+    item = _work_item(api, ref, issue_node_id)
+    if _project_value(item) == status:
+        return
+    project = cast("Json", item["project"])
+    status_field = cast("Json", project.get("field") or {})
+    options = cast("list[Json]", status_field.get("options") or [])
+    option = next((value for value in options if value["name"] == status), None)
+    if option is None:
+        message = f"the Work project has no Status option {status!r}"
+        raise RuntimeError(message)
+    api.graphql(
+        SET_FIELD,
+        {
+            "project": project["id"],
+            "item": item["id"],
+            "field": status_field["id"],
+            "value": {"singleSelectOptionId": option["id"]},
+        },
+    )
+    _audit(ref, "set_project_field", caller=caller)
+    if _project_value(_work_item(api, ref, issue_node_id)) != status:
+        raise RuntimeError(_PROJECT_READ_FAILURE)
 
 
 def plan_status(api: Client, ref: IssueRef, status: str) -> StatusWrite:

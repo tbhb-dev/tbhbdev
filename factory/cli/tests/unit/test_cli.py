@@ -382,18 +382,37 @@ def test_github_close_dry_run_validates_without_patching(
     assert close_issue.call_args.kwargs == {"client": client, "dry_run": True}
 
 
+@pytest.mark.parametrize("read_state", ["open", "closed"])
 def test_reopen_writes_to_github(
     mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    read_state: str,
 ) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     client = mocker.patch(
         "tbhbdev.issue.command.GitHubClient", autospec=True
     ).return_value
-    client.rest.return_value = {"state": "closed"}
+    current = {"state": "closed", "node_id": "I2"}
+    client.rest.side_effect = [
+        current,
+        current | {"state": "open"},
+        current | {"state": read_state},
+    ]
     mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
-    assert cli.main(["issue", "reopen", "example/demo#2"]) == 0
-    client.rest.assert_called_with(
-        "PATCH", "/repos/example/demo/issues/2", {"state": "open"}
+    plan = mocker.patch(
+        "tbhbdev.issue.command.native_status.plan_status", autospec=True
     )
+    apply = mocker.patch(
+        "tbhbdev.issue.command.native_status.apply_status", autospec=True
+    )
+    opened = read_state == "open"
+    assert cli.main(["issue", "reopen", "example/demo#2"]) == (0 if opened else 2)
+    assert client.rest.call_args_list[-2:] == [
+        mocker.call("PATCH", "/repos/example/demo/issues/2", {"state": "open"}),
+        mocker.call("GET", "/repos/example/demo/issues/2"),
+    ]
+    assert apply.call_count == plan.call_count == int(opened)
 
 
 @pytest.mark.parametrize(
@@ -595,7 +614,10 @@ class TreeClient:
             return {"data": {"repository": {"issue": issue}}}
         if "projectItems(" in query:
             work = self.tree[int(cast("str", variables["issue"])[1:])][3]
-            item = {"project": {"title": "Work"}, "fieldValueByName": {"name": work}}
+            item = {
+                "project": {"title": "Work", "owner": {"login": "example"}},
+                "fieldValueByName": {"name": work},
+            }
             return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
         if "setIssueStatus(" not in query:
             work = self.tree[cast("int", variables["number"])][3]

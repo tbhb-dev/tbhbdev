@@ -11,7 +11,10 @@ def status_reply(query: str, status: str) -> Json | None:
         nodes = {"nodes": [{"id": "PS_Done", "name": "Done"}]}
         return {"data": {"organization": {"planningStatuses": nodes}}}
     if "projectItems(" in query:
-        item = {"project": {"title": "Work"}, "fieldValueByName": {"name": status}}
+        item = {
+            "project": {"title": "Work", "owner": {"login": "example"}},
+            "fieldValueByName": {"name": status},
+        }
         other = {"project": {"title": "Other"}, "fieldValueByName": {"name": "Todo"}}
         return {"data": {"node": {"projectItems": {"nodes": [other, item]}}}}
     if "issue(number" in query:

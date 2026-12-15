@@ -289,11 +289,11 @@ def _write_text(
         writes["add_comment"] = {"body": comment}
     if state_reason is not None:
         writes["close_issue"] = {"state": "closed", "state_reason": state_reason}
-        writes[close_status.STEP] = {"status": close_status.DONE}
+        writes[native_status.STEP] = {"status": close_status.DONE}
     plan: list[native_status.StatusWrite] = []
 
     def validate(pending: Sequence[str]) -> None:
-        if close_status.STEP in pending:
+        if native_status.STEP in pending:
             plan[:] = [native_status.plan_status(api, ref, close_status.DONE)]
         # The initial close check covers both steps in a close receipt.
         if state_reason == "completed" and len(pending) == len(writes):
@@ -315,7 +315,7 @@ def _write_text(
             (*context, _audit),
             state,
             {
-                close_status.STEP: lambda: close_status.set_done(
+                native_status.STEP: lambda: close_status.set_done(
                     api, ref, plan[0], caller
                 )
             },

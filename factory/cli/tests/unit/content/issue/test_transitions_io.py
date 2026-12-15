@@ -16,7 +16,7 @@ lazy from tbhbdev.support.json import Json
 _REF = issues.IssueRef("example", "demo", 7)
 _READY = {"selected": "Ready", "field": {"name": "Readiness"}}
 _STATUSES: list[Json] = [
-    {"id": f"PS_{name}", "name": name} for name in issues.OPEN_WORK_STATUSES
+    {"id": f"PS_{name}", "name": name} for name in (*issues.OPEN_WORK_STATUSES, "Done")
 ]
 _HAS_VALE = (
     shutil.which("vale") is not None
@@ -29,6 +29,7 @@ class _Client:
     issue: Json = field(default_factory=lambda: {"state": "open"})
     comments: list[Json] = field(default_factory=list)
     status: str | None = None
+    project_reads: list[str | None] = field(default_factory=list)
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         _ = path
@@ -37,7 +38,8 @@ class _Client:
             self.comments.append(note)
             return note
         if method == "PATCH":
-            self.issue["state"] = "open"
+            assert payload is not None
+            self.issue["state"] = payload["state"]
         return {
             "node_id": "ISSUE",
             "full_name": "example/demo",
@@ -59,10 +61,30 @@ class _Client:
                     "repository": {"issue": {"issueFieldValues": {"nodes": [_READY]}}}
                 }
             }
+        if "projectItems(" in query:
+            self.project_reads.append(self.status)
+            item = {
+                "project": {"title": "Work", "owner": {"login": "example"}},
+                "fieldValueByName": {"name": self.status},
+            }
+            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
         status_value = (
             None if self.status is None else {"id": "PS", "name": self.status}
         )
         return {"data": {"repository": {"issue": {"status": status_value}}}}
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_lifecycle_reads_every_status_from_work() -> None:
+    api = _Client()
+    ctx = TransitionContext(client=api)
+    for status in issues.OPEN_WORK_STATUSES:
+        issues.move_issue(_REF, status, "Update the project.", ctx=ctx)
+    issues.close_issue(_REF, "not-planned", client=api)
+    assert api.issue["state"] == "closed"
+    issues.reopen_issue(_REF, ctx=ctx)
+    assert api.issue["state"] == "open"
+    assert api.project_reads == [*issues.OPEN_WORK_STATUSES, "Done", "Backlog"]
 
 
 @pytest.mark.skipif(not _HAS_VALE, reason="vale or the repository rules are missing")

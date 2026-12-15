@@ -132,7 +132,7 @@ def _validate_transition(
     if reopen and not existing and issue.get("state") == "open":
         _refuse(f"issue {ref.issue_id} is already open")
     plan = None
-    if "set_work_status" in pending:
+    if native_status.STEP in pending:
         if not reopen and issue.get("state") == "closed":
             _refuse(f"cannot move closed issue {ref.issue_id}; reopen it first")
         plan = _validate_work_status(api, ref, issue, status)
@@ -233,9 +233,9 @@ def _transition(
     )
     note = _format_note(lines, opts.actor)
     steps: tuple[str, ...] = (
-        ("reopen_issue", "set_work_status", "add_comment")
+        ("reopen_issue", native_status.STEP, "add_comment")
         if reopen
-        else ("set_work_status", "add_comment")
+        else (native_status.STEP, "add_comment")
     )
     target = (api, ref, check_text)
 

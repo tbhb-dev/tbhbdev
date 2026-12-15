@@ -14,7 +14,15 @@ from tbhbdev import issue_check, userconfig
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet
-from tbhbdev.content.issue import close_status, journal, plans, read, relations, render
+from tbhbdev.content.issue import (
+    close_status,
+    journal,
+    native_status,
+    plans,
+    read,
+    relations,
+    render,
+)
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.read_filters import matches_alias
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError
@@ -109,6 +117,7 @@ def _build_new_parser(prog: str) -> _Parser:
         "--status", choices=content.OPEN_WORK_STATUSES, required=True
     )
     transition.add_argument("--reason", type=_non_blank, required=True)
+    transition.add_argument("--if-version", type=lambda raw: _int_at_least(raw, 0))
     for command in (update, comment, reopen, transition):
         command.add_argument("id", type=_non_blank)
         command.add_argument("--dry-run", action="store_true")
@@ -184,12 +193,13 @@ def _validate_patch(
 ) -> dict[str, str]:
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
-    if args.verb != "reopen":
+    is_reopen = cast("str", args.verb) == "reopen"
+    if not is_reopen:
         issue_title.scan(api, ref, payload.get("title"))
-        closing = payload.get("state") == "closed"
-        api.configure(f"{ref.owner}/{ref.repo}", projects=closing)
-        if closing:
-            content.close_issue(ref, "completed", client=api, dry_run=True)
+    closing = payload.get("state") == "closed"
+    api.configure(f"{ref.owner}/{ref.repo}", projects=is_reopen or closing)
+    if closing:
+        content.close_issue(ref, "completed", client=api, dry_run=True)
     return payload
 
 
@@ -204,14 +214,32 @@ def _apply_patch_steps(
     verb, current, desired = patch
     if not receipt.pending_steps:
         return api.rest("GET", ref.path), receipt
-    if step in receipt.pending_steps:
-        if any(current.get(k) != v for k, v in desired.items()):
-            current = api.rest("PATCH", ref.path, dict(desired))
-            client.audit(ref, verb, "pass")
+    reopening = verb == "reopen"
+    if step in receipt.pending_steps and any(
+        current.get(k) != v for k, v in desired.items()
+    ):
+        current = api.rest("PATCH", ref.path, dict(desired))
+        client.audit(ref, verb, "pass")
+        if reopening:
+            current = api.rest("GET", ref.path)
+    if reopening and current.get("state") != "open":
+        message = "GitHub issue read-back failed for reopened state"
+        raise RuntimeError(message)
+    # Older reopen receipts have one step to verify the issue state and status.
+    if step in receipt.pending_steps and receipt.pending_steps != ("reopen_issue",):
         receipt = ledger.advance(receipt, step, ref.issue_id)
-    if close_status.STEP in receipt.pending_steps:
+    if reopening:
+        native_status.apply_status(
+            api,
+            ref,
+            cast("str", current["node_id"]),
+            native_status.plan_status(api, ref, "Backlog"),
+            ("Backlog", "tbhbdev"),
+        )
+        receipt = ledger.advance(receipt, receipt.pending_steps[0], ref.issue_id)
+    elif native_status.STEP in receipt.pending_steps:
         close_status.set_closed_done(api, ref)
-        receipt = ledger.advance(receipt, close_status.STEP, ref.issue_id)
+        receipt = ledger.advance(receipt, native_status.STEP, ref.issue_id)
     return current, receipt
 
 
@@ -220,7 +248,7 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
     is_reopen = verb == "reopen"
     step = "reopen_issue" if is_reopen else "update_issue"
     closing = not is_reopen and args.state == "closed"
-    steps = (step, close_status.STEP) if closing else (step,)
+    steps = (step, native_status.STEP) if closing or is_reopen else (step,)
     inputs: JSON = {"if_version": args.if_version}
     if not is_reopen:
         issue_title.refuse_vale(getattr(args, "title", None))
@@ -233,8 +261,8 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
         current.update(api.rest("GET", ref.path))
         if ledger.receipt(args.request_id) is None:
             payload.update(_validate_patch(api, ref, args, current))
-        elif not is_reopen:
-            api.configure(f"{ref.owner}/{ref.repo}", projects=closing)
+        else:
+            api.configure(f"{ref.owner}/{ref.repo}", projects=closing or is_reopen)
 
     with (
         ledger.request(args.request_id, release_rejected=True),
@@ -269,7 +297,7 @@ def _run_write(args: argparse.Namespace) -> str:
     if args.verb == "transition":
         args.request_id = None if args.dry_run else args.request_id or uuid4().hex
         opts = content.TransitionContext(
-            request=(args.request_id, None), dry_run=args.dry_run
+            request=(args.request_id, args.if_version), dry_run=args.dry_run
         )
         result = content.move_issue(ref, args.status, args.reason, ctx=opts)
         return json.dumps(_with_receipt(result, args.request_id))

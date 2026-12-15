@@ -680,6 +680,12 @@ class TransitionClient:
         if "issueFieldValues(" in query:
             issue = {"issueFieldValues": {"nodes": self.values}}
             return {"data": {"repository": {"issue": issue}}}
+        if "projectItems(" in query:
+            item = {
+                "project": {"title": "Work", "owner": {"login": REF.owner}},
+                "fieldValueByName": {"name": self.status},
+            }
+            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
         status_value = (
             None if self.status is None else {"id": "PS", "name": self.status}
         )
