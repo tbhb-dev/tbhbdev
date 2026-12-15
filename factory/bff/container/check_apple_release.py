@@ -66,7 +66,7 @@ with ThreadingHTTPServer((gateway, 0), UpstreamVersion) as upstream:
                     "--show-error",
                     "--retry",
                     "5",
-                    "--retry-connrefused",
+                    "--retry-all-errors",
                     "--max-time",
                     "5",
                     f"http://{address}/bff/{platform}/v1/version",
