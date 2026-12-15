@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(sys.argv[1]).resolve()
+PLATFORMS = ("ios", "macos")
 
 FAKE_DOCKER = textwrap.dedent(
     """\
@@ -31,6 +32,7 @@ FAKE_DOCKER = textwrap.dedent(
 
     if args[:1] == ["--serve"]:
         api_url = args[1]
+        platform = os.environ["FAKE_PLATFORM"]
         stub_version = os.environ["FAKE_STUB_VERSION"]
         stub_api_version = os.environ.get("FAKE_STUB_API_VERSION", "")
         drop_first = os.environ.get("FAKE_DROP_FIRST") == "1"
@@ -42,7 +44,7 @@ FAKE_DOCKER = textwrap.dedent(
                 Handler.attempts += 1
                 if drop_first and Handler.attempts == 1:
                     return
-                if self.path != "/bff/macos/v1/version":
+                if self.path != f"/bff/{platform}/v1/version":
                     self.send_error(404)
                     return
                 with urllib.request.urlopen(f"{api_url}/v1/version", timeout=3) as resp:
@@ -108,7 +110,11 @@ class CheckAppleReleaseTest(unittest.TestCase):
     """Verify check_apple_release.py against a stub Docker backend."""
 
     def run_check(
-        self, stub_version: str, stub_api_version: str = "", drop_first: bool = False
+        self,
+        platform: str,
+        stub_version: str,
+        stub_api_version: str = "",
+        drop_first: bool = False,
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -134,6 +140,7 @@ class CheckAppleReleaseTest(unittest.TestCase):
             env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
             env["TEST_PYTHON"] = sys.executable
             env["FAKE_DOCKER_DIR"] = str(root)
+            env["FAKE_PLATFORM"] = platform
             env["FAKE_STUB_VERSION"] = stub_version
             env["FAKE_STUB_API_VERSION"] = stub_api_version
             env["FAKE_DROP_FIRST"] = "1" if drop_first else ""
@@ -142,9 +149,9 @@ class CheckAppleReleaseTest(unittest.TestCase):
                 [
                     sys.executable,
                     str(SCRIPT),
-                    "ghcr.io/tbhb-dev/tbhbdev-bff-macos@sha256:test",
+                    f"ghcr.io/tbhb-dev/tbhbdev-bff-{platform}@sha256:test",
                     "1.2.3",
-                    "macos",
+                    platform,
                 ],
                 env=env,
                 capture_output=True,
@@ -159,33 +166,43 @@ class CheckAppleReleaseTest(unittest.TestCase):
             )
             return result, docker_log
 
-    def test_macos_matching_version_and_api_version_passes(self) -> None:
-        result, docker_log = self.run_check(stub_version="1.2.3")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("1.2.3", result.stdout)
-        self.assertIn("rm fake-container", docker_log)
+    def test_matching_version_and_api_version_passes(self) -> None:
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform):
+                result, docker_log = self.run_check(platform, stub_version="1.2.3")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("1.2.3", result.stdout)
+                self.assertIn("rm fake-container", docker_log)
 
-    def test_macos_mismatched_version_fails_and_removes_container(self) -> None:
-        result, docker_log = self.run_check(stub_version="0.0.0")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("0.0.0", result.stderr)
-        self.assertIn("1.2.3", result.stderr)
-        self.assertIn("rm fake-container", docker_log)
+    def test_mismatched_version_fails_and_removes_container(self) -> None:
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform):
+                result, docker_log = self.run_check(platform, stub_version="0.0.0")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("0.0.0", result.stderr)
+                self.assertIn("1.2.3", result.stderr)
+                self.assertIn("rm fake-container", docker_log)
 
-    def test_macos_mismatched_api_version_fails_and_removes_container(self) -> None:
-        result, docker_log = self.run_check(
-            stub_version="1.2.3", stub_api_version="wrong-api"
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("apiVersion", result.stderr)
-        self.assertIn("api-build", result.stderr)
-        self.assertIn("rm fake-container", docker_log)
+    def test_mismatched_api_version_fails_and_removes_container(self) -> None:
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform):
+                result, docker_log = self.run_check(
+                    platform, stub_version="1.2.3", stub_api_version="wrong-api"
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("apiVersion", result.stderr)
+                self.assertIn("api-build", result.stderr)
+                self.assertIn("rm fake-container", docker_log)
 
-    def test_macos_retries_empty_reply_during_startup(self) -> None:
-        result, docker_log = self.run_check(stub_version="1.2.3", drop_first=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("1.2.3", result.stdout)
-        self.assertIn("rm fake-container", docker_log)
+    def test_retries_empty_reply_during_startup(self) -> None:
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform):
+                result, docker_log = self.run_check(
+                    platform, stub_version="1.2.3", drop_first=True
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("1.2.3", result.stdout)
+                self.assertIn("rm fake-container", docker_log)
 
 
 if __name__ == "__main__":

@@ -524,3 +524,22 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_completion_usage_io",
+    srcs = ["test_completion_usage_io.py"],
+    imports = ["../../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/run_host:completion",
+        "//factory/cli/src/tbhbdev/agent/run_host:paths",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/agent/run_host:usage_slices",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//pytest",
+    ],
+)

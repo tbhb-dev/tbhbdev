@@ -1,23 +1,25 @@
 """Regression tests for GitHub issue writes through the command line."""
 
+import fcntl
 import json
 import os
 import shlex
 from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content import org_fields
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue.close_status import set_closed_done
 from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
-from tbhbdev.content.issues import close_issue
+from tbhbdev.content.issues import Refused, close_issue
 from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.testing.fakes.native_status import status_reply
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pytest_mock import MockerFixture, MockType
 
 
@@ -71,7 +73,9 @@ def test_github_title_update_lints_scans_and_patches(
     assert cli.main(argv) == 0
     out, err = capsys.readouterr()
     assert err == ""
-    assert json.loads(out) == {"dry_run": False, "issue": updated}
+    result = json.loads(out)
+    assert result.pop("receipt")["status"] == "completed"
+    assert result == {"dry_run": False, "issue": updated}
     lint.assert_called_once_with([title], 1, vale_only=True)
     assert private_issue_scans == [(title, "issue title")]
     assert api.rest.call_args_list == [
@@ -82,6 +86,62 @@ def test_github_title_update_lints_scans_and_patches(
     audit.assert_called_once()
     ref, verb, result = audit.call_args.args
     assert (ref.path, verb, result) == (path, "update", "pass")
+
+
+def _busy(path: Path) -> bool:
+    with path.open("r+b") as fh:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+@pytest.mark.parametrize("error", [TimeoutError("lost"), Refused("missing key")])
+def test_update_retry_and_refusal_recovery(
+    error: Exception,
+    private_issue_scans: list[tuple[str, str]],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    title = "Readers can retry reports"
+    cur = {"state": "open", "version": 3, "title": "Old title"}
+    upd = cur | {"title": title, "version": 4}
+    priv = {"visibility": "private", "full_name": "example/demo"}
+    p = mocker.patch
+    api = p("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
+    replies: list[object] = [cur, priv, error]
+
+    def rest(method: str, path: str, *_payload: object) -> object:
+        if method == "GET" and path.endswith("/issues/2"):
+            assert sum(_busy(x) for x in IssueJournal().root.glob("lock-*.lock")) == 2
+        if isinstance(reply := replies.pop(0), Exception):
+            raise reply
+        return reply
+
+    api.rest.side_effect = rest
+    p("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
+    audit = p("tbhbdev.content.issue_client.audit", autospec=True)
+    argv = ["issue", "update", "example/demo#2", "--title", title, "--if-version", "3"]
+    refused = isinstance(error, Refused)
+    assert cli.main([*argv, "--request-id", "u1"]) == 1 + (not refused)
+    assert ("missing key" if refused else "(request ID u1)") in capsys.readouterr().err
+    pending = IssueJournal().receipt("u1")
+    assert (pending is None) is refused
+    api.rest.reset_mock()
+    replies[:] = [cur, priv, upd] if refused else [upd]
+    assert cli.main([*argv, "--request-id", "u2" if refused else "u1"]) == 0
+    res = json.loads(capsys.readouterr().out)
+    r = res["receipt"]
+    assert (r["status"], res["issue"]) == ("completed", upd)
+    if refused:
+        assert private_issue_scans == [(title, "issue title")] * 2
+        return
+    assert pending is not None
+    assert pending.pending_steps == ("update_issue",)
+    assert r["opaque_marker"] == pending.opaque_marker
+    audit.assert_not_called()
+    assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
 
 
 def test_reopen_resumes_after_github_applies_the_patch(
@@ -141,6 +201,8 @@ class TransitionGitHub:
             nodes = [{"selected": "Ready", "field": {"name": "Readiness"}}]
             issue = {"issueFieldValues": {"nodes": nodes}}
             return {"data": {"repository": {"issue": issue}}}
+        if (reply := status_reply(query, self.stored_status)) is not None:
+            return reply
         if "setIssueStatus(" not in query:
             issue = {"status": {"id": "PS", "name": self.stored_status}}
             return {"data": {"repository": {"issue": issue}}}
@@ -246,6 +308,11 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert json.loads(capsys.readouterr().out) == result
     api.graphql.assert_not_called()
     assert rest_methods == (["GET"] if status == "In progress" else [])
+    ref = IssueRef("example", "demo", 2)
+    assert native_status.read_status(api, ref) == status
+    exp, vault = {"Todo": "Ready"}.get(status, status), org_fields.read_vault_status
+    if exp != "Backlog":
+        assert vault(ref, github.stored_status, client=api) == exp
 
 
 _CLOSE_REASON_TO_STATUS = {
@@ -301,6 +368,9 @@ class CloseGitHub:
             return reply
         target = str(variables["status"]).removeprefix("PS_")
         assert variables == {"issue": "I1", "status": f"PS_{target}"}
+        if self.failure == "rate limit" and self.status_writes == 0:
+            self.failure = ""
+            raise GHCommandError(1, ["gh"], "", "gh: rate limit (HTTP 429)\n")
         self.status_writes += 1
         if self.failure != "stale read-back" or self.status_writes == 2:
             self.status = target
@@ -434,14 +504,34 @@ def test_set_closed_done_sets_the_status_of_an_issue_closed_elsewhere(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-def test_update_to_closed_sets_the_work_status_to_done(mocker: MockerFixture) -> None:
-    github = CloseGitHub("")
+@pytest.mark.parametrize("failure", ["", "lost reply", "rate limit"])
+def test_update_to_closed_sets_the_work_status_to_done(
+    failure: str, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github = CloseGitHub(failure)
     api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
     api.rest.side_effect = github.rest
     api.graphql.side_effect = github.graphql
-    assert cli.main(["issue", "update", "example/demo#2", "--state", "closed"]) == 0
-    assert (github.state, github.status, github.status_writes) == ("closed", "Done", 1)
-    api.configure.assert_called_once_with("example/demo", projects=True)
+    upd = ["issue", "update", "example/demo#2", "--state", "closed"]
+    argv = [*upd, "--request-id", "c"]
+    steps = ("update_issue", "set_work_status")
+    if failure:
+        assert cli.main(argv) == 2
+        assert "(request ID c)" in capsys.readouterr().err
+        pending = IssueJournal().receipt("c")
+        assert pending is not None
+        assert pending.pending_steps == steps[failure == "rate limit" :]
+    assert cli.main(argv) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["receipt"]["completed_steps"] == list(steps)
+    assert (github.state, github.status) == ("closed", "Done")
+    assert (github.status_writes, github.patches) == (1, 1)
+    cfg = mocker.call("example/demo", projects=True)
+    assert api.configure.call_args_list == [cfg] * (1 + bool(failure))
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out) == res
+    ref = IssueRef("example", "demo", 2)
+    assert org_fields.read_vault_status(ref, github.status, client=api) == "Closed"
 
 
 @pytest.mark.usefixtures("private_issue_scans")
@@ -612,7 +702,7 @@ def test_issue_update_closed_fails_when_github_is_unreachable(
     assert "GitHub is unreachable" in captured.err
     assert "gh failed (exit 1)" in captured.err
     assert "connection refused" in captured.err
-    assert not journal_dir.exists()
+    assert list(journal_dir.glob("*.json")) == []
     assert not audit_log.exists()
     assert gh_log.read_text(encoding="utf-8").splitlines() == [
         "api --method GET /repos/tbhb-dev/work-private/issues/2"

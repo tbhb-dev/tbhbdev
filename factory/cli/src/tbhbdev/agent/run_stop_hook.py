@@ -112,11 +112,14 @@ def final_output(harness: str, data: JSON) -> str:
 def _plan_reason(plans: str) -> str | None:
     try:
         found = runfiles.plan_files(Path(plans))
+        empty = len(found) == 1 and not found[0].read_text(errors="replace").strip()
     except OSError:
-        found = list[Path]()
+        found, empty = list[Path](), False
     if len(found) != 1:
         verb = "Leave" if found else "Save"
         return f"{verb} exactly one Markdown plan file in {plans} before finishing."
+    if empty:
+        return f"Write the plan into {found[0]} before finishing."
     return None
 
 
@@ -135,9 +138,15 @@ def build_reason(run: StopRun) -> str | None:
     )
     if status:
         return "Restore the run worktree and branch so Git can check the build."
+    plans = run.get("plans_dir")
     if tracked:
-        return "Check git status and commit the intended tracked changes."
-    if (plans := run.get("plans_dir")) is not None:
+        return (
+            "Discard tracked changes in the worktree and leave "
+            "implementation to the builder."
+            if plans is not None
+            else "Check git status and commit the intended tracked changes."
+        )
+    if plans is not None:
         return _plan_reason(plans)
     start = run["start"]
     if start is not None:

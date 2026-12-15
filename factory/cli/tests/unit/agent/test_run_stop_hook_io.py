@@ -294,6 +294,28 @@ def test_plan_phase_stop_hook_requires_one_markdown_plan(
     assert stop("claude", CLAUDE) == ""
 
 
+def test_plan_phase_stop_hook_blocks_dirty_worktree_and_empty_plan(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    files = runfiles.RunFiles(tmp_path / "state", "example")
+    plans = runfiles.private_dir(files.path("plans"))
+    run.update(run_stop_hook.plan_context(str(clone), files, tmp_path, plans))
+    (plans / "a.md").write_text("# Plan A\n")
+    (clone / "tracked").write_text("dirty\n")
+    dirty_reason = json.loads(stop("claude", CLAUDE))["reason"]
+    assert "Discard tracked changes" in dirty_reason
+    assert "commit" not in dirty_reason.lower()
+    git(clone, "checkout", "--", "tracked")
+    (plans / "a.md").write_text("  \n")
+    assert "Write the plan into" in json.loads(stop("claude", CLAUDE))["reason"]
+    (plans / "a.md").write_text("# Plan A\n")
+    assert stop("claude", CLAUDE) == ""
+
+
 def _secret_scanner(flagged: str, scanned: list[str]) -> Callable[..., None]:
     def fake_scan(text: str, what: str, **kwargs: object) -> None:
         assert kwargs["visibility"] == ""

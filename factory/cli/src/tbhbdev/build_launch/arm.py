@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
 ARMS = ("sonnet", "hydrogen", "codex")
 EQUAL: Mapping[str, float] = dict.fromkeys(ARMS, 1.0)
+VERSION = 1
 _SPAN = 2**64
 
 
@@ -48,7 +49,7 @@ class Build:
 
     def to_json(self) -> str:
         """The build as one JSON line."""
-        return json.dumps(asdict(self), sort_keys=True)
+        return json.dumps({"version": VERSION, **asdict(self)}, sort_keys=True)
 
 
 def started(issue_key: str, run: str, branch: str, repo: str) -> Build:

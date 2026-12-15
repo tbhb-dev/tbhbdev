@@ -1,8 +1,13 @@
 """Test build arm assignment and GitHub pull request outcome fetching."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from tbhbdev.build_launch import arm, ledger
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 REPO = "tbhb-dev/tbhbdev"
 OTHER_REPO = "tbhb-dev/other"
@@ -22,14 +27,19 @@ def _build(branch: str, *, repo: str = REPO, run: str = "run-1") -> arm.Build:
     return arm.Build("k#1", run, branch, repo, "sonnet", "sonnet")
 
 
+def _commit_node(entry: str | tuple[str, int]) -> dict[str, object]:
+    body, parents = entry if isinstance(entry, tuple) else (entry, 1)
+    return {"commit": {"messageBody": body, "parents": {"totalCount": parents}}}
+
+
 def _pr_node(
     state: str,
-    commits: list[str],
+    commits: list[str | tuple[str, int]],
     reviews: list[tuple[str, str]],
 ) -> dict[str, object]:
     return {
         "state": state,
-        "commits": {"nodes": [{"commit": {"messageBody": body}} for body in commits]},
+        "commits": {"nodes": [_commit_node(entry) for entry in commits]},
         "reviews": {"nodes": [{"state": st, "body": body} for st, body in reviews]},
     }
 
@@ -112,7 +122,9 @@ def test_fetch_pulls_counts_distinct_commit_runs_as_fix_rounds() -> None:
                                     "MERGED",
                                     [
                                         "Generated-by: LLM run=aaa;model=m",
+                                        ("Generated-by: LLM run=merge-only;model=m", 2),
                                         "merge main",
+                                        ("Generated-by: LLM run=bbb;model=m", 2),
                                         "Generated-by: LLM run=bbb;model=m",
                                         "Generated-by: LLM run=ccc;model=m",
                                     ],
@@ -159,9 +171,14 @@ def test_fetch_pulls_parses_submitted_reviews_and_block_findings() -> None:
                                     [],
                                     [
                                         ("PENDING", "- F1: P0 security Ignored."),
+                                        ("COMMENTED", ""),
+                                        ("COMMENTED", "   \n"),
                                         ("CHANGES_REQUESTED", review_body),
                                         ("APPROVED", "## Summary\n\nLooks good."),
-                                        ("COMMENTED", ""),
+                                        (
+                                            "COMMENTED",
+                                            "## Summary\n\nNon-empty comment review.",
+                                        ),
                                     ],
                                 )
                             ]
@@ -195,3 +212,41 @@ def test_fetch_pulls_splits_more_than_25_branches_across_batches() -> None:
     assert len(transport.calls) == 2
     assert len(pulls) == 26
     assert pulls[(REPO, "agent/br-25")].state == "merged"
+
+
+def _run_start(builds: Path, issue_key: str, run: str, branch: str) -> int:
+    argv = ["start", issue_key, run, "--branch", branch]
+    return ledger.main([*argv, "--repo", REPO, "--builds", str(builds)], "build-ledger")
+
+
+@pytest.mark.parametrize(
+    "torn_suffix",
+    ['\n{"issue_key": "k#2', '\n{"issue_key": "k#2\n'],
+)
+def test_start_recovers_from_torn_final_line(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    torn_suffix: str,
+) -> None:
+    builds = tmp_path / "builds.jsonl"
+    first = arm.started("k#1", "r1", "agent/b1", REPO)
+    builds.write_text(first.to_json() + torn_suffix, encoding="utf-8")
+    assert _run_start(builds, "k#3", "r3", "agent/b3") == 0
+    captured = capsys.readouterr()
+    assert str(builds) in captured.err
+    assert [b.run for b in ledger.read_builds(builds)] == ["r1", "r3"]
+
+
+def test_start_terminates_unterminated_valid_final_line(tmp_path: Path) -> None:
+    builds = tmp_path / "builds.jsonl"
+    first = arm.started("k#1", "r1", "agent/b1", REPO)
+    builds.write_text(first.to_json(), encoding="utf-8")
+    assert _run_start(builds, "k#2", "r2", "agent/b2") == 0
+    assert [b.run for b in ledger.read_builds(builds)] == ["r1", "r2"]
+
+
+def test_start_appends_to_empty_builds_file(tmp_path: Path) -> None:
+    builds = tmp_path / "builds.jsonl"
+    builds.write_text("", encoding="utf-8")
+    assert _run_start(builds, "k#1", "r1", "agent/b1") == 0
+    assert [b.run for b in ledger.read_builds(builds)] == ["r1"]
