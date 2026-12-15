@@ -16,7 +16,7 @@ _PLANNING_STATUSES_QUERY = (
 )
 _ISSUE_STATUS_QUERY = (
     "query($owner: String!, $repo: String!, $number: Int!) { repository(owner: $owner, "
-    "name: $repo) { issue(number: $number) { status { id name } } } }"
+    "name: $repo) { issue(number: $number) { status { id name } stateReason } } }"
 )
 _PROJECT_STATUS_QUERY = (
     "query($issue: ID!) { node(id: $issue) { ... on Issue { projectItems(first: 20) "
@@ -32,10 +32,11 @@ _SET_STATUS_MUTATION = (
 
 @dataclass(frozen=True)
 class StatusWrite:
-    """The planning status id to set and the status the issue holds now."""
+    """The planning status id to set, current status, and expected stateReason."""
 
     status_id: str
     current: str | None
+    expected_reason: str | None = None
 
 
 def _nodes(response: Json, *path: str) -> object:
@@ -57,15 +58,25 @@ def status_option_id(api: Client, owner: str, status: str) -> str:
     return cast("str", found["id"])
 
 
-def read_status(api: Client, ref: IssueRef) -> str | None:
-    """Return the name of the issue's native status, or None when it has none."""
+def read_status_and_reason(api: Client, ref: IssueRef) -> tuple[str | None, str | None]:
+    """Return the issue's native status name and GraphQL stateReason."""
     resp = api.graphql(
         _ISSUE_STATUS_QUERY,
         {"owner": ref.owner, "repo": ref.repo, "number": ref.number},
     )
-    status = _nodes(resp, "repository", "issue", "status")
+    issue = _nodes(resp, "repository", "issue")
+    status = issue.get("status") if isinstance(issue, dict) else None
     name = status.get("name") if isinstance(status, dict) else None
-    return name if isinstance(name, str) else None
+    reason = issue.get("stateReason") if isinstance(issue, dict) else None
+    return (
+        name if isinstance(name, str) else None,
+        reason if isinstance(reason, str) else None,
+    )
+
+
+def read_status(api: Client, ref: IssueRef) -> str | None:
+    """Return the name of the issue's native status, or None when it has none."""
+    return read_status_and_reason(api, ref)[0]
 
 
 def set_status(api: Client, issue_node_id: str, status_id: str) -> None:
@@ -97,11 +108,13 @@ def apply_status(
     if plan.current != status:
         set_status(api, issue_node_id, plan.status_id)
         _audit(ref, "set_work_status", caller=caller)
-    if read_status(api, ref) != status:
+    actual_status, actual_reason = read_status_and_reason(api, ref)
+    if actual_status != status:
         msg = "GitHub issue read-back failed for Work status"
         raise RuntimeError(msg)
-
-
-def plan_status(api: Client, ref: IssueRef, status: str) -> StatusWrite:
-    """Look up the status id and read the issue's current native status."""
-    return StatusWrite(status_option_id(api, ref.owner, status), read_status(api, ref))
+    if plan.expected_reason is not None and actual_reason != plan.expected_reason:
+        msg = (
+            "GitHub issue read-back failed for state_reason: "
+            f"expected {plan.expected_reason}, got {actual_reason}"
+        )
+        raise RuntimeError(msg)

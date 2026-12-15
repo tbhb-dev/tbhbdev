@@ -223,3 +223,24 @@ def test_private_issue_route(
     assert cast("str", current["body"]).startswith(body.rstrip())
     assert issue_type_name(current) == kind
     _check_issue_placement(api, ref, current["node_id"], expected_projects)
+
+
+@pytest.mark.parametrize("app", ["ISSUES"])
+def test_private_issue_close_not_planned(
+    private_issue: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ref, _ = _create(private_issue, "Chore", tmp_path, capsys)
+    issues.close_issue(ref, "not-planned")
+    api = GitHubClient()
+    closed = api.rest("GET", ref.path)
+    assert closed["state"] == "closed"
+    assert closed["state_reason"] == "not_planned"
+    assert native_status.read_status_and_reason(api, ref) == (
+        "Not planned",
+        "NOT_PLANNED",
+    )
+    assert native_status.read_project_status(api, str(closed["node_id"])) == (
+        "Not planned"
+    )

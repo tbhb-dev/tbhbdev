@@ -429,7 +429,7 @@ def test_main_reads_the_process_environment_by_default(
 
 def test_view_asks_gh_for_the_state_url_and_body(gh: Gh) -> None:
     close.view("issue", 7)
-    assert gh.calls == [["issue", "view", "7", "--json", "state,url,body"]]
+    assert gh.calls == [["issue", "view", "7", "--json", "state,url,body,stateReason"]]
 
 
 def test_view_of_a_pr_also_asks_for_the_head_branch(gh: Gh) -> None:

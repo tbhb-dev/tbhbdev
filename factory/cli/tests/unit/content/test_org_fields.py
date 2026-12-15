@@ -78,7 +78,7 @@ class OrgClient:
         if query == of.ISSUE_FIELD_VALUES:
             issue = {"issueFieldValues": {"nodes": self.nodes}}
             return {"data": {"repository": {"issue": issue}}}
-        if "{ status { id name } }" in query:
+        if "{ status { id name }" in query:
             status = {"id": "PS", "name": self.native} if self.native else None
             return {"data": {"repository": {"issue": {"status": status}}}}
         if "planningStatuses" in query:
