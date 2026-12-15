@@ -66,7 +66,7 @@ _REOPEN = """mutation($input: ReopenIssueInput!) {
 }"""
 
 
-def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None:
+def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> str:
     sent: Json = {
         "duplicateId": duplicate_id,
         "canonicalId": canonical_id,
@@ -74,8 +74,11 @@ def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None
     reply = api.graphql(_UNMARK, {"input": sent})
     data = cast("Json", reply["data"])
     result = cast("Json", data["unmarkIssueAsDuplicate"])
-    if cast("Json", result["duplicate"]).get("state") == "CLOSED":
-        api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
+    return cast("str", cast("Json", result["duplicate"]).get("state") or "")
+
+
+def _reopen_duplicate(api: Client, duplicate_id: str) -> None:
+    api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
 
 
 def _validate_duplicate(
@@ -100,7 +103,8 @@ def _apply_duplicate(
     api: Client, duplicate_id: str, canonical_id: str, *, remove: bool
 ) -> None:
     if remove:
-        _unmark_duplicate(api, duplicate_id, canonical_id)
+        if _unmark_duplicate(api, duplicate_id, canonical_id) == "CLOSED":
+            _reopen_duplicate(api, duplicate_id)
         return
     api.graphql(
         _CLOSE,
@@ -124,7 +128,11 @@ def write_duplicate(
 ) -> Edge:
     """Check and set or remove a duplicate relationship through GitHub."""
     operation = "unlink_duplicate" if remove else "link_duplicate"
-    steps = ("resolve_endpoints", operation)
+    steps: tuple[str, ...] = (
+        ("resolve_endpoints", operation, "reopen_duplicate")
+        if remove
+        else ("resolve_endpoints", operation)
+    )
     resolved: dict[str, str] = {}
 
     def validate(pending: Sequence[str]) -> None:
@@ -150,13 +158,24 @@ def write_duplicate(
                     receipt = ledger.advance(
                         receipt, steps[0], issue.issue_id, data=resolved
                     )
-                _apply_duplicate(
-                    api,
-                    cast("str", receipt.data["duplicate_id"]),
-                    cast("str", receipt.data["canonical_id"]),
-                    remove=remove,
-                )
-                ledger.advance(receipt, operation, issue.issue_id)
+                duplicate_id = cast("str", receipt.data["duplicate_id"])
+                canonical_id = cast("str", receipt.data["canonical_id"])
+                if not remove:
+                    _apply_duplicate(api, duplicate_id, canonical_id, remove=False)
+                    ledger.advance(receipt, operation, issue.issue_id)
+                else:
+                    if operation in receipt.pending_steps:
+                        dup_state = _unmark_duplicate(api, duplicate_id, canonical_id)
+                        receipt = ledger.advance(
+                            receipt,
+                            operation,
+                            issue.issue_id,
+                            data={"duplicate_state": dup_state},
+                        )
+                    if "reopen_duplicate" in receipt.pending_steps:
+                        if receipt.data.get("duplicate_state") == "CLOSED":
+                            _reopen_duplicate(api, duplicate_id)
+                        ledger.advance(receipt, "reopen_duplicate", issue.issue_id)
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

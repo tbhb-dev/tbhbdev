@@ -215,7 +215,7 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
             payload.update(_validate_patch(api, ref, args, current))
 
     with (
-        ledger.request(args.request_id),
+        ledger.request(args.request_id, release_rejected=True),
         journal.write_request((ref,), step, inputs, (step,), validate) as state,
     ):
         _, receipt = cast("tuple[journal.IssueJournal, journal.IssueReceipt]", state)

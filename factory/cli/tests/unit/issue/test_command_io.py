@@ -11,7 +11,7 @@ from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue.close_status import set_closed_done
 from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
-from tbhbdev.content.issues import close_issue
+from tbhbdev.content.issues import Refused, close_issue
 from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.testing.fakes.native_status import status_reply
 
@@ -130,6 +130,41 @@ def test_update_resumes_after_lost_reply_with_request_id(
     assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
 
 
+def test_update_releases_receipt_when_app_token_minting_is_refused(
+    private_issue_scans: list[tuple[str, str]],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    title = "Readers can retry reports"
+    current = {"state": "open", "version": 3, "title": "Old title"}
+    updated = current | {"title": title, "version": 4}
+    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
+    api.rest.side_effect = [
+        current,
+        {"visibility": "private", "full_name": "example/demo"},
+        Refused("missing app key"),
+    ]
+    mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
+    mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
+
+    argv = ["issue", "update", "example/demo#2", "--title", title, "--if-version", "3"]
+    assert cli.main([*argv, "--request-id", "upd-refused"]) == 1
+    assert "missing app key" in capsys.readouterr().err
+    assert IssueJournal().receipt("upd-refused") is None
+
+    api.rest.reset_mock(side_effect=True)
+    api.rest.side_effect = [
+        current,
+        {"visibility": "private", "full_name": "example/demo"},
+        updated,
+    ]
+    assert cli.main([*argv, "--request-id", "upd-retry"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["receipt"]["status"] == "completed"
+    assert result["issue"] == updated
+    assert private_issue_scans == [(title, "issue title"), (title, "issue title")]
+
+
 def test_reopen_resumes_after_github_applies_the_patch(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -187,6 +222,10 @@ class TransitionGitHub:
             nodes = [{"selected": "Ready", "field": {"name": "Readiness"}}]
             issue = {"issueFieldValues": {"nodes": nodes}}
             return {"data": {"repository": {"issue": issue}}}
+        if "projectItems(" in query and (
+            reply := status_reply(query, self.stored_status)
+        ):
+            return reply
         if "setIssueStatus(" not in query:
             issue = {"status": {"id": "PS", "name": self.stored_status}}
             return {"data": {"repository": {"issue": issue}}}
@@ -493,6 +532,7 @@ def test_transitions_and_closure_sync_project_status(
         if status != "Backlog":
             vault = org_fields.read_vault_status(ref, github.stored_status, client=api)
             assert vault == expected_vault
+    github.status = "Done"
     close_argv = ["issue", "update", "example/demo#2", "--state", "closed"]
     assert cli.main([*close_argv, "--request-id", "close-1"]) == 0
     assert github.stored_status == "Done"
