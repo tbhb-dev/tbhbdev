@@ -20,14 +20,7 @@ lazy from collections.abc import Callable
 
 import pytest
 
-from tbhbdev.agent import (
-    credentials,
-    lifecycle,
-    process_group,
-    push,
-    rescue,
-    runfiles,
-)
+from tbhbdev.agent import credentials, lifecycle, process_group, push, rescue, runfiles
 from tbhbdev.agent.model import Invalid, Profile, RunPaths
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
@@ -250,10 +243,9 @@ def test_finish_rescues_without_opening_a_draft_pr(
         target.files.write("branch", "agent/example")
         target.files.write("head", "a" * 40)
 
-    on_fault = Mock(side_effect=publish)
-    record_pr = Mock(return_value="")
-    monkeypatch.setattr(rescue, "on_fault", on_fault)
-    monkeypatch.setattr(host_publication, "record_pull_request", record_pr)
+    mp = monkeypatch.setattr
+    mp(rescue, "on_fault", on_fault := Mock(side_effect=publish))
+    mp(host_publication, "record_pull_request", record_pr := Mock(return_value=""))
 
     assert host_completion.finish(run, prepared, None, 124) == 124
 
@@ -418,9 +410,10 @@ def build_workspace(
     """Point the run at a real checkout and skip the setup that needs a host."""
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
-    prepared = _prep(run)
-    paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
-    prepared = dataclasses.replace(prepared, paths=paths)
+    p = _prep(run)
+    prepared = dataclasses.replace(
+        p, paths=dataclasses.replace(p.paths, worktree=str(workspace))
+    )
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
     mocker.patch.object(push, "run", autospec=False, new=PUSH_RUN)
@@ -652,9 +645,10 @@ def test_build_end_reason_survives_rescue(
     run = make_run(tmp_path, expect_commit=True)
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
-    prepared = _prep(run)
-    paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
-    prepared = dataclasses.replace(prepared, paths=paths)
+    p = _prep(run)
+    prepared = dataclasses.replace(
+        p, paths=dataclasses.replace(p.paths, worktree=str(workspace))
+    )
 
     def harness(*_args: object) -> int:
         run.files.write("launched", "\n")
@@ -668,8 +662,7 @@ def test_build_end_reason_survives_rescue(
 
     assert host_execution.execute(run, "example") == 6
     assert "fault publication: nothing to publish" in run.files.path("log").read_text()
-    row = end_row(run)
-    assert (row["exit_code"], row["end_reason"]) == (6, reason)
+    assert (end_row(run)["exit_code"], end_row(run)["end_reason"]) == (6, reason)
 
 
 def test_other_harness_failure_records_last_log_line_as_end_reason(
@@ -784,9 +777,8 @@ def test_split_handoff(
         active_run.append(run_obj)
         return orig_exec(run_obj, text, **kw)  # type: ignore[arg-type]
 
-    mocker.patch.object(
-        runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write
-    )
+    mp = mocker.patch.object
+    mp(runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write)
     mocker.patch.object(host_execution, "execute", autospec=True, side_effect=_capture)
     rc, run, inv = _run_split(tmp_path, mocker)
     assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)

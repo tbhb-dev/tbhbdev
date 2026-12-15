@@ -505,11 +505,8 @@ def test_run_builds_required_shims_before_harness(
     monkeypatch.setattr(shutil, "which", which)
     deadline = run.deadline
     ticks = iter([100, 130])
-    monkeypatch.setattr(
-        host_execution,
-        "time",
-        SimpleNamespace(monotonic=lambda: next(ticks), time=time.time),
-    )
+    ns = SimpleNamespace(monotonic=lambda: next(ticks), time=time.time)
+    monkeypatch.setattr(host_execution, "time", ns)
 
     def build(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
         assert runtime.phases == ["check", "workspace", "shims"]
