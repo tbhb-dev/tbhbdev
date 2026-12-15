@@ -1,2 +1,2 @@
-Work status: Finished
-Reason: The reproduction is ready.
+Moved Work status to `Finished`.
+The reproduction is ready.
