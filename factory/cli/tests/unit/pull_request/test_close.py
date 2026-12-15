@@ -801,11 +801,10 @@ class EdgeClient(NativeStatusClient):
             message = "GitHub GraphQL write failed"
             raise RuntimeError(message)
         if "duplicateOf {" in query:
-            iid = cast("str", variables["id"])
-            canon = self.canonical.get(iid)
-            node_state = "CLOSED" if iid in self.closed else "OPEN"
-            dup = {"id": canon} if canon else None
-            return {"data": {"node": {"state": node_state, "duplicateOf": dup}}}
+            c = self.canonical.get(iid := cast("str", variables["id"]))
+            st = "CLOSED" if iid in self.closed else "OPEN"
+            dup = {"id": c} if c else None
+            return {"data": {"node": {"state": st, "duplicateOf": dup}}}
         sent = cast("dict[str, str]", variables["input"])
         record: Json = dict(sent)
         if "closeIssue(" in query:
@@ -831,21 +830,22 @@ class EdgeClient(NativeStatusClient):
         return {"data": {"reopenIssue": {"issue": {"state": "OPEN"}}}}
 
 
-_ISSUES = "/repos/example/demo/issues"
-
-
 @pytest.mark.parametrize(
     ("kind", "directions", "write"),
     [
         (
             edges.Kind.PARENT,
             ("parent", "sub_issue"),
-            ("POST", f"{_ISSUES}/2/sub_issues", {"sub_issue_id": 1001}),
+            ("POST", "/repos/example/demo/issues/2/sub_issues", {"sub_issue_id": 1001}),
         ),
         (
             edges.Kind.BLOCKER,
             ("blocked_by", "blocks"),
-            ("POST", f"{_ISSUES}/1/dependencies/blocked_by", {"issue_id": 1002}),
+            (
+                "POST",
+                "/repos/example/demo/issues/1/dependencies/blocked_by",
+                {"issue_id": 1002},
+            ),
         ),
     ],
 )
@@ -854,17 +854,23 @@ def test_v2_set_edge_returns_both_endpoints_and_directions(
 ) -> None:
     api = EdgeClient()
     edge = edges.set_edge(api, kind, CHILD, OTHER)
-    assert (edge, api.writes) == (edges.Edge(kind, CHILD, OTHER, *directions), [write])
+    assert edge == edges.Edge(kind, CHILD, OTHER, *directions)
+    assert api.writes == [write]
 
 
 @pytest.mark.parametrize(
     ("kind", "method", "path", "payload"),
     [
-        (edges.Kind.PARENT, "DELETE", f"{_ISSUES}/2/sub_issue", {"sub_issue_id": 1001}),
+        (
+            edges.Kind.PARENT,
+            "DELETE",
+            "/repos/example/demo/issues/2/sub_issue",
+            {"sub_issue_id": 1001},
+        ),
         (
             edges.Kind.BLOCKER,
             "DELETE",
-            f"{_ISSUES}/1/dependencies/blocked_by/1002",
+            "/repos/example/demo/issues/1/dependencies/blocked_by/1002",
             None,
         ),
     ],
@@ -926,7 +932,8 @@ def test_remove_duplicate_of_another_canonical_raises_and_changes_nothing() -> N
     api.closed.add(node(1))
     with pytest.raises(RuntimeError, match="GraphQL write failed"):
         edges.remove_edge(api, edges.Kind.DUPLICATE, CHILD, OTHER)
-    assert (api.canonical, api.closed) == ({node(1): node(3)}, {node(1)})
+    assert api.canonical == {node(1): node(3)}
+    assert api.closed == {node(1)}
 
 
 @pytest.mark.parametrize("write", [edges.set_edge, edges.remove_edge])
@@ -937,7 +944,8 @@ def test_a_failed_duplicate_write_propagates(
     api.fail = True
     with pytest.raises(RuntimeError, match="GraphQL write failed"):
         write(api, edges.Kind.DUPLICATE, CHILD, OTHER)
-    assert (api.canonical, api.writes) == ({}, [])
+    assert api.canonical == {}
+    assert api.writes == []
 
 
 def test_a_failed_check_writes_nothing() -> None:
@@ -964,16 +972,14 @@ def test_a_closed_issue_blocker_is_satisfied_and_an_open_one_is_not() -> None:
 def test_dependency_flags_write_the_same_edge(
     monkeypatch: pytest.MonkeyPatch, remove: bool
 ) -> None:
-    blocked, blocker = (f"{_ISSUES}/{n}" for n in (7, 9))
+    blocked, blocker = (f"/repos/example/demo/issues/{n}" for n in (7, 9))
     answers: dict[str, object] = {
         blocked: {"id": 107, "url": blocked},
         blocker: {"id": 109, "url": blocker},
         f"{blocker}/dependencies/blocked_by?per_page=100": list[object](),
     }
-    verb, path = (
-        ("unblock" if remove else "block"),
-        f"{blocked}/dependencies/blocked_by",
-    )
+    verb = "unblock" if remove else "block"
+    path = f"{blocked}/dependencies/blocked_by"
     expected = (
         ("DELETE", f"{path}/109") if remove else ("POST", path, {"issue_id": 109})
     )

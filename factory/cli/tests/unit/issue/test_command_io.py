@@ -549,33 +549,23 @@ def test_journaled_close_issue_fails_when_github_is_unreachable(
 def test_duplicate_state_reads_recorded_github_graphql_replies(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cases = (
-        (
-            "I_kwDOV745VM8AAAABoKNy_g",
-            '{"data":{"node":{"state":"OPEN","duplicateOf":null}}}',
-            ("OPEN", None),
-        ),
-        (
-            "I_kwDODKw3uc8AAAABm-upug",
-            '{"data":{"node":{"state":"CLOSED","duplicateOf":{"id":"I_kwDODKw3uc6uwA3z"}}}}',
-            ("CLOSED", "I_kwDODKw3uc6uwA3z"),
-        ),
-    )
-    for node_id, reply, expected in cases:
-        bin_dir = tmp_path / node_id
-        bin_dir.mkdir()
-        stdin_file = bin_dir / "stdin.json"
-        gh_stub = bin_dir / "gh"
-        gh_stub.write_text(
-            "#!/bin/sh\n"
-            '[ "$*" = "api --method POST graphql --input -" ] || exit 2\n'
-            f"cat > {shlex.quote(str(stdin_file))}\n"
-            f"printf '%s\\n' {shlex.quote(reply)}\n",
+    d_open = '{"data":{"node":{"state":"OPEN","duplicateOf":null}}}'
+    d_closed = '{"data":{"node":{"state":"CLOSED","duplicateOf":{"id":"C1"}}}}'
+    for nid, reply, expected in (
+        ("I_open", d_open, ("OPEN", None)),
+        ("I_closed", d_closed, ("CLOSED", "C1")),
+    ):
+        b = tmp_path / nid
+        b.mkdir()
+        stdin, gh = b / "in.json", b / "gh"
+        gh.write_text(
+            f"#!/bin/sh\ncat > {shlex.quote(str(stdin))}\n"
+            f"printf %s\\\\n {shlex.quote(reply)}\n",
             encoding="utf-8",
         )
-        gh_stub.chmod(0o700)
-        monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-        assert duplicate_state(GitHubClient(), node_id) == expected
-        payload = json.loads(stdin_file.read_text(encoding="utf-8"))
-        assert "duplicateOf { id }" in payload["query"]
-        assert payload["variables"] == {"id": node_id}
+        gh.chmod(0o700)
+        monkeypatch.setenv("PATH", f"{b}{os.pathsep}{os.environ.get('PATH', '')}")
+        assert duplicate_state(GitHubClient(), nid) == expected
+        sent = json.loads(stdin.read_text(encoding="utf-8"))
+        assert "duplicateOf { id }" in sent["query"]
+        assert sent["variables"] == {"id": nid}

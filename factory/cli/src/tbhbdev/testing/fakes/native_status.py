@@ -5,10 +5,7 @@ from typing import cast
 
 lazy from tbhbdev.support.json import Json
 
-_STATUSES = (
-    ("PS_Backlog", "Backlog"),
-    ("PS_Done", "Done"),
-)
+_STATUSES = (("PS_Backlog", "Backlog"), ("PS_Done", "Done"))
 _STATUS_BY_ID = dict(_STATUSES)
 
 
