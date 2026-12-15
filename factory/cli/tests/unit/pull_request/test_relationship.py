@@ -164,9 +164,7 @@ def test_multi_blocker_failure_reports_the_batch_request_id(
 
 @pytest.mark.parametrize("flags", [[], ["--remove"]])
 def test_duplicate_relationship_reports_request_id_on_failure(
-    flags: list[str],
-    github: Callable[..., None],
-    capsys: pytest.CaptureFixture[str],
+    flags: list[str], github: Callable[..., None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     github((f"GET {ISSUE}", DOWN))
     assert run([*DUP_UNLINK[:2], *DUP_UNLINK[3:], *flags]) == 1
