@@ -243,3 +243,10 @@ def test_start_terminates_unterminated_valid_final_line(tmp_path: Path) -> None:
     builds.write_text(first.to_json(), encoding="utf-8")
     assert _run_start(builds, "k#2", "r2", "agent/b2") == 0
     assert [b.run for b in ledger.read_builds(builds)] == ["r1", "r2"]
+
+
+def test_start_appends_to_empty_builds_file(tmp_path: Path) -> None:
+    builds = tmp_path / "builds.jsonl"
+    builds.write_text("", encoding="utf-8")
+    assert _run_start(builds, "k#1", "r1", "agent/b1") == 0
+    assert [b.run for b in ledger.read_builds(builds)] == ["r1"]
