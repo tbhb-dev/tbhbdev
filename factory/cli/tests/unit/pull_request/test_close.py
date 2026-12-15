@@ -6,7 +6,7 @@
 import json
 import subprocess
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 from unittest.mock import Mock
 
 import pytest
@@ -795,6 +795,7 @@ class EdgeClient(NativeStatusClient):
             issue |= {"state": "closed", "pull_request": {}}
         return issue
 
+    @override
     def other_graphql(self, query: str, variables: Json) -> Json:
         if self.fail:
             message = "GitHub GraphQL write failed"
