@@ -463,10 +463,6 @@ def test_remove_duplicate_restores_done_issue_to_backlog(
 def test_remove_duplicate_guards_done_and_operator_closed_retries(
     link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    nondup = _DupFake(state="OPEN", canonical="", status="Done")
-    link_api.graphql.side_effect = nondup.graphql
-    res = cli.main([*_DUP_REMOVE, "--request-id", "nondup-1"])
-    assert (res, nondup.status) == (1, "Done")
     api = _DupFake(status="Done", fail_status=True)
     link_api.graphql.side_effect = api.graphql
     argv = [*_DUP_REMOVE, "--request-id", "opclose-1"]
@@ -484,6 +480,10 @@ def test_remove_duplicate_guards_done_and_operator_closed_retries(
         [],
         "completed",
     )
+    nondup = _DupFake(state="OPEN", canonical="", status="Done")
+    link_api.graphql.side_effect = nondup.graphql
+    res = cli.main([*_DUP_REMOVE, "--request-id", "nondup-1"])
+    assert (res, nondup.status) == (1, "Done")
 
 
 def test_issue_unblock_accepts_githubs_empty_delete_response(

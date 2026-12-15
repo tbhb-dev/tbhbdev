@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from datetime import date
 from typing import cast, override
 lazy from collections.abc import Callable
@@ -408,15 +408,16 @@ def record(status: str = "active", by: str = "tbhb", **extra: object) -> Json:
     return {"state": "open", "body": render_issue_body("# Ruling", values | extra)}
 
 
-@dataclass
 class DecisionClient(NativeStatusClient):
-    issues: dict[str, Json] = field(default_factory=dict)
-    visibility: dict[str, str] = field(
-        default_factory=lambda: {"demo": "private", "other": "private"}
-    )
-    comments: list[Json] = field(default_factory=list)
-    writes: list[tuple[str, str]] = field(default_factory=list)
-    fail_on: int | None = None
+    def __init__(
+        self, issues: dict[str, Json], visibility: dict[str, str] | None = None
+    ) -> None:
+        super().__init__()
+        self.issues = issues
+        self.visibility = visibility or {"demo": "private", "other": "private"}
+        self.comments: list[Json] = []
+        self.writes: list[tuple[str, str]] = []
+        self.fail_on: int | None = None
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         repo = path.split("/")[3]
