@@ -1,4 +1,4 @@
-Work status: In progress
-Reason: The reproduction is ready.
+Moved Work status to `In progress`.
+The reproduction is ready.
 
 <!-- tbhbdev-note:5108234bf8bc4684aa10ef146f0e507c -->
