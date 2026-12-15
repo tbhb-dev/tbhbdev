@@ -30,7 +30,10 @@ def test_close_issue_accepts_hash_number_with_repo(
 ) -> None:
     seen: list[object] = []
 
-    def fake_view(kind: str, number: int, repo: str | None = None) -> dict[str, str]:
+    def fake_view(
+        kind: str, number: int, repo: str | None = None, *, resume: bool = False
+    ) -> dict[str, str]:
+        assert resume is True
         seen.append((kind, number, repo))
         return {"state": "OPEN", "url": "https://github.com/octo/demo/issues/3"}
 
@@ -44,6 +47,7 @@ def test_close_issue_accepts_hash_number_with_repo(
     mocker.patch.object(close, "view", autospec=True, side_effect=fake_view)
     mocker.patch.object(close, "close_comment", autospec=True, return_value="Closed.\n")
     mocker.patch.object(close, "run_close", autospec=True, side_effect=fake_run)
+    mocker.patch.object(close, "set_done", autospec=True)
     argv = ["issue", "close", "#3", "--repo", "octo/demo", "--reason", "completed"]
     assert close.main(argv, env={}) == 0
     assert seen == [
