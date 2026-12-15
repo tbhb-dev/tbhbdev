@@ -22,10 +22,12 @@ cli_py_test(
     name = "test_command",
     srcs = ["test_command.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/support:json",
+        "@cli_pip//pytest",
+    ],
     deps = [
         "//factory/cli/src/tbhbdev/cutover:command",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
