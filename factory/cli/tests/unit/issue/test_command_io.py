@@ -6,7 +6,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content import org_fields
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue.journal import IssueJournal
+from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.support.gh_command import GHCommandError
 
 if TYPE_CHECKING:
@@ -307,3 +310,58 @@ def test_transition_names_the_error_when_github_is_unreachable_and_writes_nothin
     assert [call.args[0] for call in api.rest.call_args_list] == ["GET"]
     api.graphql.assert_not_called()
     assert IssueJournal().receipt("req") is None
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_transitions_and_closure_sync_project_status(
+    mocker: MockerFixture,
+) -> None:
+    github = TransitionGitHub("Backlog", "")
+    ref = IssueRef("example", "demo", 2)
+    issue: dict[str, object] = {
+        "state": "open",
+        "node_id": "I1",
+        "visibility": "private",
+        "full_name": "example/demo",
+        "body": "## Outcome\n\nDone.\n\n## Verification\n\n- Passed\n",
+        "id": 3,
+    }
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    mocker.patch("tbhbdev.issue.command.GitHubClient", return_value=api)
+
+    def rest(
+        method: str, path: str, *_args: object
+    ) -> list[object] | dict[str, object]:
+        if "/comments?" in path:
+            return []
+        if method == "PATCH":
+            issue["state"] = "closed"
+            github.stored_status = "Done"
+        return issue
+
+    api.rest.side_effect = rest
+    api.graphql.side_effect = github.graphql
+    for idx, (status, vault_status) in enumerate(
+        [
+            ("Backlog", "Draft"),
+            ("Todo", "Ready"),
+            ("In progress", "In progress"),
+            ("In review", "In review"),
+        ]
+    ):
+        github.status = status
+        argv = [*TRANSITION[:-1], f"req-{idx}", "--status", status]
+        assert cli.main(argv) == 0
+        assert native_status.read_status(api, ref) == status
+        expected_vault = "Draft" if status == "Backlog" else vault_status
+        if status != "Backlog":
+            vault = org_fields.read_vault_status(ref, github.stored_status, client=api)
+            assert vault == expected_vault
+    close_argv = ["issue", "update", "example/demo#2", "--state", "closed"]
+    assert cli.main([*close_argv, "--request-id", "close-1"]) == 0
+    assert github.stored_status == "Done"
+    assert org_fields.read_vault_status(ref, github.stored_status, client=api) == (
+        "Closed"
+    )

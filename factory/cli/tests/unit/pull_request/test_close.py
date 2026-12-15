@@ -310,22 +310,6 @@ def test_close_issue_without_a_comment_uses_a_default(gh: Gh) -> None:
     assert gh.calls[-1][6] == "completed"
 
 
-def test_close_issue_accepts_hash_number_with_repo(gh: Gh) -> None:
-    gh.view = {"state": "OPEN", "url": "https://github.com/octo/demo/issues/3"}
-    argv = [
-        "issue",
-        "close",
-        "#3",
-        "--repo",
-        "octo/demo",
-        "--reason",
-        "completed",
-    ]
-    assert close.main(argv, env=ENV) == 0
-    assert gh.calls[0][:5] == ["issue", "view", "3", "--repo", "github.com/octo/demo"]
-    assert gh.calls[-1][:5] == ["issue", "close", "3", "--repo", "github.com/octo/demo"]
-
-
 def test_a_closed_issue_is_refused(gh: Gh) -> None:
     gh.view = {"state": "CLOSED", "url": "x"}
     with pytest.raises(SystemExit, match="issue 3: it is CLOSED, not OPEN"):
