@@ -70,10 +70,10 @@ func baseMux(ctx context.Context, cfg Config) (*http.ServeMux, *apiclient.Client
 		},
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /healthz", bodyless(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
-	})
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("GET /readyz", bodyless(func(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -84,7 +84,7 @@ func baseMux(ctx context.Context, cfg Config) (*http.ServeMux, *apiclient.Client
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-	})
+	}))
 	return mux, client
 }
 
