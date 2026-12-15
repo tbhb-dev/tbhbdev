@@ -786,6 +786,7 @@ def test_live_issue_target_has_network_and_scan_tools() -> None:
     ).read_text()
     target = build.split('name = "test_issue_creation_live"', 1)[1]
     assert 'tags = ["requires-network"]' in target
+    assert '"//:.gitleaks.toml"' in target
     assert "@tbhb_rules_gitleaks//:gitleaks" in target
     # Vale runs at its mise pin, which the resolver never takes from PATH.
     assert "@tbhb_rules_vale//:vale" not in target
@@ -817,6 +818,7 @@ def test_ci_live_issue_app_requests_the_cli_write_permissions() -> None:
     }
     assert permissions == {
         "permission-issues": "write",
+        "permission-issue-fields": "read",
         "permission-organization-projects": "write",
     }
 
