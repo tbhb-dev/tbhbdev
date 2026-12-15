@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_transitions_io",
+    srcs = ["test_transitions_io.py"],
+    data = [
+        "//:cli_check_inputs",
+        "@vale_ai_tells//file",
+        "@vale_ai_tells_experimental//file",
+        "@vale_google//file",
+        "@vale_proselint//file",
+        "@vale_write_good//file",
+    ],
+    env = {
+        "VALE_PACKAGE_ARCHIVES": " ".join([
+            "Google=$(rootpath @vale_google//file)",
+            "ai-tells=$(rootpath @vale_ai_tells//file)",
+            "ai-tells-experimental=$(rootpath @vale_ai_tells_experimental//file)",
+            "proselint=$(rootpath @vale_proselint//file)",
+            "write-good=$(rootpath @vale_write_good//file)",
+        ]),
+    },
+    imports = ["../../.."],
+    path_tools = ["@tbhb_rules_vale//:vale"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/content/issue:transitions",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:tools",
+        "//factory/cli/src/tbhbdev/support:vale",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)

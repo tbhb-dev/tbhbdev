@@ -1,7 +1,7 @@
 package content
 
 // Status moves carry a reason. Reopen comments may omit it.
-_workStatusLine: "Work status: (Backlog|Todo|In progress|In review)"
+_workStatusLine: #"Set work status to `(Backlog|Todo|In progress|In review)`\."#
 
 #Variant: #Draft & {
 	object:   "issue-comment"
@@ -12,8 +12,8 @@ _workStatusLine: "Work status: (Backlog|Todo|In progress|In review)"
 	blocks: close({
 		preamble: #DraftBlock & {
 			kind: "text"
-			source: =~("^" + _workStatusLine + #"\nReason: \S"#) |
-				=~(#"^Reopened issue\.\n"# + _workStatusLine + #"(\n|$)"#)
+			source: =~("^" + _workStatusLine + #"\n\n\S"#) |
+				=~(#"^Reopened issue\.\n"# + _workStatusLine + #"(\n\n\S|\n?$)"#)
 		}
 	})
 }

@@ -1,1 +1,1 @@
-Work status: In progress
+Set work status to `In progress`.

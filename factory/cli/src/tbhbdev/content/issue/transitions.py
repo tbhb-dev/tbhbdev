@@ -131,9 +131,15 @@ def _post_note(
     return num if isinstance(num, int) else 0
 
 
-def _format_note(lines: Sequence[str], actor: str) -> str:
-    body = "\n".join(line for line in lines if line)
-    return f"{body}\n\n{actor}" if actor else body
+def _format_note(status: str, reason: str | None, *, reopen: bool, actor: str) -> str:
+    status_line = f"Set work status to `{status}`."
+    header = f"Reopened issue.\n{status_line}" if reopen else status_line
+    parts = [header]
+    if reason:
+        parts.append(reason)
+    if actor:
+        parts.append(actor)
+    return "\n\n".join(parts)
 
 
 def _validate_transition(
@@ -238,16 +244,7 @@ def _transition(
 ) -> Json:
     status, reason, reopen = params
     api, check_text = ops
-    lines = (
-        (
-            "Reopened issue.",
-            f"Work status: {status}",
-            f"Reason: {reason}" if reason else "",
-        )
-        if reopen
-        else (f"Work status: {status}", f"Reason: {reason}")
-    )
-    note = _format_note(lines, opts.actor)
+    note = _format_note(status, reason, reopen=reopen, actor=opts.actor)
     steps: tuple[str, ...] = (
         ("reopen_issue", "set_work_status", "add_comment")
         if reopen
