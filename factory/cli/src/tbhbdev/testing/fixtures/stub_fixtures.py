@@ -18,8 +18,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev import secrets
 from tbhbdev.support import host_tools
 from tbhbdev.testing.files import read_jsonl
-
-type Json = dict[str, object]
+lazy from tbhbdev.support.json import Json
 
 STUBTOOL = Path(__file__).resolve().parent / "stubtool.py"
 STUB_TOOLS = (
@@ -98,8 +97,8 @@ def write_stub(launcher: Path, tool: str) -> None:
     """
     code = (
         "import sys\n"
-        f"sys.path.insert(0, {str(STUBTOOL.parent)!r})\n"
-        "import stubtool\n"
+        f"sys.path.insert(0, {str(STUBTOOL.parents[3])!r})\n"
+        "from tbhbdev.testing.fixtures import stubtool\n"
         f"stubtool.main({tool!r}, sys.argv[1:])\n"
     )
     launcher.write_text(

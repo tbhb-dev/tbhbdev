@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent import runfiles, settings
 from tbhbdev.agent.decisions import request
@@ -29,6 +28,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     run_request,
 )
 from tbhbdev.testing.builders.run_request import BUILD, CLAUDE
+from tbhbdev.testing.fixtures.run_host_fixtures import HOST_FIXTURES
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]

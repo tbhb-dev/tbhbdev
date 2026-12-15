@@ -19,14 +19,6 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    HostRuntime,
-    bazel_run,
-    make_base,
-    preparation,
-)
 
 from tbhbdev import secrets
 from tbhbdev.agent import (
@@ -59,6 +51,14 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
 )
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures.run_host_fixtures import (
+    HOST_FIXTURES,
+    Child,
+    HostRuntime,
+    bazel_run,
+    make_base,
+    preparation,
+)
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:

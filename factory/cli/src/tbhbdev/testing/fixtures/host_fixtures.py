@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 
 import pytest
-from run_host_fixtures import harness_without_push
 
 from tbhbdev import secrets
 from tbhbdev.agent import (
@@ -21,6 +20,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     isolate_host_git,
 )
 from tbhbdev.testing.builders.credential_values import VALUES
+from tbhbdev.testing.fixtures.run_host_fixtures import harness_without_push
 
 
 @pytest.fixture(params=["regular", "symlinked"])
