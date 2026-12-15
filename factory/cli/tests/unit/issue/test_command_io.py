@@ -329,7 +329,9 @@ def test_transitions_and_closure_sync_project_status(
     api = mocker.patch(
         "tbhbdev.content.issues.GitHubClient", autospec=True
     ).return_value
-    mocker.patch("tbhbdev.issue.command.GitHubClient", return_value=api)
+    cmd_api = mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True
+    ).return_value
 
     def rest(
         method: str, path: str, *_args: object
@@ -343,6 +345,8 @@ def test_transitions_and_closure_sync_project_status(
 
     api.rest.side_effect = rest
     api.graphql.side_effect = github.graphql
+    cmd_api.rest.side_effect = rest
+    cmd_api.graphql.side_effect = github.graphql
     for idx, (status, vault_status) in enumerate(
         [
             ("Backlog", "Draft"),
