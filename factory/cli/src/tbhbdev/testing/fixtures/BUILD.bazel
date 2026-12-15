@@ -124,12 +124,4 @@ cli_py_library(
     srcs = ["stubtool.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [":stubtool_host"],
-)
-
-cli_py_library(
-    name = "stubtool_host",
-    srcs = ["stubtool_host.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
 )

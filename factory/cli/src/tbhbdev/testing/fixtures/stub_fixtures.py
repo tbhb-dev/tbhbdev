@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Stub executables and a temporary account for tests that use host tools."""
+"""Stub executables for tests that isolate host tools on PATH."""
 
-import json
-import os
 import shlex
-import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,61 +18,20 @@ from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.support.json import Json
 
 STUBTOOL = Path(__file__).resolve().parent / "stubtool.py"
+# `gh` has no emulation handler; it is installed so guard tests verify nothing runs it.
 STUB_TOOLS = (
-    "chmod",
-    "dscl",
-    "getent",
-    "getfacl",
     "gh",
-    "git",
-    "groupadd",
     "id",
-    "install",
-    "ls",
-    "mise",
-    "op",
     "security",
-    "setfacl",
-    "ssh",
-    "sudo",
-    "swift",
-    "tailscale",
-    "useradd",
-    "usermod",
-)
-# The system tools the host scripts, the stubs and the exec tests run, linked
-# beside the stubs so PATH holds nothing else, and no real tailscale, op or
-# ssh can run. The chmod stub runs the real chmod for a plain mode change.
-SYSTEM_TOOLS = (
-    "cat",
-    "cmp",
-    "echo",
-    "find",
-    "mkdir",
-    "mktemp",
-    "mv",
-    "rm",
-    "sh",
-    "stat",
-    "true",
 )
 
 
 @dataclass
 class Stubs:
-    """The stub executables' directory, scenario state and call log."""
+    """The stub executables' directory and call log."""
 
     dir: Path
     bin: Path
-
-    def state(self) -> Json:
-        path = self.dir / "state.json"
-        return cast("Json", json.loads(path.read_text())) if path.exists() else {}
-
-    def set(self, **values: object) -> None:
-        state = self.state()
-        state.update(values)
-        (self.dir / "state.json").write_text(json.dumps(state))
 
     def calls(self, tool: str | None = None) -> list[Json]:
         entries = read_jsonl(self.dir / "calls.jsonl")
@@ -83,9 +39,6 @@ class Stubs:
 
     def argvs(self, tool: str) -> list[list[str]]:
         return [cast("list[str]", e["argv"]) for e in self.calls(tool)]
-
-    def home(self, host: str = "local") -> Path:
-        return self.dir / "homes" / host / "agent"
 
 
 def write_stub(launcher: Path, tool: str) -> None:
@@ -118,10 +71,6 @@ def stubs(
     bin_dir.mkdir(parents=True)
     for tool in STUB_TOOLS:
         write_stub(bin_dir / tool, tool)
-    for tool in SYSTEM_TOOLS:
-        found = shutil.which(tool, path=f"/usr/bin{os.pathsep}/bin")
-        assert found is not None, tool
-        (bin_dir / tool).symlink_to(found)
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("PATH", str(bin_dir))
