@@ -118,6 +118,34 @@ def _apply_duplicate(
     )
 
 
+def _journaled_duplicate(
+    api: Client,
+    ledger: issue_journal.IssueJournal,
+    receipt: issue_journal.IssueReceipt,
+    issue_id: str,
+    *,
+    remove: bool,
+) -> None:
+    duplicate_id = cast("str", receipt.data["duplicate_id"])
+    canonical_id = cast("str", receipt.data["canonical_id"])
+    if not remove:
+        _apply_duplicate(api, duplicate_id, canonical_id, remove=False)
+        ledger.advance(receipt, "link_duplicate", issue_id)
+        return
+    if "unlink_duplicate" in receipt.pending_steps:
+        dup_state = _unmark_duplicate(api, duplicate_id, canonical_id)
+        receipt = ledger.advance(
+            receipt,
+            "unlink_duplicate",
+            issue_id,
+            data={"duplicate_state": dup_state},
+        )
+    if "reopen_duplicate" in receipt.pending_steps:
+        if receipt.data.get("duplicate_state") == "CLOSED":
+            _reopen_duplicate(api, duplicate_id)
+        ledger.advance(receipt, "reopen_duplicate", issue_id)
+
+
 def write_duplicate(
     api: Client,
     issue: IssueRef,
@@ -158,24 +186,9 @@ def write_duplicate(
                     receipt = ledger.advance(
                         receipt, steps[0], issue.issue_id, data=resolved
                     )
-                duplicate_id = cast("str", receipt.data["duplicate_id"])
-                canonical_id = cast("str", receipt.data["canonical_id"])
-                if not remove:
-                    _apply_duplicate(api, duplicate_id, canonical_id, remove=False)
-                    ledger.advance(receipt, operation, issue.issue_id)
-                else:
-                    if operation in receipt.pending_steps:
-                        dup_state = _unmark_duplicate(api, duplicate_id, canonical_id)
-                        receipt = ledger.advance(
-                            receipt,
-                            operation,
-                            issue.issue_id,
-                            data={"duplicate_state": dup_state},
-                        )
-                    if "reopen_duplicate" in receipt.pending_steps:
-                        if receipt.data.get("duplicate_state") == "CLOSED":
-                            _reopen_duplicate(api, duplicate_id)
-                        ledger.advance(receipt, "reopen_duplicate", issue.issue_id)
+                _journaled_duplicate(
+                    api, ledger, receipt, issue.issue_id, remove=remove
+                )
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 
