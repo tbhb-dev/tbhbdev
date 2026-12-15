@@ -156,11 +156,13 @@ def test_multi_blocker_failure_reports_the_batch_request_id(
 
 
 @pytest.mark.parametrize("flags", [[], ["--remove"]])
-def test_duplicate_relationship_still_refuses_a_request_id(
+def test_duplicate_relationship_reports_request_id_on_failure(
     flags: list[str],
+    github: Callable[..., None],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    github((f"GET {ISSUE}", DOWN))
     assert (
         run(["link", "example/demo#7", "--duplicate-of", "example/demo#9", *flags]) == 1
     )
-    assert "duplicate links do not yet support --request-id" in capsys.readouterr().err
+    assert capsys.readouterr().err.endswith("request ID retry\n")

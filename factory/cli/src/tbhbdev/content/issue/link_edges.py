@@ -78,6 +78,42 @@ def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None
         api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
 
 
+def _validate_duplicate(
+    api: Client, issue: IssueRef, target: IssueRef, *, remove: bool
+) -> dict[str, str]:
+    duplicate, canonical = issue_link_checks.read_endpoints(api, (issue, target))
+    if duplicate["id"] == canonical["id"]:
+        message = f"{issue.issue_id} cannot be its own duplicate"
+        raise Refused(message)
+    if not remove and issue_link_checks.exposes_private_target(api, issue, target):
+        message = (
+            f"a public issue cannot name a private duplicate target: {target.issue_id}"
+        )
+        raise Refused(message)
+    return {
+        "duplicate_id": cast("str", duplicate["node_id"]),
+        "canonical_id": cast("str", canonical["node_id"]),
+    }
+
+
+def _apply_duplicate(
+    api: Client, duplicate_id: str, canonical_id: str, *, remove: bool
+) -> None:
+    if remove:
+        _unmark_duplicate(api, duplicate_id, canonical_id)
+        return
+    api.graphql(
+        _CLOSE,
+        {
+            "input": {
+                "issueId": duplicate_id,
+                "stateReason": "DUPLICATE",
+                "duplicateIssueId": canonical_id,
+            }
+        },
+    )
+
+
 def write_duplicate(
     api: Client,
     issue: IssueRef,
@@ -92,55 +128,35 @@ def write_duplicate(
     resolved: dict[str, str] = {}
 
     def validate(pending: Sequence[str]) -> None:
-        if steps[0] not in pending:
-            return
-        duplicate, canonical = issue_link_checks.read_endpoints(api, (issue, target))
-        if duplicate["id"] == canonical["id"]:
-            message = f"{issue.issue_id} cannot be its own duplicate"
-            raise Refused(message)
-        if not remove and issue_link_checks.exposes_private_target(api, issue, target):
-            message = (
-                "a public issue cannot name a private duplicate target: "
-                f"{target.issue_id}"
-            )
-            raise Refused(message)
-        resolved["duplicate_id"] = cast("str", duplicate["node_id"])
-        resolved["canonical_id"] = cast("str", canonical["node_id"])
+        if steps[0] in pending:
+            resolved.update(_validate_duplicate(api, issue, target, remove=remove))
 
     if dry_run:
         validate(steps)
         return Edge.between(Kind.DUPLICATE, issue, target)
 
+    inputs = {"endpoint": target.issue_id}
     with issue_journal.write_request(
-        (issue, target),
-        operation,
-        {"endpoint": target.issue_id},
-        steps,
-        validate,
+        (issue, target), operation, inputs, steps, validate
     ) as state:
-        ledger, receipt = state or (None, None)
-        if receipt is not None and not receipt.pending_steps:
-            return Edge.between(Kind.DUPLICATE, issue, target)
-        if ledger is not None and receipt is not None and resolved:
-            receipt = ledger.advance(receipt, steps[0], issue.issue_id, data=resolved)
-        ids = receipt.data if receipt is not None else resolved
-        duplicate_id = cast("str", ids["duplicate_id"])
-        canonical_id = cast("str", ids["canonical_id"])
-        if remove:
-            _unmark_duplicate(api, duplicate_id, canonical_id)
-        else:
-            api.graphql(
-                _CLOSE,
-                {
-                    "input": {
-                        "issueId": duplicate_id,
-                        "stateReason": "DUPLICATE",
-                        "duplicateIssueId": canonical_id,
-                    }
-                },
+        if state is None:
+            _apply_duplicate(
+                api, resolved["duplicate_id"], resolved["canonical_id"], remove=remove
             )
-        if ledger is not None and receipt is not None:
-            ledger.advance(receipt, operation, issue.issue_id)
+        else:
+            ledger, receipt = state
+            if receipt.pending_steps:
+                if resolved:
+                    receipt = ledger.advance(
+                        receipt, steps[0], issue.issue_id, data=resolved
+                    )
+                _apply_duplicate(
+                    api,
+                    cast("str", receipt.data["duplicate_id"]),
+                    cast("str", receipt.data["canonical_id"]),
+                    remove=remove,
+                )
+                ledger.advance(receipt, operation, issue.issue_id)
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

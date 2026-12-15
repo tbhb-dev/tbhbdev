@@ -179,6 +179,21 @@ def _run_read(args: argparse.Namespace) -> str:
     )
 
 
+def _validate_patch(
+    api: GitHubClient,
+    ref: client.IssueRef,
+    args: argparse.Namespace,
+    current: JSON,
+) -> dict[str, str]:
+    _check_version(args, current.get("version"))
+    payload = _fields(args, current.get("state"))
+    if args.verb != "reopen":
+        issue_title.scan(api, ref, payload.get("title"))
+        if payload.get("state") == "closed":
+            content.close_issue(ref, "completed", client=api, dry_run=True)
+    return payload
+
+
 def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
     verb = cast("str", args.verb)
     is_reopen = verb == "reopen"
@@ -195,12 +210,7 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
     def validate(_pending: object) -> None:
         current.update(api.rest("GET", ref.path))
         if ledger.receipt(args.request_id) is None:
-            _check_version(args, current.get("version"))
-            payload.update(_fields(args, current.get("state")))
-            if not is_reopen:
-                issue_title.scan(api, ref, payload.get("title"))
-                if payload.get("state") == "closed":
-                    content.close_issue(ref, "completed", client=api, dry_run=True)
+            payload.update(_validate_patch(api, ref, args, current))
 
     with (
         ledger.request(args.request_id),
@@ -211,7 +221,7 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
             desired = payload or _fields(args, None)
             if any(current.get(key) != value for key, value in desired.items()):
                 current = api.rest("PATCH", ref.path, dict(desired))
-                client.audit(ref, args.verb, "pass")
+                client.audit(ref, verb, "pass")
             receipt = ledger.advance(receipt, step, ref.issue_id)
         else:
             current = api.rest("GET", ref.path)
