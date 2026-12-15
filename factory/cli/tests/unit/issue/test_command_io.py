@@ -10,6 +10,7 @@ import pytest
 from tbhbdev import cli
 from tbhbdev.content.issue.close_status import set_closed_done
 from tbhbdev.content.issue.journal import IssueJournal
+from tbhbdev.content.issue.link_edges import duplicate_state
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
 from tbhbdev.content.issues import close_issue
 from tbhbdev.support.gh_command import GHCommandError
@@ -543,3 +544,38 @@ def test_journaled_close_issue_fails_when_github_is_unreachable(
     assert gh_log.read_text(encoding="utf-8").splitlines() == [
         "api --method POST graphql --input -"
     ]
+
+
+def test_duplicate_state_reads_recorded_github_graphql_replies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cases = (
+        (
+            "I_kwDOV745VM8AAAABoKNy_g",
+            '{"data":{"node":{"state":"OPEN","duplicateOf":null}}}',
+            ("OPEN", None),
+        ),
+        (
+            "I_kwDODKw3uc8AAAABm-upug",
+            '{"data":{"node":{"state":"CLOSED","duplicateOf":{"id":"I_kwDODKw3uc6uwA3z"}}}}',
+            ("CLOSED", "I_kwDODKw3uc6uwA3z"),
+        ),
+    )
+    for node_id, reply, expected in cases:
+        bin_dir = tmp_path / node_id
+        bin_dir.mkdir()
+        stdin_file = bin_dir / "stdin.json"
+        gh_stub = bin_dir / "gh"
+        gh_stub.write_text(
+            "#!/bin/sh\n"
+            '[ "$*" = "api --method POST graphql --input -" ] || exit 2\n'
+            f"cat > {shlex.quote(str(stdin_file))}\n"
+            f"printf '%s\\n' {shlex.quote(reply)}\n",
+            encoding="utf-8",
+        )
+        gh_stub.chmod(0o700)
+        monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+        assert duplicate_state(GitHubClient(), node_id) == expected
+        payload = json.loads(stdin_file.read_text(encoding="utf-8"))
+        assert "duplicateOf { id }" in payload["query"]
+        assert payload["variables"] == {"id": node_id}

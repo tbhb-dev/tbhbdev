@@ -1,14 +1,21 @@
 """Responses for the native issue status reads that a close makes."""
 
 from dataclasses import dataclass, field
+from typing import cast
 
 lazy from tbhbdev.support.json import Json
+
+_STATUSES = (
+    ("PS_Backlog", "Backlog"),
+    ("PS_Done", "Done"),
+)
+_STATUS_BY_ID = dict(_STATUSES)
 
 
 def status_reply(query: str, status: str) -> Json | None:
     """Answer the status, project Status, and planning status reads, else None."""
     if "planningStatuses(" in query:
-        nodes = {"nodes": [{"id": "PS_Done", "name": "Done"}]}
+        nodes = {"nodes": [{"id": sid, "name": name} for sid, name in _STATUSES]}
         return {"data": {"organization": {"planningStatuses": nodes}}}
     if "projectItems(" in query:
         item = {"project": {"title": "Work"}, "fieldValueByName": {"name": status}}
@@ -36,6 +43,6 @@ class NativeStatusClient:
             return reply
         if "setIssueStatus(" not in query:
             return self.other_graphql(query, variables)
-        self.status = "Done"
+        self.status = _STATUS_BY_ID[cast("str", variables["status"])]
         self.status_writes.append(variables)
         return {}

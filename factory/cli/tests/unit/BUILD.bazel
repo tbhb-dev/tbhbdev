@@ -327,6 +327,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content/issue:link_checks",
         "//factory/cli/src/tbhbdev/pull_request:relationship",
         "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/testing/fakes:native_status",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

@@ -1,6 +1,6 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from datetime import date
-from typing import cast
+from typing import cast, override
 lazy from collections.abc import Callable
 
 import pytest
@@ -18,7 +18,10 @@ from tbhbdev.content.decision_record import (
     serialize_records,
     write_decision_record,
 )
+from tbhbdev.content.issue import close_status
+from tbhbdev.content.issue.journal import IssueJournal, request_digest
 from tbhbdev.content.model import render_issue_body
+from tbhbdev.testing.fakes.native_status import NativeStatusClient, status_reply
 lazy from tbhbdev.support.json import Json
 
 RECORD = """\
@@ -405,15 +408,18 @@ def record(status: str = "active", by: str = "tbhb", **extra: object) -> Json:
     return {"state": "open", "body": render_issue_body("# Ruling", values | extra)}
 
 
-@dataclass
-class DecisionClient:
-    issues: dict[str, Json]
-    visibility: dict[str, str] = field(
-        default_factory=lambda: {"demo": "private", "other": "private"}
-    )
-    comments: list[Json] = field(default_factory=list)
-    writes: list[tuple[str, str]] = field(default_factory=list)
-    fail_on: int | None = None
+class DecisionClient(NativeStatusClient):
+    def __init__(
+        self,
+        issues: dict[str, Json],
+        visibility: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__()
+        self.issues = issues
+        self.visibility = visibility or {"demo": "private", "other": "private"}
+        self.comments: list[Json] = []
+        self.writes: list[tuple[str, str]] = []
+        self.fail_on: int | None = None
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         repo = path.split("/")[3]
@@ -422,7 +428,7 @@ class DecisionClient:
         if method == "GET" and "/comments" in path:
             return cast("Json", cast("object", list(self.comments)))
         if method == "GET":
-            return self.issues[path]
+            return {"node_id": f"N:{path}", **self.issues[path]}
         self.writes.append((method, path))
         if method == "POST":
             self.comments.append({"id": len(self.comments) + 1, **(payload or {})})
@@ -433,7 +439,8 @@ class DecisionClient:
             raise OSError(msg)
         return self.comments[-1] if method == "POST" else {}
 
-    def graphql(self, query: str, variables: Json) -> Json:
+    @override
+    def other_graphql(self, query: str, variables: Json) -> Json:
         raise AssertionError(query, variables)
 
 
@@ -570,8 +577,12 @@ def test_decision_changes_write_with_the_requests_app(mocker: MockerFixture) -> 
     ) -> Json:
         return api.rest(method, path, payload)
 
+    def graphql(_self: object, query: str, variables: Json) -> Json:
+        return api.graphql(query, variables)
+
     configure = mocker.patch.object(cw.GitHubClient, "configure", autospec=True)
     mocker.patch.object(cw.GitHubClient, "rest", autospec=True, side_effect=rest)
+    mocker.patch.object(cw.GitHubClient, "graphql", autospec=True, side_effect=graphql)
     mocker.patch.object(cw.secret_scan, "scan", autospec=True)
     cw.change_decision(change(successor=ELSEWHERE))
     assert [(c.args[1], c.kwargs) for c in configure.call_args_list] == [
@@ -626,3 +637,94 @@ def test_an_ended_ruling_from_another_request_is_still_refused(
     with pytest.raises(cw.Refused, match="not an active"):
         cw.change_decision(change(verb), client=api)
     assert api.writes == []
+
+
+class _StatusDecisionClient(DecisionClient):
+    def __init__(
+        self, *, stale_native: bool = False, stale_project: bool = False
+    ) -> None:
+        super().__init__({DECIDED.path: record(), LATER.path: record()})
+        self.stale_native, self.stale_project = stale_native, stale_project
+        self.project_status = "In review"
+        self.read_backs: list[str] = []
+
+    @override
+    def graphql(self, query: str, variables: Json) -> Json:
+        if "projectItems(" in query:
+            self.read_backs.append("project")
+            if self.stale_project and len(self.read_backs) > 3:
+                self.project_status = "Done"
+            return cast("Json", status_reply(query, self.project_status))
+        if "issue(number" in query:
+            self.read_backs.append("native")
+        if (reply := status_reply(query, self.status)) is not None:
+            return reply
+        self.status_writes.append(variables)
+        if not self.stale_native or len(self.status_writes) > 1:
+            self.status = "Done"
+        if not self.stale_project or len(self.status_writes) > 1:
+            self.project_status = "Done"
+        return {}
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize("verb", ["supersede", "withdraw", "expire"])
+def test_closing_decision_writes_done_and_reads_back_both_statuses(verb: str) -> None:
+    github = _StatusDecisionClient()
+    cw.change_decision(change(verb), client=github)
+    assert github.issues[DECIDED.path]["state"] == "closed"
+    assert (github.status, github.project_status) == ("Done", "Done")
+    assert github.status_writes == [{"issue": f"N:{DECIDED.path}", "status": "PS_Done"}]
+    assert github.read_backs == ["native", "native", "project"]
+    stored = IssueJournal().receipt("req-1")
+    assert stored is not None
+    assert (stored.pending_steps, stored.completed_steps[-1]) == ((), close_status.STEP)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_amend_keeps_ruling_open_without_writing_done() -> None:
+    github = _StatusDecisionClient()
+    cw.change_decision(change("amend"), client=github)
+    assert github.issues[DECIDED.path]["state"] == "open"
+    assert (github.status_writes, github.read_backs) == ([], [])
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(
+    ("stale", "message", "legacy"),
+    [
+        ((True, False), "Work status", False),
+        ((False, True), "Work project Status", False),
+        ((False, True), "Work project Status", True),
+    ],
+)
+def test_stale_read_back_journals_set_work_status_for_retry(
+    stale: tuple[bool, bool], message: str, legacy: bool
+) -> None:
+    asked = change("withdraw")
+    journal = IssueJournal()
+    if legacy:
+        steps = ("link_ruling", "note", "finish_ruling")
+        inputs: Json = {"issue": DECIDED.issue_id, "input": {"change": repr(asked)}}
+        digest = request_digest("withdraw", inputs | {"origin": None})
+        with journal.request("req-1"):
+            rec = journal.reserve(digest, steps, DECIDED.issue_id)
+        for step in ("link_ruling", "note"):
+            rec = journal.advance(rec, step, DECIDED.issue_id)
+    github = _StatusDecisionClient(stale_native=stale[0], stale_project=stale[1])
+    with pytest.raises(RuntimeError, match="retry with request ID req-1") as caught:
+        cw.change_decision(asked, client=github)
+    assert message in str(caught.value)
+    pending = journal.receipt("req-1")
+    assert pending is not None
+    assert pending.pending_steps == (close_status.STEP,)
+    writes_before = len(github.writes)
+    cw.change_decision(asked, client=github)
+    stored = journal.receipt("req-1")
+    assert stored is not None
+    assert (stored.pending_steps, len(github.writes)) == ((), writes_before)
+    assert (github.status, github.project_status, len(github.status_writes)) == (
+        "Done",
+        "Done",
+        2 if stale[0] else 1,
+    )

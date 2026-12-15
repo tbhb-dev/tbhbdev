@@ -5,15 +5,20 @@ not an edge here and never gates work. A pull request prerequisite is
 satisfied only by a merge: closing the pull request unmerged does not count.
 """
 
+import hashlib
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev import userconfig
+from tbhbdev.content.issue import close_status, native_status
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tbhbdev.content.issue_client import Client, IssueRef
 
 
@@ -53,6 +58,9 @@ def _id(api: Client, ref: IssueRef) -> int:
 _CLOSE = """mutation($input: CloseIssueInput!) {
   closeIssue(input: $input) { issue { state } }
 }"""
+_DUPLICATE_STATE = """query($id: ID!) {
+  node(id: $id) { ... on Issue { state duplicateOf { id } } }
+}"""
 _UNMARK = """mutation($input: UnmarkIssueAsDuplicateInput!) {
   unmarkIssueAsDuplicate(input: $input) {
     duplicate { ... on Issue { state } }
@@ -61,18 +69,52 @@ _UNMARK = """mutation($input: UnmarkIssueAsDuplicateInput!) {
 _REOPEN = """mutation($input: ReopenIssueInput!) {
   reopenIssue(input: $input) { issue { state } }
 }"""
+_REOPEN_STATUS = "Backlog"
 
 
-def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> None:
-    sent: Json = {
-        "duplicateId": duplicate_id,
-        "canonicalId": canonical_id,
-    }
-    reply = api.graphql(_UNMARK, {"input": sent})
-    data = cast("Json", reply["data"])
-    result = cast("Json", data["unmarkIssueAsDuplicate"])
-    if cast("Json", result["duplicate"]).get("state") == "CLOSED":
+def duplicate_state(api: Client, duplicate_id: str) -> tuple[str | None, str | None]:
+    """Read an issue's state and duplicate target through GitHub GraphQL."""
+    reply = api.graphql(_DUPLICATE_STATE, {"id": duplicate_id})
+    data = reply.get("data")
+    node = data.get("node") if isinstance(data, dict) else None
+    issue = node if isinstance(node, dict) else {}
+    state, canonical = issue.get("state"), issue.get("duplicateOf")
+    canonical_id = canonical.get("id") if isinstance(canonical, dict) else None
+    return (
+        state if isinstance(state, str) else None,
+        canonical_id if isinstance(canonical_id, str) else None,
+    )
+
+
+def _unmark_marker(duplicate_id: str, canonical_id: str) -> Path:
+    key = hashlib.sha256(f"{duplicate_id}:{canonical_id}".encode()).hexdigest()
+    return userconfig.issue_journal_path() / f"unmark-{key}.pending"
+
+
+def _unmark_duplicate(
+    api: Client, issue: IssueRef, duplicate_id: str, canonical_id: str
+) -> None:
+    plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
+    state, current_canonical = duplicate_state(api, duplicate_id)
+    marker = _unmark_marker(duplicate_id, canonical_id)
+    pending = current_canonical is None and marker.is_file()
+    reopened = state == "CLOSED" and pending
+    if not reopened and (current_canonical is not None or state != "OPEN"):
+        if state == "CLOSED" and current_canonical == canonical_id:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.parent.chmod(0o700)
+            marker.touch(mode=0o600)
+        sent: Json = {"duplicateId": duplicate_id, "canonicalId": canonical_id}
+        reply = api.graphql(_UNMARK, {"input": sent})
+        result = cast("Json", cast("Json", reply["data"])["unmarkIssueAsDuplicate"])
+        reopened = cast("Json", result["duplicate"]).get("state") == "CLOSED"
+    if reopened:
         api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
+    if reopened or pending or plan.current == close_status.DONE:
+        native_status.apply_status(
+            api, issue, duplicate_id, plan, (_REOPEN_STATUS, "tbhbdev")
+        )
+    marker.unlink(missing_ok=True)
 
 
 def write_duplicate(
@@ -97,8 +139,9 @@ def write_duplicate(
         duplicate_id = cast("str", duplicate["node_id"])
         canonical_id = cast("str", canonical["node_id"])
         if remove:
-            _unmark_duplicate(api, duplicate_id, canonical_id)
+            _unmark_duplicate(api, issue, duplicate_id, canonical_id)
         else:
+            plan = native_status.plan_status(api, issue, close_status.DONE)
             api.graphql(
                 _CLOSE,
                 {
@@ -109,6 +152,7 @@ def write_duplicate(
                     }
                 },
             )
+            close_status.set_done(api, issue, plan, "tbhbdev")
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 
