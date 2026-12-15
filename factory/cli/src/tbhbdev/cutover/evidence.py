@@ -75,13 +75,7 @@ def _ended(row: JSON) -> Ended:
     )
 
 
-def load(paths: Iterable[Path]) -> Evidence:
-    """Read JSON lines of `extract` and `pr_ended` records from PATHS.
-
-    The result does not depend on the order of the files or of the lines.
-    A record whose workflow, run or event id an earlier record of the same
-    source already used is dropped and counted, so replays count it once.
-    """
+def _read(paths: Iterable[Path]) -> tuple[list[Extract], list[Ended]]:
     extracts: list[Extract] = []
     ended: list[Ended] = []
     for path in paths:
@@ -97,7 +91,10 @@ def load(paths: Iterable[Path]) -> Evidence:
             except (KeyError, TypeError, ValueError) as exc:
                 msg = f"{path}:{number}: bad record: {type(exc).__name__}: {exc}"
                 raise ValueError(msg) from exc
-    duplicates: Counter[str] = Counter()
+    return extracts, ended
+
+
+def _keep_extracts(extracts: list[Extract], duplicates: Counter[str]) -> list[Extract]:
     seen: set[tuple[str, str, str]] = set()
     kept: list[Extract] = []
     for item in sorted(extracts, key=lambda e: (e.at, e.source, e.event, e.run)):
@@ -107,6 +104,10 @@ def load(paths: Iterable[Path]) -> Evidence:
             continue
         seen.update(ids)
         kept.append(item)
+    return kept
+
+
+def _keep_ended(ended: list[Ended], duplicates: Counter[str]) -> dict[str, Ended]:
     by_run: dict[str, Ended] = {}
     events: set[str] = set()
     for done in sorted(ended, key=lambda e: (e.at, e.event)):
@@ -115,4 +116,17 @@ def load(paths: Iterable[Path]) -> Evidence:
             continue
         events.add(done.event)
         by_run[done.run] = done
-    return Evidence(tuple(kept), by_run, duplicates)
+    return by_run
+
+
+def load(paths: Iterable[Path]) -> Evidence:
+    """Read JSON lines of `extract` and `pr_ended` records from PATHS.
+
+    The result does not depend on the order of the files or of the lines.
+    A record whose workflow, run or event id an earlier record of the same
+    source already used is dropped and counted, so replays count it once.
+    """
+    extracts, ended = _read(paths)
+    duplicates: Counter[str] = Counter()
+    kept = _keep_extracts(extracts, duplicates)
+    return Evidence(tuple(kept), _keep_ended(ended, duplicates), duplicates)

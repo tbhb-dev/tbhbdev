@@ -135,3 +135,17 @@ def test_a_bad_record_is_refused(
     path.write_text('{"kind": "extract"}\n')
     assert command.main([str(path)], "cutover-report") == 2
     assert "bad.jsonl:1: bad record" in capsys.readouterr().err
+
+
+def test_an_unknown_source_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "odd.jsonl"
+    path.write_text(extract("other", 1) + "\n")
+    assert command.main([str(path)], "cutover-report") == 2
+
+
+def test_blank_lines_are_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = [*both(1), ""]
+    report = run(tmp_path, lines, capsys)
+    assert pick(report, "merge_keys", "matched") == 1
