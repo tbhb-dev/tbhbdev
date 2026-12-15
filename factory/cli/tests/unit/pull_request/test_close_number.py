@@ -25,9 +25,7 @@ def test_issue_number_rejects_a_bad_number(text: str) -> None:
         close.issue_number(text)
 
 
-def test_close_issue_accepts_hash_number_with_repo(
-    mocker: MockerFixture,
-) -> None:
+def test_close_issue_accepts_hash_number_with_repo(mocker: MockerFixture) -> None:
     seen: list[object] = []
 
     def fake_view(
@@ -41,13 +39,12 @@ def test_close_issue_accepts_hash_number_with_repo(
         seen.append((words[:5], dry_run))
         return 0
 
-    mocker.patch.object(
-        close, "closer", autospec=True, return_value="Generated-by: agent"
-    )
-    mocker.patch.object(close, "view", autospec=True, side_effect=fake_view)
-    mocker.patch.object(close, "close_comment", autospec=True, return_value="Closed.\n")
-    mocker.patch.object(close, "run_close", autospec=True, side_effect=fake_run)
-    mocker.patch.object(close, "set_done", autospec=True)
+    patch = mocker.patch.object
+    patch(close, "closer", autospec=True, return_value="Generated-by: agent")
+    patch(close, "view", autospec=True, side_effect=fake_view)
+    patch(close, "close_comment", autospec=True, return_value="Closed.\n")
+    patch(close, "run_close", autospec=True, side_effect=fake_run)
+    patch(close, "set_done", autospec=True)
     argv = ["issue", "close", "#3", "--repo", "octo/demo", "--reason", "completed"]
     assert close.main(argv, env={}) == 0
     assert seen == [

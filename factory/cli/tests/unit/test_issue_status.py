@@ -370,10 +370,8 @@ def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
     assert cli.main(argv) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["receipt"]["status"] == "completed"
-    assert result["receipt"]["completed_steps"] == [
-        "resolve_endpoints",
-        "link_duplicate",
-    ]
+    steps = ["resolve_endpoints", "link_duplicate"]
+    assert result["receipt"]["completed_steps"] == steps
     link_api.rest.assert_not_called()
     assert cli.main(argv) == 0
     assert json.loads(capsys.readouterr().out) == result
@@ -411,11 +409,8 @@ def test_unlink_duplicate_journals_reopen_separately_on_retry(
     assert cli.main(argv) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["receipt"]["status"] == "completed"
-    assert result["receipt"]["completed_steps"] == [
-        "resolve_endpoints",
-        "unlink_duplicate",
-        "reopen_duplicate",
-    ]
+    steps = ["resolve_endpoints", "unlink_duplicate", "reopen_duplicate"]
+    assert result["receipt"]["completed_steps"] == steps
     link_api.rest.assert_not_called()
     assert link_api.graphql.call_count == 1
     assert "reopenIssue" in link_api.graphql.call_args.args[0]
