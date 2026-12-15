@@ -7,7 +7,7 @@ import subprocess  # nosec B404
 import time
 from contextlib import ExitStack, suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TextIO
 
 from tbhbdev.agent import (
     app_server,
@@ -117,7 +117,7 @@ def _harness_env(
 
 def _open_streams(
     run: Run, stack: ExitStack, out_name: str, plan: tuple[str, Path] | None
-) -> tuple[Any, Any | None, tuple[Any, Any, Any]]:
+) -> tuple[TextIO, TextIO | None, tuple[TextIO, TextIO, TextIO]]:
     out = stack.enter_context(run.files.path(out_name).open("w"))
     events = (
         stack.enter_context(
