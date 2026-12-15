@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.agent import credentials, process_group, push, runfiles
+from tbhbdev.agent import credentials, process_group, runfiles
 from tbhbdev.agent.bundle import home
 from tbhbdev.agent.model import (
     Invalid,
@@ -182,6 +182,3 @@ class HostRuntime:
         mocker.patch.object(
             self.run.files, "write", autospec=True, side_effect=self.write
         )
-
-
-PUSH_RUN = push.run

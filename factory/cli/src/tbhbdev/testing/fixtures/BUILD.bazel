@@ -136,7 +136,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",
-        "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/agent/run_host:auth",

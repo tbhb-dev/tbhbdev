@@ -45,7 +45,6 @@ from tbhbdev.testing.builders.agent_host_example import (
 )
 from tbhbdev.testing.fixtures.run_host_fixtures import (
     HOST_FIXTURES,
-    PUSH_RUN,
     Child,
     bazel_run,
     make_base,
@@ -59,6 +58,8 @@ if TYPE_CHECKING:
 __all__ = ["pytestmark"]
 
 pytestmark = HOST_FIXTURES
+
+PUSH_RUN = push.run
 
 
 @pytest.mark.parametrize("code", [0, 7], ids=["finished", "failed"])
