@@ -39,6 +39,10 @@ Repeat `--fetch-ref` up to eight times with either profile.
 `tbhbdev agent launch --worker-workflow ID` launches a review as the registered worker `worker/ID` when the caller's identity is unavailable from a tmux pane.
 See [Agent configuration](../agent-configuration.md) for the `[agent.worker]` table that registers it.
 
+Pass `--plan-model MODEL` to `agent launch` to split a Claude build into a planning run followed by a build run.
+Planning uses `MODEL` in plan mode with `plansDirectory` set to the run folder and saves one Markdown plan file.
+After planning exits, the build run receives the path to that plan in its brief and carries out the plan under `--model`, and the run record lists both phases with their models.
+
 ## Build publication
 
 Build runs expect a new commit and an updated origin branch by default.

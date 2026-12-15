@@ -88,11 +88,9 @@ def test_join_writes_one_ledger_row_per_build_and_updates_it_the_next_night(
 
 
 def test_join_before_the_first_build_writes_an_empty_ledger(tmp_path: Path) -> None:
-    pulls = tmp_path / "pulls.json"
-    pulls.write_text("[]")
     ledger_file = tmp_path / "ledger.jsonl"
     argv = ["join", "--builds", str(tmp_path / "builds.jsonl")]
-    argv += ["--pulls", str(pulls), "--ledger", str(ledger_file)]
+    argv += ["--ledger", str(ledger_file)]
     assert ledger.main(argv, "build-ledger") == 0
     assert ledger.read_builds(tmp_path / "builds.jsonl") == []
     assert ledger.read_ledger(ledger_file) == []

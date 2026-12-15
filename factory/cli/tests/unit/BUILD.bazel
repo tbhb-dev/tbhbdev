@@ -144,8 +144,8 @@ cli_py_test(
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/testing/fixtures:stub_fixtures",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:stub_fixtures",
         "@cli_pip//pytest",
     ],
 )

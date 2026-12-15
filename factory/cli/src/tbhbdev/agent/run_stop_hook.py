@@ -39,6 +39,7 @@ class StopRun(TypedDict):
     size_head: NotRequired[str]
     rewrite_bases: NotRequired[list[str]]
     default_ref: NotRequired[str]
+    plans_dir: NotRequired[str]
 
 
 def run_context(
@@ -72,6 +73,24 @@ def run_context(
     return context
 
 
+def plan_context(
+    workspace: str,
+    files: runfiles.RunFiles,
+    tmpdir: Path,
+    plans_dir: Path,
+) -> StopRun:
+    """Pass the split planning phase's completion conditions to its Stop hook."""
+    return StopRun(
+        profile="build",
+        workspace=workspace,
+        reference=f"refs/heads/agent/{files.name}",
+        start=None,
+        counter=str(tmpdir / "plan-stop-count"),
+        log=str(files.path("log")),
+        plans_dir=str(plans_dir),
+    )
+
+
 def final_output(harness: str, data: JSON) -> str:
     """Return only the latest assistant response from the Stop event."""
     if harness != "antigravity":
@@ -88,6 +107,17 @@ def final_output(harness: str, data: JSON) -> str:
         if entry.get("type") == "PLANNER_RESPONSE":
             return as_str(entry.get("content")) or ""
     return ""
+
+
+def _plan_reason(plans: str) -> str | None:
+    try:
+        found = runfiles.plan_files(Path(plans))
+    except OSError:
+        found = list[Path]()
+    if len(found) != 1:
+        verb = "Leave" if found else "Save"
+        return f"{verb} exactly one Markdown plan file in {plans} before finishing."
+    return None
 
 
 def build_reason(run: StopRun) -> str | None:
@@ -107,6 +137,8 @@ def build_reason(run: StopRun) -> str | None:
         return "Restore the run worktree and branch so Git can check the build."
     if tracked:
         return "Check git status and commit the intended tracked changes."
+    if (plans := run.get("plans_dir")) is not None:
+        return _plan_reason(plans)
     start = run["start"]
     if start is not None:
         rewrite_bases = run.get("rewrite_bases")
