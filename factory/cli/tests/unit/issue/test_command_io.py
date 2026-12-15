@@ -362,7 +362,10 @@ class CloseGitHub:
 
     def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
         reason = (
-            "COMPLETED" if self.failure == "wrong state_reason" else self.state_reason
+            "COMPLETED"
+            if self.failure == "wrong state_reason"
+            or (self.failure == "stale state_reason" and self.status_writes > 0)
+            else self.state_reason
         )
         if (reply := status_reply(query, self.status, reason)) is not None:
             return reply
@@ -455,10 +458,14 @@ def test_close_preserves_state_reason_and_sets_matching_native_status(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(
+    ("failure", "error_type"),
+    [("wrong state_reason", Refused), ("stale state_reason", RuntimeError)],
+)
 def test_close_fails_when_state_reason_mismatches_on_read_back(
-    mocker: MockerFixture,
+    failure: str, error_type: type[RuntimeError], mocker: MockerFixture
 ) -> None:
-    github = CloseGitHub("wrong state_reason")
+    github = CloseGitHub(failure)
     api = mocker.patch(
         "tbhbdev.content.issues.GitHubClient", autospec=True
     ).return_value
@@ -467,7 +474,7 @@ def test_close_fails_when_state_reason_mismatches_on_read_back(
     with (
         IssueJournal().request("req"),
         pytest.raises(
-            RuntimeError, match=r"state_reason.*NOT_PLANNED.*COMPLETED.*request ID req"
+            error_type, match=r"state_reason.*NOT_PLANNED.*COMPLETED.*request ID req"
         ),
     ):
         close_issue(IssueRef("example", "demo", 2), "not-planned")

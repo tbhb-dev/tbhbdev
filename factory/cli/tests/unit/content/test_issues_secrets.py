@@ -62,3 +62,14 @@ def test_status_move_note_labels_do_not_reach_vale(mocker: MockerFixture) -> Non
     note = "Work status: Todo\nReason: Verify it.\n\nactor"
     issue_client.check_private_and_prose(note, "issue comment", "PRIVATE")
     vale.assert_called_once_with("\nReason  Verify it.\n\nactor")
+
+
+def test_unavailable_vale_refuses_prose_without_echoing_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(_text: str) -> list[tuple[int, str]]:
+        raise FileNotFoundError
+
+    monkeypatch.setattr(issue_client, "vale_errors", missing)
+    with pytest.raises(cw.Refused, match=r"^cannot check issue body for prose$"):
+        issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")

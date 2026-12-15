@@ -662,3 +662,24 @@ def test_work_note_refuses_a_hash_reference_without_repo(
 ) -> None:
     assert cli.main(["issue", "comment", "#7", "--body", "Note"]) == 64
     assert "GitHub writes require owner/repo#N" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])
+def test_issue_relationship_rejects_bad_refs(
+    ref: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["issue", "link-sub", ref, "#9"])
+    assert exc.value.code == 2
+    assert capsys.readouterr().err.endswith(": expected owner/repo#N or #N\n")
+
+
+@pytest.mark.parametrize("direction", [(), ("--by", "#9", "--blocking", "#8")])
+def test_issue_relationship_requires_one_direction(
+    direction: tuple[str, ...],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["issue", "block", "#7", *direction])
+    assert exc.value.code == 2
+    assert "--blocking" in capsys.readouterr().err

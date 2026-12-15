@@ -516,27 +516,6 @@ def test_issue_relationship(
         assert entry["caller"] == "tbhbdev issue"
 
 
-@pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])
-def test_issue_relationship_rejects_bad_refs(
-    ref: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with pytest.raises(SystemExit) as exc:
-        close_main(["issue", "link-sub", ref, "#9"], prog="tbhbdev issue")
-    assert exc.value.code == 2
-    assert capsys.readouterr().err.endswith(": expected owner/repo#N or #N\n")
-
-
-@pytest.mark.parametrize("direction", [(), ("--by", "#9", "--blocking", "#8")])
-def test_issue_relationship_requires_one_direction(
-    direction: tuple[str, ...],
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    with pytest.raises(SystemExit) as exc:
-        close_main(["issue", "block", "#7", *direction], prog="tbhbdev issue")
-    assert exc.value.code == 2
-    assert "--blocking" in capsys.readouterr().err
-
-
 @pytest.mark.parametrize("caller", ["tbhbdev", "pm"])
 def test_audit_caller(caller: str, tmp_path: Path) -> None:
     client = RecordingClient(other_visibility="private")
@@ -882,14 +861,3 @@ def test_vale_error_refuses_each_issue_writer_before_any_request(
         with pytest.raises(cw.Refused, match=r"\nline 2: vale project\.Rule"):
             write()
     assert api.calls == []
-
-
-def test_unavailable_vale_refuses_prose_without_echoing_text(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def missing(_text: str) -> list[tuple[int, str]]:
-        raise FileNotFoundError
-
-    monkeypatch.setattr(issue_client, "vale_errors", missing)
-    with pytest.raises(cw.Refused, match=r"^cannot check issue body for prose$"):
-        issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")
