@@ -127,9 +127,6 @@ def test_codex_windows_extracts_single_and_crossing_resets() -> None:
         "r", "a", (17700.0, 18100.0), charged=101, windows=windows
     )
     assert [(s.units, s.basis) for s in slices] == [(76, "modeled"), (25, "modeled")]
-
-
-def test_codex_windows_selects_shortest_cadence_and_ignores_invalid() -> None:
     both = _codex(secondary={"window_minutes": 10080, "resets_at": 700000})
     assert usage_slices.codex_windows([both]) == (W5,)
     w7 = _codex(700000, 10080, "secondary", limit_name="Codex")
@@ -163,9 +160,6 @@ def test_claude_windows_selects_shortest_cadence_and_crossing_resets() -> None:
     assert usage_slices.claude_windows(c) == (Window(0.0, 18000.0, None), W5)
     w7 = _claude({"seven_day": {"resetsAt": 700000}})
     assert usage_slices.claude_windows([w7]) == (W7,)
-
-
-def test_claude_windows_ignores_invalid_lines() -> None:
     vals = (False, 0, "x", "2026-01-03T05:00:00")
     bad: list[object] = ["bad", {}, *({"resetsAt": v} for v in vals)]
     ignored = [

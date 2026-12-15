@@ -149,9 +149,15 @@ def _timestamp(value: object) -> float | None:
     return _positive_float(parsed.timestamp()) if parsed.tzinfo else None
 
 
-def _add_codex_limits(
-    by_duration: dict[int, set[float]], limits: dict[str, object]
+def _add_codex_record(
+    rec: dict[str, object], by_duration: dict[int, set[float]]
 ) -> None:
+    payload = _as_dict(rec.get("payload"))
+    if payload is None or payload.get("type") != "token_count":
+        return
+    limits = _as_dict(payload.get("rate_limits"))
+    if limits is None or limits.get("limit_name") not in (None, "Codex"):
+        return
     for key in ("primary", "secondary"):
         entry = _as_dict(limits.get(key))
         if entry is None:
@@ -162,17 +168,6 @@ def _add_codex_limits(
         resets_at = _positive_float(entry.get("resets_at"))
         if resets_at is not None:
             by_duration.setdefault(minutes * 60, set()).add(resets_at)
-
-
-def _add_codex_record(
-    rec: dict[str, object], by_duration: dict[int, set[float]]
-) -> None:
-    payload = _as_dict(rec.get("payload"))
-    if payload is None or payload.get("type") != "token_count":
-        return
-    limits = _as_dict(payload.get("rate_limits"))
-    if limits is not None and limits.get("limit_name") in (None, "Codex"):
-        _add_codex_limits(by_duration, limits)
 
 
 def codex_windows(lines: Iterable[str]) -> tuple[Window, ...]:

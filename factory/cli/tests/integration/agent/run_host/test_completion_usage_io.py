@@ -26,9 +26,8 @@ def _codex_ev(resets_at: int) -> str:
 
 
 def _prepare(run: state.Run) -> state.Prepared:
-    return state.Prepared(
-        planned_paths(run), credentials.Delivery({}, None, claude_profile=None), None
-    )
+    d = credentials.Delivery({}, None, claude_profile=None)
+    return state.Prepared(planned_paths(run), d, None)
 
 
 def _finish_codex(
@@ -73,10 +72,9 @@ def test_codex_rollout_windows_measure_and_split_run_slices(tmp_path: Path) -> N
 def test_claude_transcript_window_measures_completed_run_slice(tmp_path: Path) -> None:
     run = make_run(tmp_path, harness="claude", claude_profile="primary", reason="x")
     run.started = time.time() - 10.0
-    prepared = _prepare(run)
     run.files.write("out", "Build finished.\n")
     resets_at = int(run.started) + 3600
-    slug = re.sub(r"[^A-Za-z0-9]", "-", prepared.paths.worktree)
+    slug = re.sub(r"[^A-Za-z0-9]", "-", planned_paths(run).worktree)
     project = run.home / ".claude/projects" / slug
     project.mkdir(parents=True)
     w = {"five_hour": {"resetsAt": resets_at}}
@@ -84,7 +82,7 @@ def test_claude_transcript_window_measures_completed_run_slice(tmp_path: Path) -
     u = {"input_tokens": 10, "output_tokens": 5}
     msg = {"type": "assistant", "message": {"id": "m1", "usage": u}}
     (project / "session-1.jsonl").write_text(f"{json.dumps(msg)}\n{json.dumps(ev)}\n")
-    assert host_completion.finish(run, prepared, None, 0) == 0
+    assert host_completion.finish(run, None, None, 0) == 0
     row = runfiles.latest(run.files.root)[run.files.name]
     assert row["usage"]["source"] == "claude transcript"  # type: ignore[index]
     (sl,) = cast("list[dict[str, object]]", row["usage_slices"])
