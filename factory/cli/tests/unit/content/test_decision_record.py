@@ -22,11 +22,7 @@ from tbhbdev.content.decision_record import (
 from tbhbdev.content.issue import link_edges
 from tbhbdev.content.issue.journal import IssueJournal, request_digest
 from tbhbdev.content.model import render_issue_body
-from tbhbdev.testing.fakes.native_status import (
-    NativeStatusClient,
-    duplicate_reply,
-    status_reply,
-)
+from tbhbdev.testing.fakes import native_status as ns
 lazy from tbhbdev.support.json import Json
 
 RECORD = """\
@@ -422,7 +418,7 @@ class DecisionClient:
     comments: list[Json] = field(default_factory=list)
     writes: list[tuple[str, str]] = field(default_factory=list)
     fail_on: int | None = None
-    native: NativeStatusClient = field(default_factory=NativeStatusClient)
+    native: ns.NativeStatusClient = field(default_factory=ns.NativeStatusClient)
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         repo = path.split("/")[3]
@@ -570,12 +566,8 @@ def test_amend_keeps_the_ruling_active_and_ends_keep_the_reason(
     assert (old["status"], api.issues[DECIDED.path]["state"]) == (status, state)
     assert ("ended" in old) is (verb != "amend")
     assert "Effective 2026-12-01. Reason: clearer" in str(api.comments[0]["body"])
-    expected_status = (
-        "In review"
-        if state != "closed"
-        else ("Done" if verb == "supersede" else "Not planned")
-    )
-    assert api.native.status == expected_status
+    want = {"amend": "In review", "supersede": "Done"}.get(verb, "Not planned")
+    assert api.native.status == want
     assert bool(api.native.status_writes) == (state == "closed")
 
 
@@ -652,16 +644,17 @@ def test_an_ended_ruling_from_another_request_is_still_refused(
 
 
 _CANONICAL = f"N:{LATER.path}"
+type _Fault = tuple[object, str] | None
 
 
 class _FaultClient(DecisionClient):
-    def __init__(self, status: str, state: str, canonical: str | None = None) -> None:
+    def __init__(
+        self, state: str = "OPEN", *, remove: bool = False, fault: _Fault = None
+    ) -> None:
         super().__init__({DECIDED.path: record(), LATER.path: record()})
-        self.native.status = self.old = status
-        self.state, self.canonical = state, canonical
-        self.unmarked = False
-        self.applied = 0
-        self.fault: tuple[object, str] | None = None
+        self.native.status = self.old = "Done" if remove else "In review"
+        self.state, self.canon = state, _CANONICAL if remove else None
+        self.unmarked, self.applied, self.fault = False, 0, fault
 
     def _write(self, apply: Callable[[], Json]) -> Json:
         index = self.applied
@@ -682,19 +675,18 @@ class _FaultClient(DecisionClient):
 
     def _duplicate_write(self, query: str) -> Json:
         if "closeIssue(" in query:
-            self.state, self.canonical = "CLOSED", _CANONICAL
+            self.state, self.canon = "CLOSED", _CANONICAL
         elif "reopenIssue(" in query:
             self.state = "OPEN"
         else:
             self.unmarked = True
-        return {
-            "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": self.state}}}
-        }
+        dup = {"duplicate": {"state": self.state}}
+        return {"data": {"unmarkIssueAsDuplicate": dup}}
 
     @override
     def graphql(self, query: str, variables: Json) -> Json:
         if "timelineItems(" in query:
-            return duplicate_reply(self.state, self.canonical, unmarked=self.unmarked)
+            return ns.duplicate_reply(self.state, self.canon, unmarked=self.unmarked)
         if "input" in variables:
             return self._write(lambda: self._duplicate_write(query))
         if "setIssueStatus(" in query:
@@ -703,66 +695,39 @@ class _FaultClient(DecisionClient):
         if self.native.status_writes and self.fault and self.fault[0] == read:
             if self.fault[1] == "error":
                 raise RuntimeError(read)
-            return cast("Json", status_reply(query, self.old))
+            return cast("Json", ns.status_reply(query, self.old))
         return self.native.graphql(query, variables)
 
 
 def _assert_finished(api: _FaultClient) -> None:
-    receipt = IssueJournal().receipt("req-1")
-    assert receipt is not None
-    assert receipt.pending_steps == ()
+    assert getattr(IssueJournal().receipt("req-1"), "pending_steps", None) == ()
     assert "pending_steps" not in values(api, DECIDED) | values(api, LATER)
 
 
-def _assert_pending(api: _FaultClient, verb: str, writes: int, journal: Path) -> None:
-    if not verb:
-        assert list(journal.glob("*.pending"))
-        return
-    receipt = IssueJournal().receipt("req-1")
-    assert receipt is not None
-    assert receipt.pending_steps
-    refs = (LATER, DECIDED) if verb == "supersede" else (DECIDED,)
-    for offset, ref in enumerate(refs):
-        if offset < api.applied <= writes - len(refs):
-            assert values(api, ref)["pending_steps"] == ["req-1"]
-
-
-def _fault_scenarios() -> list[tuple[tuple[str, bool, str, int], tuple[object, str]]]:
-    cases = [
-        ("withdraw", False, "OPEN", 5),
-        ("supersede", False, "OPEN", 7),
-        ("", False, "OPEN", 2),
-        ("", True, "CLOSED", 3),
-        ("", True, "OPEN", 2),
-    ]
-    return [
-        (case, fault)
-        for case in cases
-        for fault in [
-            *((i, mode) for i in range(case[3]) for mode in ("before", "lost")),
-            *(
-                (read, mode)
-                for read in ("issue(number", "projectItems(")
-                for mode in ("stale", "error")
-            ),
-        ]
-    ]
+_CASES = [
+    ("withdraw", False, "OPEN", 5),
+    ("supersede", False, "OPEN", 7),
+    ("", False, "OPEN", 2),
+    ("", True, "CLOSED", 3),
+    ("", True, "OPEN", 2),
+]
+_READS = [(r, m) for r in ("issue(number", "projectItems(") for m in ("stale", "error")]
+_SCENARIOS = [
+    (c, f)
+    for c in _CASES
+    for f in [*((i, m) for i in range(c[3]) for m in ("before", "lost")), *_READS]
+]
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-@pytest.mark.parametrize(("case", "fault"), _fault_scenarios())
+@pytest.mark.parametrize(("case", "fault"), _SCENARIOS)
 def test_fault_injection_preserves_markers_and_resumes(
     case: tuple[str, bool, str, int],
-    fault: tuple[object, str],
+    fault: _Fault,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     verb, remove, state, writes = case
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path))
-    api = _FaultClient(
-        "Done" if remove else "In review", state, _CANONICAL if remove else None
-    )
-    api.fault = fault
+    api = _FaultClient(state, remove=remove, fault=fault)
 
     def run() -> None:
         if verb:
@@ -772,41 +737,39 @@ def test_fault_injection_preserves_markers_and_resumes(
 
     with pytest.raises((OSError, RuntimeError)):
         run()
-    _assert_pending(api, verb, writes, tmp_path)
+    journal = tmp_path / "journal"
+    if not verb:
+        assert list(journal.glob("*.pending"))
+    else:
+        assert getattr(IssueJournal().receipt("req-1"), "pending_steps", ())
+        refs = (LATER, DECIDED) if verb == "supersede" else (DECIDED,)
+        marked = refs[: api.applied] if api.applied <= writes - len(refs) else ()
+        assert all(values(api, r)["pending_steps"] == ["req-1"] for r in marked)
     api.fault = None
     run()
-    expected_status = (
-        "Backlog"
-        if remove
-        else ("Not planned" if verb in {"withdraw", "expire"} else "Done")
-    )
-    assert (api.native.status, api.applied) == (expected_status, writes)
-    assert not list(tmp_path.glob("*.pending"))
+    want = "Backlog" if remove else ("Not planned" if verb == "withdraw" else "Done")
+    assert (api.native.status, api.applied) == (want, writes)
+    assert not list(journal.glob("*.pending"))
     if verb:
         _assert_finished(api)
 
 
 @pytest.mark.usefixtures("private_issue_scans")
 def test_legacy_decision_receipt_closes_and_verifies_done() -> None:
-    asked, journal = change(), IssueJournal()
-    ruling = DECIDED.issue_id
+    asked, journal, ruling = change(), IssueJournal(), DECIDED.issue_id
     inputs: Json = {"issue": ruling, "input": {"change": repr(asked)}, "origin": None}
-    digest = request_digest(asked.verb, inputs)
     linked = ("link_successor", "link_ruling", "note")
+    old = (*linked, "finish_successor", "finish_ruling")
     with journal.request("req-1"):
-        receipt = journal.reserve(
-            digest, (*linked, "finish_successor", "finish_ruling"), ruling
-        )
+        receipt = journal.reserve(request_digest(asked.verb, inputs), old, ruling)
     for step in linked:
         receipt = journal.advance(receipt, step, ruling)
-    api = _FaultClient("In review", "OPEN")
+    api = _FaultClient(fault=("projectItems(", "stale"))
     api.issues[DECIDED.path] = _mid_change("supersede", "superseded", ["req-1"])
     api.issues[LATER.path] = record(pending_steps=["req-1"])
-    api.fault = ("projectItems(", "stale")
     with pytest.raises(RuntimeError, match="Work project Status"):
         cw.change_decision(asked, client=api)
-    markers = [values(api, r)["pending_steps"] for r in (DECIDED, LATER)]
-    assert markers == [["req-1"], ["req-1"]]
+    assert all(values(api, r)["pending_steps"] == ["req-1"] for r in (DECIDED, LATER))
     api.fault = None
     cw.change_decision(asked, client=api)
     _assert_finished(api)

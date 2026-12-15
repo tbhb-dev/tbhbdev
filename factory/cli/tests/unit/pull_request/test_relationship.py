@@ -176,10 +176,8 @@ def test_duplicate_relationship_reports_request_id_on_failure(
     assert capsys.readouterr().err.endswith("request ID retry\n")
 
 
-def duplicate_node(
-    state: str, canonical: str | None = "CANON", *, unmarked: bool = False
-) -> Reply:
-    return GQL, duplicate_reply(state, canonical, unmarked=unmarked)
+def dup_node(state: str, canon: str = "CANON", *, unmarked: bool = False) -> Reply:
+    return GQL, duplicate_reply(state, canon, unmarked=unmarked)
 
 
 _CASES = [(1, UNPROC, 1), (0, UNPROC, 1), (1, INTERN, 0), (0, PART, 0), (1, None, 0)]
@@ -194,14 +192,14 @@ def test_rejected_duplicate_unlink_releases_the_issue(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     reply: object = (status, payload, "gh: error") if status else payload
-    github(D7, C9, duplicate_node("CLOSED"), (GQL, reply))
+    github(D7, C9, dup_node("CLOSED"), (GQL, reply))
     assert run(DUP_UNLINK) == 1
     assert capsys.readouterr().err.endswith("request ID retry\n")
     assert (IssueJournal().receipt("retry") is None) is bool(release)
     if release:
         ok = {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}}
         c8 = ("GET /repos/example/demo/issues/8", {"id": 108, "node_id": "C8"})
-        github(D7, c8, duplicate_node("OPEN", "C8"), (GQL, ok))
+        github(D7, c8, dup_node("OPEN", "C8"), (GQL, ok))
     assert run([*DUP_UNLINK[:-1], "example/demo#8"], "corrected") == int(not release)
 
 
@@ -210,13 +208,13 @@ def test_duplicate_unlink_retry_reconciles_applied_unmark(
     state: str, github: Callable[..., None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     steps = ("resolve_endpoints", "unlink_duplicate", "reopen_duplicate")
-    github(D7, C9, duplicate_node(state), (GQL, DOWN))
+    github(D7, C9, dup_node(state), (GQL, DOWN))
     assert run(DUP_UNLINK) == 4
     assert capsys.readouterr().err.endswith("request ID retry\n")
     pending = IssueJournal().receipt("retry")
     assert pending is not None
     assert (pending.completed_steps, pending.pending_steps) == (steps[:1], steps[1:])
-    for reply in (duplicate_node(state, "OTHER"), (GQL, {"data": 0})):
+    for reply in (dup_node(state, "OTHER"), (GQL, {"data": 0})):
         github(reply)
         assert run(DUP_UNLINK) == 1
         assert IssueJournal().receipt("retry") == pending
@@ -224,10 +222,7 @@ def test_duplicate_unlink_retry_reconciles_applied_unmark(
     assert run(DUP_UNLINK) == 4
     assert IssueJournal().receipt("retry") == pending
     reopen = [(GQL, {"data": {"reopenIssue": {"issue": {"state": "OPEN"}}}})]
-    github(
-        duplicate_node(state, unmarked=True),
-        *(reopen if state == "CLOSED" else []),
-    )
+    github(dup_node(state, unmarked=True), *(reopen if state == "CLOSED" else []))
     assert run(DUP_UNLINK) == 0
     got = json.loads(capsys.readouterr().out)["receipt"]
     assert (got["status"], got["completed_steps"]) == ("completed", list(steps))

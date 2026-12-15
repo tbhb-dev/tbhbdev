@@ -203,6 +203,10 @@ def _write(
             )
             _audit(change.ruling, step, caller=caller)
         return {}
+    if step == close_status.STEP:
+        reason = "completed" if change.verb == "supersede" else "not_planned"
+        close_status.set_closed_done(ruling_api, change.ruling, caller, reason=reason)
+        return {}
     phase, _, side = step.partition("_")
     ref = _ref(change, side)
     api = apis(f"{ref.owner}/{ref.repo}")
@@ -241,7 +245,6 @@ def change_decision(
     check, caller = ops
     steps = _steps(change)
     refs = (change.ruling, *([change.successor] if change.successor else []))
-    ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
 
     def validate(pending: Sequence[str]) -> None:
         if len(pending) == len(steps):
@@ -259,13 +262,6 @@ def change_decision(
         )
         receipt = _normalize_pending(receipt, steps)
         for step in receipt.pending_steps:
-            if step == close_status.STEP:
-                reason = "completed" if change.verb == "supersede" else "not_planned"
-                close_status.set_closed_done(
-                    ruling_api, change.ruling, caller, reason=reason
-                )
-                data: dict[str, int] = {}
-            else:
-                data = _write(step, change, apis, caller)
+            data = _write(step, change, apis, caller)
             receipt = journal.advance(receipt, step, change.ruling.issue_id, data=data)
     return {"steps": list(steps), "request_id": change.request_id}

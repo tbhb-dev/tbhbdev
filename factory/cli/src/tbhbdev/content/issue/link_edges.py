@@ -88,11 +88,8 @@ def _duplicate_state(api: Client, dup_id: str) -> tuple[str, object, object]:
         msg = "GitHub issue read-back failed for duplicate state"
         raise RuntimeError(msg)
     canonical = event.get("canonical")
-    return (
-        cast("str", state),
-        event.get("__typename"),
-        canonical.get("id") if isinstance(canonical, dict) else None,
-    )
+    canon_id = canonical.get("id") if isinstance(canonical, dict) else None
+    return cast("str", state), event.get("__typename"), canon_id
 
 
 def _intent(op: str, dup_id: str, canon_id: str) -> Path:
@@ -132,11 +129,8 @@ def _mark_duplicate(
     dup_id, canon_id = ids
     plan = _plan_status(api, issue, close_status.DONE)
     marker = _intent("mark", dup_id, canon_id)
-    already_marked = marker.is_file() and _duplicate_state(api, dup_id) == (
-        "CLOSED",
-        "MarkedAsDuplicateEvent",
-        canon_id,
-    )
+    done = ("CLOSED", "MarkedAsDuplicateEvent", canon_id)
+    already_marked = marker.is_file() and _duplicate_state(api, dup_id) == done
     _persist(marker)
     if not already_marked:
         sent: Json = {"issueId": dup_id, "stateReason": "DUPLICATE"}
