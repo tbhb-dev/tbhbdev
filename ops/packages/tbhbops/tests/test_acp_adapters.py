@@ -91,6 +91,12 @@ def test_molecule_and_renovate_cover_adapter(
     verify_text = (molecule_dir / "verify.yml").read_text("utf-8")
     assert "--help" in verify_text
     assert f".local/bin/{binary}" in verify_text
+    assert f"stat.lnk_target == {role_name}_binary" in verify_text
+    assert f"stat.lnk_source == {role_name}_binary" not in verify_text
+
+    readme_text = (ANSIBLE / "roles" / role_name / "README.md").read_text("utf-8")
+    assert f"node_modules/.bin/{binary}" in readme_text
+    assert "older version directory" not in readme_text
 
     dockerfile = (ANSIBLE / "molecule/image/Dockerfile").read_text("utf-8")
     assert f"FROM base AS {role_name}" in dockerfile
