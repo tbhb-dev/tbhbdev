@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
+[build-binary] exec $GO_TOOL -C $CLI_MODULE build -o $CLI_BINARY ./cmd/tbhbdev-next
+
+cp $CLI_BINARY $WORK/.bin/tbhbdev-next
+chmod 0755 $WORK/.bin/tbhbdev-next
+
+# Verify the exact command printed by the memory guard.
+stdin guard-note.json
+exec tbhbdev-next guard memory claude
+cmp stdout guard-reply.json
+cmp stderr empty.txt
+
+# Exercise the guard's suggested pipeline and read back the pending record.
+exec sh run-create.sh 'Keep PRs small.'
+cmp stdout expected-id.txt
+cmp stderr empty.txt
+exists $HOME/.tbhbdev/memory/pending/3c98ed222a23.json
+exec sh read-file.sh $HOME/.tbhbdev/memory/pending/3c98ed222a23.json
+cmp stdout expected-record.json
+exec sh list-dir.sh $HOME/.tbhbdev/memory/pending
+cmp stdout store-after-create.txt
+
+# Empty and whitespace-only notes exit nonzero and leave the store unchanged.
+stdin empty.txt
+! exec tbhbdev-next memory create
+cmp stdout empty.txt
+stderr 'memory note is empty'
+
+! exec sh -c 'printf " \t\n" | tbhbdev-next memory create'
+cmp stdout empty.txt
+stderr 'memory note is empty'
+
+exec sh list-dir.sh $HOME/.tbhbdev/memory/pending
+cmp stdout store-after-create.txt
+exec sh read-file.sh $HOME/.tbhbdev/memory/pending/3c98ed222a23.json
+cmp stdout expected-record.json
+
+# A rename failure exits nonzero, cleans up its temp file, and keeps existing records intact.
+mkdir $HOME/.tbhbdev/memory/pending/c95749f95f2d.json
+! exec sh run-create.sh 'Blocked note.'
+cmp stdout empty.txt
+stderr 'write record: publish record:'
+exec sh list-dir.sh $HOME/.tbhbdev/memory/pending
+cmp stdout store-after-rename-failure.txt
+exec sh read-file.sh $HOME/.tbhbdev/memory/pending/3c98ed222a23.json
+cmp stdout expected-record.json
+
+# A store whose pending folder cannot be created exits nonzero and leaves home unchanged.
+mkdir $WORK/blocked-home
+cp empty.txt $WORK/blocked-home/.tbhbdev
+env HOME=$WORK/blocked-home
+! exec sh run-create.sh 'Blocked note.'
+cmp stdout empty.txt
+stderr 'create pending folder'
+! exists $HOME/.tbhbdev/memory
+cmp $HOME/.tbhbdev empty.txt
+
+-- guard-note.json --
+{"hook_event_name":"PreToolUse","tool_name":"add_ad_hoc_note","tool_input":{"note":"x"}}
+-- guard-reply.json --
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Do not save notes with the harness; run: printf '%s\\n' \"\u003cmemory text\u003e\" | tbhbdev-next memory create"}}
+-- expected-id.txt --
+3c98ed222a23
+-- expected-record.json --
+{"action":"create","path":"shared/519f5ec5050d.md","body":"Keep PRs small."}
+-- store-after-create.txt --
+3c98ed222a23.json
+-- store-after-rename-failure.txt --
+3c98ed222a23.json
+c95749f95f2d.json
+-- run-create.sh --
+printf '%s\n' "$1" | tbhbdev-next memory create
+-- read-file.sh --
+while IFS= read -r line || [ -n "$line" ]; do
+	printf '%s\n' "$line"
+done < "$1"
+-- list-dir.sh --
+for entry in "$1"/* "$1"/.*; do
+	case "$entry" in
+		*/.|*/..|*"/*"|*"/.*") continue ;;
+	esac
+	printf '%s\n' "${entry##*/}"
+done
+-- empty.txt --
