@@ -213,6 +213,28 @@ def read_pulls(path: Path) -> dict[tuple[str, str], outcome.Pull]:
     }
 
 
+def _repair_torn_final_line(path: Path) -> None:
+    if not path.exists():
+        return
+    raw = path.read_text(encoding="utf-8")
+    if not raw:
+        return
+    ends_with_newline = raw.endswith("\n")
+    lines = raw.splitlines()
+    last_is_valid = False
+    try:
+        parsed = json.loads(lines[-1])
+        last_is_valid = isinstance(parsed, dict)
+    except ValueError:
+        last_is_valid = False
+    if ends_with_newline and last_is_valid:
+        return
+    kept = lines if last_is_valid else lines[:-1]
+    if not last_is_valid:
+        sys.stderr.write(f"warning: dropping malformed final line in {path}\n")
+    files.write_atomic(path, "".join(f"{line}\n" for line in kept))
+
+
 def start(args: argparse.Namespace) -> int:
     """Append the new build to the builds file and print the arm it runs on."""
     record = arm.started(args.issue_key, args.run, args.branch, args.repo)
@@ -220,6 +242,7 @@ def start(args: argparse.Namespace) -> int:
         record = replace(record, ran_arm=args.ran)
     args.builds.parent.mkdir(parents=True, exist_ok=True)
     with locks.locked_path(_lock_path(args.builds), os.O_CREAT | os.O_RDWR, 0o600):
+        _repair_torn_final_line(args.builds)
         files.append_text(args.builds, record.to_json() + "\n")
     sys.stdout.write(f"{record.ran_arm}\n")
     return 0

@@ -1,8 +1,13 @@
 """Test build arm assignment and GitHub pull request outcome fetching."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from tbhbdev.build_launch import arm, ledger
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 REPO = "tbhb-dev/tbhbdev"
 OTHER_REPO = "tbhb-dev/other"
@@ -207,3 +212,34 @@ def test_fetch_pulls_splits_more_than_25_branches_across_batches() -> None:
     assert len(transport.calls) == 2
     assert len(pulls) == 26
     assert pulls[(REPO, "agent/br-25")].state == "merged"
+
+
+def _run_start(builds: Path, issue_key: str, run: str, branch: str) -> int:
+    argv = ["start", issue_key, run, "--branch", branch]
+    return ledger.main([*argv, "--repo", REPO, "--builds", str(builds)], "build-ledger")
+
+
+@pytest.mark.parametrize(
+    "torn_suffix",
+    ['\n{"issue_key": "k#2', '\n{"issue_key": "k#2\n'],
+)
+def test_start_recovers_from_torn_final_line(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    torn_suffix: str,
+) -> None:
+    builds = tmp_path / "builds.jsonl"
+    first = arm.started("k#1", "r1", "agent/b1", REPO)
+    builds.write_text(first.to_json() + torn_suffix, encoding="utf-8")
+    assert _run_start(builds, "k#3", "r3", "agent/b3") == 0
+    captured = capsys.readouterr()
+    assert str(builds) in captured.err
+    assert [b.run for b in ledger.read_builds(builds)] == ["r1", "r3"]
+
+
+def test_start_terminates_unterminated_valid_final_line(tmp_path: Path) -> None:
+    builds = tmp_path / "builds.jsonl"
+    first = arm.started("k#1", "r1", "agent/b1", REPO)
+    builds.write_text(first.to_json(), encoding="utf-8")
+    assert _run_start(builds, "k#2", "r2", "agent/b2") == 0
+    assert [b.run for b in ledger.read_builds(builds)] == ["r1", "r2"]
