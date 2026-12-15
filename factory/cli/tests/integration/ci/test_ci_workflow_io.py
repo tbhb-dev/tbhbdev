@@ -403,12 +403,24 @@ def test_ci_lists_every_required_job_in_conclusion() -> None:
     ("location", "reference"),
     [
         ("title", "#123"),
+        ("title", "GH-123"),
         ("body", "owner/repo#123"),
         ("body", "<https://github.com/owner/repo/issues/123>"),
+        ("body", "<https://www.github.com/owner/repo/issues/123#issue-1>"),
         ("commit", "https://github.com/owner/repo/issues/123"),
+        ("commit", "http://github.com/owner/repo/issues/123"),
         ("clean", ""),
     ],
-    ids=["title", "body", "body-autolink", "commit", "clean"],
+    ids=[
+        "title",
+        "title-gh",
+        "body",
+        "body-autolink",
+        "body-autolink-www-fragment",
+        "commit",
+        "commit-http",
+        "clean",
+    ],
 )
 def test_ci_checks_pull_request_closing_references(
     tmp_path: Path, location: str, reference: str
