@@ -31,6 +31,7 @@ from tbhbdev.bazel import build_events
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
+    from tbhbdev.agent import runfiles
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 OUTPUT_LIMIT = 4 * 1024 * 1024
@@ -105,13 +106,7 @@ def finish(
     return rc
 
 
-def _write_terminal(run: Run, rc: int) -> None:
-    reason = run.end_reason
-    cause = (
-        reason[1]
-        if reason is not None and rc == reason[0]
-        else _RC_REASONS.get(rc, f"exit {rc}")
-    )
+def write_terminal(files: runfiles.RunFiles, rc: int, cause: str) -> None:
     payload = {
         "ended_at": datetime.now(UTC).isoformat(),
         "outcome": "success" if rc == 0 else "failure",
@@ -119,7 +114,17 @@ def _write_terminal(run: Run, rc: int) -> None:
         "exit_code": rc,
     }
     with suppress(OSError):
-        run.files.write("terminal.json", json.dumps(payload) + "\n")
+        files.write("terminal.json", json.dumps(payload) + "\n")
+
+
+def _write_terminal(run: Run, rc: int) -> None:
+    reason = run.end_reason
+    cause = (
+        reason[1]
+        if reason is not None and rc == reason[0]
+        else _RC_REASONS.get(rc, f"exit {rc}")
+    )
+    write_terminal(run.files, rc, cause)
 
 
 def _rescue(run: Run, prepared: Prepared | None, rc: int) -> None:

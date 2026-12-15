@@ -651,7 +651,7 @@ def test_until_returns_false_at_the_deadline() -> None:
 
 
 def test_collect_persists_and_deduplicates(
-    remote: Remote, capsys: pytest.CaptureFixture[str]
+    remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
     assert launch(remote) == 0
     capsys.readouterr()
@@ -668,11 +668,37 @@ def test_collect_persists_and_deduplicates(
     remote.file(".terminal.json", json.dumps({**row, "cause": "late", "exit_code": 9}))
     assert command("collect") == 0
     assert json.loads(capsys.readouterr().out) == got
+    mocker.patch.object(
+        transport, "read", autospec=True, side_effect=ssh.TransportError("down")
+    )
+    assert command("collect") == 0
+    assert json.loads(capsys.readouterr().out) == got
     assert len((metadata.directory() / "receipts.jsonl").read_text().splitlines()) == 1
     saved = metadata.load(CONFIG, "sample")
     assert (saved.terminal_outcome, saved.elapsed) == (
         Outcome.SUCCESS,
         timedelta(seconds=30),
+    )
+
+
+def test_collect_unreachable_does_not_leak_legacy_elapsed(
+    remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    path = metadata.metadata_path("sample")
+    rec = json.loads(path.read_text())
+    end = (datetime.fromisoformat(rec["started"]) + timedelta(seconds=20)).isoformat()
+    path.write_text(json.dumps({**rec, "ended_at": end, "exit_code": 0}))
+    mocker.patch.object(
+        transport, "read", autospec=True, side_effect=ssh.TransportError("down")
+    )
+    assert command("collect") == 1
+    got = json.loads(capsys.readouterr().out)
+    assert (got["outcome"], got["ended_at"], got["elapsed_seconds"]) == (
+        "unknown",
+        None,
+        None,
     )
 
 
