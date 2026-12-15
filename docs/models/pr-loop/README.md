@@ -1,4 +1,4 @@
-# Autonomous pull request loop
+# Autonomous legacy PR loop
 
 An agent picks up an issue and authors a change in its own sandbox. After agent review, it fixes findings and CI failures. Once the fixes pass CI, the agent enqueues the PR and fixes queue ejections until the PR merges. The orchestrator selects the next step.
 

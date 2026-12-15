@@ -16,12 +16,14 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/release"
 )
 
+const kindImage = "image"
+
 func sampleCut() release.Cut {
 	return release.Cut{
 		CutID:     "cut-2026-12-13-01",
 		Route:     "main/component-release",
 		GreenTime: time.Date(2026, 12, 13, 18, 0, 0, 0, time.FixedZone("EST", -5*3600)),
-		Kinds:     []string{"image", "binary"},
+		Kinds:     []string{kindImage, "binary"},
 	}
 }
 
@@ -110,7 +112,7 @@ func TestCutIntentRejectsMutationsAndInvalidInputs(t *testing.T) {
 	for _, mutated := range []release.Cut{
 		{CutID: cut.CutID, Route: "other", GreenTime: cut.GreenTime, Kinds: cut.Kinds},
 		{CutID: cut.CutID, Route: cut.Route, GreenTime: cut.GreenTime.Add(time.Minute), Kinds: cut.Kinds},
-		{CutID: cut.CutID, Route: cut.Route, GreenTime: cut.GreenTime, Kinds: []string{"image"}},
+		{CutID: cut.CutID, Route: cut.Route, GreenTime: cut.GreenTime, Kinds: []string{kindImage}},
 	} {
 		_, mutErr := store.RecordIntent(mutated)
 		checkErr(t, mutErr, release.ErrImmutableCut)

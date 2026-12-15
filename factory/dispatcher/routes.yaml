@@ -14,12 +14,11 @@ rules:
     events: [grafana_alert]
     live: false
 
-  # GitHub starts and Plan routing.
+  # GitHub starts and Plan routing. Plan issues match only Plan rules.
   - name: issue-open
     provider: github
     events: [issues]
     actions: [opened]
-    exclude_issue_type: Plan
     workflow_type: Issue
     workflow_id: "issue/{{.repository}}/{{.number}}"
     signal: issue_opened

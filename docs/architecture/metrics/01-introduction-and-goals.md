@@ -17,6 +17,6 @@ These goals describe the finished service. The code is far from most of them.
 
 | Goal | Scenario |
 | --- | --- |
-| Correctness | GitHub sends a delivery twice, or never. The service exports the same spans and metrics as if it had arrived once. |
+| Correctness | GitHub sends a webhook delivery twice, or never. The service exports the same spans and metrics as if it had arrived once. |
 | Restraint | The design lets a backfill run while webhooks arrive. Requests to GitHub stay under the shared budget, and webhook-driven work goes first. |
 | Safety | A request arrives with a bad signature. The service answers `401` and leaves its state unchanged. |

@@ -15,10 +15,10 @@ generated:
 
 ## The contract lists every edge
 
-`.go-arch-lint.yml` allows `cmd` only the `cli` component and no vendor. The earlier contract let `cmd` use every component and the telemetry vendors, which made the entry point a second app layer. Now an import from `cmd` to anything but `cli` fails `go_arch_lint_test`.
+`.go-arch-lint.yml` allows `cmd` only the `cli` architecture component and no vendor. The earlier contract let `cmd` use every architecture component and the telemetry vendors, which made the entry point a second app layer. Now an import from `cmd` to anything but `cli` fails `go_arch_lint_test`.
 
-- **Consequence.** A new package needs its own component and its own list before another package can import it.
-- **Alternative rejected.** Grouping the adapters under one component would shorten the file, but it would let one adapter import another.
+- **Consequence.** A new package needs its own architecture component and its own list before another package can import it.
+- **Alternative rejected.** Grouping the adapters under one architecture component would shorten the file, but it would let one adapter import another.
 
 ## Packages move later
 

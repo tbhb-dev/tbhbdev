@@ -62,7 +62,6 @@ type Rule struct {
 	WorkflowType     string
 	Signal           string
 	IssueType        string
-	ExcludeIssueType string
 	ExcludeAction    string
 	Events           []string
 	Actions          []string
@@ -156,13 +155,19 @@ func Backoff(delivered int) time.Duration {
 // rule is done or parked, and a pending rule sends the whole event back.
 func (d *Dispatcher) Handle(ctx context.Context, event Event, delivered int) Decision {
 	body := decode(event.Payload)
-	if !d.PlanEvents && event.Provider == githubProvider && issueTypeName(body) == planIssueType {
+
+	planIssue := event.Provider == githubProvider && issueTypeName(body) == planIssueType
+	if planIssue && !d.PlanEvents {
 		return Decision{Ack: true, Delay: 0}
 	}
 
 	settled := true
 
 	for _, rule := range d.Rules {
+		if planIssue && rule.IssueType != planIssueType {
+			continue
+		}
+
 		if rule.matches(event, body) {
 			settled = d.settle(ctx, rule, event, body) && settled
 		}
@@ -248,13 +253,7 @@ func (r Rule) matchesPayload(body map[string]any) bool {
 		return false
 	}
 
-	issueType := issueTypeName(body)
-
-	if r.IssueType != "" && issueType != r.IssueType {
-		return false
-	}
-
-	if r.ExcludeIssueType != "" && issueType == r.ExcludeIssueType {
+	if r.IssueType != "" && issueTypeName(body) != r.IssueType {
 		return false
 	}
 

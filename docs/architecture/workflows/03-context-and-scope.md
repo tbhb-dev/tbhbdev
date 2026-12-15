@@ -18,7 +18,7 @@ The view `Context` in [workspace.dsl](workspace.dsl) shows a contributor who sta
 | Neighbor | Direction | Interface |
 | --- | --- | --- |
 | Contributor | Starts workflows and reads results | A Temporal client. The service doesn't serve this interface. |
-| Temporal | The worker connects out to it | gRPC to the frontend at `--address`, in the namespace `--namespace`. The worker polls the task queue `factory` and reports results. |
+| Temporal | The worker connects out to it | gRPC to the frontend at `--address`, in the Temporal namespace `--namespace`. The worker polls the task queue `factory` and reports results. |
 | Deploy agent | Connects in to the service | HTTP `GET /healthz` and `GET /version` on `--listen`. |
 
 The `serve` flags are in the [README](../../../factory/workflows/README.md) and in `tbhbdev-workflows serve --help`.

@@ -15,9 +15,9 @@ generated:
 
 <!-- cspell:words creack -->
 
-Each row is one component in `.go-arch-lint.yml`. A package may import the components and vendors in its row, and itself.
+Each row is one architecture component in `.go-arch-lint.yml`. A package may import the architecture components and vendors in its row, and itself.
 
-| Component | Directory | Layer | May import | May use |
+| Architecture component | Directory | Layer | May import | May use |
 | --- | --- | --- | --- | --- |
 | `cmd` | `cmd/agent-capacity` | Wiring | `cli` | No vendor |
 | `cli` | `internal/cli` | Wiring | `capacity`, `probe`, `export`, `codex`, `spool`, `claude`, `agy`, `session` | OpenTelemetry API and contrib bridges, `factory/support`, `factory/config`, testify |
@@ -32,4 +32,4 @@ Each row is one component in `.go-arch-lint.yml`. A package may import the compo
 
 No domain package imports an adapter, and no adapter imports `cli`. `workspace.dsl` in this folder draws the same edges as a C4 component view.
 
-`spool` sits in the domain row because it defines the snapshot format that every source reads and the probes write. Its `files` import is the shared atomic-write helper.
+`spool` sits in the domain row because it defines the quota snapshot format that every quota source reads and the quota probes write. Its `files` import is the shared atomic-write helper.

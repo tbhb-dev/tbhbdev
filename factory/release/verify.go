@@ -161,7 +161,11 @@ func (verifier *Verifier) Verify(ctx context.Context, req VerifyRequest) (Report
 		}
 
 		found, err := verifyKind(ctx, dest, kind, req.Receipts, now)
-		mismatches = append(mismatches, found...)
+		for _, mismatch := range found {
+			if !hasPrior(req.Prior, mismatch) {
+				mismatches = append(mismatches, mismatch)
+			}
+		}
 
 		if err != nil {
 			failures = append(failures, err)
@@ -231,6 +235,15 @@ func verifyKind(
 	}
 
 	return mismatches, errors.Join(failures...)
+}
+
+// hasPrior reports whether prior already records mismatch, so the first detection date is kept.
+func hasPrior(prior []Mismatch, mismatch Mismatch) bool {
+	return slices.ContainsFunc(prior, func(old Mismatch) bool {
+		old.DetectedAt = mismatch.DetectedAt
+
+		return old == mismatch
+	})
 }
 
 func compareKey(left, right Key) int {

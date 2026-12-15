@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package release persists immutable release cut intents as versioned JSON
-// records under atomic file locking and verifies published release kinds
+// Package release persists immutable release cut intents and logical stage
+// attempts as versioned JSON records under atomic file locking and verifies published release kinds
 // independently against destination state.
 package release
 
@@ -47,8 +47,14 @@ type Cut struct {
 
 // Record holds the persisted cut intent and format version for one release cut.
 type Record struct {
-	Cut     Cut `json:"cut"`
-	Version int `json:"version"`
+	Cut         Cut          `json:"cut"`
+	ReleaseTime *time.Time   `json:"releaseTime,omitempty"`
+	Attempts    []Attempt    `json:"attempts,omitempty"`
+	Receipts    []string     `json:"receipts,omitempty"`
+	Withdrawals []Withdrawal `json:"withdrawals,omitempty"`
+	Decisions   []Decision   `json:"decisions,omitempty"`
+	Repairs     []repairLink `json:"repairs,omitempty"`
+	Version     int          `json:"version"`
 }
 
 // Store persists release cut records as atomic 0600 JSON files in a directory.
@@ -70,6 +76,11 @@ func OpenStore(dir string) (Store, error) {
 	}
 
 	return Store{dir: cleaned}, nil
+}
+
+// Dir returns the directory backing the store.
+func (store Store) Dir() string {
+	return store.dir
 }
 
 // Load reads the persisted Record for cutID.
@@ -146,19 +157,32 @@ func (store Store) writeIntentLocked(cut Cut) (Record, error) {
 		return Record{}, err
 	}
 
-	rec := Record{Cut: cut, Version: formatVersion}
+	rec := Record{
+		Cut:         cut,
+		ReleaseTime: nil,
+		Attempts:    nil,
+		Receipts:    nil,
+		Withdrawals: nil,
+		Decisions:   nil,
+		Repairs:     nil,
+		Version:     formatVersion,
+	}
 
+	return rec, store.save(rec)
+}
+
+func (store Store) save(rec Record) error {
 	encoded, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
-		return Record{}, fmt.Errorf("encode record %s: %w", cut.CutID, err)
+		return fmt.Errorf("encode record %s: %w", rec.Cut.CutID, err)
 	}
 
-	err = files.WriteAtomic(filepath.Join(store.dir, cut.CutID+".json"), append(encoded, '\n'), recordFileMode)
+	err = files.WriteAtomic(filepath.Join(store.dir, rec.Cut.CutID+".json"), append(encoded, '\n'), recordFileMode)
 	if err != nil {
-		return Record{}, fmt.Errorf("write record %s: %w", cut.CutID, err)
+		return fmt.Errorf("write record %s: %w", rec.Cut.CutID, err)
 	}
 
-	return rec, nil
+	return nil
 }
 
 func validCutID(cutID string) bool {

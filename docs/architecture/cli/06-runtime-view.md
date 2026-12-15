@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Runtime view
-description: How tbhbdev-next traces request, dispatch, response, and exit through root version output and the hook fixture.
+description: How tbhbdev-next traces request, dispatch, response, and exit through root version output and the fixture hook.
 tags: [architecture, go, runtime]
 status: draft
 generated:
@@ -46,7 +46,7 @@ Without `--version`, or when `--help` is present, `runRoot` writes `Usage: tbhbd
 | `tbhbdev-next --version --json` | `{"commit":"","schema_version":1,"version":"dev"}` | empty | `0` | `root.txtar` |
 | `tbhbdev-next --does-not-exist` | empty | `flag provided but not defined: -does-not-exist` | `1` | `root.txtar` |
 
-## Hook fixture
+## Fixture hook
 
 `tbhbdev-next-e2e` binds `"hook"` to `runHook`. `runHook` reads `inv.Stdin` and trims surrounding whitespace, then maps `"allow"` to exit status `0` and `"deny"` to exit status `2`. Any other input writes `unexpected hook input "<value>"` to `inv.Stderr` and exits with status `1`. For `"allow"` and `"deny"`, `runHook` encodes `{"decision": "<value>", "args": [...]}` as JSON to `inv.Stdout` and returns the mapped status.
 

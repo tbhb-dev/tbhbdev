@@ -18,7 +18,7 @@ The web server calls the API and skips the database. The API is the one place th
 
 ## Sign-in belongs to the auth service
 
-The web app redirects to `/auth` and reads the sealed cookie. One sign-in flow is easier to audit than two. Every new session depends on the auth service.
+The web app redirects to `/auth` and reads the sealed cookie. One sign-in flow is easier to audit than two. Every new sign-in session depends on the auth service.
 
 ## The web router is the catch-all
 

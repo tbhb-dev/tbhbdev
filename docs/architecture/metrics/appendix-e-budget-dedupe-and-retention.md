@@ -44,13 +44,13 @@ A backfill writes spans with their original timestamps and records metric milest
 GitHub signs the body and leaves the headers unsigned. Changes to `X-GitHub-Delivery` and `X-GitHub-Event` leave the signature valid. The design handles that with these rules, applied in the same transaction as the enqueue.
 
 - **Authenticate first.** A request that fails the signature doesn't read or write the dedupe table.
-- **Body hash first.** The receiver hashes the body with the 256-bit Secure Hash Algorithm (SHA). If the SHA-256 digest is in the table, the receiver drops the delivery and answers `202` regardless of the delivery ID.
-- **Delivery ID second.** If the delivery ID is already in the table with a different body hash, the receiver rejects the request with `400` and logs the ID and both hashes.
+- **Body hash first.** The receiver hashes the body with the 256-bit Secure Hash Algorithm (SHA). If the SHA-256 digest is in the table, the receiver drops the webhook delivery and answers `202` regardless of the webhook delivery ID.
+- **Webhook delivery ID second.** If the webhook delivery ID is already in the table with a different body hash, the receiver rejects the request with `400` and logs the ID and both hashes.
 - **Bound.** Entries last 7 days, and the table holds at most 200,000 entries, evicting the oldest first.
 - **Older replays.** A signed body older than the table's window can arrive again. It can trigger reconciliation or an idempotent backfill and has no other effect. That's safe while the span and milestone state is intact. After a store loss it costs no more than the backfill that the loss already triggers.
 - **Event header.** The worker reads the repository, the PR, and any `repositories_added` list from the signed body, and reserves `X-GitHub-Event` for log lines.
 
-Today `main` has none of the table rules. It checks that both headers match fixed patterns before logging them (page 8), and it doesn't record past deliveries.
+Today `main` has none of the table rules. It checks that both headers match fixed patterns before logging them (page 8), and it doesn't record past webhook deliveries.
 
 ## Secrets and routing
 
@@ -64,7 +64,7 @@ In the design, the public tunnel routes `/webhook`. At the edge, every other pat
 | --- | --- | --- |
 | Raw webhook bodies with titles and review text | The queue in the store | Until the worker extracts the repository and PR, a matter of seconds under normal conditions. The worker then removes the entry from the queue |
 | Raw bodies that fail to parse | The dead-letter bucket | 7 days, then deleted |
-| Delivery IDs, body hashes, and times | The dedupe table | 7 days, at most 200,000 entries |
+| Webhook delivery IDs, body hashes, and times | The dedupe table | 7 days, at most 200,000 entries |
 | Span IDs, milestones, watermarks, and `ETag` values | The store | The life of the store |
 | PR node IDs and their ready and update times | The `review_prs` bucket in the store | Until the worker claims the `ended` milestone or the daily pass finds an update time older than 30 days |
 
@@ -72,6 +72,6 @@ Deletion from the store is logical. `bbolt` may not zero freed pages, so a delet
 
 ## Related pages
 
-- [Page 6, runtime view](06-runtime-view.md) has the delivery, reconciliation, and failure scenarios.
+- [Page 6, runtime view](06-runtime-view.md) has the webhook delivery, reconciliation, and failure scenarios.
 - [Page 8, cross-cutting concepts](08-crosscutting-concepts.md) has the short budget and security summaries.
 - [Appendix C](appendix-c-github-limit-evidence.md) has the sources and labels for the GitHub limits used here.
