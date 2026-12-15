@@ -23,7 +23,6 @@ type Config struct {
 	Token          string
 	GitHubClientID string
 	Origin         string
-	IOS            bool
 }
 
 type signIn struct {
