@@ -12,6 +12,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev.content import issue_client
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support import tools, vale
+lazy from tbhbdev.support.json import Json
 
 _REPO = "tbhb-dev/tbhbdev"
 _PROG = "tbhbdev issue"
@@ -99,5 +100,5 @@ def test_create_dry_run_runs_real_vale_from_the_installed_config(
 def test_default_priority_is_an_offered_option(
     options: list[str], expected: str
 ) -> None:
-    spec = {"options": [{"name": name} for name in options]}
-    assert issue_creation._default_priority({"Priority": spec}) == expected  # noqa: SLF001
+    spec: Json = {"options": [{"name": name} for name in options]}
+    assert issue_creation.default_priority({"Priority": spec}) == expected

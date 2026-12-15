@@ -134,7 +134,7 @@ def _finish(receipt: Json | None, step: str) -> None:
         cast("list[str]", receipt["completed_steps"]).append(step)
 
 
-def _default_priority(specs: dict[str, Json]) -> str:
+def default_priority(specs: dict[str, Json]) -> str:
     """Return Low, or the last listed Priority option when the org lacks Low."""
     options = [
         cast("str", option["name"])
@@ -153,7 +153,7 @@ def _org_values(
     specs = org_fields.org_field_specs(api, args.repo.partition("/")[0])
     values = {
         "Readiness": "Ready" if status in _STARTED else readiness,
-        "Priority": _default_priority(specs),
+        "Priority": default_priority(specs),
         **dict(args.field),
         "ID": request_id,
     }
