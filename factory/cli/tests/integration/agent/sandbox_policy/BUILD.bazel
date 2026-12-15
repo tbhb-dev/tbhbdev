@@ -24,6 +24,7 @@ cli_py_test(
     srcs = ["test_stubs_live.py"],
     data = [
         ":srt_probe",
+        "//factory/sandbox:srt_stubs.json",
         "//ops/ansible:roles/sandbox_runtime/files/package.json",
         "//ops/ansible:roles/sandbox_runtime/files/package-lock.json",
         "@srt_test_tool//:files",
@@ -31,6 +32,7 @@ cli_py_test(
         "@srt_test_tool//:node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/linux-sandbox-utils.js",
     ],
     env = {
+        "GO_SRT_STUBS": "$(rootpath //factory/sandbox:srt_stubs.json)",
         "SRT_CLI": "$(rootpath @srt_test_tool//:node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js)",
         "SRT_LINUX_UTILS": "$(rootpath @srt_test_tool//:node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/linux-sandbox-utils.js)",
         "SRT_PACKAGE_JSON": "$(rootpath //ops/ansible:roles/sandbox_runtime/files/package.json)",
