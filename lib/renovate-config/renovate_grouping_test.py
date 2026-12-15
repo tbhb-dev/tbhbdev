@@ -290,6 +290,13 @@ class GroupingTest(unittest.TestCase):
 
     def test_harness_group(self):
         presets = DEFAULT + ["../../renovate.json5"]
+        harness_digest_files = [
+            "ops/ansible/roles/codex_cli/defaults/main.yml",
+            "ops/ansible/roles/claude_code/defaults/main.yml",
+            "ops/ansible/roles/agent_reconverge/defaults/main.yml",
+            "ops/ansible/roles/codex_acp/defaults/main.yml",
+            "ops/ansible/roles/claude_agent_acp/defaults/main.yml",
+        ]
         for update in [
             {
                 "manager": "regex",
@@ -338,6 +345,19 @@ class GroupingTest(unittest.TestCase):
             self.assertEqual(resolved.get("minimumReleaseAge"), "12 hours", update)
             self.assertIs(resolved.get("automerge"), False, update)
             self.assertEqual(resolved.get("rebaseWhen"), "conflicted", update)
+            if update["packageName"] == "@anthropic-ai/sandbox-runtime":
+                self.assertNotIn("postUpgradeTasks", resolved, update)
+            else:
+                tasks = resolved["postUpgradeTasks"]
+                self.assertEqual(
+                    tasks["commands"],
+                    ["node ops/ansible/scripts/refresh_release_digests.mjs"],
+                    update,
+                )
+                self.assertEqual(tasks["executionMode"], "branch", update)
+                self.assertEqual(tasks["fileFilters"], harness_digest_files, update)
+            if update["packageName"] == "openai/codex":
+                self.assertIs(resolved.get("ignoreUnstable"), True, update)
 
         root_config = parse_preset((ROOT.parents[1] / "renovate.json5").read_text())
         managers = {
