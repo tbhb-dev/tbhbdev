@@ -20,6 +20,8 @@ from tbhbdev.testing.builders.agent_host_example import constant, make_run
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
 
+    from pytest_mock import MockerFixture
+
     from tbhbdev.agent.run_host.state import Run
 
 __all__ = ["pytestmark"]
@@ -31,11 +33,13 @@ REAL_SWEEP = sweep_first.run_sweep
 class Harness:
     """Record the order of the sweep and launch steps."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
         self.events: list[str] = []
         self.rc = 0
         self.error: Exception | None = None
-        monkeypatch.setattr(sweep_first, "run_sweep", REAL_SWEEP)
+        mocker.patch.object(
+            sweep_first, "run_sweep", autospec=REAL_SWEEP, side_effect=REAL_SWEEP
+        )
         monkeypatch.setattr(sweep, "main", self.sweep)
         monkeypatch.setattr(process_group, "launch", self.launch)
         monkeypatch.setattr(execution, "_execute", self.body)
@@ -70,9 +74,9 @@ def log(run: Run) -> str:
 
 
 def test_the_sweep_runs_once_in_process_before_admission(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    harness = Harness(monkeypatch)
+    harness = Harness(monkeypatch, mocker)
     run = make_run(tmp_path)
     assert execution.execute(run, "brief") == 0
     assert harness.events == ["sweep", "reserve", "body"]
@@ -81,9 +85,9 @@ def test_the_sweep_runs_once_in_process_before_admission(
 
 @pytest.mark.parametrize("rc", [1, 2, 137])
 def test_a_failing_sweep_is_logged_and_the_launch_goes_on(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, rc: int
 ) -> None:
-    harness = Harness(monkeypatch)
+    harness = Harness(monkeypatch, mocker)
     harness.rc = rc
     run = make_run(tmp_path)
     assert execution.execute(run, "brief") == 0
@@ -92,9 +96,9 @@ def test_a_failing_sweep_is_logged_and_the_launch_goes_on(
 
 
 def test_a_sweep_that_raises_is_logged_and_the_launch_goes_on(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    harness = Harness(monkeypatch)
+    harness = Harness(monkeypatch, mocker)
     harness.error = RuntimeError("sweep failed")
     run = make_run(tmp_path)
     assert execution.execute(run, "brief") == 0
@@ -103,9 +107,9 @@ def test_a_sweep_that_raises_is_logged_and_the_launch_goes_on(
 
 
 def test_run_interruption_during_sweep_propagates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    harness = Harness(monkeypatch)
+    harness = Harness(monkeypatch, mocker)
     harness.error = RunInterruptedError()
     run = make_run(tmp_path)
     with pytest.raises(RunInterruptedError):
@@ -115,19 +119,19 @@ def test_run_interruption_during_sweep_propagates(
 
 
 def test_preflight_does_not_sweep(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    harness = Harness(monkeypatch)
+    harness = Harness(monkeypatch, mocker)
     execution.execute(make_run(tmp_path), "brief", preflight_only=True)
     assert harness.events == ["body"]
 
 
 def test_a_slot_full_launch_sweeps_once_and_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path, max_concurrent_runs=1)
     with admission.reserve(admission.ROOT, run.host, run.request.profile, 3):
-        harness = Harness(monkeypatch)
+        harness = Harness(monkeypatch, mocker)
         assert execution.execute(run, "brief") == 200
     assert harness.events == ["sweep", "reserve"]
     assert "no agent slot available" in log(run)

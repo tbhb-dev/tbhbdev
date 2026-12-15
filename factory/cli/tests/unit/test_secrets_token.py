@@ -14,12 +14,12 @@ from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
 import pytest
-from stub_fixtures import stubs as stubs  # noqa: PLC0414
 
 from tbhbdev import secrets
+from tbhbdev.testing.fixtures.stub_fixtures import stubs as stubs  # noqa: PLC0414
 
 if TYPE_CHECKING:
-    from stub_fixtures import Stubs
+    from tbhbdev.testing.fixtures.stub_fixtures import Stubs
 
 # The token in the keychain.
 

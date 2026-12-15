@@ -102,3 +102,26 @@ cli_py_library(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_library(
+    name = "stub_fixtures",
+    srcs = ["stub_fixtures.py"],
+    extra_deps = [":stubtool"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/support:host_tools",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/testing:files",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_library(
+    name = "stubtool",
+    srcs = ["stubtool.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
