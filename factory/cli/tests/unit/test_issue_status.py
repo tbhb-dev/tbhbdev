@@ -13,6 +13,7 @@ from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content.model import Refused
 from tbhbdev.pull_request import relationship
+from tbhbdev.testing.fakes.native_status import status_reply
 lazy from tbhbdev.support.json import Json
 
 
@@ -325,14 +326,23 @@ def test_link_writes_every_repeated_blocker(
 def test_link_duplicate_reports_the_written_edge(
     remove: bool, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    link_api.graphql.return_value = {
-        "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}
-    }
+    status = "In review"
+    calls: list[tuple[str, dict[str, dict[str, str]]]] = []
+
+    def graphql(query: str, variables: dict[str, dict[str, str]]) -> dict[str, object]:
+        nonlocal status
+        if (reply := status_reply(query, status)) is not None:
+            return reply
+        if "setIssueStatus(" in query:
+            status = "Done"
+            return {}
+        calls.append((query, variables))
+        return {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}}
+
+    link_api.graphql.side_effect = graphql
     argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
     assert cli.main([*argv, *(["--remove"] if remove else [])]) == 0
-    query, variables = cast(
-        "tuple[str, dict[str, dict[str, str]]]", link_api.graphql.call_args.args
-    )
+    query, variables = calls[-1]
     if remove:
         assert "unmarkIssueAsDuplicate" in query
         assert variables == {
@@ -347,6 +357,7 @@ def test_link_duplicate_reports_the_written_edge(
                 "stateReason": "DUPLICATE",
             }
         }
+        assert status == "Done"
     assert json.loads(capsys.readouterr().out) == {
         "issue": "example/demo#7",
         "target": "example/other#9",

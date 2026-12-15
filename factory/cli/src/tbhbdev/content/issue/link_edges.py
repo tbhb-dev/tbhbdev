@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.content.issue import close_status, native_status
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
@@ -99,6 +100,7 @@ def write_duplicate(
         if remove:
             _unmark_duplicate(api, duplicate_id, canonical_id)
         else:
+            plan = native_status.plan_status(api, issue, close_status.DONE)
             api.graphql(
                 _CLOSE,
                 {
@@ -109,6 +111,7 @@ def write_duplicate(
                     }
                 },
             )
+            close_status.set_done(api, issue, plan, "tbhbdev")
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

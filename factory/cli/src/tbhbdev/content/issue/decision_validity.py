@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.content.issue import close_status, native_status
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.issue.work_notes import find_comment_by_marker
@@ -47,7 +48,13 @@ class Change:
 
 def _steps(change: Change) -> tuple[str, ...]:
     sides = ("successor", "ruling") if change.successor else ("ruling",)
-    return (*(f"link_{s}" for s in sides), "note", *(f"finish_{s}" for s in sides))
+    closing = (close_status.STEP,) if change.verb != "amend" else ()
+    return (
+        *(f"link_{s}" for s in sides),
+        "note",
+        *(f"finish_{s}" for s in sides),
+        *closing,
+    )
 
 
 def _require(ok: object, message: str) -> None:
@@ -220,10 +227,16 @@ def change_decision(
     check, caller = ops
     steps = _steps(change)
     refs = (change.ruling, *([change.successor] if change.successor else []))
+    ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
+    plan: list[native_status.StatusWrite] = []
 
     def validate(pending: Sequence[str]) -> None:
         if len(pending) == len(steps):
             _validate(change, apis, check)
+        if close_status.STEP in pending:
+            plan[:] = [
+                native_status.plan_status(ruling_api, change.ruling, close_status.DONE)
+            ]
 
     journal = issue_journal.IssueJournal()
     with (
@@ -236,6 +249,10 @@ def change_decision(
             "tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]", state
         )
         for step in receipt.pending_steps:
-            data = _write(step, change, apis, caller)
+            if step == close_status.STEP:
+                close_status.set_done(ruling_api, change.ruling, plan[0], caller)
+                data: dict[str, int] = {}
+            else:
+                data = _write(step, change, apis, caller)
             receipt = journal.advance(receipt, step, change.ruling.issue_id, data=data)
     return {"steps": list(steps), "request_id": change.request_id}

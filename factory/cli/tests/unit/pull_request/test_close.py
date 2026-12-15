@@ -19,6 +19,7 @@ from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, close, opened, repository
 from tbhbdev.support import tools
 from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.fakes.native_status import NativeStatusClient
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
@@ -762,10 +763,11 @@ def node(number: int) -> str:
     return f"I_node_{number}"
 
 
-class EdgeClient:
+class EdgeClient(NativeStatusClient):
     """Serve issue reads, record REST writes, and apply the duplicate mutations."""
 
     def __init__(self) -> None:
+        super().__init__()
         self.writes: list[tuple[str, str, Json | None]] = []
         self.calls: list[tuple[str, Json]] = []
         self.canonical: dict[str, str] = {}
@@ -793,7 +795,7 @@ class EdgeClient:
             issue |= {"state": "closed", "pull_request": {}}
         return issue
 
-    def graphql(self, query: str, variables: Json) -> Json:
+    def other_graphql(self, query: str, variables: Json) -> Json:
         if self.fail:
             message = "GitHub GraphQL write failed"
             raise RuntimeError(message)
@@ -893,6 +895,8 @@ def test_set_duplicate_closes_the_issue_against_the_canonical_node() -> None:
         )
     ]
     assert api.canonical == {node(1): node(2)}
+    assert api.status == "Done"
+    assert api.status_writes == [{"issue": node(1), "status": "PS_Done"}]
     assert api.writes == []
 
 

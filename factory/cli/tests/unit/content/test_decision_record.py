@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from datetime import date
 from typing import cast
 lazy from collections.abc import Callable
@@ -19,6 +19,7 @@ from tbhbdev.content.decision_record import (
     write_decision_record,
 )
 from tbhbdev.content.model import render_issue_body
+from tbhbdev.testing.fakes.native_status import NativeStatusClient
 lazy from tbhbdev.support.json import Json
 
 RECORD = """\
@@ -405,15 +406,18 @@ def record(status: str = "active", by: str = "tbhb", **extra: object) -> Json:
     return {"state": "open", "body": render_issue_body("# Ruling", values | extra)}
 
 
-@dataclass
-class DecisionClient:
-    issues: dict[str, Json]
-    visibility: dict[str, str] = field(
-        default_factory=lambda: {"demo": "private", "other": "private"}
-    )
-    comments: list[Json] = field(default_factory=list)
-    writes: list[tuple[str, str]] = field(default_factory=list)
-    fail_on: int | None = None
+class DecisionClient(NativeStatusClient):
+    def __init__(
+        self,
+        issues: dict[str, Json],
+        visibility: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__()
+        self.issues = issues
+        self.visibility = visibility or {"demo": "private", "other": "private"}
+        self.comments: list[Json] = []
+        self.writes: list[tuple[str, str]] = []
+        self.fail_on: int | None = None
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         repo = path.split("/")[3]
@@ -422,7 +426,7 @@ class DecisionClient:
         if method == "GET" and "/comments" in path:
             return cast("Json", cast("object", list(self.comments)))
         if method == "GET":
-            return self.issues[path]
+            return {"node_id": f"N:{path}", **self.issues[path]}
         self.writes.append((method, path))
         if method == "POST":
             self.comments.append({"id": len(self.comments) + 1, **(payload or {})})
@@ -433,7 +437,7 @@ class DecisionClient:
             raise OSError(msg)
         return self.comments[-1] if method == "POST" else {}
 
-    def graphql(self, query: str, variables: Json) -> Json:
+    def other_graphql(self, query: str, variables: Json) -> Json:
         raise AssertionError(query, variables)
 
 
@@ -570,8 +574,12 @@ def test_decision_changes_write_with_the_requests_app(mocker: MockerFixture) -> 
     ) -> Json:
         return api.rest(method, path, payload)
 
+    def graphql(_self: object, query: str, variables: Json) -> Json:
+        return api.graphql(query, variables)
+
     configure = mocker.patch.object(cw.GitHubClient, "configure", autospec=True)
     mocker.patch.object(cw.GitHubClient, "rest", autospec=True, side_effect=rest)
+    mocker.patch.object(cw.GitHubClient, "graphql", autospec=True, side_effect=graphql)
     mocker.patch.object(cw.secret_scan, "scan", autospec=True)
     cw.change_decision(change(successor=ELSEWHERE))
     assert [(c.args[1], c.kwargs) for c in configure.call_args_list] == [
