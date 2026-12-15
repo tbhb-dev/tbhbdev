@@ -75,6 +75,7 @@ cli_py_test(
     name = "test_bazel_shutdown_io",
     srcs = ["test_bazel_shutdown_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:bazel_servers",
@@ -139,6 +140,7 @@ cli_py_test(
     name = "test_sweep_first_io",
     srcs = ["test_sweep_first_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:admission",
@@ -192,6 +194,7 @@ cli_py_test(
     name = "test_publication_io",
     srcs = ["test_publication_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
@@ -317,6 +320,7 @@ cli_py_test(
     name = "test_execution_io",
     srcs = ["test_execution_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:secrets",
@@ -368,6 +372,7 @@ cli_py_test(
     name = "test_harness_io",
     srcs = ["test_harness_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:bazel_servers",
@@ -489,6 +494,7 @@ cli_py_test(
     name = "test_workspace_io",
     srcs = ["test_workspace_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     tags = ["ci-only"],
     deps = [
         ":conftest",

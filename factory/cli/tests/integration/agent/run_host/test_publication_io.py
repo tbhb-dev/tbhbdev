@@ -6,6 +6,7 @@ import json
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import ANY, Mock, call
 
 import httpx2
@@ -18,11 +19,7 @@ from tbhbdev.agent import (
     review_post,
     runfiles,
 )
-from tbhbdev.agent.model import (
-    Harness,
-    Invalid,
-    Profile,
-)
+from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import preflight as host_preflight
@@ -46,6 +43,9 @@ from tbhbdev.testing.fixtures.run_host_fixtures import (
     HostRuntime,
     preparation,
 )
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
@@ -302,7 +302,7 @@ def test_review_post_failure_sets_the_completion_status(
 )
 def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     expect_commit: bool,
     harness_result: tuple[int, str | None],
     published: bool | None,
@@ -313,21 +313,20 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     run = make_run(tmp_path, expect_commit=expect_commit)
     run.request = dataclasses.replace(run.request, start_ref=start_ref)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    HostRuntime(run, prepared, None).patch(monkeypatch)
-    origin_contains = Mock(return_value=published)
-    monkeypatch.setattr(host_publication, "origin_contains", origin_contains)
-    republish = Mock(wraps=host_republish.republish)
-    monkeypatch.setattr(host_republish, "republish", republish)
-    fresh = "example-fresh"
-    mint = Mock(return_value=fresh)
-    monkeypatch.setattr(credentials, "github_token", mint)
-    url = "https://api.github.com/repos/tbhb-dev/example-repo/pulls"
-    lookup = Mock(
-        return_value=httpx2.Response(
-            200, json=pulls, request=httpx2.Request("GET", url)
-        )
+    HostRuntime(run, prepared, None).patch(mocker)
+    origin_contains = mocker.patch.object(
+        host_publication, "origin_contains", autospec=True, return_value=published
     )
-    monkeypatch.setattr(httpx2, "get", lookup)
+    republish = mocker.patch.object(
+        host_republish, "republish", autospec=True, wraps=host_republish.republish
+    )
+    fresh = "example-fresh"
+    mint = mocker.patch.object(
+        credentials, "github_token", autospec=True, return_value=fresh
+    )
+    url = "https://api.github.com/repos/tbhb-dev/example-repo/pulls"
+    reply = httpx2.Response(200, json=pulls, request=httpx2.Request("GET", url))
+    lookup = mocker.patch.object(httpx2, "get", autospec=True, return_value=reply)
 
     def publish(*_args: object) -> int:
         origin_contains.assert_not_called()
@@ -336,7 +335,7 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
             run.files.write("head", recorded_head)
         return status
 
-    monkeypatch.setattr(push, "run", publish)
+    mocker.patch.object(push, "run", autospec=True, side_effect=publish)
     assert host_execution.execute(run, "example") == expected
     assert run.files.path("exit_code").read_text() == f"{expected}\n"
     end = runfiles.latest(run.files.root)["example"]
@@ -397,34 +396,35 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
 )
 def test_execute_reports_pull_request_verification_failure(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     case: tuple[int | Exception, str | Exception | None, bool, str],
 ) -> None:
     pull_result, fresh, draft_present, reason = case
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    runtime = HostRuntime(run, prepared, None)
-    runtime.patch(monkeypatch)
+    HostRuntime(run, prepared, None).patch(mocker)
     if draft_present:
         draft = Path(prepared.paths.worktree) / DRAFT
         draft.parent.mkdir()
         draft.write_text("# Example draft\n")
     commit = "a" * 40
-    mint = Mock(side_effect=["earlier", "read-only", fresh])
-    monkeypatch.setattr(credentials, "github_token", mint)
+    tokens = ["earlier", "read-only", fresh]
+    mint = mocker.patch.object(
+        credentials, "github_token", autospec=True, side_effect=tokens
+    )
 
     def prepare(*_args: object) -> state.Prepared:
         credentials.deliver(run.request, run.settings, run.tmpdir)
         return prepared
 
-    monkeypatch.setattr(process_group, "prepare", prepare)
+    mocker.patch.object(process_group, "prepare", autospec=True, side_effect=prepare)
 
     def publish(*_args: object) -> int:
         mint.assert_called_once_with(run.request, run.settings.credentials[0])
         run.files.write("head", commit)
         return 0
 
-    monkeypatch.setattr(push, "run", publish)
+    mocker.patch.object(push, "run", autospec=True, side_effect=publish)
     ref = {"ref": "refs/heads/agent/example", "object": {"sha": commit}}
     url = "https://api.github.com/repos/tbhb-dev/example-repo"
     ref_request = httpx2.Request("GET", f"{url}/git/ref/heads/agent/example")
@@ -435,10 +435,8 @@ def test_execute_reports_pull_request_verification_failure(
             pull_result, json=[], request=httpx2.Request("GET", f"{url}/pulls")
         )
     )
-    lookup = Mock(
-        side_effect=[httpx2.Response(200, json=ref, request=ref_request), response]
-    )
-    monkeypatch.setattr(httpx2, "get", lookup)
+    replies = [httpx2.Response(200, json=ref, request=ref_request), response]
+    lookup = mocker.patch.object(httpx2, "get", autospec=True, side_effect=replies)
 
     assert host_execution.execute(run, "example") == 11
     assert run.files.path("exit_code").read_text() == "11\n"
@@ -501,7 +499,7 @@ def test_origin_tip_reads_the_run_branch_over_https(
 
 
 def test_execute_rejects_a_stale_head_when_requiring_a_commit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     _, clone = repository(tmp_path / "repo")
@@ -512,9 +510,9 @@ def test_execute_rejects_a_stale_head_when_requiring_a_commit(
         paths=dataclasses.replace(prepared.paths, worktree=str(clone)),
         auth_before="example-before",
     )
-    HostRuntime(run, prepared, None).patch(monkeypatch)
-    monkeypatch.setattr(host_harness, "run_harness", constant(0))
-    monkeypatch.setattr(push, "run", PUSH_RUN)
+    HostRuntime(run, prepared, None).patch(mocker)
+    mocker.patch.object(host_harness, "run_harness", autospec=True, return_value=0)
+    mocker.patch.object(push, "run", autospec=PUSH_RUN, side_effect=PUSH_RUN)
     run.files.write("head", "a" * 40)
 
     assert host_execution.execute(run, "example") == 6
@@ -703,11 +701,11 @@ def test_require_commit_reports_the_failed_push(
 
 @pytest.mark.parametrize("rc", [0, 124])
 def test_execute_reports_a_timed_out_affected_tests_stage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, rc: int
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     run.files.write("head", "a" * 40)
-    monkeypatch.setattr(push, "run", Mock(return_value=rc))
+    mocker.patch.object(push, "run", autospec=True, return_value=rc)
     status = "started" if rc else "timed out"
     run.files.write("log", f"preflight: affected-tests {status}\n")
     monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))

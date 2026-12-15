@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -15,12 +16,12 @@ from tbhbdev.agent import (
 )
 from tbhbdev.agent.run_host import sweep_first
 from tbhbdev.support import host_tools
-from tbhbdev.testing.builders.agent_host_example import (
-    constant,
-    isolate_host_git,
-)
+from tbhbdev.testing.builders.agent_host_example import isolate_host_git
 from tbhbdev.testing.builders.credential_values import VALUES
 from tbhbdev.testing.fixtures.run_host_fixtures import harness_without_push
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 @pytest.fixture(params=["regular", "symlinked"])
@@ -42,12 +43,23 @@ def fake_host_bin(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
 
 @pytest.fixture
 def fake_secrets(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_host_bin: Path
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    fake_host_bin: Path,
 ) -> None:
-    def read(reference: str, **_kwargs: object) -> str:
-        return VALUES[reference]
+    def read(ref: str, *, resolve: object = None) -> str:
+        del resolve
+        return VALUES[ref]
 
-    def installation(*_args: object) -> str:
+    def no_sweep(_run: object) -> None:
+        return None
+
+    def installation(
+        _references: object,
+        _repository: str,
+        _permissions: dict[str, str] | None = None,
+    ) -> str:
         return "example-installation-credential"
 
     operator_home = runfiles.private_dir(tmp_path / "operator-home")
@@ -65,11 +77,13 @@ def fake_secrets(
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     isolate_host_git(tmp_path, monkeypatch)
-    monkeypatch.setattr(admission, "ROOT", tmp_path / "admission")
+    mocker.patch.object(admission, "ROOT", autospec=False, new=tmp_path / "admission")
     # A launch must never start a real sweep here; test_sweep_first_io restores it.
-    monkeypatch.setattr(sweep_first, "run_sweep", constant(None))
-    monkeypatch.setattr(secrets, "read", read)
-    monkeypatch.setattr(credentials, "installation_token", installation)
+    mocker.patch.object(sweep_first, "run_sweep", autospec=False, new=no_sweep)
+    mocker.patch.object(secrets, "read", autospec=False, new=read)
+    mocker.patch.object(
+        credentials, "installation_token", autospec=False, new=installation
+    )
 
     real_resolve = host_tools.resolve
 
@@ -92,16 +106,20 @@ def fake_secrets(
     binary.write_bytes(b"binary")
     binary.chmod(0o755)
     monkeypatch.setenv("PATH", f"{fake_host_bin}:{os.environ['PATH']}")
-    monkeypatch.setattr(host_tools, "resolve", resolve)
+    mocker.patch.object(host_tools, "resolve", autospec=False, new=resolve)
 
 
 @pytest.fixture
 def host_run(
-    monkeypatch: pytest.MonkeyPatch, fake_secrets: None, agent_suffix_case: None
+    mocker: MockerFixture, fake_secrets: None, agent_suffix_case: None
 ) -> None:
     """Isolate host commands and check portable run-file spelling."""
     del fake_secrets, agent_suffix_case
-    monkeypatch.setattr(bazel_servers, "listing", constant(""))
+
+    def no_servers(_uid: int) -> str:
+        return ""
+
+    mocker.patch.object(bazel_servers, "listing", autospec=False, new=no_servers)
     original_copy = runfiles.copy_final
 
     def copy(source: Path, destination: Path) -> None:
@@ -109,5 +127,5 @@ def host_run(
         assert destination.name.endswith(".out.final")
         original_copy(source, destination)
 
-    monkeypatch.setattr(runfiles, "copy_final", copy)
-    monkeypatch.setattr(push, "run", harness_without_push)
+    mocker.patch.object(runfiles, "copy_final", autospec=False, new=copy)
+    mocker.patch.object(push, "run", autospec=False, new=harness_without_push)

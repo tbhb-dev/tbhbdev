@@ -92,20 +92,19 @@ def test_preflight_announces_access(
     assert run.files.path("log").read_text() == expected
 
 
-@pytest.mark.parametrize(
-    ("harness", "profile"), [("codex", None), ("claude", "primary")]
-)
+@pytest.mark.parametrize("target", [("codex", None), ("claude", "primary")])
 @pytest.mark.parametrize("shipped", [False, True])
 def test_preflight_run_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    harness: str,
-    profile: str | None,
+    mocker: MockerFixture,
+    target: tuple[str, str | None],
     *,
     shipped: bool,
 ) -> None:
+    harness, profile = target
     run = make_run(tmp_path, harness=harness, claude_profile=profile, reason="example")
-    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    bundle = shipped_bundle(tmp_path, mocker) if shipped else None
     inherited = str(tmp_path / "inherited")
     monkeypatch.setenv("PATH", inherited)
     account_path = (

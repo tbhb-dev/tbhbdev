@@ -416,7 +416,10 @@ def test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11(
 
 
 def build_workspace(
-    run: state.Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    run: state.Run,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     """Point the run at a real checkout and skip the setup that needs a host."""
     _, workspace = repository(tmp_path / "repository")
@@ -426,15 +429,18 @@ def build_workspace(
     prepared = dataclasses.replace(prepared, paths=paths)
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
-    monkeypatch.setattr(push, "run", PUSH_RUN)
+    mocker.patch.object(push, "run", autospec=False, new=PUSH_RUN)
 
 
 @pytest.mark.parametrize("raises", [False, True], ids=["returned", "raised"])
 def test_the_wait_timeout_124_is_produced_by_the_wrapper(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raises: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    raises: bool,
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
-    build_workspace(run, tmp_path, monkeypatch)
+    build_workspace(run, tmp_path, monkeypatch, mocker)
     harness = Mock(side_effect=TimeoutError) if raises else constant(124)
     monkeypatch.setattr(host_harness, "run_harness", harness)
     assert host_execution.execute(run, "example") == 124
@@ -443,10 +449,10 @@ def test_the_wait_timeout_124_is_produced_by_the_wrapper(
 
 
 def test_the_commit_check_exit_4_is_produced_by_the_wrapper(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
-    build_workspace(run, tmp_path, monkeypatch)
+    build_workspace(run, tmp_path, monkeypatch, mocker)
     monkeypatch.setattr(host_harness, "run_harness", constant(0))
 
     def commit_check(
@@ -458,18 +464,18 @@ def test_the_commit_check_exit_4_is_produced_by_the_wrapper(
         harness(run, prepared, stack)
         return 4
 
-    monkeypatch.setattr(push, "run", commit_check)
+    mocker.patch.object(push, "run", autospec=True, side_effect=commit_check)
     assert host_execution.execute(run, "example") == 4
     assert run.files.path("exit_producer").read_text() == "wrapper"
     assert end_row(run)["exit_producer"] == "wrapper"
 
 
 def test_republish_that_returns_zero_records_the_pull_request(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     run.request = dataclasses.replace(run.request, start_ref="refs/heads/topic")
-    build_workspace(run, tmp_path, monkeypatch)
+    build_workspace(run, tmp_path, monkeypatch, mocker)
 
     def harness(*_args: object) -> int:
         run.files.write("head", "a" * 40)
@@ -540,25 +546,25 @@ def test_unreadable_log_keeps_the_rc_and_the_row(
 
 
 def test_publication_seconds_run_from_the_end_of_the_wait(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path)
     run.waited = 10.0
     monkeypatch.setattr(host_execution, "time", SimpleNamespace(monotonic=lambda: 14.5))
-    monkeypatch.setattr(push, "run", constant(0))
+    mocker.patch.object(push, "run", autospec=True, return_value=0)
     monkeypatch.setattr(host_publication, "require_commit", constant(0))
     assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
     assert run.publication_seconds == 4.5
 
 
 def test_a_read_run_ends_with_exit_code_0_and_posts_no_review(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path)
     run.request = dataclasses.replace(
         run.request, profile=Profile.READ, expect_commit=False
     )
-    monkeypatch.setattr(push, "run", constant(0))
+    mocker.patch.object(push, "run", autospec=True, return_value=0)
     monkeypatch.setattr(
         host_publication, "post_review", Mock(side_effect=AssertionError)
     )
@@ -636,7 +642,7 @@ def test_quota_error_at_the_end_of_the_log_ends_the_run_for_quota(
 
 
 @pytest.mark.parametrize(
-    ("code", "harness_log", "reason"),
+    "case",
     [
         (0, "", "no new commit: the build required one (--expect-commit)"),
         (6, "AGY_ERROR RESOURCE_EXHAUSTED (code 429)\n", "quota"),
@@ -646,10 +652,10 @@ def test_quota_error_at_the_end_of_the_log_ends_the_run_for_quota(
 def test_build_end_reason_survives_rescue(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    code: int,
-    harness_log: str,
-    reason: str,
+    mocker: MockerFixture,
+    case: tuple[int, str, str],
 ) -> None:
+    code, harness_log, reason = case
     run = make_run(tmp_path, expect_commit=True)
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
@@ -666,7 +672,7 @@ def test_build_end_reason_survives_rescue(
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
     monkeypatch.setattr(host_harness, "run_harness", harness)
-    monkeypatch.setattr(push, "run", PUSH_RUN)
+    mocker.patch.object(push, "run", autospec=PUSH_RUN, side_effect=PUSH_RUN)
 
     assert host_execution.execute(run, "example") == 6
     assert "fault publication: nothing to publish" in run.files.path("log").read_text()
