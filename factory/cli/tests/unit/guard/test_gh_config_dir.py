@@ -9,13 +9,14 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from stub_fixtures import stubs as stubs  # noqa: PLC0414
 
 import tbhbdev.guard.gh_config_dir as guard
+from tbhbdev.testing.fixtures.stub_fixtures import stubs as stubs  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
-    from stub_fixtures import Stubs
+
+    from tbhbdev.testing.fixtures.stub_fixtures import Stubs
 
 
 @pytest.mark.parametrize("value", [None, "", "/nonexistent/gh-config", " "])
