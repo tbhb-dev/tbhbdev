@@ -90,3 +90,14 @@ def test_create_dry_run_runs_real_vale_from_the_installed_config(
     ]
     assert issue_creation.main(args, _PROG) == (1 if refusal else 0)
     assert refusal in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [(["P0", "P1"], "P1"), (["High", "Low"], "Low"), ([], "Low")],
+)
+def test_default_priority_is_an_offered_option(
+    options: list[str], expected: str
+) -> None:
+    spec = {"options": [{"name": name} for name in options]}
+    assert issue_creation._default_priority({"Priority": spec}) == expected  # noqa: SLF001

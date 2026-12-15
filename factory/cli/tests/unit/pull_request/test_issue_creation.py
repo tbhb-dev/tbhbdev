@@ -906,14 +906,3 @@ def test_create_names_the_error_when_github_is_unreachable_and_writes_nothing(
     assert github.calls == ["GET "]
     assert github.work_status is None
     assert json.loads(captured.out)["status"] == "pending"
-
-
-def test_create_defaults_priority_to_an_option_the_org_offers(
-    feature_args: list[str],
-    github: FakeGitHub,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    github.fields = {**_FIELDS, "Priority": ("F_PRIO", "SINGLE_SELECT", ["P0", "P1"])}
-    assert issue_creation.main([*feature_args, "--dry-run"], _PROG) == 0
-    preview = json.loads(capsys.readouterr().out)
-    assert preview["org_fields"]["Priority"] == "P1"
