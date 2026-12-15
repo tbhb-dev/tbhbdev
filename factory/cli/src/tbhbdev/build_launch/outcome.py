@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
 NO_PULL = "none"
 BLOCK = "BLOCK"
+VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -70,4 +71,7 @@ def join(
 
 def lines(rows: Iterable[Outcome]) -> str:
     """The ledger as JSON lines, one per row."""
-    return "".join(json.dumps(asdict(row), sort_keys=True) + "\n" for row in rows)
+    return "".join(
+        json.dumps({"version": VERSION, **asdict(row)}, sort_keys=True) + "\n"
+        for row in rows
+    )

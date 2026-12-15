@@ -1,11 +1,12 @@
 """Cut a run's provider usage at each account reset, one slice per window."""
 
+import json
 from dataclasses import dataclass
 from itertools import pairwise
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
 MEASURED = "measured"
 MODELED = "modeled"
@@ -67,14 +68,18 @@ def collect(
     """
     start, end = span
     inside = sorted(
-        (w for w in windows if w.end > start and (w.start < end or w.start <= start)),
+        (
+            w
+            for w in windows
+            if w.start < w.end and w.end > start and (w.start < end or w.start <= start)
+        ),
         key=lambda w: w.start,
     )
     covered = (
         inside
         and inside[0].start <= start
         and inside[-1].end >= end
-        and all(a.end >= b.start for a, b in pairwise(inside))
+        and all(a.end == b.start for a, b in pairwise(inside))
     )
     if charged is None or not covered:
         return (Slice(run_id, account, None, None, None, None, UNMEASURED),)
@@ -96,3 +101,54 @@ def collect(
 def measured_units(slices: Sequence[Slice]) -> int:
     """The units the provider measured, leaving out modeled and unmeasured bins."""
     return sum(item.units or 0 for item in slices if item.basis == MEASURED)
+
+
+def _as_dict(value: object) -> dict[str, object] | None:
+    return cast("dict[str, object]", value) if isinstance(value, dict) else None
+
+
+def _positive_float(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return float(value)
+
+
+def _add_codex_record(
+    rec: dict[str, object], by_duration: dict[int, set[float]]
+) -> None:
+    payload = _as_dict(rec.get("payload"))
+    if payload is None or payload.get("type") != "token_count":
+        return
+    limits = _as_dict(payload.get("rate_limits"))
+    if limits is None or limits.get("limit_name") not in (None, "Codex"):
+        return
+    for key in ("primary", "secondary"):
+        entry = _as_dict(limits.get(key))
+        if entry is None:
+            continue
+        minutes = entry.get("window_minutes")
+        if isinstance(minutes, bool) or not isinstance(minutes, int) or minutes <= 0:
+            continue
+        resets_at = _positive_float(entry.get("resets_at"))
+        if resets_at is not None:
+            by_duration.setdefault(minutes * 60, set()).add(resets_at)
+
+
+def codex_windows(lines: Iterable[str]) -> tuple[Window, ...]:
+    """Read non-overlapping Codex reset windows at the shortest reported cadence."""
+    by_duration: dict[int, set[float]] = {}
+    for line in lines:
+        if "rate_limits" not in line:
+            continue
+        try:
+            rec: object = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and rec.get("type") == "event_msg":
+            _add_codex_record(rec, by_duration)
+    if not by_duration:
+        return ()
+    duration = min(by_duration)
+    return tuple(
+        Window(end - duration, end, None) for end in sorted(by_duration[duration])
+    )
