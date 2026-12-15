@@ -66,7 +66,7 @@ _REOPEN = """mutation($input: ReopenIssueInput!) {
   reopenIssue(input: $input) { issue { state } }
 }"""
 _UNMARK_STATE = (
-    "query($id: ID!) { node(id: $id) { ... on Issue { state duplicateOf { id } "
+    "query($id: ID!) { node(id: $id) { ... on Issue { state "
     "timelineItems(last: 1, itemTypes: [MARKED_AS_DUPLICATE_EVENT, "
     "UNMARKED_AS_DUPLICATE_EVENT]) { nodes { __typename "
     "... on UnmarkedAsDuplicateEvent { canonical { ... on Issue { id } } } } } } } }"
@@ -84,12 +84,12 @@ def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> str:
 def _reconcile_unmark(api: Client, dup_id: str, canon_id: str) -> str | None:
     data = api.graphql(_UNMARK_STATE, {"id": dup_id}).get("data")
     node = data.get("node") if isinstance(data, dict) else None
-    if not isinstance(node, dict) or node.get("duplicateOf") is not None:
-        return None
-    tl = node.get("timelineItems")
+    tl = node.get("timelineItems") if isinstance(node, dict) else None
     nodes = tl.get("nodes") if isinstance(tl, dict) else None
     ev = nodes[-1] if isinstance(nodes, list) and nodes else None
-    if not isinstance(ev, dict) or ev.get("__typename") != "UnmarkedAsDuplicateEvent":
+    if not isinstance(node, dict) or not isinstance(ev, dict):
+        return None
+    if ev.get("__typename") != "UnmarkedAsDuplicateEvent":
         return None
     canon, state = ev.get("canonical"), cast("object", node.get("state"))
     ok = isinstance(canon, dict) and canon.get("id") == canon_id

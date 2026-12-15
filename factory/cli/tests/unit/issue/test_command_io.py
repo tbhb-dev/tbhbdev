@@ -1,5 +1,6 @@
 """Regression tests for GitHub issue writes through the command line."""
 
+import fcntl
 import json
 import os
 import shlex
@@ -86,6 +87,29 @@ def test_github_title_update_lints_scans_and_patches(
     audit.assert_called_once()
     ref, verb, result = audit.call_args.args
     assert (ref.path, verb, result) == (path, "update", "pass")
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_update_reads_issue_under_the_journal_lock(mocker: MockerFixture) -> None:
+    title = "Readers can retry reports"
+    cur = {"state": "open", "version": 3, "title": "Old title"}
+
+    def rest(method: str, path: str, *_payload: object) -> dict[str, object]:
+        if method == "GET" and path.endswith("/issues/2"):
+            files = sorted(IssueJournal().root.glob("lock-*.lock"))
+            assert len(files) == 2
+            for lock in files:
+                with lock.open("r+b") as handle, pytest.raises(BlockingIOError):
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return cur
+        if method == "GET":
+            return {"visibility": "private", "full_name": "example/demo"}
+        return cur | {"title": title}
+
+    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
+    api.rest.side_effect = rest
+    mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
+    assert cli.main(["issue", "update", "example/demo#2", "--title", title]) == 0
 
 
 @pytest.mark.parametrize("error", [TimeoutError("lost"), Refused("missing key")])
@@ -592,7 +616,7 @@ def test_issue_update_closed_fails_when_github_is_unreachable(
     assert "GitHub is unreachable" in captured.err
     assert "gh failed (exit 1)" in captured.err
     assert "connection refused" in captured.err
-    assert not journal_dir.exists()
+    assert list(journal_dir.glob("*.json")) == []
     assert not audit_log.exists()
     assert gh_log.read_text(encoding="utf-8").splitlines() == [
         "api --method GET /repos/tbhb-dev/work-private/issues/2"

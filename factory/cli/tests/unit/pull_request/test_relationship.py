@@ -202,8 +202,8 @@ def test_rejected_duplicate_unlink_releases_the_issue(
 def test_duplicate_unlink_retry_reconciles_applied_unmark(
     state: str, github: Callable[..., None], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def node(dup: object = None, nodes: object = ()) -> Reply:
-        val = {"state": state, "duplicateOf": dup, "timelineItems": {"nodes": nodes}}
+    def node(nodes: object = ()) -> Reply:
+        val = {"state": state, "timelineItems": {"nodes": nodes}}
         return GQL, {"data": {"node": val}}
 
     steps = ("resolve_endpoints", "unlink_duplicate", "reopen_duplicate")
@@ -215,7 +215,8 @@ def test_duplicate_unlink_retry_reconciles_applied_unmark(
     assert (pending.completed_steps, pending.pending_steps) == (steps[:1], steps[1:])
     refused = (1, UNPROC, "gh: unprocessable")
     if state == "CLOSED":
-        for unmark, checked in [(refused, node(dup={"id": "OTHER"})), (UNPROC, node())]:
+        marked = [{"__typename": "MarkedAsDuplicateEvent"}]
+        for unmark, checked in [(refused, node(marked)), (UNPROC, node())]:
             github((GQL, unmark), checked)
             assert run(DUP_UNLINK) == 1
             assert IssueJournal().receipt("retry") == pending

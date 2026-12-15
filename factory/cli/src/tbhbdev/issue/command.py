@@ -203,7 +203,7 @@ def _apply_patch_steps(
     ledger, receipt = state
     verb, current, desired = patch
     if not receipt.pending_steps:
-        return current, receipt
+        return api.rest("GET", ref.path), receipt
     if step in receipt.pending_steps:
         if any(current.get(k) != v for k, v in desired.items()):
             current = api.rest("PATCH", ref.path, dict(desired))
@@ -225,12 +225,12 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
     if not is_reopen:
         issue_title.refuse_vale(getattr(args, "title", None))
         inputs.update({"title": args.title, "state": args.state})
-    api = GitHubClient()
-    current = api.rest("GET", ref.path)
-    ledger = journal.IssueJournal()
+    api, ledger = GitHubClient(), journal.IssueJournal()
+    current: JSON = {}
     payload: dict[str, str] = {}
 
     def validate(_pending: object) -> None:
+        current.update(api.rest("GET", ref.path))
         if ledger.receipt(args.request_id) is None:
             payload.update(_validate_patch(api, ref, args, current))
         elif not is_reopen:
