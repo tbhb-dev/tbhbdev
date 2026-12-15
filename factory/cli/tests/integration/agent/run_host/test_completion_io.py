@@ -723,9 +723,12 @@ def _run_split(
     mocker: MockerFixture,
     plan: tuple[int, int] = (0, 1),
     extra: tuple[str, str, str] = ("", "", ""),
-    timeout: int | None = None,
+    timeout: int | tuple[int | None, float] | None = None,
 ) -> tuple[int, state.Run, list[dict[str, object]]]:
-    run = make_run(tmp_path, timeout=timeout, plan_model=_P[1], model=_B[1], **_SP)
+    lim, dl = timeout if isinstance(timeout, tuple) else (timeout, None)
+    run = make_run(tmp_path, timeout=lim, plan_model=_P[1], model=_B[1], **_SP)
+    if dl is not None:
+        run.deadline = dl
     prep, rec = preparation(run), tmp_path / "inv.jsonl"
     if hasattr(host_harness.gh_refresh.serve, "assert_called"):
         dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
@@ -736,7 +739,8 @@ def _run_split(
         'g=lambda k:a[a.index(k)+1];m=g("--permission-mode")\n'
         's=json.loads(g("--settings"))\n'
         f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':g('--model'),"
-        "'settings':s,'brief':sys.stdin.read()})+'\\n')\n"
+        "'settings':s,'stop':json.loads(os.environ['TBHBDEV_RUN_STOP']),"
+        "'brief':sys.stdin.read()})+'\\n')\n"
         'if m=="plan":\n p=pathlib.Path(s["plansDirectory"]);(p/"ignored.md").mkdir();'
         '(p/"notes.txt").write_text("planning notes");'
         f'[(p/f"plan-{{i}}.md").write_text("# P\\n") for i in range({plan[1]})]\n'
@@ -760,26 +764,53 @@ def _run_split(
     patch(host_execution, "_check", autospec=True, side_effect=_ok)
     with runfiles.locked(run.files.path("run.lock")):
         rc = host_execution.execute(run, "build the feature")
-    return rc, run, [json.loads(line) for line in rec.read_text().splitlines()]
+    rows = [json.loads(x) for x in rec.read_text().splitlines()] if rec.exists() else []
+    return rc, run, rows
 
 
 def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     at = host_preflight.agent_host_tools
     pins = mocker.patch.object(at, "install_pins", autospec=True)
     (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
+    setup_times: list[float | None] = []
+    active_run: list[state.Run] = []
+    orig_write, orig_exec = runfiles.RunFiles.write, host_execution.execute
+
+    def _wrap_write(self: runfiles.RunFiles, suffix: str, text: str) -> None:
+        if suffix == "launched" and active_run:
+            setup_times.append(active_run[0].setup_seconds)
+        orig_write(self, suffix, text)
+
+    def _capture(run_obj: state.Run, text: str, **kw: object) -> int:
+        active_run.append(run_obj)
+        return orig_exec(run_obj, text, **kw)  # type: ignore[arg-type]
+
+    mocker.patch.object(
+        runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write
+    )
+    mocker.patch.object(host_execution, "execute", autospec=True, side_effect=_capture)
     rc, run, inv = _run_split(tmp_path, mocker)
     assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
+    assert (len(setup_times), setup_times[0] is not None) == (2, True)
+    assert setup_times[0] == setup_times[1]
     pdir, (p, b) = run.files.path("plans"), inv
     assert (pdir / "plan-0.md").is_file()
     assert [(c["mode"], c["model"]) for c in inv] == [_P, ("bypassPermissions", _B[1])]
     assert cast("dict[str, object]", p["settings"])["plansDirectory"] == str(pdir)
+    p_stop = cast("dict[str, str]", p["stop"])
+    b_stop = cast("dict[str, str]", b["stop"])
+    assert (p_stop["plans_dir"], "plans_dir" in b_stop) == (str(pdir), False)
+    assert p_stop["counter"].endswith("plan-stop-count")
+    assert b_stop["counter"].endswith("stop-count")
     plan_brief, build_brief = cast("str", p["brief"]), cast("str", b["brief"])
     assert f"Save exactly one Markdown plan in {pdir}." in plan_brief
     assert "build the feature" in plan_brief
     assert "Open the draft pull request" not in plan_brief
     assert f"Carry out the plan in {pdir / 'plan-0.md'}." in build_brief
     assert "Open the draft pull request" in build_brief
-    idx = cast("list[dict[str, str]]", end_row(run)["runs"])
+    row = end_row(run)
+    assert row["plan_model"] == _P[1]
+    idx = cast("list[dict[str, str]]", row["runs"])
     assert [(r["phase"], r["model"]) for r in idx] == [_P, _B]
     assert idx[0]["plan_file"] == str(pdir / "plan-0.md")
 
@@ -795,6 +826,19 @@ def test_split_plan_failure(
     assert case[2] in run.files.path("log").read_text().lower()
 
 
+def test_split_plan_limit_notice(tmp_path: Path, mocker: MockerFixture) -> None:
+    notice = ' print("You\\x27ve hit your weekly limit · resets Apr 20")\n'
+    rc, run, _ = _run_split(tmp_path, mocker, plan=(1, 0), extra=(notice, "", ""))
+    row = end_row(run)
+    assert (rc, row["end_reason"]) == (1, "limit: weekly")
+    assert row["ended_for"] == {"limit": "weekly", "resets": "Apr 20"}
+    assert "limit: weekly (resets Apr 20)" in run.files.path("log").read_text()
+    idx = cast("list[dict[str, object]]", row["runs"])
+    assert [(r["phase"], r["model"], r["exit_code"]) for r in idx] == [
+        (_P[0], _P[1], 1)
+    ]
+
+
 def _before_stop(mocker: MockerFixture, fn: Callable[[], object]) -> None:
     orig = process_group.stop_owned
 
@@ -808,9 +852,10 @@ def _before_stop(mocker: MockerFixture, fn: Callable[[], object]) -> None:
 def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) -> None:
     b_ex = 'if m!="plan":os.kill(os.getppid(),signal.SIGHUP);time.sleep(5)\n'
     wanted = ["plan", "bypassPermissions"]
+    runs_want = [(_P[0], _P[1], 0), (_B[0], _B[1], 143)]
     if plan_stop:
         _before_stop(mocker, lambda: os.kill(os.getpid(), signal.SIGHUP))
-        b_ex, wanted = "", ["plan"]
+        b_ex, wanted, runs_want = "", ["plan"], [(_P[0], _P[1], 143)]
     sigs = process_group.INTERRUPTS
     prev = {s: signal.signal(s, host_dispatcher.interrupt) for s in sigs}
     try:
@@ -819,13 +864,18 @@ def test_split_sighup(tmp_path: Path, mocker: MockerFixture, plan_stop: bool) ->
         [signal.signal(num, handler) for num, handler in prev.items()]
     assert (rc, run.files.path("exit_code").read_text()) == (143, "143\n")
     assert ([c["mode"] for c in inv], process_group.cleaning()) == (wanted, False)
+    idx = cast("list[dict[str, object]]", end_row(run)["runs"])
+    assert [(r["phase"], r["model"], r["exit_code"]) for r in idx] == runs_want
 
 
-@pytest.mark.parametrize("case", ["build", "stop", "version", "cred", "cred-stop"])
+@pytest.mark.parametrize(
+    "case", ["build", "stop", "version", "cred", "cred-stop", "startup"]
+)
 def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None:
     resolve, wanted = mocker.spy(host_preflight, "resolve_harness"), ["plan"]
     v = f'f={shlex.quote(str(tmp_path / "v"))};[ -f "$f" ]&&exec sleep 5;touch "$f";'
-    extra, t0, lim = ("", "", ""), time.monotonic(), None if case == "cred-stop" else 1
+    extra, t0 = ("", "", ""), time.monotonic()
+    lim: int | tuple[int | None, float] | None = None if case == "cred-stop" else 1
     if case == "stop":
         _before_stop(mocker, lambda: time.sleep(1.1))
     elif case == "version":
@@ -840,12 +890,21 @@ def test_split_timeout(tmp_path: Path, mocker: MockerFixture, case: str) -> None
             return ExitStack()
 
         mocker.patch.object(gh, "serve", autospec=True, side_effect=_s)
+    elif case == "startup":
+        lim = (None, 0.0)
+        wanted.clear()
     else:
         lim = 6
         extra = (" time.sleep(3)\n", 'if m != "plan": time.sleep(4)\n', "")
         wanted = ["plan", "bypassPermissions"]
-    rc, _, inv = _run_split(tmp_path, mocker, extra=extra, timeout=lim)
-    assert (rc, [c["mode"] for c in inv]) == (143 if lim is None else 124, wanted)
+    rc, run, inv = _run_split(tmp_path, mocker, extra=extra, timeout=lim)
+    want_rc = 143 if case == "cred-stop" else 124
+    assert (rc, [c["mode"] for c in inv]) == (want_rc, wanted)
+    if case == "startup":
+        idx = cast("list[dict[str, object]]", end_row(run)["runs"])
+        assert [(r["phase"], r["model"], r["exit_code"]) for r in idx] == [
+            (_P[0], _P[1], 124)
+        ]
     assert case != "stop" or resolve.call_count == 2
     assert case != "version" or time.monotonic() - t0 < 3.0
 

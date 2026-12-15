@@ -7,6 +7,7 @@ import subprocess  # nosec B404
 import time
 from contextlib import ExitStack
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tbhbdev.agent import (
     admission,
@@ -42,6 +43,9 @@ from tbhbdev.agent.run_host.state import (
     RunInterruptedError,
 )
 from tbhbdev.support.touches import LABELS, parse_touches
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 INVALID_EXIT = 202
 OS_ERROR_EXIT = 203
@@ -178,6 +182,24 @@ def _sub_run(run: Run, p: str, m: str, rc: int, t0: float) -> dict[str, object]:
     }
 
 
+def _run_phase(
+    run: Run, phase: str, model: str, call: Callable[[], int]
+) -> tuple[int, dict[str, object]]:
+    started, rc = time.monotonic(), 1
+    try:
+        rc = call()
+    except RunInterruptedError, EOFError:
+        rc = 143
+        raise
+    except TimeoutError, subprocess.TimeoutExpired:
+        rc = TIMEOUT_EXIT
+        raise
+    finally:
+        entry = _sub_run(run, phase, model, rc, started)
+        run.sub_runs.append(entry)
+    return rc, entry
+
+
 def _run_split_build(
     run: Run, prepared: Prepared, stack: ExitStack, plan_model: str
 ) -> tuple[int, bool]:
@@ -185,17 +207,15 @@ def _run_split_build(
     plan_started = time.monotonic()
     limit = run_state.time_limit(run.request.timeout, run.settings.max_run_minutes)
     run.timeout_deadline = None if limit is None else plan_started + limit
-    with ExitStack() as ps:
-        plan_rc = harness.run_harness(run, prepared, ps, plan=(plan_model, plans_dir))
-    plan_entry = _sub_run(run, "plan", plan_model, plan_rc, plan_started)
-    run.sub_runs.append(plan_entry)
+
+    def _plan() -> int:
+        with ExitStack() as ps:
+            return harness.run_harness(run, prepared, ps, plan=(plan_model, plans_dir))
+
+    plan_rc, plan_entry = _run_phase(run, "plan", plan_model, _plan)
     if plan_rc:
         return plan_rc, True
-    plan_files = [
-        path
-        for path in plans_dir.iterdir()
-        if path.suffix == ".md" and path.is_file(follow_symlinks=False)
-    ]
+    plan_files = runfiles.plan_files(plans_dir)
     if len(plan_files) != 1:
         run.files.write("log", f"split build: {len(plan_files)} plan files\n")
         run.end_reason = (1, "multiple plan files" if plan_files else "no plan file")
@@ -210,9 +230,12 @@ def _run_split_build(
     # The startup deadline only bounds initial launch, not the build phase.
     run.bazel_shutdown = None
     run.deadline = math.inf if run.timeout_deadline is None else run.timeout_deadline
-    t0 = time.monotonic()
-    build_rc = harness.run_harness(run, prepared, stack)
-    run.sub_runs.append(_sub_run(run, "build", run.request.model, build_rc, t0))
+    build_rc, _ = _run_phase(
+        run,
+        "build",
+        run.request.model,
+        lambda: harness.run_harness(run, prepared, stack),
+    )
     return build_rc, True
 
 

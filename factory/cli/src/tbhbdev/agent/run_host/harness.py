@@ -70,13 +70,6 @@ def _phase_inputs(
     return req, paths, None, "plan.out"
 
 
-def _command(
-    run: Run, prep: Prepared, val: Policy, exe: str, plan: tuple[str, Path] | None
-) -> tuple[str, ...]:
-    args = (run, prep, val, exe)
-    return harness_command(*args, plan=plan) if plan else harness_command(*args)
-
-
 def run_harness(
     run: Run,
     prepared: Prepared,
@@ -110,7 +103,11 @@ def run_harness(
         | trace.environment(run.files.name, run.traceparent)
         | {build_events.COUNTS_ENV: str(run.files.path(build_events.COUNTS_SUFFIX))}
     )
-    command = _command(run, prepared, value, executable, plan)
+    command = (
+        harness_command(run, prepared, value, executable, plan=plan)
+        if plan
+        else harness_command(run, prepared, value, executable)
+    )
     if preflight_only:
         log_hook_tools(run, prepared.paths)
         run.files.write("log", f"preflight ok: {executable}\n")
@@ -121,7 +118,12 @@ def run_harness(
         command = app_server.launch_command(command, socket)
     env[run_stop_hook.ENV] = json.dumps(
         run_stop_hook.run_context(
-            active_request, prepared.paths.worktree, run.files, run.tmpdir, stop_start
+            active_request,
+            prepared.paths.worktree,
+            run.files,
+            run.tmpdir,
+            stop_start,
+            plans_dir=plan[1] if plan is not None else None,
         )
     )
     out = stack.enter_context(run.files.path(out_name).open("w"))
@@ -149,8 +151,11 @@ def run_harness(
         nonlocal child, launched
         child = value
         launched = time.monotonic()
-        run.setup_seconds = launched - run.begun
-        run.setup_steps["harness_start"] = launched - starting
+        if run.setup_seconds is None:
+            run.setup_seconds, run.setup_steps["harness_start"] = (
+                launched - run.begun,
+                launched - starting,
+            )
         process_group.record(run.files, child.pid)
         run.files.write("launched", "\n")
 
@@ -313,8 +318,11 @@ def wait_harness(run: Run, child: subprocess.Popen[str]) -> int:
 
 def _limit_log_line(run: Run) -> str | None:
     """Format the provider limit notice from the run output, if one was written."""
+    out_path = (
+        o if (o := run.files.path("out")).is_file() else run.files.path("plan.out")
+    )
     with suppress(OSError):
-        with run.files.path("out").open("rb") as stream:
+        with out_path.open("rb") as stream:
             out = stream.read(run_usage.LOG_TAIL_BYTES).decode(errors="replace")
         if notice := run_usage.limit_notice(out):
             resets = notice["resets"]

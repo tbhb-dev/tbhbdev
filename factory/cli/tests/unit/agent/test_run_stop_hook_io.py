@@ -253,6 +253,49 @@ def test_start_ref_run_sizes_against_the_default_branch_when_it_is_known(
     assert "default_ref" not in context()
 
 
+def test_plan_phase_stop_hook_requires_one_markdown_plan(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    files = runfiles.RunFiles(tmp_path / "state", "example")
+    plans = files.path("plans")
+    build_ctx = run_stop_hook.run_context(
+        run_request(), str(clone), files, tmp_path, None
+    )
+    assert build_ctx["counter"] == str(tmp_path / "stop-count")
+    assert "plans_dir" not in build_ctx
+    plan_ctx = run_stop_hook.run_context(
+        run_request(), str(clone), files, tmp_path, None, plans_dir=plans
+    )
+    assert plan_ctx["counter"] == str(tmp_path / "plan-stop-count")
+    assert plan_ctx.get("plans_dir") == str(plans)
+
+    run.update(plan_ctx)
+    assert (
+        "Save exactly one Markdown plan file"
+        in (json.loads(stop("claude", CLAUDE))["reason"])
+    )
+    plans.mkdir()
+    (plans / "notes.txt").write_text("notes")
+    (plans / "ignored.md").mkdir()
+    (plans / "link.md").symlink_to(clone / "tracked")
+    assert (
+        "Save exactly one Markdown plan file"
+        in (json.loads(stop("claude", CLAUDE))["reason"])
+    )
+    (plans / "a.md").write_text("# Plan A\n")
+    (plans / "b.md").write_text("# Plan B\n")
+    assert (
+        "Leave exactly one Markdown plan file"
+        in (json.loads(stop("claude", CLAUDE))["reason"])
+    )
+    (plans / "b.md").unlink()
+    assert stop("claude", CLAUDE) == ""
+
+
 def _secret_scanner(flagged: str, scanned: list[str]) -> Callable[..., None]:
     def fake_scan(text: str, what: str, **kwargs: object) -> None:
         assert kwargs["visibility"] == ""

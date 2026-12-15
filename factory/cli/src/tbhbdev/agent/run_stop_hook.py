@@ -39,24 +39,30 @@ class StopRun(TypedDict):
     size_head: NotRequired[str]
     rewrite_bases: NotRequired[list[str]]
     default_ref: NotRequired[str]
+    plans_dir: NotRequired[str]
 
 
-def run_context(
+def run_context(  # noqa: PLR0913 -- optional planning directory
     request: RunRequest,
     workspace: str,
     files: runfiles.RunFiles,
     tmpdir: Path,
     start: str | None,
+    *,
+    plans_dir: Path | None = None,
 ) -> StopRun:
     """Pass the run's completion conditions to its Stop hook."""
+    counter_name = "plan-stop-count" if plans_dir is not None else "stop-count"
     context = StopRun(
         profile=request.profile.value,
         workspace=workspace,
         reference=f"refs/heads/agent/{files.name}",
         start=start,
-        counter=str(tmpdir / "stop-count"),
+        counter=str(tmpdir / counter_name),
         log=str(files.path("log")),
     )
+    if plans_dir is not None:
+        context["plans_dir"] = str(plans_dir)
     if request.variant == SIZE_REVIEW:
         context["size_head"] = request.commit or ""
     if start is not None and request.start_ref is not None:
@@ -90,6 +96,17 @@ def final_output(harness: str, data: JSON) -> str:
     return ""
 
 
+def _plan_reason(plans: str) -> str | None:
+    try:
+        found = runfiles.plan_files(Path(plans))
+    except OSError:
+        found = list[Path]()
+    if len(found) != 1:
+        verb = "Leave" if found else "Save"
+        return f"{verb} exactly one Markdown plan file in {plans} before finishing."
+    return None
+
+
 def build_reason(run: StopRun) -> str | None:
     """Check the run checkout and the history of its branch."""
     workspace = Path(run["workspace"])
@@ -107,6 +124,8 @@ def build_reason(run: StopRun) -> str | None:
         return "Restore the run worktree and branch so Git can check the build."
     if tracked:
         return "Check git status and commit the intended tracked changes."
+    if (plans := run.get("plans_dir")) is not None:
+        return _plan_reason(plans)
     start = run["start"]
     if start is not None:
         rewrite_bases = run.get("rewrite_bases")
