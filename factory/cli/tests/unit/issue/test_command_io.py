@@ -549,15 +549,14 @@ def test_journaled_close_issue_fails_when_github_is_unreachable(
 def test_duplicate_state_reads_recorded_github_graphql_replies(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    d_open = '{"data":{"node":{"state":"OPEN","duplicateOf":null}}}'
-    d_closed = '{"data":{"node":{"state":"CLOSED","duplicateOf":{"id":"C1"}}}}'
-    for nid, reply, expected in (
-        ("I_open", d_open, ("OPEN", None)),
-        ("I_closed", d_closed, ("CLOSED", "C1")),
+    for nid, node, expected in (
+        ("A", '{"state":"OPEN","duplicateOf":null}', ("OPEN", None)),
+        ("B", '{"state":"CLOSED","duplicateOf":{"id":"C1"}}', ("CLOSED", "C1")),
     ):
         b = tmp_path / nid
         b.mkdir()
         stdin, gh = b / "in.json", b / "gh"
+        reply = f'{{"data":{{"node":{node}}}}}'
         gh.write_text(
             f"#!/bin/sh\ncat > {shlex.quote(str(stdin))}\n"
             f"printf %s\\\\n {shlex.quote(reply)}\n",

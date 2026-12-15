@@ -332,8 +332,7 @@ def test_link_duplicate_reports_the_written_edge(
         if (reply := status_reply(query, status[0])) is not None:
             return reply
         if "duplicateOf {" in query:
-            dup = {"id": "CANONICAL"}
-            return {"data": {"node": {"state": "OPEN", "duplicateOf": dup}}}
+            return {"data": {"node": {"state": "OPEN", "duplicateOf": {"id": "C"}}}}
         if "setIssueStatus(" in query:
             status[0] = "Done"
             return {}

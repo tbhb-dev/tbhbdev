@@ -651,14 +651,12 @@ def test_an_ended_ruling_from_another_request_is_still_refused(
 class _FaultClient(DecisionClient):
     def __init__(
         self,
-        status: str = "In review",
-        dup: str = "OPEN",
-        canon: str = "",
+        spec: tuple[str, str, str] = ("In review", "OPEN", ""),
         fault: tuple[object, str] | None = None,
     ) -> None:
         super().__init__({DECIDED.path: record(), LATER.path: record()})
-        self.status = self.project = self.old = status
-        self.dup, self.canon, self.fault = dup, canon, fault
+        self.status = self.project = self.old = spec[0]
+        self.dup, self.canon, self.fault = spec[1], spec[2], fault
         self.seen, self.ok = 0, list[str]()
 
     def _step(self, name: str, fn: Callable[[], Json]) -> Json:
@@ -785,7 +783,7 @@ def test_fault_injection_preserves_markers_and_resumes(kind: str) -> None:
         jdir.mkdir(parents=True, exist_ok=True)
         for p in jdir.glob("*"):
             p.unlink()
-        c = _FaultClient(status, dup_state, canon, fault)
+        c = _FaultClient((status, dup_state, canon), fault)
         with pytest.raises((OSError, RuntimeError)):
             _run_seq(kind, c)
         _check_markers(kind, c)
@@ -819,11 +817,11 @@ def test_legacy_decision_receipt_closes_and_verifies_done() -> None:
 @pytest.mark.usefixtures("private_issue_scans")
 def test_duplicate_remove_missing_or_mismatched_link_writes_nothing() -> None:
     for dup, canon in (("CLOSED", ""), ("CLOSED", "OTHER")):
-        c = _FaultClient(status="Done", dup=dup, canon=canon)
+        c = _FaultClient(("Done", dup, canon))
         with pytest.raises(RuntimeError):
             link_edges.write_duplicate(c, DECIDED, LATER, remove=True)
         assert (c.dup, c.canon, c.status, c.ok) == (dup, canon, "Done", [])
-    open_c = _FaultClient(status="Done", dup="OPEN", canon="")
+    open_c = _FaultClient(("Done", "OPEN", ""))
     link_edges.write_duplicate(open_c, DECIDED, LATER, remove=True)
     assert (open_c.dup, open_c.status, open_c.ok) == ("OPEN", "Done", [])
     assert not list(userconfig.issue_journal_path().glob("*.pending"))
