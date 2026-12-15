@@ -364,7 +364,7 @@ class _DupFake(NativeStatusClient):
     state: str = "CLOSED"
     canonical: str = "CANONICAL"
     fail_status: bool = False
-    fail_reopen: bool = False
+    fail_step: str = ""
     calls: list[tuple[str, Json]] = field(default_factory=list)
 
     @override
@@ -387,10 +387,12 @@ class _DupFake(NativeStatusClient):
             if self.canonical != "CANONICAL":
                 raise RuntimeError(_GQL_ERR)
             self.canonical = ""
+            if self.fail_step == "unmark":
+                raise RuntimeError(_GQL_ERR)
             return {
                 "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": self.state}}}
             }
-        if self.fail_reopen:
+        if self.fail_step == "reopen":
             raise RuntimeError(_GQL_ERR)
         self.calls.append(("reopenIssue", payload))
         self.state = "OPEN"
@@ -415,14 +417,15 @@ def test_remove_duplicate_restores_done_issue_to_backlog(
     assert json.loads(capsys.readouterr().out)["forward"] == "duplicate_of"
 
 
+@pytest.mark.parametrize("fail_step", ["unmark", "reopen"])
 def test_remove_duplicate_retries_backlog_after_reopen(
-    link_api: Mock, capsys: pytest.CaptureFixture[str]
+    fail_step: str, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    api = _DupFake(status="Done", fail_reopen=True, fail_status=True)
+    api = _DupFake(status="Done", fail_step=fail_step, fail_status=True)
     link_api.graphql.side_effect = api.graphql
     assert (cli.main(_DUP_REMOVE), api.state, api.canonical) == (1, "CLOSED", "")
     assert [c[0] for c in api.calls] == ["unmarkIssueAsDuplicate"]
-    api.fail_reopen = False
+    api.fail_step = ""
     assert (cli.main(_DUP_REMOVE), api.state, api.status) == (1, "OPEN", "Done")
     assert [c[0] for c in api.calls] == ["unmarkIssueAsDuplicate", "reopenIssue"]
     api.fail_status = False

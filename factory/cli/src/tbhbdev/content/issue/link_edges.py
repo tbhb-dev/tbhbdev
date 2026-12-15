@@ -96,23 +96,24 @@ def _unmark_duplicate(
     plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
     state, current_canonical = _duplicate_state(api, duplicate_id)
     marker = _unmark_marker(duplicate_id, canonical_id)
-    reopened = current_canonical is None and state == "CLOSED" and marker.is_file()
+    pending = current_canonical is None and marker.is_file()
+    reopened = state == "CLOSED" and pending
     if not reopened and (current_canonical is not None or state != "OPEN"):
+        if state == "CLOSED" and current_canonical == canonical_id:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.parent.chmod(0o700)
+            marker.touch(mode=0o600)
         sent: Json = {"duplicateId": duplicate_id, "canonicalId": canonical_id}
         reply = api.graphql(_UNMARK, {"input": sent})
         result = cast("Json", cast("Json", reply["data"])["unmarkIssueAsDuplicate"])
         reopened = cast("Json", result["duplicate"]).get("state") == "CLOSED"
-        if reopened:
-            marker.parent.mkdir(parents=True, exist_ok=True)
-            marker.parent.chmod(0o700)
-            marker.touch()
     if reopened:
         api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
-    marker.unlink(missing_ok=True)
-    if reopened or plan.current == close_status.DONE:
+    if reopened or pending or plan.current == close_status.DONE:
         native_status.apply_status(
             api, issue, duplicate_id, plan, (_REOPEN_STATUS, "tbhbdev")
         )
+    marker.unlink(missing_ok=True)
 
 
 def write_duplicate(
