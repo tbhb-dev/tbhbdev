@@ -503,7 +503,7 @@ def test_transitions_and_closure_sync_project_status(mocker: MockerFixture) -> N
 
     def rest(method: str, path: str, *_args: object) -> object:
         if "/comments?" in path:
-            return []
+            return list[object]()
         if method == "PATCH":
             issue["state"] = "closed"
             github.stored_status = "Done"
