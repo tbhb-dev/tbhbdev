@@ -221,11 +221,16 @@ def _run_split_build(
         run.files.write("log", f"split build: {len(plan_files)} plan files\n")
         run.end_reason = (1, "multiple plan files" if plan_files else "no plan file")
         return 1, False
+    if not plan_files[0].read_text(errors="replace").strip():
+        run.files.write("log", "split build: empty plan file\n")
+        run.end_reason = (1, "empty plan file")
+        return 1, False
     plan_entry["plan_file"] = str(plan_files[0])
     run.files.write(
         "prompt",
         f"Carry out the plan in {plan_files[0]}. "
-        "Read that plan file first and follow it to complete the build.\n\n"
+        "Read that plan file first and follow it to complete the build. "
+        "Keep the plan path out of commits and pull request text.\n\n"
         + run.files.path("prompt").read_text(),
     )
     # The startup deadline only bounds initial launch, not the build phase.

@@ -574,3 +574,15 @@ def test_read_text_returns_text_or_none(tmp_path: Path) -> None:
     assert support_files.read_text(missing) is None
     missing.write_text("hello\n")
     assert support_files.read_text(missing) == "hello\n"
+
+
+def test_plan_files_returns_only_regular_markdown_files(tmp_path: Path) -> None:
+    plans = runfiles.private_dir(tmp_path / "plans")
+    (plans / "notes.txt").write_text("notes")
+    (plans / "ignored.md").mkdir()
+    target = tmp_path / "outside.md"
+    target.write_text("# Outside\n")
+    (plans / "link.md").symlink_to(target)
+    plan = plans / "plan.md"
+    plan.write_text("# Plan\n")
+    assert runfiles.plan_files(plans) == [plan]
