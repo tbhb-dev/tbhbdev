@@ -113,12 +113,16 @@ def _codex(r: object = 36000, m: object = 300, k: str = "primary", **kw: object)
     )
 
 
+W5 = Window(18000.0, 36000.0, None)
+W7 = Window(700000.0 - 7 * DAY, 700000.0, None)
+
+
 def test_codex_windows_extracts_single_and_crossing_resets() -> None:
     single = _codex(limit_name=None)
-    assert usage_slices.codex_windows([single]) == (Window(18000.0, 36000.0, None),)
+    assert usage_slices.codex_windows([single]) == (W5,)
     lines = [_codex(18000, limit_name=None), _codex(18000, limit_name="Codex"), single]
     windows = usage_slices.codex_windows(lines)
-    assert windows == (Window(0.0, 18000.0, None), Window(18000.0, 36000.0, None))
+    assert windows == (Window(0.0, 18000.0, None), W5)
     slices = usage_slices.collect(
         "r", "a", (17700.0, 18100.0), charged=101, windows=windows
     )
@@ -127,11 +131,9 @@ def test_codex_windows_extracts_single_and_crossing_resets() -> None:
 
 def test_codex_windows_selects_shortest_cadence_and_ignores_invalid() -> None:
     both = _codex(secondary={"window_minutes": 10080, "resets_at": 700000})
-    assert usage_slices.codex_windows([both]) == (Window(18000.0, 36000.0, None),)
-    weekly = _codex(700000, 10080, "secondary", limit_name="Codex")
-    assert usage_slices.codex_windows([weekly]) == (
-        Window(700000.0 - 7 * DAY, 700000.0, None),
-    )
+    assert usage_slices.codex_windows([both]) == (W5,)
+    w7 = _codex(700000, 10080, "secondary", limit_name="Codex")
+    assert usage_slices.codex_windows([w7]) == (W7,)
     bad = [_codex(m=0), _codex(r=True), _codex(r=-5), _codex(limit_name="Other")]
     ignored = [
         "no",
@@ -153,16 +155,14 @@ def _claude(w: object, kind: str = "rate_limit_event") -> str:
 
 def test_claude_windows_selects_shortest_cadence_and_crossing_resets() -> None:
     both = _claude({"five_hour": {"resetsAt": 36000}, "seven_day": {"resetsAt": 999}})
-    w5, w7 = Window(18000.0, 36000.0, None), Window(700000.0 - 7 * DAY, 700000.0, None)
-    assert usage_slices.claude_windows([both]) == (w5,)
+    assert usage_slices.claude_windows([both]) == (W5,)
     c = [
         _claude({"five_hour": {"resetsAt": 18000}}),
         _claude({"five_hour": {"reset_time": "1970-01-01T10:00:00Z"}}),
     ]
-    assert usage_slices.claude_windows(c) == (Window(0.0, 18000.0, None), w5)
-    assert usage_slices.claude_windows(
-        [_claude({"seven_day": {"resetsAt": 700000}})]
-    ) == (w7,)
+    assert usage_slices.claude_windows(c) == (Window(0.0, 18000.0, None), W5)
+    w7 = _claude({"seven_day": {"resetsAt": 700000}})
+    assert usage_slices.claude_windows([w7]) == (W7,)
 
 
 def test_claude_windows_ignores_invalid_lines() -> None:

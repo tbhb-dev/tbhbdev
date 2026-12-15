@@ -109,12 +109,28 @@ def _as_dict(value: object) -> dict[str, object] | None:
     return cast("dict[str, object]", value) if isinstance(value, dict) else None
 
 
-def _parse_json_dict(line: str) -> dict[str, object] | None:
-    try:
-        parsed: object = json.loads(line)
-    except ValueError:
-        return None
-    return _as_dict(parsed)
+def _scan_windows(
+    lines: Iterable[str],
+    marker: str,
+    kind: str,
+    parse: Callable[[dict[str, object], dict[int, set[float]]], None],
+) -> tuple[Window, ...]:
+    by_duration: dict[int, set[float]] = {}
+    for line in lines:
+        if marker not in line:
+            continue
+        try:
+            rec: object = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and rec.get("type") == kind:
+            parse(rec, by_duration)
+    if not by_duration:
+        return ()
+    duration = min(by_duration)
+    return tuple(
+        Window(end - duration, end, None) for end in sorted(by_duration[duration])
+    )
 
 
 def _positive_float(value: object) -> float | None:
@@ -133,15 +149,6 @@ def _timestamp(value: object) -> float | None:
     return _positive_float(parsed.timestamp()) if parsed.tzinfo else None
 
 
-def _select_cadence(by_duration: dict[int, set[float]]) -> tuple[Window, ...]:
-    if not by_duration:
-        return ()
-    duration = min(by_duration)
-    return tuple(
-        Window(end - duration, end, None) for end in sorted(by_duration[duration])
-    )
-
-
 def _add_codex_limits(
     by_duration: dict[int, set[float]], limits: dict[str, object]
 ) -> None:
@@ -155,21 +162,6 @@ def _add_codex_limits(
         resets_at = _positive_float(entry.get("resets_at"))
         if resets_at is not None:
             by_duration.setdefault(minutes * 60, set()).add(resets_at)
-
-
-def _scan_windows(
-    lines: Iterable[str],
-    marker: str,
-    kind: str,
-    parse: Callable[[dict[str, object], dict[int, set[float]]], None],
-) -> tuple[Window, ...]:
-    by_duration: dict[int, set[float]] = {}
-    for line in lines:
-        if marker in line:
-            rec = _parse_json_dict(line)
-            if rec is not None and rec.get("type") == kind:
-                parse(rec, by_duration)
-    return _select_cadence(by_duration)
 
 
 def _add_codex_record(

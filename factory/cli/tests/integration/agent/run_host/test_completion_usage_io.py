@@ -39,11 +39,10 @@ def _finish_codex(
         "\n".join(_codex_ev(v) for v in resets) + "\n"
     )
     if len(resets) == 1:
-        outside = tmp_path / "outside.jsonl"
-        outside.write_text(_codex_ev(resets[0] + 99999) + "\n")
+        (tmp_path / "out.jsonl").write_text(_codex_ev(resets[0] + 99999) + "\n")
         kept = tmp_path / "state/tbhbdev/sessions/kept" / run.files.name / "codex"
         kept.mkdir(parents=True)
-        (kept / "rollout-link.jsonl").symlink_to(outside)
+        (kept / "rollout-link.jsonl").symlink_to(tmp_path / "out.jsonl")
     assert host_completion.finish(run, prepared, None, 0) == 0
     row = runfiles.latest(run.files.root)[run.files.name]
     return run, cast("list[dict[str, object]]", row["usage_slices"])
@@ -71,11 +70,14 @@ def test_claude_transcript_window_measures_completed_run_slice(tmp_path: Path) -
     prepared = preparation(run)
     run.files.write("out", "Build finished.\n")
     resets_at = int(run.started) + 3600
-    slug = re.sub(r"[^A-Za-z0-9]", "-", prepared.paths.worktree)
-    project = run.home / ".claude/projects" / slug
+    project = (
+        run.home
+        / ".claude/projects"
+        / re.sub(r"[^A-Za-z0-9]", "-", prepared.paths.worktree)
+    )
     project.mkdir(parents=True)
-    win = {"five_hour": {"resetsAt": resets_at}}
-    ev = {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": win}}
+    w = {"five_hour": {"resetsAt": resets_at}}
+    ev = {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": w}}
     u = {"input_tokens": 10, "output_tokens": 5}
     msg = {"type": "assistant", "message": {"id": "m1", "usage": u}}
     (project / "session-1.jsonl").write_text(f"{json.dumps(msg)}\n{json.dumps(ev)}\n")

@@ -114,18 +114,18 @@ def _transcript_entry(line: str) -> tuple[object, _Counts] | None:
     if counts == (None, None, None):
         return None
     msg_id = message.get("id")
-    key: object = msg_id if isinstance(msg_id, str) and msg_id else object()
-    return key, counts
+    return (msg_id if isinstance(msg_id, str) and msg_id else object()), counts
 
 
 def claude_transcript(lines: Iterable[str]) -> dict[str, Value]:
     """Sum token counts from Claude assistant lines, deduplicated by message id."""
     seen: dict[object, _Counts] = {}
     for line in lines:
-        if "assistant" not in line or "usage" not in line:
-            continue
-        entry = _transcript_entry(line)
-        if entry is not None:
+        if (
+            "assistant" in line
+            and "usage" in line
+            and (entry := _transcript_entry(line)) is not None
+        ):
             seen[entry[0]] = entry[1]
     if not seen:
         return unreported()
