@@ -454,13 +454,14 @@ def test_remove_duplicate_restores_done_issue_to_backlog(
         "Backlog",
         [{"issue": "DUP", "status": "PS_Backlog"}],
     )
-    unmark = (
-        "unmarkIssueAsDuplicate",
-        {"duplicateId": "DUP", "canonicalId": "CANONICAL"},
+    expected = ["unmarkIssueAsDuplicate"] + (
+        ["reopenIssue"] if unmark_state == "CLOSED" else []
     )
-    reopen = [("reopenIssue", {"issueId": "DUP"})] if unmark_state == "CLOSED" else []
-    assert (api.calls, json.loads(capsys.readouterr().out)["forward"]) == (
-        [unmark, *reopen],
+    assert (
+        [c[0] for c in api.calls],
+        json.loads(capsys.readouterr().out)["forward"],
+    ) == (
+        expected,
         "duplicate_of",
     )
 

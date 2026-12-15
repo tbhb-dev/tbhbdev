@@ -681,15 +681,16 @@ def test_closing_decision_writes_done_and_reads_back_both_statuses(
     cw.change_decision(change(verb), client=github)
     assert (github.issues[DECIDED.path]["state"], github.status) == ("closed", "Done")
     if in_work:
-        assert github.project_status == "Done"
-        assert github.read_backs == ["native", "native", "project"]
+        assert (github.project_status, github.read_backs) == (
+            "Done",
+            ["native", "native", "project"],
+        )
     assert github.status_writes == [{"issue": f"N:{DECIDED.path}", "status": "PS_Done"}]
     stored = IssueJournal().receipt("req-1")
     fin = ("finish_successor",) if verb == "supersede" else ()
     tail = ("close_ruling", close_status.STEP, *fin, "finish_ruling")
     assert stored is not None
-    assert stored.pending_steps == ()
-    assert stored.completed_steps[-len(tail) :] == tail
+    assert (stored.pending_steps, stored.completed_steps[-len(tail) :]) == ((), tail)
     assert "pending_steps" not in values(github, DECIDED) | values(github, LATER)
 
 
@@ -722,8 +723,8 @@ def test_stale_read_back_journals_set_work_status_for_retry(
             rec = journal.reserve(digest, (*done, *fin), DECIDED.issue_id)
         for step in done:
             rec = journal.advance(rec, step, DECIDED.issue_id)
-        for path in (DECIDED.path, LATER.path):
-            github.issues[path] = record(pending_steps=["req-1"])
+        github.issues[DECIDED.path] = record(pending_steps=["req-1"])
+        github.issues[LATER.path] = record(pending_steps=["req-1"])
     with pytest.raises(RuntimeError, match="retry with request ID req-1") as caught:
         cw.change_decision(asked, client=github)
     pending = journal.receipt("req-1")
