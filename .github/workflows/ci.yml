@@ -444,8 +444,7 @@ jobs:
           REQUESTS_CLIENT_ID: ${{ secrets.REQUESTS_CLIENT_ID }}
           REQUESTS_PRIVATE_KEY: ${{ secrets.REQUESTS_PRIVATE_KEY }}
         run: |
-          target=//factory/cli/tests/integration/pull_request:test_issue_creation_live
-          pattern="(@@)?(${target}|//\.\.\.|//factory/cli/tests/integration/pull_request:(all|\.\.\.))"
+          pattern='(@@)?(//factory/cli/tests/integration/pull_request:(test_app_access_live|test_issue_creation_live|all|\.\.\.)|//\.\.\.)'
           if ! grep -Eqx "$pattern" "$TARGETS"; then
             echo 'The live private-issue tests are not selected.'
             exit 0
@@ -506,7 +505,10 @@ jobs:
           XDG_DATA_HOME: ${{ runner.temp }}/live-issues-data
           ISSUE_CHECKS_SCAN_CONFIG: ${{ secrets.ISSUE_CHECKS_SCAN_CONFIG }}
         run: |
-          target=//factory/cli/tests/integration/pull_request:test_issue_creation_live
+          targets=(
+            //factory/cli/tests/integration/pull_request:test_app_access_live
+            //factory/cli/tests/integration/pull_request:test_issue_creation_live
+          )
           # The suite skips when a setting is empty, and Bazel counts a skip as
           # a pass. This step is selected to run live, so fail on a missing
           # setting by its name, and never print a value.
@@ -551,7 +553,7 @@ jobs:
             --test_env=TBHBDEV_LIVE_REQUESTS_BOT \
             --test_env=TBHBDEV_LIVE_ISSUES_WRITE_TOKEN \
             --test_env=TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN \
-            "$target" 2>&1 | tee -- "$log"
+            "${targets[@]}" 2>&1 | tee -- "$log"
           # A skip passes in Bazel, so read pytest's summary from the log. The
           # run is live only when cases passed and none skipped.
           if grep -Eq '[0-9]+ skipped' "$log" || ! grep -Eq '[0-9]+ passed' "$log"; then
