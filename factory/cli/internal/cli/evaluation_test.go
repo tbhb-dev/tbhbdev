@@ -4,9 +4,11 @@
 package cli_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -16,6 +18,12 @@ const (
 	evalPending   = "pending"
 	evalRerun     = "rerun"
 	evalRecordRun = "record-run"
+	evalExport    = "export"
+	evalPlan      = `{"suiteId":"s1","suiteVersion":"v1","frozenAt":"2026-01-15T00:00:00Z",` +
+		`"calibration":{"judgeId":"j1","judgeVersion":"jv1","rubricDigest":"rsha",` +
+		`"referenceId":"ref","referenceScore":0.7,"threshold":0.1,"repeats":2,"blinded":true},` +
+		`"assignments":[{"id":"a1","taskId":"t1","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"},` +
+		`{"id":"a2","taskId":"t2","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"}]}`
 )
 
 func runEval(t *testing.T, wantOK bool, args []string, stdin, want string) string {
@@ -39,13 +47,8 @@ func TestEvaluationLifecycleAndReset(t *testing.T) {
 	dir := t.TempDir()
 	stateDir := filepath.Join(dir, "sub")
 	statePath := filepath.Join(stateDir, "state.json")
-	plan := `{"suiteId":"s1","suiteVersion":"v1","frozenAt":"2026-01-15T00:00:00Z",` +
-		`"calibration":{"judgeId":"j1","judgeVersion":"jv1","rubricDigest":"rsha",` +
-		`"referenceId":"ref","referenceScore":0.7,"threshold":0.1,"repeats":2,"blinded":true},` +
-		`"assignments":[{"id":"a1","taskId":"t1","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"},` +
-		`{"id":"a2","taskId":"t2","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"}]}`
 
-	runEval(t, true, []string{evalFreeze, statePath}, plan, `"digest":"`)
+	runEval(t, true, []string{evalFreeze, statePath}, evalPlan, `"digest":"`)
 
 	info, err := os.Stat(statePath)
 	entries, dirErr := os.ReadDir(stateDir)
@@ -55,7 +58,7 @@ func TestEvaluationLifecycleAndReset(t *testing.T) {
 		t.Fatalf("stat=(%v,%v) entries=(%v,%v)", info, err, entries, dirErr)
 	}
 
-	runEval(t, false, []string{evalFreeze, statePath}, plan, "already frozen")
+	runEval(t, false, []string{evalFreeze, statePath}, evalPlan, "already frozen")
 	runEval(t, true, []string{evalRecordRun, statePath},
 		`{"runId":"r0","assignmentId":"a1","status":"aborted"}`, `"attempt":1`)
 	runEval(t, true, []string{evalPending, statePath}, "", `"id":"a1"`)
@@ -75,7 +78,7 @@ func TestEvaluationLifecycleAndReset(t *testing.T) {
 	}
 
 	runEval(t, true, []string{"judge", statePath, "r1"}, "", `"passed":true`)
-	exported := runEval(t, true, []string{"export", statePath}, "", `"verdicts"`)
+	exported := runEval(t, true, []string{evalExport, statePath}, "", `"verdicts"`)
 
 	exportPath := filepath.Join(dir, "export.json")
 	tamperedPath := filepath.Join(dir, "tampered.json")
@@ -94,8 +97,51 @@ func TestEvaluationLifecycleAndReset(t *testing.T) {
 
 	runEval(t, true, []string{evalRerun, exportPath}, "", `"passed":true`)
 	runEval(t, false, []string{evalRerun, tamperedPath}, "", "does not reproduce")
-	runEval(t, false, []string{evalFreeze, filepath.Join(blocker, "state.json")}, plan, "not a directory")
+	runEval(t, false, []string{evalFreeze, filepath.Join(blocker, "state.json")}, evalPlan, "not a directory")
 	runEval(t, false, []string{evalPending, filepath.Join(dir, "missing.json")}, "", "read evaluation state")
-	runEval(t, false, []string{"export", filepath.Join(dir, "missing.json")}, "", "read evaluation state")
+	runEval(t, false, []string{evalExport, filepath.Join(dir, "missing.json")}, "", "read evaluation state")
 	runEval(t, false, []string{evalRerun, filepath.Join(dir, "missing.json")}, "", "read evaluation export")
+}
+
+func TestEvaluationKeepsConcurrentAttempts(t *testing.T) {
+	t.Parallel()
+
+	const attempts = 16
+
+	statePath := filepath.Join(t.TempDir(), "state.json")
+	runEval(t, true, []string{evalFreeze, statePath}, evalPlan, `"digest":"`)
+
+	var workers sync.WaitGroup
+
+	start := make(chan struct{})
+	args := []string{evalCommand, evalRecordRun, statePath}
+
+	for attempt := range attempts {
+		workers.Go(func() {
+			<-start
+
+			body := fmt.Sprintf(`{"runId":"r%d","assignmentId":"a1","status":"aborted"}`, attempt)
+
+			code, _, stderr := runCommand(t, args, body)
+			if code != 0 {
+				t.Errorf("record attempt %d: %s", attempt, stderr)
+			}
+		})
+	}
+
+	close(start)
+	workers.Wait()
+
+	exported := runEval(t, true, []string{evalExport, statePath}, "", `"runs"`)
+	resumed := filepath.Join(t.TempDir(), "state.json")
+
+	err := os.WriteFile(resumed, []byte(exported), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runEval(t, true, []string{evalPending, resumed}, "", `"id":"a2"`)
+	runEval(t, true, []string{evalRecordRun, resumed},
+		`{"runId":"retry","assignmentId":"a1","status":"completed"}`,
+		fmt.Sprintf(`"attempt":%d`, attempts+1))
 }

@@ -43,6 +43,8 @@ Run `tbhbdev-next report extract.json events.jsonl` to print a read-only JSON re
 
 Run `tbhbdev-next evaluation freeze STATE` to lock the suite, task, system, assignment, and calibration versions into an atomic state file before executing runs. Record attempts with `record-run`, list unrun or retried work after a reset with `pending`, record blinded scores with `record-repeat`, and compute verdicts with `judge`. Write the evidence bundle with `export` and verify recorded judgments with `tbhbdev-next evaluation rerun EXPORT`.
 
+Keep the state file in a directory that survives account resets. To resume from saved evidence, pass a writable copy of the export as `STATE`.
+
 ## Configure the Work project
 
 The coordinator approves the project access, field options and views. The organization administrator applies the approved settings in GitHub and verifies access. Keep pilot access disabled during setup.
