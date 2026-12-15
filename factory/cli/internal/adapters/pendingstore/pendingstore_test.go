@@ -6,6 +6,7 @@ package pendingstore_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,5 +57,46 @@ func TestStoreFailsWhenTheFolderCannotBeMade(t *testing.T) {
 	err = pendingstore.Store(filepath.Join(blocker, "pending"))("abc", []byte("x"))
 	if err == nil || !strings.Contains(err.Error(), "pending folder") {
 		t.Errorf("Store error = %v; want failure naming the pending folder", err)
+	}
+}
+
+func TestStoreRemovesTempFileWhenRenameFails(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "pending")
+	store := pendingstore.Store(dir)
+
+	err := store("keep", []byte(`{"id":"keep"}`))
+	if err != nil {
+		t.Fatalf("seed Store: %v", err)
+	}
+
+	err = os.Mkdir(filepath.Join(dir, "blocked.json"), 0o750)
+	if err != nil {
+		t.Fatalf("mkdir blocker: %v", err)
+	}
+
+	err = store("blocked", []byte(`{"id":"blocked"}`))
+	if err == nil || !strings.Contains(err.Error(), "publish record") {
+		t.Fatalf("Store error = %v; want failure naming publish record", err)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("readdir: %v", err)
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+
+	if !slices.Equal(names, []string{"blocked.json", "keep.json"}) {
+		t.Errorf("folder = %v, want only blocked.json and keep.json", names)
+	}
+
+	got, err := os.ReadFile(filepath.Clean(filepath.Join(dir, "keep.json")))
+	if err != nil || string(got) != `{"id":"keep"}` {
+		t.Errorf("keep.json = %q, %v; want the earlier record", got, err)
 	}
 }
