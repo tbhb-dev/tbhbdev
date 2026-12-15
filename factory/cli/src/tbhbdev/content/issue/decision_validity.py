@@ -48,13 +48,9 @@ class Change:
 
 def _steps(change: Change) -> tuple[str, ...]:
     sides = ("successor", "ruling") if change.successor else ("ruling",)
-    closing = (close_status.STEP,) if change.verb != "amend" else ()
-    return (
-        *(f"link_{s}" for s in sides),
-        "note",
-        *(f"finish_{s}" for s in sides),
-        *closing,
-    )
+    closing = ("close_ruling", close_status.STEP) if change.verb != "amend" else ()
+    links = tuple(f"link_{s}" for s in sides)
+    return (*links, "note", *closing, *(f"finish_{s}" for s in sides))
 
 
 def _require(ok: object, message: str) -> None:
@@ -137,11 +133,7 @@ def _payload(api: Client, change: Change, side: str, *, final: bool) -> Json:
     ref = _ref(change, side)
     prose, values = split_issue_record(cast("str", api.rest("GET", ref.path)["body"]))
     body = render_issue_body(prose, _updated(change, side, values or {}, final=final))
-    payload: Json = {"body": body}
-    if final and side == "ruling" and change.verb != "amend":
-        reason = "completed" if change.verb == "supersede" else "not_planned"
-        payload |= {"state": "closed", "state_reason": reason}
-    return payload
+    return {"body": body}
 
 
 def _note(change: Change) -> str:
@@ -207,7 +199,11 @@ def _write(
     phase, _, side = step.partition("_")
     ref = _ref(change, side)
     api = apis(f"{ref.owner}/{ref.repo}")
-    payload = _payload(api, change, side, final=phase == "finish")
+    if phase == "close":
+        reason = "completed" if change.verb == "supersede" else "not_planned"
+        payload: Json = {"state": "closed", "state_reason": reason}
+    else:
+        payload = _payload(api, change, side, final=phase == "finish")
     api.rest("PATCH", ref.path, payload)
     _audit(ref, step, caller=caller)
     return {}
@@ -248,15 +244,15 @@ def change_decision(
         _, receipt = cast(
             "tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]", state
         )
+        todo = receipt.pending_steps
         if (
-            receipt.pending_steps
+            todo
             and close_status.STEP in steps
-            and close_status.STEP
-            not in (*receipt.pending_steps, *receipt.completed_steps)
+            and close_status.STEP not in (*todo, *receipt.completed_steps)
         ):
-            receipt = replace(
-                receipt, pending_steps=(*receipt.pending_steps, close_status.STEP)
-            )
+            idx = next((i for i, s in enumerate(todo) if "finish_" in s), len(todo))
+            todo = (*todo[:idx], "close_ruling", close_status.STEP, *todo[idx:])
+            receipt = replace(receipt, pending_steps=todo)
         for step in receipt.pending_steps:
             if step == close_status.STEP:
                 close_status.set_done(ruling_api, change.ruling, plan[0], caller)

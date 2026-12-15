@@ -640,11 +640,9 @@ def test_an_ended_ruling_from_another_request_is_still_refused(
 
 
 class _StatusDecisionClient(DecisionClient):
-    def __init__(
-        self, *, stale_native: bool = False, stale_project: bool = False
-    ) -> None:
+    def __init__(self, stale: tuple[bool, bool] = (False, False)) -> None:
         super().__init__({DECIDED.path: record(), LATER.path: record()})
-        self.stale_native, self.stale_project = stale_native, stale_project
+        self.stale_native, self.stale_project = stale
         self.project_status = "In review"
         self.read_backs: list[str] = []
 
@@ -678,7 +676,9 @@ def test_closing_decision_writes_done_and_reads_back_both_statuses(verb: str) ->
     assert github.read_backs == ["native", "native", "project"]
     stored = IssueJournal().receipt("req-1")
     assert stored is not None
-    assert (stored.pending_steps, stored.completed_steps[-1]) == ((), close_status.STEP)
+    fin = ("finish_successor",) if verb == "supersede" else ()
+    tail = ("close_ruling", close_status.STEP, *fin, "finish_ruling")
+    assert (stored.pending_steps, stored.completed_steps[-len(tail) :]) == ((), tail)
 
 
 @pytest.mark.usefixtures("private_issue_scans")
@@ -701,30 +701,33 @@ def test_amend_keeps_ruling_open_without_writing_done() -> None:
 def test_stale_read_back_journals_set_work_status_for_retry(
     stale: tuple[bool, bool], message: str, legacy: bool
 ) -> None:
-    asked = change("withdraw")
-    journal = IssueJournal()
+    asked, journal = change("supersede"), IssueJournal()
+    github, fin = _StatusDecisionClient(stale), ("finish_successor", "finish_ruling")
     if legacy:
-        steps = ("link_ruling", "note", "finish_ruling")
+        done = ("link_successor", "link_ruling", "note")
         inputs: Json = {"issue": DECIDED.issue_id, "input": {"change": repr(asked)}}
-        digest = request_digest("withdraw", inputs | {"origin": None})
+        digest = request_digest("supersede", inputs | {"origin": None})
         with journal.request("req-1"):
-            rec = journal.reserve(digest, steps, DECIDED.issue_id)
-        for step in ("link_ruling", "note"):
+            rec = journal.reserve(digest, (*done, *fin), DECIDED.issue_id)
+        for step in done:
             rec = journal.advance(rec, step, DECIDED.issue_id)
-    github = _StatusDecisionClient(stale_native=stale[0], stale_project=stale[1])
+        for path in (DECIDED.path, LATER.path):
+            github.issues[path] = record(pending_steps=["req-1"])
     with pytest.raises(RuntimeError, match="retry with request ID req-1") as caught:
         cw.change_decision(asked, client=github)
     assert message in str(caught.value)
     pending = journal.receipt("req-1")
     assert pending is not None
-    assert pending.pending_steps == (close_status.STEP,)
+    assert pending.pending_steps == (close_status.STEP, *fin)
+    markers = [values(github, r).get("pending_steps") for r in (DECIDED, LATER)]
+    assert github.issues[DECIDED.path]["state"] == "closed"
+    assert markers == [["req-1"], ["req-1"]]
     writes_before = len(github.writes)
     cw.change_decision(asked, client=github)
     stored = journal.receipt("req-1")
     assert stored is not None
-    assert (stored.pending_steps, len(github.writes)) == ((), writes_before)
-    assert (github.status, github.project_status, len(github.status_writes)) == (
-        "Done",
-        "Done",
-        2 if stale[0] else 1,
-    )
+    patches = [("PATCH", LATER.path), ("PATCH", DECIDED.path)]
+    assert (stored.pending_steps, github.writes[writes_before:]) == ((), patches)
+    assert "pending_steps" not in values(github, DECIDED) | values(github, LATER)
+    assert (github.status, github.project_status) == ("Done", "Done")
+    assert len(github.status_writes) == (2 if stale[0] else 1)
