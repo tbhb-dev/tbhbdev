@@ -31,7 +31,7 @@ The planned worker ignores every other action of these events, such as `edited` 
 
 | Event | Reason |
 | --- | --- |
-| `pull_request_review_thread` | REST doesn't expose a thread's resolved state, so reconciliation couldn't heal a missed delivery. The design gets telemetry content from REST responses and ignores webhook bodies as a source. Its payloads would also bring review comment text and diff hunks into the queue |
+| `pull_request_review_thread` | REST doesn't expose a thread's resolved state, so reconciliation couldn't heal a missed webhook delivery. The design gets telemetry content from REST responses and ignores webhook bodies as a source. Its payloads would also bring review comment text and diff hunks into the queue |
 | `pull_request_review_comment` | Each review comment belongs to a review, and the `pull_request_review` event already reports the submission |
 | `issue_comment` | Conversation comments don't affect the timing metrics, and the service has no use for it |
 | `check_run` and `check_suite` | This design doesn't cover continuous integration (CI) today. These events also need Checks read, and they arrive once per job |

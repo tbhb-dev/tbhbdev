@@ -1,25 +1,25 @@
 ---
 type: Architecture Overview
 title: Runtime view
-description: How a request moves through the web app, when a session exists or is missing.
+description: How a request moves through the web app, when a sign-in session exists or is missing.
 tags: [architecture, web]
 status: draft
 ---
 
 # 6. Runtime view
 
-## A visitor with a session
+## A visitor with a sign-in session
 
 1. The browser requests `/` with the `__Host-session` cookie.
 2. Traefik matches no prefix and forwards the request to the web server on port 3000.
-3. The session gate opens the cookie and finds a live session.
-4. The page renderer requests the page data from the API client. The client calls `/api` with the session.
+3. The session gate opens the cookie and finds a live sign-in session.
+4. The page renderer requests the page data from the API client. The client calls `/api` with the sign-in session.
 5. The renderer builds the page and the server returns it with status 200.
 
-## A visitor without a session
+## A visitor without a sign-in session
 
 1. The browser requests `/` without a cookie, or with one that fails to open.
-2. The session gate finds a missing or invalid session.
+2. The session gate finds a missing or invalid sign-in session.
 3. The server redirects the browser to `/auth`. It skips the API call and returns no page data.
 4. The auth service signs the visitor in and sets a new cookie.
 

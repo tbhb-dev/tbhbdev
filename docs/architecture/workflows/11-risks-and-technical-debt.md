@@ -15,6 +15,6 @@ generated:
 
 | Item | Effect | Next step |
 | --- | --- | --- |
-| The worker doesn't register a workflow. | It proves the connection and nothing about factory work. | Add the first factory workflow and a decision record. |
+| The worker doesn't register a Temporal workflow. | It proves the connection and nothing about factory work. | Add the first factory Temporal workflow and a decision record. |
 | The plaintext default sends traffic unencrypted. | It's safe on a trusted network, such as local development. | Decide whether production must require Transport Layer Security (TLS). |
-| All components share one package. | The architecture check can't separate them. | Split the package when a second workflow arrives. |
+| All components share one package. | The architecture check can't separate them. | Split the package when a second Temporal workflow arrives. |
