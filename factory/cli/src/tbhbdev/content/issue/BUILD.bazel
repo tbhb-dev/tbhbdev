@@ -294,6 +294,7 @@ cli_py_library(
         ":close_status",
         ":link_checks",
         ":native_status",
+        "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/support:json",
     ],

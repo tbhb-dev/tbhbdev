@@ -7,7 +7,7 @@ of authoritative precedent until the last step clears it.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, cast
 
@@ -233,7 +233,7 @@ def change_decision(
     def validate(pending: Sequence[str]) -> None:
         if len(pending) == len(steps):
             _validate(change, apis, check)
-        if close_status.STEP in pending:
+        if close_status.STEP in steps and pending:
             plan[:] = [
                 native_status.plan_status(ruling_api, change.ruling, close_status.DONE)
             ]
@@ -248,6 +248,15 @@ def change_decision(
         _, receipt = cast(
             "tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]", state
         )
+        if (
+            receipt.pending_steps
+            and close_status.STEP in steps
+            and close_status.STEP
+            not in (*receipt.pending_steps, *receipt.completed_steps)
+        ):
+            receipt = replace(
+                receipt, pending_steps=(*receipt.pending_steps, close_status.STEP)
+            )
         for step in receipt.pending_steps:
             if step == close_status.STEP:
                 close_status.set_done(ruling_api, change.ruling, plan[0], caller)

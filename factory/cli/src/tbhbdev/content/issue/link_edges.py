@@ -5,16 +5,20 @@ not an edge here and never gates work. A pull request prerequisite is
 satisfied only by a merge: closing the pull request unmerged does not count.
 """
 
+import hashlib
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev import userconfig
 from tbhbdev.content.issue import close_status, native_status
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tbhbdev.content.issue_client import Client, IssueRef
 
 
@@ -81,19 +85,30 @@ def _duplicate_state(api: Client, duplicate_id: str) -> tuple[str | None, str | 
     )
 
 
+def _unmark_marker(duplicate_id: str, canonical_id: str) -> Path:
+    key = hashlib.sha256(f"{duplicate_id}:{canonical_id}".encode()).hexdigest()
+    return userconfig.issue_journal_path() / f"unmark-{key}.pending"
+
+
 def _unmark_duplicate(
     api: Client, issue: IssueRef, duplicate_id: str, canonical_id: str
 ) -> None:
     plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
     state, current_canonical = _duplicate_state(api, duplicate_id)
-    reopened = False
-    if current_canonical is not None or state != "OPEN":
+    marker = _unmark_marker(duplicate_id, canonical_id)
+    reopened = current_canonical is None and state == "CLOSED" and marker.is_file()
+    if not reopened and (current_canonical is not None or state != "OPEN"):
         sent: Json = {"duplicateId": duplicate_id, "canonicalId": canonical_id}
         reply = api.graphql(_UNMARK, {"input": sent})
         result = cast("Json", cast("Json", reply["data"])["unmarkIssueAsDuplicate"])
         reopened = cast("Json", result["duplicate"]).get("state") == "CLOSED"
         if reopened:
-            api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.parent.chmod(0o700)
+            marker.touch()
+    if reopened:
+        api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
+    marker.unlink(missing_ok=True)
     if reopened or plan.current == close_status.DONE:
         native_status.apply_status(
             api, issue, duplicate_id, plan, (_REOPEN_STATUS, "tbhbdev")
