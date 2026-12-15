@@ -179,30 +179,39 @@ def _run_read(args: argparse.Namespace) -> str:
     )
 
 
-def _reopen(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
+def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
+    verb = cast("str", args.verb)
+    is_reopen = verb == "reopen"
+    step = "reopen_issue" if is_reopen else "update_issue"
+    inputs: JSON = {"if_version": args.if_version}
+    if not is_reopen:
+        issue_title.refuse_vale(getattr(args, "title", None))
+        inputs.update({"title": args.title, "state": args.state})
     api = GitHubClient()
-    step = "reopen_issue"
-    payload: JSON = {"state": "open"}
     current: JSON = {}
+    payload: dict[str, str] = {}
     ledger = journal.IssueJournal()
 
     def validate(_pending: object) -> None:
         current.update(api.rest("GET", ref.path))
         if ledger.receipt(args.request_id) is None:
             _check_version(args, current.get("version"))
-            _fields(args, current.get("state"))
+            payload.update(_fields(args, current.get("state")))
+            if not is_reopen:
+                issue_title.scan(api, ref, payload.get("title"))
+                if payload.get("state") == "closed":
+                    content.close_issue(ref, "completed", client=api, dry_run=True)
 
     with (
         ledger.request(args.request_id),
-        journal.write_request(
-            (ref,), step, {"if_version": args.if_version}, (step,), validate
-        ) as state,
+        journal.write_request((ref,), step, inputs, (step,), validate) as state,
     ):
         _, receipt = cast("tuple[journal.IssueJournal, journal.IssueReceipt]", state)
         if receipt.pending_steps:
-            if current.get("state") != "open":
-                current = api.rest("PATCH", ref.path, payload)
-                client.audit(ref, "reopen", "pass")
+            desired = payload or _fields(args, None)
+            if any(current.get(key) != value for key, value in desired.items()):
+                current = api.rest("PATCH", ref.path, dict(desired))
+                client.audit(ref, args.verb, "pass")
             receipt = ledger.advance(receipt, step, ref.issue_id)
         else:
             current = api.rest("GET", ref.path)
@@ -235,9 +244,9 @@ def _run_write(args: argparse.Namespace) -> str:
         )
         result = content.move_issue(ref, args.status, args.reason, ctx=opts)
         return json.dumps(_with_receipt(result, args.request_id))
-    if args.verb == "reopen" and not args.dry_run:
+    if args.verb in {"reopen", "update"} and not args.dry_run:
         args.request_id = args.request_id or uuid4().hex
-        return json.dumps(_reopen(ref, args))
+        return json.dumps(_journaled_patch(ref, args))
     issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
     current = api.rest("GET", ref.path)
@@ -246,11 +255,7 @@ def _run_write(args: argparse.Namespace) -> str:
     issue_title.scan(api, ref, payload.get("title"))
     if payload.get("state") == "closed":
         content.close_issue(ref, "completed", client=api, dry_run=True)
-    if args.dry_run:
-        return json.dumps({"dry_run": True, "issue": current | payload})
-    updated = api.rest("PATCH", ref.path, dict(payload))
-    client.audit(ref, args.verb, "pass")
-    return json.dumps({"dry_run": False, "issue": updated})
+    return json.dumps({"dry_run": True, "issue": current | payload})
 
 
 def _store_path() -> Path:

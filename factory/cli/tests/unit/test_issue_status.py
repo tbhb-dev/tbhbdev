@@ -347,12 +347,42 @@ def test_link_duplicate_reports_the_written_edge(
                 "stateReason": "DUPLICATE",
             }
         }
-    assert json.loads(capsys.readouterr().out) == {
+    result = json.loads(capsys.readouterr().out)
+    assert result.pop("receipt")["status"] == "completed"
+    assert result == {
         "issue": "example/demo#7",
         "target": "example/other#9",
         "forward": "duplicate_of",
         "reverse": "duplicates",
     }
+
+
+def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
+    link_api: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    link_api.graphql.side_effect = [TimeoutError("lost reply"), {}]
+    argv = [
+        "issue",
+        "link",
+        "example/demo#7",
+        "--duplicate-of",
+        "example/other#9",
+        "--request-id",
+        "dup-1",
+    ]
+    assert cli.main(argv) == 1
+    assert "request ID dup-1" in capsys.readouterr().err
+    link_api.rest.reset_mock()
+    assert cli.main(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["receipt"]["status"] == "completed"
+    assert result["receipt"]["completed_steps"] == [
+        "resolve_endpoints",
+        "link_duplicate",
+    ]
+    link_api.rest.assert_not_called()
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out) == result
 
 
 def test_issue_unblock_accepts_githubs_empty_delete_response(

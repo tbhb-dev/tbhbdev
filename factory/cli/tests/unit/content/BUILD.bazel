@@ -56,6 +56,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:vet",
         "//factory/cli/src/tbhbdev/content/issue:edit",
         "//factory/cli/src/tbhbdev/content/issue:journal",
+        "//factory/cli/src/tbhbdev/content/issue:native_status",
         "//factory/cli/src/tbhbdev/content/issue:snapshot",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing:files",

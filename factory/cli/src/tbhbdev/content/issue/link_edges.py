@@ -9,11 +9,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from tbhbdev.content.issue_client import Client, IssueRef
 
 
@@ -84,18 +87,45 @@ def write_duplicate(
     dry_run: bool = False,
 ) -> Edge:
     """Check and set or remove a duplicate relationship through GitHub."""
-    duplicate, canonical = issue_link_checks.read_endpoints(api, (issue, target))
-    if duplicate["id"] == canonical["id"]:
-        message = f"{issue.issue_id} cannot be its own duplicate"
-        raise Refused(message)
-    if not remove and issue_link_checks.exposes_private_target(api, issue, target):
-        message = (
-            f"a public issue cannot name a private duplicate target: {target.issue_id}"
-        )
-        raise Refused(message)
-    if not dry_run:
-        duplicate_id = cast("str", duplicate["node_id"])
-        canonical_id = cast("str", canonical["node_id"])
+    operation = "unlink_duplicate" if remove else "link_duplicate"
+    steps = ("resolve_endpoints", operation)
+    resolved: dict[str, str] = {}
+
+    def validate(pending: Sequence[str]) -> None:
+        if steps[0] not in pending:
+            return
+        duplicate, canonical = issue_link_checks.read_endpoints(api, (issue, target))
+        if duplicate["id"] == canonical["id"]:
+            message = f"{issue.issue_id} cannot be its own duplicate"
+            raise Refused(message)
+        if not remove and issue_link_checks.exposes_private_target(api, issue, target):
+            message = (
+                "a public issue cannot name a private duplicate target: "
+                f"{target.issue_id}"
+            )
+            raise Refused(message)
+        resolved["duplicate_id"] = cast("str", duplicate["node_id"])
+        resolved["canonical_id"] = cast("str", canonical["node_id"])
+
+    if dry_run:
+        validate(steps)
+        return Edge.between(Kind.DUPLICATE, issue, target)
+
+    with issue_journal.write_request(
+        (issue, target),
+        operation,
+        {"endpoint": target.issue_id},
+        steps,
+        validate,
+    ) as state:
+        ledger, receipt = state or (None, None)
+        if receipt is not None and not receipt.pending_steps:
+            return Edge.between(Kind.DUPLICATE, issue, target)
+        if ledger is not None and receipt is not None and resolved:
+            receipt = ledger.advance(receipt, steps[0], issue.issue_id, data=resolved)
+        ids = receipt.data if receipt is not None else resolved
+        duplicate_id = cast("str", ids["duplicate_id"])
+        canonical_id = cast("str", ids["canonical_id"])
         if remove:
             _unmark_duplicate(api, duplicate_id, canonical_id)
         else:
@@ -109,6 +139,8 @@ def write_duplicate(
                     }
                 },
             )
+        if ledger is not None and receipt is not None:
+            ledger.advance(receipt, operation, issue.issue_id)
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

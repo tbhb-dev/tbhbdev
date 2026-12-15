@@ -289,6 +289,7 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":journal",
         ":link_checks",
         "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/support:json",

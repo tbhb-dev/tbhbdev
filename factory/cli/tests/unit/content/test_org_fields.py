@@ -15,6 +15,7 @@ from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content import org_fields as of
 from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
@@ -663,8 +664,11 @@ class TransitionClient:
             self.comments.append({"id": 900, **(payload or {})})
             return self.comments[-1]
         if method == "PATCH":
-            assert payload == {"state": "open", "state_reason": "reopened"}
-            self.issue["state"] = self.patch_state
+            if payload == {"state": "open", "state_reason": "reopened"}:
+                self.issue["state"] = self.patch_state
+            elif payload and payload.get("state") == "closed":
+                self.issue["state"] = "closed"
+                self.status = "Done"
         repo = {"full_name": "example/demo", "visibility": "private"}
         return {"node_id": "ISSUE", **repo, **self.issue}
 
@@ -760,6 +764,30 @@ def test_move_sets_the_native_issue_status(initial_status: str | None) -> None:
     assert issues.move_issue(REF, "In progress", "R", ctx=ctx)["dry_run"] is False
     assert client.status == "In progress"
     assert client.set_statuses == [("ISSUE", "PS_In progress")]
+
+
+def test_transitions_and_closure_sync_project_status() -> None:
+    client = TransitionClient(
+        issue={"body": "## Outcome\n\nDone.\n\n## Verification\n\n- Passed\n"},
+        values=[READY],
+        status="Backlog",
+    )
+    ctx = TransitionContext(client=client)
+    expected = [
+        ("Backlog", "Draft"),
+        ("Todo", "Ready"),
+        ("In progress", "In progress"),
+        ("In review", "In review"),
+    ]
+    for status, vault_status in expected:
+        readiness = "Draft" if status == "Backlog" else "Ready"
+        client.values = [{"selected": readiness, "field": {"name": "Readiness"}}]
+        issues.move_issue(REF, status, f"Move to {status}", ctx=ctx)
+        assert native_status.read_status(client, REF) == status
+        assert of.read_vault_status(REF, client.status, client=client) == vault_status
+    issues.close_issue(REF, "completed", client=client)
+    assert client.status == "Done"
+    assert of.read_vault_status(REF, client.status, client=client) == "Closed"
 
 
 def test_defect_without_verified_stays_in_backlog() -> None:

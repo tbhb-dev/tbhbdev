@@ -63,7 +63,9 @@ def test_github_title_update_lints_scans_and_patches(
     assert cli.main(argv) == 0
     out, err = capsys.readouterr()
     assert err == ""
-    assert json.loads(out) == {"dry_run": False, "issue": updated}
+    result = json.loads(out)
+    assert result.pop("receipt")["status"] == "completed"
+    assert result == {"dry_run": False, "issue": updated}
     lint.assert_called_once_with([title], 1, vale_only=True)
     assert private_issue_scans == [(title, "issue title")]
     assert api.rest.call_args_list == [
@@ -74,6 +76,52 @@ def test_github_title_update_lints_scans_and_patches(
     audit.assert_called_once()
     ref, verb, result = audit.call_args.args
     assert (ref.path, verb, result) == (path, "update", "pass")
+
+
+def test_update_resumes_after_lost_reply_with_request_id(
+    private_issue_scans: list[tuple[str, str]],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    title = "Readers can retry reports"
+    current = {"state": "open", "version": 3, "title": "Old title"}
+    updated = current | {"title": title, "version": 4}
+    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
+    api.rest.side_effect = [
+        current,
+        {"visibility": "private", "full_name": "example/demo"},
+        TimeoutError("lost reply"),
+    ]
+    mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
+    audit = mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
+
+    argv = [
+        "issue",
+        "update",
+        "example/demo#2",
+        "--title",
+        title,
+        "--if-version",
+        "3",
+        "--request-id",
+        "upd-1",
+    ]
+    assert cli.main(argv) == 2
+    assert "(request ID upd-1)" in capsys.readouterr().err
+    pending = IssueJournal().receipt("upd-1")
+    assert pending is not None
+    assert pending.pending_steps == ("update_issue",)
+    assert private_issue_scans == [(title, "issue title")]
+
+    api.rest.reset_mock(side_effect=True)
+    api.rest.return_value = updated
+    assert cli.main(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["receipt"]["status"] == "completed"
+    assert result["receipt"]["opaque_marker"] == pending.opaque_marker
+    assert result["issue"] == updated
+    audit.assert_not_called()
+    assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
 
 
 def test_reopen_resumes_after_github_applies_the_patch(
