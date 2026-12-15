@@ -172,11 +172,10 @@ def _unmark_duplicate(
         state = _advance(state, "unlink_duplicate", issue.issue_id, data)
     else:
         unlinked = receipt.data.get("duplicate_state")
-        if unlinked:
-            _persist(marker)
-    if unlinked == "CLOSED" and current[0] == "CLOSED":
-        api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
     if unlinked:
+        _persist(marker)
+        if unlinked == "CLOSED" and current[0] == "CLOSED":
+            api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
         close_status.set_verified(api, issue, dup_id, plan, (_REOPEN_STATUS, "tbhbdev"))
     marker.unlink(missing_ok=True)
     _advance(state, "reopen_duplicate", issue.issue_id)

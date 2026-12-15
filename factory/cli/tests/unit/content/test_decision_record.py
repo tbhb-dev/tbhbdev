@@ -707,6 +707,19 @@ def _assert_finished(api: _FaultClient) -> None:
     assert "pending_steps" not in values(api, DECIDED) | values(api, LATER)
 
 
+def _assert_pending(api: _FaultClient, verb: str, writes: int, journal: Path) -> None:
+    if not verb:
+        assert list(journal.glob("*.pending"))
+        return
+    receipt = IssueJournal().receipt("req-1")
+    assert receipt is not None
+    assert receipt.pending_steps
+    refs = (LATER, DECIDED) if verb == "supersede" else (DECIDED,)
+    for offset, ref in enumerate(refs):
+        if offset < api.applied <= writes - len(refs):
+            assert values(api, ref)["pending_steps"] == ["req-1"]
+
+
 def _fault_scenarios() -> list[tuple[tuple[str, bool, str, int], tuple[object, str]]]:
     cases = [
         ("withdraw", False, "OPEN", 5),
@@ -752,16 +765,7 @@ def test_fault_injection_preserves_markers_and_resumes(
 
     with pytest.raises((OSError, RuntimeError)):
         run()
-    if verb:
-        receipt = IssueJournal().receipt("req-1")
-        assert receipt is not None
-        assert receipt.pending_steps
-        refs = (LATER, DECIDED) if verb == "supersede" else (DECIDED,)
-        for offset, ref in enumerate(refs):
-            if offset < api.applied <= writes - len(refs):
-                assert values(api, ref)["pending_steps"] == ["req-1"]
-    else:
-        assert list(tmp_path.glob("*.pending"))
+    _assert_pending(api, verb, writes, tmp_path)
     api.fault = None
     run()
     assert (api.native.status, api.applied) == ("Backlog" if remove else "Done", writes)

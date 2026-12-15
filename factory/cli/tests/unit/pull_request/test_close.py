@@ -889,18 +889,9 @@ def test_set_duplicate_closes_the_issue_against_the_canonical_node() -> None:
     assert edge == edges.Edge(
         edges.Kind.DUPLICATE, CHILD, OTHER, "duplicate_of", "duplicates"
     )
-    assert api.calls == [
-        (
-            "closeIssue",
-            {
-                "issueId": node(1),
-                "stateReason": "DUPLICATE",
-                "duplicateIssueId": node(2),
-            },
-        )
-    ]
-    assert api.canonical == {node(1): node(2)}
-    assert api.writes == []
+    sent = {"issueId": node(1), "stateReason": "DUPLICATE", "duplicateIssueId": node(2)}
+    assert api.calls == [("closeIssue", sent)]
+    assert (api.canonical, api.writes) == ({node(1): node(2)}, [])
 
 
 def test_remove_duplicate_clears_the_relationship_and_reopens_the_issue() -> None:
@@ -921,7 +912,8 @@ def test_remove_duplicate_clears_the_relationship_and_reopens_the_issue() -> Non
 def test_remove_duplicate_does_not_reopen_an_issue_the_unmark_left_open() -> None:
     api = EdgeClient()
     api.canonical[node(1)] = node(2)
-    edges.remove_edge(api, edges.Kind.DUPLICATE, CHILD, OTHER)
+    for _ in range(2):
+        edges.remove_edge(api, edges.Kind.DUPLICATE, CHILD, OTHER)
     assert [name for name, _ in api.calls] == ["unmarkIssueAsDuplicate"]
 
 

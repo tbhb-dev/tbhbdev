@@ -216,8 +216,8 @@ def test_duplicate_unlink_retry_reconciles_applied_unmark(
     pending = IssueJournal().receipt("retry")
     assert pending is not None
     assert (pending.completed_steps, pending.pending_steps) == (steps[:1], steps[1:])
-    for canonical in ("OTHER", None):
-        github(duplicate_node(state, canonical))
+    for reply in (duplicate_node(state, "OTHER"), (GQL, {})):
+        github(reply)
         assert run(DUP_UNLINK) == 1
         assert IssueJournal().receipt("retry") == pending
     github((GQL, DOWN))
