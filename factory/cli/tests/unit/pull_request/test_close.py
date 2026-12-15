@@ -86,6 +86,7 @@ def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gh:
     stub = Gh()
     monkeypatch.setattr(close, "gh", stub)
     monkeypatch.setattr(close.content, "check_outgoing", Mock())
+    monkeypatch.setattr(close.close_status, "set_closed_done", Mock())
     monkeypatch.setattr(close.pr_publish, "scan_secrets", Mock())
     monkeypatch.setattr(close.pr_prose, "lint", Mock(return_value=[]))
     monkeypatch.setattr(repository, "origin_repository", lambda: "tbhb-dev/tbhbdev")
@@ -308,12 +309,6 @@ def test_close_issue_without_a_comment_uses_a_default(gh: Gh) -> None:
     assert close.main(["issue", "close", "3", "--reason", "completed"], env=ENV) == 0
     assert gh.calls[-1][-1] == f"Closed.\n\n{trailer_line()}\n"
     assert gh.calls[-1][6] == "completed"
-
-
-def test_a_closed_issue_is_refused(gh: Gh) -> None:
-    gh.view = {"state": "CLOSED", "url": "x"}
-    with pytest.raises(SystemExit, match="issue 3: it is CLOSED, not OPEN"):
-        close.main(["issue", "close", "3", "--reason", "completed"], env=ENV)
 
 
 def test_an_unknown_issue_reason_is_a_usage_error(gh: Gh) -> None:

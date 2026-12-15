@@ -39,14 +39,12 @@
         - "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/claude-agent-acp"
         - "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/share/claude-agent-acp/0.0.1/node_modules/.bin"
       register: claude_agent_acp_verified_paths
-      vars:
-        claude_agent_acp_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
 
     - name: Require symlink target, ownership, and older version preservation
       ansible.builtin.assert:
         that:
           - claude_agent_acp_verified_paths.results[0].stat.islnk
-          - claude_agent_acp_verified_paths.results[0].stat.lnk_source == claude_agent_acp_binary
+          - claude_agent_acp_verified_paths.results[0].stat.lnk_target == claude_agent_acp_binary
           - claude_agent_acp_verified_paths.results[0].stat.pw_name == 'agent'
           - claude_agent_acp_verified_paths.results[1].stat.isdir
         quiet: true

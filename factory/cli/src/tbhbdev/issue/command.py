@@ -14,7 +14,7 @@ from tbhbdev import issue_check, userconfig
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet
-from tbhbdev.content.issue import journal, plans, read, relations, render
+from tbhbdev.content.issue import close_status, journal, plans, read, relations, render
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.read_filters import matches_alias
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError
@@ -189,7 +189,9 @@ def _validate_patch(
     payload = _fields(args, current.get("state"))
     if args.verb != "reopen":
         issue_title.scan(api, ref, payload.get("title"))
-        if payload.get("state") == "closed":
+        closing = payload.get("state") == "closed"
+        api.configure(f"{ref.owner}/{ref.repo}", projects=closing)
+        if closing:
             content.close_issue(ref, "completed", client=api, dry_run=True)
     return payload
 
@@ -222,6 +224,8 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
             if any(current.get(key) != value for key, value in desired.items()):
                 current = api.rest("PATCH", ref.path, dict(desired))
                 client.audit(ref, verb, "pass")
+                if desired.get("state") == "closed":
+                    close_status.set_closed_done(api, ref)
             receipt = ledger.advance(receipt, step, ref.issue_id)
         else:
             current = api.rest("GET", ref.path)

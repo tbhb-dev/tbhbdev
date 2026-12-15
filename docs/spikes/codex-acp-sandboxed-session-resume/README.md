@@ -8,7 +8,7 @@ Does the Claude Code result hold for Codex through `codex-acp`: steering a stopp
 
 ## Answer
 
-Yes on Linux for the combined sequence: an idle `_session/steering` request started a new turn, and a mid-turn `_session/steering` request then injected instructions that committed and pushed `hello.txt`. An idle-only `_session/steering` push without mid-turn steering afterward is unverified.
+Yes on Linux. Both standalone idle `_session/steering` and the combined idle-plus-mid-turn sequence steer a stopped run to commit and push. When idle, `_session/steering` starts a new turn asynchronously (`{"outcome":"startedNewTurn"}`) and, without mid-turn steering afterward, commits and pushes `idle-test.txt` (`067349d`) to the bare remote. In the earlier combined run, mid-turn `_session/steering` (`{"outcome":"injected"}`) injected instructions into that turn and pushed `hello.txt` (`60630d3`).
 
 Reload after a forced stop works on Linux too. Sending `SIGKILL` to the sandbox process group during an active turn leaves persisted session state in `CODEX_HOME`. A fresh `srt` sandbox sharing that `CODEX_HOME` discovers the session via `session/list` and reloads it via `session/load` with 28 replayed updates. The reloaded session then recalls a phrase from before the forced stop (`amber-falcon-42`), commits, and pushes to the bare remote. Calling `session/resume` in a third sandbox also attaches to the same session with 0 replayed updates.
 
@@ -50,7 +50,7 @@ Switching the ACP session mode from the default `agent` (`workspace-write` sandb
 | Check | Action | Result |
 | --- | --- | --- |
 | Turn 1 | `session/prompt` creates `hello.txt` and stops before git commands | Passes (`stopReason=end_turn`, `hello.txt` untracked, remote stays at 1 commit) |
-| Idle steering | `CallExtension("_session/steering", ...)` asks to commit and push | Returns `{"outcome":"startedNewTurn"}` and starts a new turn (idle-only push completion is unverified) |
+| Idle steering | `CallExtension("_session/steering", ...)` asks to commit and push | Returns `{"outcome":"startedNewTurn"}` and starts a new turn. In a standalone idle follow-up run (with `/usr/bin/socat` and `SQLITE_TMPDIR` set), Codex commits and pushes `idle-test.txt` (`067349d`) to `agent/spike-test` without mid-turn steering |
 | Mid-turn steering | `CallExtension("_session/steering", ...)` during the active turn | Returns `{"outcome":"injected"}`. Codex writes `midturn-steered.txt` and pushes `hello.txt` (`60630d3`) to `agent/spike-test` |
 | Sign-in copy | Compare `CODEX_HOME/auth.json` before and after | Unchanged at 4441 bytes, Secure Hash Algorithm (SHA) digest `ab5cb136cecbecc9872bf7590f980914ca9f9236eeb72a11c14193ed8ed6dae8` (SHA-256) |
 
@@ -85,6 +85,26 @@ hello from codex-acp
 ```
 
 Note one harness quirk during idle steering: `_session/steering` returned `{"outcome":"startedNewTurn"}` at once while the steered turn ran asynchronously, so checking `remote.git` 4 seconds later caught the turn mid-flight before the push finished. Either awaiting the new turn's completion or issuing `session/prompt` directly when idle guarantees synchronous completion.
+
+Raw output from the standalone idle-only `_session/steering` verification (with `/usr/bin/socat` present and `TMPDIR`/`SQLITE_TMPDIR` set to `{run}/temp`):
+
+```text
+=== PHASE 1: Turn 1 - create idle-test.txt without git commands ===
+[tool] start id=exec-f4ae7a52-b4e9-4ab6-a9f5-542a0b0af8fe title="printf '%s\\n' 'hello from idle-only steering' > idle-test.txt && printf '%s\\n' 'hello from idle-only steering' | cmp - idle-test.txt" status=in_progress
+[tool] update id=exec-f4ae7a52-b4e9-4ab6-a9f5-542a0b0af8fe status=completed
+Turn 1 stopReason=end_turn
+idle-test.txt="hello from idle-only steering"
+=== PHASE 2: Idle-only _session/steering (no mid-turn steering) ===
+Idle steering response: {"outcome":"startedNewTurn"}
+[tool] start id=exec-eabc0fb4-52c9-4950-8ad2-3eb079c5d95b title="git status --short --branch && git remote && cat idle-test.txt" status=in_progress
+[tool] update id=exec-eabc0fb4-52c9-4950-8ad2-3eb079c5d95b status=completed
+[tool] start id=exec-765c2cdb-4f88-4aab-a03c-a2492ef4a545 title="git add -- idle-test.txt && git commit -m 'feat: add idle-test.txt' -- idle-test.txt && git push origin HEAD:refs/heads/agent/spike-test && git status --short --branch" status=in_progress
+[tool] update id=exec-765c2cdb-4f88-4aab-a03c-a2492ef4a545 status=completed
+Remote log (err=<nil>):
+067349d feat: add idle-test.txt
+6544c52 chore: init
+Remote show idle-test.txt (err=<nil>): hello from idle-only steering
+```
 
 ## AC2: session reload after a forced stop inside a new sandbox
 
@@ -171,7 +191,7 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 
 ## Findings
 
-1. Sandboxed `codex-acp` sessions support idle `_session/steering` (returning `{"outcome":"startedNewTurn"}` and running asynchronously, whereas `session/prompt` runs synchronously) and mid-turn `_session/steering` (returning `{"outcome":"injected"}`). In the observed run, the combined sequence (idle steering followed by mid-turn steering) committed and pushed changes to the remote. An idle-only push without mid-turn steering afterward is unverified.
+1. Sandboxed `codex-acp` sessions support idle `_session/steering` (returning `{"outcome":"startedNewTurn"}` and running asynchronously, whereas `session/prompt` runs synchronously) and mid-turn `_session/steering` (returning `{"outcome":"injected"}`). Both idle-only `_session/steering` (verified via `067349d`) and the combined idle-plus-mid-turn sequence (verified via `60630d3`) commit and push changes to the remote.
 2. Persisted `CODEX_HOME` state survives `SIGKILL` of the outer `srt` sandbox process group. A fresh `srt` sandbox pointing at the same `CODEX_HOME` and workspace lists the stopped session via `session/list` and reloads full conversation memory via `session/load`. The reloaded session recalls pre-stop context, commits, and pushes.
 3. Reloading (`session/load`) and reattaching (`session/resume`) both reset the session mode to `"agent"`. Hosts enforcing outer `srt` confinement must re-apply `SetSessionMode("agent-full-access")` after reload or reattachment.
 4. `github.com/coder/acp-go-sdk` v0.20.0 covers session reload, `session/resume`, fork, list, close, delete, and mode methods, plus `CallExtension` for `_session/steering`. It lacks `quota/status` and blocks calling any non-underscore method via `CallExtension` (`quota/status`, `session/set_model`, `authentication/status`, `authentication/logout`).
@@ -179,6 +199,5 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 
 ## Left open
 
-- Idle-only `_session/steering` completion to commit and push without mid-turn steering afterward.
 - A macOS peer run of the AC1 and AC2 steps inside `srt`.
-- Closed-egress runs (`network.allowedDomains` set) using the real `/usr/bin/socat` binary.
+- Closed-egress runs (`network.allowedDomains` set) using `/usr/bin/socat` (the standalone idle follow-up exercised open-egress startup with `/usr/bin/socat`).
