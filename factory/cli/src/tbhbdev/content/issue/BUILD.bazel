@@ -133,6 +133,7 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":close_status",
         ":journal",
         ":link_checks",
         ":work_notes",
@@ -286,11 +287,14 @@ cli_py_library(
     name = "link_edges",
     srcs = ["link_edges.py"],
     imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":close_status",
         ":journal",
         ":link_checks",
-        "//factory/cli/src/tbhbdev/content:issue_client",
+        ":native_status",
+        "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/support:json",
     ],
@@ -331,11 +335,11 @@ cli_py_library(
     name = "close_status",
     srcs = ["close_status.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":journal",
         ":native_status",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:model",
     ],
 )

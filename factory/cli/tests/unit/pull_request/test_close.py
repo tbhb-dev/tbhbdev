@@ -6,7 +6,7 @@
 import json
 import subprocess
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 from unittest.mock import Mock
 
 import pytest
@@ -19,6 +19,7 @@ from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, close, opened, repository
 from tbhbdev.support import tools
 from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.fakes.native_status import NativeStatusClient, duplicate_reply
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
@@ -762,10 +763,11 @@ def node(number: int) -> str:
     return f"I_node_{number}"
 
 
-class EdgeClient:
+class EdgeClient(NativeStatusClient):
     """Serve issue reads, record REST writes, and apply the duplicate mutations."""
 
     def __init__(self) -> None:
+        super().__init__()
         self.writes: list[tuple[str, str, Json | None]] = []
         self.calls: list[tuple[str, Json]] = []
         self.canonical: dict[str, str] = {}
@@ -793,10 +795,15 @@ class EdgeClient:
             issue |= {"state": "closed", "pull_request": {}}
         return issue
 
-    def graphql(self, query: str, variables: Json) -> Json:
+    @override
+    def other_graphql(self, query: str, variables: Json) -> Json:
         if self.fail:
             message = "GitHub GraphQL write failed"
             raise RuntimeError(message)
+        if "timelineItems(" in query:
+            c = self.canonical.get(iid := cast("str", variables["id"]))
+            st = "CLOSED" if iid in self.closed else "OPEN"
+            return duplicate_reply(st, c)
         sent = cast("dict[str, str]", variables["input"])
         record: Json = dict(sent)
         if "closeIssue(" in query:
@@ -882,18 +889,9 @@ def test_set_duplicate_closes_the_issue_against_the_canonical_node() -> None:
     assert edge == edges.Edge(
         edges.Kind.DUPLICATE, CHILD, OTHER, "duplicate_of", "duplicates"
     )
-    assert api.calls == [
-        (
-            "closeIssue",
-            {
-                "issueId": node(1),
-                "stateReason": "DUPLICATE",
-                "duplicateIssueId": node(2),
-            },
-        )
-    ]
-    assert api.canonical == {node(1): node(2)}
-    assert api.writes == []
+    sent = {"issueId": node(1), "stateReason": "DUPLICATE", "duplicateIssueId": node(2)}
+    assert api.calls == [("closeIssue", sent)]
+    assert (api.canonical, api.writes) == ({node(1): node(2)}, [])
 
 
 def test_remove_duplicate_clears_the_relationship_and_reopens_the_issue() -> None:
@@ -914,7 +912,8 @@ def test_remove_duplicate_clears_the_relationship_and_reopens_the_issue() -> Non
 def test_remove_duplicate_does_not_reopen_an_issue_the_unmark_left_open() -> None:
     api = EdgeClient()
     api.canonical[node(1)] = node(2)
-    edges.remove_edge(api, edges.Kind.DUPLICATE, CHILD, OTHER)
+    for _ in range(2):
+        edges.remove_edge(api, edges.Kind.DUPLICATE, CHILD, OTHER)
     assert [name for name, _ in api.calls] == ["unmarkIssueAsDuplicate"]
 
 
@@ -922,10 +921,9 @@ def test_remove_duplicate_of_another_canonical_raises_and_changes_nothing() -> N
     api = EdgeClient()
     api.canonical[node(1)] = node(3)
     api.closed.add(node(1))
-    with pytest.raises(RuntimeError, match="GraphQL write failed"):
+    with pytest.raises(RuntimeError, match="different issue"):
         edges.remove_edge(api, edges.Kind.DUPLICATE, CHILD, OTHER)
-    assert api.canonical == {node(1): node(3)}
-    assert api.closed == {node(1)}
+    assert (api.canonical, api.closed) == ({node(1): node(3)}, {node(1)})
 
 
 @pytest.mark.parametrize("write", [edges.set_edge, edges.remove_edge])
