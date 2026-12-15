@@ -14,7 +14,7 @@ from tbhbdev import telemetry, userconfig
 from tbhbdev.agent import build_info, ownership, process_group, runfiles
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.ownership import RunExistsError
-from tbhbdev.agent.run_host import execution, intake
+from tbhbdev.agent.run_host import completion, execution, intake
 from tbhbdev.agent.run_host.state import RunInterruptedError
 
 
@@ -131,15 +131,17 @@ def _failure_rc(exc: Exception) -> int:
 def _record_failure(files: runfiles.RunFiles, exc: Exception) -> None:
     """Write the failed run's records while the caller holds the run lock."""
     with process_group.ignore_signals():
+        reason = (
+            "interrupted during load"
+            if isinstance(exc, RunInterruptedError)
+            else str(exc)
+        )
+        rc = _failure_rc(exc)
         try:
-            reason = (
-                "interrupted during load"
-                if isinstance(exc, RunInterruptedError)
-                else str(exc)
-            )
             files.write("log", f"run refused: {reason}\n")
         finally:
-            files.write("exit_code", f"{_failure_rc(exc)}\n")
+            completion.write_terminal(files, rc, reason)
+            files.write("exit_code", f"{rc}\n")
 
 
 def _recorded_rc(files: runfiles.RunFiles) -> int | None:

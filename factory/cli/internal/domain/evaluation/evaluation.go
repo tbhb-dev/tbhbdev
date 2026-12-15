@@ -282,6 +282,13 @@ func (s *State) verifyLinks() error {
 		return fmt.Errorf("%w: frozen digest", ErrMismatch)
 	}
 
+	rebuilt, err := buildFrozen(
+		s.Frozen.SuiteID, s.Frozen.SuiteVersion, s.Frozen.Calibration, s.Frozen.Assignments, s.Frozen.FrozenAt,
+	)
+	if err != nil || rebuilt.Digest != s.Frozen.Digest {
+		return fmt.Errorf("%w: frozen manifest", ErrMismatch)
+	}
+
 	for _, run := range s.Runs {
 		_, err = s.requireFrozenAssignment(run.AssignmentID)
 		if err != nil {
@@ -289,10 +296,39 @@ func (s *State) verifyLinks() error {
 		}
 	}
 
+	return s.verifyRepeats()
+}
+
+func (s *State) verifyRepeats() error {
+	type repeatKey struct {
+		runID  string
+		repeat int
+	}
+
+	seen := make(map[repeatKey]bool, len(s.JudgeRepeats))
+
 	for _, rep := range s.JudgeRepeats {
-		if runIndex(s.Runs, rep.RunID, rep.AssignmentID) < 0 {
+		assignment, err := s.requireFrozenAssignment(rep.AssignmentID)
+		if err != nil {
+			return fmt.Errorf("%w: repeat for run %q: %w", ErrMismatch, rep.RunID, err)
+		}
+
+		rIdx := runIndex(s.Runs, rep.RunID, rep.AssignmentID)
+		if rIdx < 0 {
 			return fmt.Errorf("%w: repeat for run %q", ErrMismatch, rep.RunID)
 		}
+
+		err = validateRepeatData(s.Runs[rIdx], rep, assignment, s.Frozen.Calibration)
+		if err != nil {
+			return fmt.Errorf("%w: repeat for run %q: %w", ErrMismatch, rep.RunID, err)
+		}
+
+		key := repeatKey{runID: rep.RunID, repeat: rep.Repeat}
+		if seen[key] {
+			return fmt.Errorf("%w: duplicate repeat %d for run %q", ErrMismatch, rep.Repeat, rep.RunID)
+		}
+
+		seen[key] = true
 	}
 
 	return nil

@@ -12,6 +12,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev.content import issue_client
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support import tools, vale
+lazy from tbhbdev.support.json import Json
 
 _REPO = "tbhb-dev/tbhbdev"
 _PROG = "tbhbdev issue"
@@ -90,3 +91,14 @@ def test_create_dry_run_runs_real_vale_from_the_installed_config(
     ]
     assert issue_creation.main(args, _PROG) == (1 if refusal else 0)
     assert refusal in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [(["P0", "P1"], "P1"), (["High", "Low"], "Low"), ([], "Low")],
+)
+def test_default_priority_is_an_offered_option(
+    options: list[str], expected: str
+) -> None:
+    spec: Json = {"options": [{"name": name} for name in options]}
+    assert issue_creation.default_priority({"Priority": spec}) == expected

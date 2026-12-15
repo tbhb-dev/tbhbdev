@@ -629,3 +629,73 @@ def test_every_invalid_trailer_is_joined_by_semicolons(world: World) -> None:
         "invalid LLM trailer: LLM model=a:m: harness required; "
         "LLM model=b:m: harness required"
     )
+
+
+def test_issue_of_ignores_fenced_code_and_prose() -> None:
+    assert pr_attribution.issue_of("## Why\n\n```text\nIssue: o/r#1\n```\n") is None
+    assert pr_attribution.issue_of("## Why\n\n~~~\nIssue: o/r#1\n~~~\n") is None
+    assert pr_attribution.issue_of("## Why\n\nIssue: explains the failure\n") is None
+    body = "## Why\n\n```\nIssue: o/r#1\n```\n\nIssue: o/r#2\n"
+    assert pr_attribution.issue_of(body) == "o/r#2"
+
+
+def test_with_issue_paragraph_keeps_fenced_code_and_prose_issue_lines() -> None:
+    checked = pr_draft.Checked(
+        [],
+        "fix: x",
+        [
+            "# fix: x",
+            "",
+            "## Why",
+            "",
+            "Issue: why this matters",
+            "",
+            "```text",
+            "Issue: o/r#1",
+            "```",
+            "",
+            "Issue: o/r#2",
+            "",
+            "Issue note `example.md`",
+        ],
+    )
+    got = pr_attribution.with_issue_paragraph(checked, "o/r#3").rendered
+    assert got == [
+        "# fix: x",
+        "",
+        "## Why",
+        "",
+        "Issue: why this matters",
+        "",
+        "```text",
+        "Issue: o/r#1",
+        "```",
+        "",
+        "Issue note `example.md`",
+        "",
+        "Issue: o/r#3",
+    ]
+
+
+def test_edit_keeps_fenced_issue_and_does_not_adopt_fenced_live_issue(
+    world: World, agent: dict[str, str]
+) -> None:
+    fenced_live = "## Why\n\n```\nIssue: o/r#9\n```\n\nAssisted-by: x\n"
+    world.fake("gh", cases={"pr view": live_body(fenced_live)})
+    write_draft(world)
+    assert run_main("edit", str(DRAFT), "--pr", "7", env=agent) == 0
+    edit = world.calls("gh")[-1]
+    assert "Issue:" not in str(edit["stdin"])
+
+    note = "Issue note `example.md`"
+    world.fake("gh", cases={"pr view": live_body(f"## Why\n\nw\n\n{note}\n")})
+    draft_with_fence = (
+        BASE.replace("w\n", "w\n\n```text\nIssue: o/r#1\n```\n", 1) + "\nIssue: o/r#2\n"
+    )
+    write_draft(world, draft_with_fence)
+    assert run_main("edit", str(DRAFT), "--pr", "7", "--issue", "o/r#5", env=agent) == 0
+    body = str(world.calls("gh")[-1]["stdin"])
+    assert "```text\nIssue: o/r#1\n```" in body
+    assert "Issue: o/r#2" not in body
+    assert "\n\n\n" not in body
+    assert body.endswith(f"{note}\n\nIssue: o/r#5\n\nAssisted-by: {built(POSTING)}\n")

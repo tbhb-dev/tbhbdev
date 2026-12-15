@@ -18,9 +18,16 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/report"
 )
 
+const evaluationCommand = "evaluation"
+
 // Commands returns the commands that run before the Cobra root parses arguments.
 func Commands() map[string]Command {
-	return map[string]Command{"guard": runGuard, "memory": runMemory, "report": runReport}
+	return map[string]Command{
+		evaluationCommand: runEvaluation,
+		"guard":           runGuard,
+		"memory":          runMemory,
+		"report":          runReport,
+	}
 }
 
 func runReport(ctx context.Context, command CommandInvocation) int {

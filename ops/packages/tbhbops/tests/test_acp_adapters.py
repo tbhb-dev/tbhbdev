@@ -106,6 +106,7 @@ def test_molecule_and_renovate_cover_adapter(
     )
     defaults = yaml.safe_load(defaults_text)
     version = str(defaults[f"{role_name}_version"])
+    assert f"{package}@{version}" not in defaults_text
     renovate_text = (REPO / "renovate.json5").read_text("utf-8")
     assert f"ops/ansible/roles/{role_name}/defaults/main.yml" in renovate_text
     assert f'"{package}"' in renovate_text

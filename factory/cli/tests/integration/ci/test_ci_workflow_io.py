@@ -403,12 +403,24 @@ def test_ci_lists_every_required_job_in_conclusion() -> None:
     ("location", "reference"),
     [
         ("title", "#123"),
+        ("title", "GH-123"),
         ("body", "owner/repo#123"),
         ("body", "<https://github.com/owner/repo/issues/123>"),
+        ("body", "<https://www.github.com/owner/repo/issues/123#issue-1>"),
         ("commit", "https://github.com/owner/repo/issues/123"),
+        ("commit", "http://github.com/owner/repo/issues/123"),
         ("clean", ""),
     ],
-    ids=["title", "body", "body-autolink", "commit", "clean"],
+    ids=[
+        "title",
+        "title-gh",
+        "body",
+        "body-autolink",
+        "body-autolink-www-fragment",
+        "commit",
+        "commit-http",
+        "clean",
+    ],
 )
 def test_ci_checks_pull_request_closing_references(
     tmp_path: Path, location: str, reference: str
@@ -786,6 +798,7 @@ def test_live_issue_target_has_network_and_scan_tools() -> None:
     ).read_text()
     target = build.split('name = "test_issue_creation_live"', 1)[1]
     assert 'tags = ["requires-network"]' in target
+    assert '"//:.gitleaks.toml"' in target
     assert "@tbhb_rules_gitleaks//:gitleaks" in target
     # Vale runs at its mise pin, which the resolver never takes from PATH.
     assert "@tbhb_rules_vale//:vale" not in target
@@ -817,6 +830,7 @@ def test_ci_live_issue_app_requests_the_cli_write_permissions() -> None:
     }
     assert permissions == {
         "permission-issues": "write",
+        "permission-issue-fields": "read",
         "permission-organization-projects": "write",
     }
 

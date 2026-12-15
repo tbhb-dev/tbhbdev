@@ -6,7 +6,7 @@
 codex_acp_account: agent
 codex_acp_package: "@agentclientprotocol/codex-acp"
 codex_acp_version: 2.14.1
-# npm registry dist.integrity for @agentclientprotocol/codex-acp@2.14.1 (verified 2026-12-13 UTC).
+# npm registry dist.integrity for codex_acp_version (refreshed with the version pin).
 codex_acp_integrity: sha512-EMERhUTjDFSj1w/yt5f/dp3uSri+cn0qmrPpGE0ez5dDjdmDUouqGYKDJBcWwAcD1NXJ0CG4wspCilLct+hxuw==
 codex_acp_activate: true
 codex_acp_tarball_url: "https://registry.npmjs.org/{{ codex_acp_package }}/-/codex-acp-{{ codex_acp_version }}.tgz"

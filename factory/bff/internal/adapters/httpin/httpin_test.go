@@ -43,9 +43,12 @@ func TestVersion(t *testing.T) {
 			defer upstream.Close()
 
 			cfg := testConfig(t, upstream.URL)
-			cfg.IOS = tc.ios
+			h := handler(t.Context(), cfg)
+			if tc.ios {
+				h = appleHandler(t.Context(), cfg, tc.path)
+			}
 			rec := httptest.NewRecorder()
-			handler(t.Context(), cfg).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
 			}
@@ -91,7 +94,7 @@ func TestMacOSVersion(t *testing.T) {
 			defer upstream.Close()
 
 			rec := httptest.NewRecorder()
-			macosHandler(t.Context(), testConfig(t, upstream.URL)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/bff/macos/v1/version", nil))
+			appleHandler(t.Context(), testConfig(t, upstream.URL), "/bff/macos/v1/version").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/bff/macos/v1/version", nil))
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
 			}
@@ -218,5 +221,47 @@ func TestProbes(t *testing.T) {
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("readiness after cancellation = %d, want 503", rec.Code)
+	}
+}
+
+func TestAppleRejectsWrongMethodsAndChunkedBody(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected upstream request to %s", r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer upstream.Close()
+
+	cases := []struct {
+		name string
+		path string
+		h    http.Handler
+	}{
+		{"ios", "/bff/ios/v1/version", appleHandler(t.Context(), testConfig(t, upstream.URL), "/bff/ios/v1/version")},
+		{"macos", "/bff/macos/v1/version", appleHandler(t.Context(), testConfig(t, upstream.URL), "/bff/macos/v1/version")},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := do(tc.h, http.MethodPost, tc.path, "")
+			if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
+				t.Errorf("POST %s = %d with Allow %q, want 405 with GET, HEAD", tc.path, rec.Code, rec.Header().Get("Allow"))
+			}
+
+			server := httptest.NewServer(tc.h)
+			defer server.Close()
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+tc.path, strings.NewReader("unexpected body"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.ContentLength = -1 // An HTTP/1.1 body with unknown length uses chunked encoding.
+			resp, err := server.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusRequestEntityTooLarge {
+				t.Errorf("GET %s with chunked body status = %d, want 413", tc.path, resp.StatusCode)
+			}
+		})
 	}
 }

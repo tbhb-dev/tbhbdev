@@ -83,6 +83,7 @@ def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
                     finally:
                         run.files.write("phase", "ended")
                         run.files.write("exit_producer", "gate")
+                        completion.write_terminal(run.files, rc, str(exc))
                         run.files.write("exit_code", f"{rc}\n")
                 return rc
         return _execute(run, text, stack, preflight_only=preflight_only)

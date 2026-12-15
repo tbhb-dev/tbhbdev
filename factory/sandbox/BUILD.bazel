@@ -23,6 +23,11 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+exports_files(
+    ["srt_stubs.json"],
+    visibility = ["//factory/cli/tests/integration/agent/sandbox_policy:__pkg__"],
+)
+
 filegroup(
     name = "module_files",
     srcs = [":repo_files"],
@@ -30,15 +35,24 @@ filegroup(
 
 go_library(
     name = "sandbox",
-    srcs = ["policy.go"],
-    embedsrcs = ["common_policy.json"],
+    srcs = [
+        "policy.go",
+        "stubs.go",
+    ],
+    embedsrcs = [
+        "common_policy.json",
+        "srt_stubs.json",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/sandbox",
     visibility = ["//factory:__subpackages__"],
 )
 
 go_test(
     name = "sandbox_test",
-    srcs = ["policy_test.go"],
+    srcs = [
+        "policy_test.go",
+        "stubs_test.go",
+    ],
     deps = [":sandbox"],
 )
 
@@ -61,10 +75,15 @@ go_deadcode_test(
     filter = "^go\\.tbhb\\.dev/tbhbdev/factory/sandbox(/|$)",
 )
 
+SANDBOX_EMBED_DATA = [
+    ":common_policy.json",
+    ":srt_stubs.json",
+]
+
 go_fix_test(
     name = "go_fix_test",
     srcs = SANDBOX_GO_TARGETS,
-    data = [":common_policy.json"],
+    data = SANDBOX_EMBED_DATA,
     go_mod = "go.mod",
     go_sum = "go.sum",
     proxy = "@sandbox_go_mod_proxy//:proxy",
@@ -95,7 +114,7 @@ go_mod_tidy_test(
 govulncheck(
     name = "govulncheck",
     srcs = [":sandbox"],
-    data = [":common_policy.json"],
+    data = SANDBOX_EMBED_DATA,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@sandbox_go_mod_proxy//:proxy",
@@ -105,7 +124,7 @@ govulncheck_test(
     name = "govulncheck_test",
     srcs = [":sandbox"],
     cacheable = True,
-    data = [":common_policy.json"],
+    data = SANDBOX_EMBED_DATA,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@sandbox_go_mod_proxy//:proxy",
