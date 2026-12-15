@@ -644,8 +644,7 @@ class _StatusDecisionClient(DecisionClient):
         self, *, stale_native: bool = False, stale_project: bool = False
     ) -> None:
         super().__init__({DECIDED.path: record(), LATER.path: record()})
-        self.stale_native = stale_native
-        self.stale_project = stale_project
+        self.stale_native, self.stale_project = stale_native, stale_project
         self.project_status = "In review"
         self.read_backs: list[str] = []
 
@@ -674,9 +673,9 @@ def test_closing_decision_writes_done_and_reads_back_both_statuses(verb: str) ->
     github = _StatusDecisionClient()
     cw.change_decision(change(verb), client=github)
     assert github.issues[DECIDED.path]["state"] == "closed"
+    assert (github.status, github.project_status) == ("Done", "Done")
     assert github.status_writes == [{"issue": f"N:{DECIDED.path}", "status": "PS_Done"}]
     assert github.read_backs == ["native", "native", "project"]
-    assert (github.status, github.project_status) == ("Done", "Done")
     stored = IssueJournal().receipt("req-1")
     assert stored is not None
     assert (stored.pending_steps, stored.completed_steps[-1]) == ((), close_status.STEP)
@@ -719,16 +718,13 @@ def test_stale_read_back_journals_set_work_status_for_retry(
     pending = journal.receipt("req-1")
     assert pending is not None
     assert pending.pending_steps == (close_status.STEP,)
-    patches_before_retry = sum(
-        1 for method, p in github.writes if method == "PATCH" and p == DECIDED.path
-    )
+    writes_before = len(github.writes)
     cw.change_decision(asked, client=github)
     stored = journal.receipt("req-1")
     assert stored is not None
-    assert stored.pending_steps == ()
-    patches_after_retry = sum(
-        1 for method, p in github.writes if method == "PATCH" and p == DECIDED.path
+    assert (stored.pending_steps, len(github.writes)) == ((), writes_before)
+    assert (github.status, github.project_status, len(github.status_writes)) == (
+        "Done",
+        "Done",
+        2 if stale[0] else 1,
     )
-    assert (patches_after_retry, github.status) == (patches_before_retry, "Done")
-    assert github.project_status == "Done"
-    assert len(github.status_writes) == (2 if stale[0] else 1)
