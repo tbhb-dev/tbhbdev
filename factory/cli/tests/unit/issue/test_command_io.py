@@ -92,7 +92,7 @@ def test_github_title_update_lints_scans_and_patches(
 @pytest.mark.usefixtures("private_issue_scans")
 def test_update_reads_issue_under_the_journal_lock(mocker: MockerFixture) -> None:
     title = "Readers can retry reports"
-    cur = {"state": "open", "version": 3, "title": "Old title"}
+    cur: dict[str, object] = {"state": "open", "version": 3, "title": "Old title"}
 
     def rest(method: str, path: str, *_payload: object) -> dict[str, object]:
         if method == "GET" and path.endswith("/issues/2"):
