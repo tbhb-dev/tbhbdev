@@ -267,9 +267,7 @@ def test_plan_phase_stop_hook_requires_one_markdown_plan(
     )
     assert build_ctx["counter"] == str(tmp_path / "stop-count")
     assert "plans_dir" not in build_ctx
-    plan_ctx = run_stop_hook.run_context(
-        run_request(), str(clone), files, tmp_path, None, plans_dir=plans
-    )
+    plan_ctx = run_stop_hook.plan_context(str(clone), files, tmp_path, plans)
     assert plan_ctx["counter"] == str(tmp_path / "plan-stop-count")
     assert plan_ctx.get("plans_dir") == str(plans)
 

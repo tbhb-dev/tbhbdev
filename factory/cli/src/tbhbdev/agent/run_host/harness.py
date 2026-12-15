@@ -117,13 +117,12 @@ def run_harness(
         socket = app_server.socket_path(run.files.root, run.files.name)
         command = app_server.launch_command(command, socket)
     env[run_stop_hook.ENV] = json.dumps(
-        run_stop_hook.run_context(
-            active_request,
-            prepared.paths.worktree,
-            run.files,
-            run.tmpdir,
-            stop_start,
-            plans_dir=plan[1] if plan is not None else None,
+        run_stop_hook.plan_context(
+            prepared.paths.worktree, run.files, run.tmpdir, plan[1]
+        )
+        if plan is not None
+        else run_stop_hook.run_context(
+            active_request, prepared.paths.worktree, run.files, run.tmpdir, stop_start
         )
     )
     out = stack.enter_context(run.files.path(out_name).open("w"))

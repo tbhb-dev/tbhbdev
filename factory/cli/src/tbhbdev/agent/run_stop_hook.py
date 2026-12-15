@@ -42,27 +42,22 @@ class StopRun(TypedDict):
     plans_dir: NotRequired[str]
 
 
-def run_context(  # noqa: PLR0913 -- optional planning directory
+def run_context(
     request: RunRequest,
     workspace: str,
     files: runfiles.RunFiles,
     tmpdir: Path,
     start: str | None,
-    *,
-    plans_dir: Path | None = None,
 ) -> StopRun:
     """Pass the run's completion conditions to its Stop hook."""
-    counter_name = "plan-stop-count" if plans_dir is not None else "stop-count"
     context = StopRun(
         profile=request.profile.value,
         workspace=workspace,
         reference=f"refs/heads/agent/{files.name}",
         start=start,
-        counter=str(tmpdir / counter_name),
+        counter=str(tmpdir / "stop-count"),
         log=str(files.path("log")),
     )
-    if plans_dir is not None:
-        context["plans_dir"] = str(plans_dir)
     if request.variant == SIZE_REVIEW:
         context["size_head"] = request.commit or ""
     if start is not None and request.start_ref is not None:
@@ -76,6 +71,24 @@ def run_context(  # noqa: PLR0913 -- optional planning directory
         if code == 0 and default.startswith("refs/remotes/origin/"):
             context["default_ref"] = default
     return context
+
+
+def plan_context(
+    workspace: str,
+    files: runfiles.RunFiles,
+    tmpdir: Path,
+    plans_dir: Path,
+) -> StopRun:
+    """Pass the split planning phase's completion conditions to its Stop hook."""
+    return StopRun(
+        profile="build",
+        workspace=workspace,
+        reference=f"refs/heads/agent/{files.name}",
+        start=None,
+        counter=str(tmpdir / "plan-stop-count"),
+        log=str(files.path("log")),
+        plans_dir=str(plans_dir),
+    )
 
 
 def final_output(harness: str, data: JSON) -> str:
