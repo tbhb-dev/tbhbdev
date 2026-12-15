@@ -132,23 +132,41 @@ py_test(
     ],
 )
 
+POSTGRES_TEST_AGE = select({
+    "@platforms//cpu:aarch64": [
+        "@age_linux_arm64//:age",
+        "@age_linux_arm64//:age-keygen",
+    ],
+    "//conditions:default": [
+        "@age_linux_amd64//:age",
+        "@age_linux_amd64//:age-keygen",
+    ],
+})
+
 sh_test(
     name = "postgres_docker_test",
     timeout = "long",
     srcs = ["apps/postgres/verify.sh"],
     data = [
         "apps/postgres/Dockerfile",
+        "apps/postgres/backup/postgres-dump.sh",
+        "apps/postgres/backup/restore-drill.sh",
         "apps/postgres/build.sh",
         "apps/postgres/compose.yaml",
         "apps/postgres/provision.sh",
         "apps/postgres/provision.sql",
-    ],
-    env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"},
+        "apps/postgres/tests/restore-drill-smoke.sh",
+    ] + POSTGRES_TEST_AGE,
+    env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"} | select({
+        "@platforms//cpu:aarch64": {"AGE_RLOCATIONPATH": "$(rlocationpath @age_linux_arm64//:age)"},
+        "//conditions:default": {"AGE_RLOCATIONPATH": "$(rlocationpath @age_linux_amd64//:age)"},
+    }),
     env_inherit = ["DOCKER_HOST"],
     tags = [
         "no-sandbox",
         "requires-network",
     ],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 # The Python files of this package, for //:format_test.

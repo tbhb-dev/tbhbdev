@@ -96,9 +96,12 @@ The age private key there must match `POSTGRES_DUMP_AGE_RECIPIENT` in the dump
 job. If the original key is unavailable, provision a replacement in the vault,
 update the recipient, and run `postgres-dump.service` to produce a usable dump.
 
-The dump job publishes `COMPLETE` after it uploads the encrypted roles and
-database files. Install the updated `backup/postgres-dump.sh` at
-`/usr/local/libexec/postgres-dump.sh` and start `postgres-dump.service` once to
-produce a marked dump. With an isolated container, the drill restores the
-newest marked dump and prints a row count for each database. On exit it removes
-its temporary files along with the container and its volume.
+`COMPLETE` marks a finished upload. After installing `backup/postgres-dump.sh`
+at `/usr/local/libexec/postgres-dump.sh`, start `postgres-dump.service` once to
+publish a marked dump for the drill.
+
+Before decryption, the drill compares the encrypted files in the newest marked
+dump to their checksums in `SHA256SUMS`. A mismatch stops the drill. For a
+verified dump, the script restores each database in an isolated container and
+prints its row count. On exit it removes the temporary files, container, and
+volume.
