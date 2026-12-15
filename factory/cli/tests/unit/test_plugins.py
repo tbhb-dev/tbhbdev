@@ -8,8 +8,9 @@ import pytest
 from tbhbdev import plugins
 
 if TYPE_CHECKING:
-    from conftest import Installed
     from pytest_mock import MockerFixture
+
+    from tbhbdev.testing.fakes.plugins import Installed
 
 
 def test_the_real_lookup_reads_the_plugin_group(mocker: MockerFixture) -> None:

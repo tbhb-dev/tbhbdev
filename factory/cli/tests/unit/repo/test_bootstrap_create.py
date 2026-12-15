@@ -25,7 +25,7 @@ from tbhbdev.repo import settings_plugin
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from conftest import Installed
+    from tbhbdev.testing.fakes.plugins import Installed
 
 home = support.home
 plugin = support.plugin

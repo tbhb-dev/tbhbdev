@@ -229,3 +229,10 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql"],
 )
+
+cli_py_library(
+    name = "admin",
+    srcs = ["admin.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
