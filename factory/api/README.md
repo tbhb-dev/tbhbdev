@@ -2,6 +2,8 @@
 
 `openapi/api.yaml` defines the factory API in OpenAPI 3.0.3. It specifies the version endpoint at `/v1/version`, the schema endpoint at `/v1/schema`, the liveness endpoint at `/healthz`, and the readiness endpoint at `/readyz`.
 
+See the [Factory API architecture](../../docs/architecture/api/index.md) for the service design, diagrams, and decisions.
+
 Start the API on port 8080 with `bazelisk run //factory/api/cmd/tbhbdev-api -- serve`. The server needs a database (below). Use `version` in place of `serve` to print the same build version as `/v1/version`.
 
 Run `healthcheck` to probe `/healthz` and exit with the probe status. Both `serve` and `healthcheck` read `api.listen` from the shared configuration. Set `TBHBDEV_API_LISTEN` to override the file setting or pass `--listen` to override both.
