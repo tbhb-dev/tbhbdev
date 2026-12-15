@@ -8,7 +8,7 @@ Does the Claude Code result hold for Codex through `codex-acp`: steering a stopp
 
 ## Answer
 
-Yes on Linux for both idle-only `_session/steering` and the combined idle-plus-mid-turn sequence. An idle `_session/steering` request starts a new turn asynchronously (`{"outcome":"startedNewTurn"}`) and, without any mid-turn steering afterward, commits and pushes `idle-test.txt` (`067349d`) to the bare remote. In the earlier combined run, idle `_session/steering` started a new turn and a mid-turn `_session/steering` request (`{"outcome":"injected"}`) injected instructions that committed and pushed `hello.txt` (`60630d3`).
+Yes on Linux. Both standalone idle `_session/steering` and the combined idle-plus-mid-turn sequence steer a stopped run to commit and push. When idle, `_session/steering` starts a new turn asynchronously (`{"outcome":"startedNewTurn"}`) and, without mid-turn steering afterward, commits and pushes `idle-test.txt` (`067349d`) to the bare remote. In the earlier combined run, mid-turn `_session/steering` (`{"outcome":"injected"}`) injected instructions into that turn and pushed `hello.txt` (`60630d3`).
 
 Reload after a forced stop works on Linux too. Sending `SIGKILL` to the sandbox process group during an active turn leaves persisted session state in `CODEX_HOME`. A fresh `srt` sandbox sharing that `CODEX_HOME` discovers the session via `session/list` and reloads it via `session/load` with 28 replayed updates. The reloaded session then recalls a phrase from before the forced stop (`amber-falcon-42`), commits, and pushes to the bare remote. Calling `session/resume` in a third sandbox also attaches to the same session with 0 replayed updates.
 
@@ -50,7 +50,7 @@ Switching the ACP session mode from the default `agent` (`workspace-write` sandb
 | Check | Action | Result |
 | --- | --- | --- |
 | Turn 1 | `session/prompt` creates `hello.txt` and stops before git commands | Passes (`stopReason=end_turn`, `hello.txt` untracked, remote stays at 1 commit) |
-| Idle steering | `CallExtension("_session/steering", ...)` asks to commit and push | Returns `{"outcome":"startedNewTurn"}` and starts a new turn; in a standalone idle-only follow-up run (with `/usr/bin/socat` and `SQLITE_TMPDIR` set), Codex commits and pushes `idle-test.txt` (`067349d`) to `agent/spike-test` without mid-turn steering |
+| Idle steering | `CallExtension("_session/steering", ...)` asks to commit and push | Returns `{"outcome":"startedNewTurn"}` and starts a new turn. In a standalone idle follow-up run (with `/usr/bin/socat` and `SQLITE_TMPDIR` set), Codex commits and pushes `idle-test.txt` (`067349d`) to `agent/spike-test` without mid-turn steering |
 | Mid-turn steering | `CallExtension("_session/steering", ...)` during the active turn | Returns `{"outcome":"injected"}`. Codex writes `midturn-steered.txt` and pushes `hello.txt` (`60630d3`) to `agent/spike-test` |
 | Sign-in copy | Compare `CODEX_HOME/auth.json` before and after | Unchanged at 4441 bytes, Secure Hash Algorithm (SHA) digest `ab5cb136cecbecc9872bf7590f980914ca9f9236eeb72a11c14193ed8ed6dae8` (SHA-256) |
 
@@ -200,4 +200,4 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 ## Left open
 
 - A macOS peer run of the AC1 and AC2 steps inside `srt`.
-- Closed-egress runs (`network.allowedDomains` set) using `/usr/bin/socat` (open-egress startup with `/usr/bin/socat` was verified during the idle-only follow-up).
+- Closed-egress runs (`network.allowedDomains` set) using `/usr/bin/socat` (the standalone idle follow-up exercised open-egress startup with `/usr/bin/socat`).
