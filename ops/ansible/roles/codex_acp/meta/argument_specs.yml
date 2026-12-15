@@ -21,7 +21,6 @@ argument_specs:
         description: The npm package name.
       codex_acp_version:
         type: str
-        default: 2.14.1
         description: The pinned package version. Change codex_acp_integrity with it.
       codex_acp_integrity:
         type: str
