@@ -7,7 +7,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
 MEASURED = "measured"
 MODELED = "modeled"
@@ -130,9 +130,7 @@ def _timestamp(value: object) -> float | None:
         parsed = datetime.fromisoformat(value)
     except ValueError:
         return None
-    if parsed.tzinfo is None:
-        return None
-    return _positive_float(parsed.timestamp())
+    return _positive_float(parsed.timestamp()) if parsed.tzinfo else None
 
 
 def _select_cadence(by_duration: dict[int, set[float]]) -> tuple[Window, ...]:
@@ -159,23 +157,35 @@ def _add_codex_limits(
             by_duration.setdefault(minutes * 60, set()).add(resets_at)
 
 
-def codex_windows(lines: Iterable[str]) -> tuple[Window, ...]:
-    """Read non-overlapping Codex reset windows at the shortest reported cadence."""
+def _scan_windows(
+    lines: Iterable[str],
+    marker: str,
+    kind: str,
+    parse: Callable[[dict[str, object], dict[int, set[float]]], None],
+) -> tuple[Window, ...]:
     by_duration: dict[int, set[float]] = {}
     for line in lines:
-        if "rate_limits" not in line:
-            continue
-        record = _parse_json_dict(line)
-        if record is None or record.get("type") != "event_msg":
-            continue
-        payload = _as_dict(record.get("payload"))
-        if payload is None or payload.get("type") != "token_count":
-            continue
-        limits = _as_dict(payload.get("rate_limits"))
-        if limits is None or limits.get("limit_name") not in (None, "Codex"):
-            continue
-        _add_codex_limits(by_duration, limits)
+        if marker in line:
+            rec = _parse_json_dict(line)
+            if rec is not None and rec.get("type") == kind:
+                parse(rec, by_duration)
     return _select_cadence(by_duration)
+
+
+def _add_codex_record(
+    rec: dict[str, object], by_duration: dict[int, set[float]]
+) -> None:
+    payload = _as_dict(rec.get("payload"))
+    if payload is None or payload.get("type") != "token_count":
+        return
+    limits = _as_dict(payload.get("rate_limits"))
+    if limits is not None and limits.get("limit_name") in (None, "Codex"):
+        _add_codex_limits(by_duration, limits)
+
+
+def codex_windows(lines: Iterable[str]) -> tuple[Window, ...]:
+    """Read non-overlapping Codex reset windows at the shortest reported cadence."""
+    return _scan_windows(lines, "rate_limits", "event_msg", _add_codex_record)
 
 
 def _add_claude_windows(
@@ -186,25 +196,22 @@ def _add_claude_windows(
         if entry is None:
             continue
         raw = entry.get("resetsAt")
-        if raw is None:
-            raw = entry.get("reset_time")
-        resets_at = _timestamp(raw)
+        resets_at = _timestamp(entry.get("reset_time") if raw is None else raw)
         if resets_at is not None:
             by_duration.setdefault(duration, set()).add(resets_at)
 
 
+def _add_claude_record(
+    rec: dict[str, object], by_duration: dict[int, set[float]]
+) -> None:
+    info = _as_dict(rec.get("rate_limit_info"))
+    unified = _as_dict(info.get("unifiedWindows")) if info is not None else None
+    if unified is not None:
+        _add_claude_windows(by_duration, unified)
+
+
 def claude_windows(lines: Iterable[str]) -> tuple[Window, ...]:
     """Read non-overlapping Claude reset windows at the shortest reported cadence."""
-    by_duration: dict[int, set[float]] = {}
-    for line in lines:
-        if "rate_limit_event" not in line:
-            continue
-        record = _parse_json_dict(line)
-        if record is None or record.get("type") != "rate_limit_event":
-            continue
-        info = _as_dict(record.get("rate_limit_info"))
-        unified = _as_dict(info.get("unifiedWindows")) if info is not None else None
-        if unified is None:
-            continue
-        _add_claude_windows(by_duration, unified)
-    return _select_cadence(by_duration)
+    return _scan_windows(
+        lines, "rate_limit_event", "rate_limit_event", _add_claude_record
+    )

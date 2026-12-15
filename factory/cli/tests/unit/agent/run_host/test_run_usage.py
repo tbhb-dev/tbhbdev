@@ -158,13 +158,11 @@ def test_limit_notice_reads_reset_from_agy_quota_log() -> None:
     }
 
 
-def _assistant_line(
-    msg_id: str, input_tokens: int, output_tokens: int, *, cache_read: int = 0
-) -> str:
+def _assistant_line(msg_id: str, inp: int, out: int, *, cache: int = 0) -> str:
     usage = {
-        "input_tokens": input_tokens,
-        "output_tokens": output_tokens,
-        "cache_read_input_tokens": cache_read,
+        "input_tokens": inp,
+        "output_tokens": out,
+        "cache_read_input_tokens": cache,
     }
     return json.dumps({"type": "assistant", "message": {"id": msg_id, "usage": usage}})
 
@@ -172,27 +170,27 @@ def _assistant_line(
 def test_claude_transcript_sums_messages_and_deduplicates_by_id() -> None:
     lines = [
         "{assistant usage\n",
-        json.dumps({"type": "user", "text": "assistant", "usage": {}}) + "\n",
-        _assistant_line("msg_1", 10, 2, cache_read=100) + "\n",
-        _assistant_line("msg_1", 10, 5, cache_read=100) + "\n",
+        '{"type": "user", "text": "assistant", "usage": {}}\n',
+        _assistant_line("msg_1", 10, 2, cache=100) + "\n",
+        _assistant_line("msg_1", 10, 5, cache=100) + "\n",
         _assistant_line("msg_2", 20, 8) + "\n",
-        json.dumps({"type": "assistant", "message": {"id": "msg_3", "usage": "bad"}}),
+        '{"type": "assistant", "message": {"id": "msg_3", "usage": "bad"}}',
     ]
-    assert run_usage.claude_transcript(lines) == {
-        "input_tokens": 30,
-        "output_tokens": 13,
-        "total_tokens": 143,
-        "cost_usd": NOT_REPORTED,
-        "source": "claude transcript",
-    }
+    got = run_usage.claude_transcript(lines)
+    assert (got["input_tokens"], got["output_tokens"], got["total_tokens"]) == (
+        30,
+        13,
+        143,
+    )
+    assert (got["cost_usd"], got["source"]) == (NOT_REPORTED, "claude transcript")
 
 
 def test_claude_transcript_without_usage_reports_nothing() -> None:
     lines = [
         "",
-        json.dumps({"type": "rate_limit_event"}),
-        json.dumps({"type": "assistant", "message": {"id": "msg_1"}}),
-        json.dumps({"type": "assistant", "message": "usage"}),
-        json.dumps({"type": "assistant", "message": {"usage": {}}}),
+        '{"type": "rate_limit_event"}',
+        '{"type": "assistant", "message": {"id": "msg_1"}}',
+        '{"type": "assistant", "message": "usage"}',
+        '{"type": "assistant", "message": {"usage": {}}}',
     ]
     assert run_usage.claude_transcript(lines) == NOTHING

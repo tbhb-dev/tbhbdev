@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 NOT_REPORTED = "not reported"
 LOG_TAIL_BYTES = 8 * 1024
 type Value = int | float | str
+type _Counts = tuple[int | float | None, int | float | None, int | float | None]
 
 # Codex prints the count on the line after the label, with thousands separators.
 _CODEX_TOKENS = re.compile(r"^tokens used\n([0-9][0-9,]*)$", re.MULTILINE)
@@ -75,9 +76,7 @@ def parse(harness: Harness, log_tail: str, out: str) -> dict[str, Value]:
     return unreported()
 
 
-def _claude_counts(
-    usage: dict[str, object],
-) -> tuple[int | float | None, int | float | None, int | float | None]:
+def _claude_counts(usage: dict[str, object]) -> _Counts:
     input_tokens = _number(usage.get("input_tokens"))
     output_tokens = _number(usage.get("output_tokens"))
     total = _number(usage.get("total_tokens"))
@@ -98,12 +97,7 @@ def _sum_counts(values: Iterable[int | float | None]) -> int | float | None:
     return sum(numbers) if numbers else None
 
 
-def _transcript_entry(
-    line: str,
-) -> (
-    tuple[object, tuple[int | float | None, int | float | None, int | float | None]]
-    | None
-):
+def _transcript_entry(line: str) -> tuple[object, _Counts] | None:
     try:
         record = json.loads(line)
     except ValueError:
@@ -126,9 +120,7 @@ def _transcript_entry(
 
 def claude_transcript(lines: Iterable[str]) -> dict[str, Value]:
     """Sum token counts from Claude assistant lines, deduplicated by message id."""
-    seen: dict[
-        object, tuple[int | float | None, int | float | None, int | float | None]
-    ] = {}
+    seen: dict[object, _Counts] = {}
     for line in lines:
         if "assistant" not in line or "usage" not in line:
             continue

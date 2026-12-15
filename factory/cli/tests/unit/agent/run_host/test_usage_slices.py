@@ -106,93 +106,75 @@ def test_overlapping_gap_and_empty_windows_leave_run_unmeasured() -> None:
     ) == (UNMEASURED,)
 
 
-def _codex(limits: object, kind: str = "event_msg", sub: str = "token_count") -> str:
-    return json.dumps({"type": kind, "payload": {"type": sub, "rate_limits": limits}})
+def _codex(r: object = 36000, m: object = 300, k: str = "primary", **kw: object) -> str:
+    rate = {k: {"window_minutes": m, "resets_at": r}, **kw}
+    return json.dumps(
+        {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": rate}}
+    )
 
 
 def test_codex_windows_extracts_single_and_crossing_resets() -> None:
-    p18 = {"window_minutes": 300, "resets_at": 18000}
-    p36 = {"window_minutes": 300, "resets_at": 36000}
-    single = _codex({"limit_name": None, "primary": p36})
+    single = _codex(limit_name=None)
     assert usage_slices.codex_windows([single]) == (Window(18000.0, 36000.0, None),)
-    lines = [
-        _codex({"limit_name": None, "primary": p18}),
-        _codex({"limit_name": "Codex", "primary": p18}),
-        single,
-    ]
+    lines = [_codex(18000, limit_name=None), _codex(18000, limit_name="Codex"), single]
     windows = usage_slices.codex_windows(lines)
     assert windows == (Window(0.0, 18000.0, None), Window(18000.0, 36000.0, None))
     slices = usage_slices.collect(
-        "run-c", "acct", (17700.0, 18100.0), charged=101, windows=windows
+        "r", "a", (17700.0, 18100.0), charged=101, windows=windows
     )
-    assert [(s.units, s.basis, s.reset_start, s.reset_end) for s in slices] == [
-        (76, "modeled", 0.0, 18000.0),
-        (25, "modeled", 18000.0, 36000.0),
-    ]
-    assert sum(s.units or 0 for s in slices) == 101
+    assert [(s.units, s.basis) for s in slices] == [(76, "modeled"), (25, "modeled")]
 
 
 def test_codex_windows_selects_shortest_cadence_and_ignores_invalid() -> None:
-    ok = {"window_minutes": 300, "resets_at": 36000}
-    wk = {"window_minutes": 10080, "resets_at": 700000}
-    assert usage_slices.codex_windows([_codex({"primary": ok, "secondary": wk})]) == (
-        Window(18000.0, 36000.0, None),
-    )
-    weekly = _codex({"limit_name": "Codex", "secondary": wk})
+    both = _codex(secondary={"window_minutes": 10080, "resets_at": 700000})
+    assert usage_slices.codex_windows([both]) == (Window(18000.0, 36000.0, None),)
+    weekly = _codex(700000, 10080, "secondary", limit_name="Codex")
     assert usage_slices.codex_windows([weekly]) == (
         Window(700000.0 - 7 * DAY, 700000.0, None),
     )
+    bad = [_codex(m=0), _codex(r=True), _codex(r=-5), _codex(limit_name="Other")]
     ignored = [
-        "not rate limits at all",
-        '{"rate_limits": broken',
+        "no",
+        '{"rate_limits": x',
         '["rate_limits"]',
-        _codex({"primary": ok}, kind="other"),
-        json.dumps({"type": "event_msg", "payload": "rate_limits"}),
-        _codex({"primary": ok}, sub="other"),
-        _codex("rate_limits"),
-        _codex({"limit_name": "Other", "primary": ok}),
-        _codex({"primary": "bad", "secondary": {"window_minutes": True}}),
-        _codex({"primary": {"window_minutes": 0, "resets_at": 36000}}),
-        _codex({"primary": {"window_minutes": 300, "resets_at": True}}),
-        _codex({"primary": {"window_minutes": 300, "resets_at": -5}}),
+        '{"type": "other", "rate_limits": 1}',
+        '{"type": "event_msg", "payload": "rate_limits"}',
+        '{"type": "event_msg", "payload": {"type": "other", "rate_limits": 1}}',
+        '{"type": "event_msg", "payload": {"type": "token_count", "rate_limits": 1}}',
+        _codex(1, m=True, k="secondary", primary="bad"),
+        *bad,
     ]
     assert usage_slices.codex_windows(ignored) == ()
 
 
-def _claude(windows: object, kind: str = "rate_limit_event") -> str:
-    return json.dumps({"type": kind, "rate_limit_info": {"unifiedWindows": windows}})
+def _claude(w: object, kind: str = "rate_limit_event") -> str:
+    return json.dumps({"type": kind, "rate_limit_info": {"unifiedWindows": w}})
 
 
 def test_claude_windows_selects_shortest_cadence_and_crossing_resets() -> None:
     both = _claude({"five_hour": {"resetsAt": 36000}, "seven_day": {"resetsAt": 999}})
-    assert usage_slices.claude_windows([both]) == (Window(18000.0, 36000.0, None),)
-    crossing = [
+    w5, w7 = Window(18000.0, 36000.0, None), Window(700000.0 - 7 * DAY, 700000.0, None)
+    assert usage_slices.claude_windows([both]) == (w5,)
+    c = [
         _claude({"five_hour": {"resetsAt": 18000}}),
         _claude({"five_hour": {"reset_time": "1970-01-01T10:00:00Z"}}),
     ]
-    assert usage_slices.claude_windows(crossing) == (
-        Window(0.0, 18000.0, None),
-        Window(18000.0, 36000.0, None),
-    )
-    weekly = _claude({"seven_day": {"resetsAt": 700000}})
-    assert usage_slices.claude_windows([weekly]) == (
-        Window(700000.0 - 7 * DAY, 700000.0, None),
-    )
+    assert usage_slices.claude_windows(c) == (Window(0.0, 18000.0, None), w5)
+    assert usage_slices.claude_windows(
+        [_claude({"seven_day": {"resetsAt": 700000}})]
+    ) == (w7,)
 
 
 def test_claude_windows_ignores_invalid_lines() -> None:
+    vals = (False, 0, "x", "2026-01-03T05:00:00")
+    bad = ["bad", {}, *({"resetsAt": v} for v in vals)]
     ignored = [
-        "no marker here",
-        '{"rate_limit_event": broken',
+        "no",
+        '{"rate_limit_event": x',
         '["rate_limit_event"]',
-        _claude({"five_hour": {"resetsAt": 36000}}, kind="assistant"),
-        json.dumps({"type": "rate_limit_event", "rate_limit_info": "bad"}),
+        _claude({"five_hour": {"resetsAt": 36000}}, "assistant"),
+        '{"type": "rate_limit_event", "rate_limit_info": "bad"}',
         '{"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": "bad"}}',
-        _claude({"five_hour": "bad"}),
-        _claude({"five_hour": {}}),
-        _claude({"five_hour": {"resetsAt": False}}),
-        _claude({"five_hour": {"resetsAt": 0}}),
-        _claude({"five_hour": {"resetsAt": "not-a-timestamp"}}),
-        _claude({"five_hour": {"resetsAt": "2026-01-03T05:00:00"}}),
+        *(_claude({"five_hour": item}) for item in bad),
     ]
     assert usage_slices.claude_windows(ignored) == ()

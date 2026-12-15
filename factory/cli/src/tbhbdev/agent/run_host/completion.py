@@ -216,11 +216,8 @@ def run_outcome(run: Run, prepared: Prepared | None, rc: int) -> JSON:
             )
         )
         if harness is Harness.CLAUDE and usage.get("source") == run_usage.NOT_REPORTED:
-            usage = dict(
-                run_usage.claude_transcript(
-                    _provider_lines(_claude_transcripts(run, prepared), "*.jsonl")
-                )
-            )
+            lines = _provider_lines(_claude_transcripts(run, prepared), "*.jsonl")
+            usage = dict(run_usage.claude_transcript(lines))
         notice = run_usage.limit_notice(log if harness is Harness.AGY else out)
         if want_tail:
             tail = [
@@ -282,9 +279,7 @@ def _provider_windows(
     if run.request.harness is Harness.CODEX:
         kept = (
             runfiles.state_home(run.home)
-            / "tbhbdev"
-            / "sessions"
-            / "kept"
+            / "tbhbdev/sessions/kept"
             / run.files.name
             / "codex"
         )
