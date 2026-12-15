@@ -21,6 +21,7 @@ from tbhbdev.content import issue_client as github_client
 from tbhbdev.content import issues as cw
 from tbhbdev.content.issue.journal import IssueJournal, JournalConflict
 from tbhbdev.pull_request import close, issue_creation, relationship
+from tbhbdev.testing.fakes.native_status import status_reply
 from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.support.json import Json
 
@@ -798,9 +799,9 @@ class TestDefaultIssueClient:
             assert all(kwargs[k] is True for k in ("capture_output", "text"))
             payload = json.loads(str(kwargs["input"]))
             calls.append((argv, payload, env))
-            result = responses.get(
-                argv[4], {"number": 7, "id": 123, "node_id": "ISSUE"}
-            )
+            result = status_reply(
+                str((payload or {}).get("query")), "Done"
+            ) or responses.get(argv[4], {"number": 7, "id": 123, "node_id": "ISSUE"})
             return subprocess.CompletedProcess(argv, 0, json.dumps(result))
 
         monkeypatch.setattr(github_client.subprocess, "run", run)

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
+from tbhbdev.content.issue import close_status, native_status
 from tbhbdev.content.issue import create as issue_create
 from tbhbdev.content.issue import decision_validity as issue_decision_validity
 from tbhbdev.content.issue import journal as issue_journal
@@ -281,15 +282,19 @@ def _write_text(
     *,
     dry_run: bool,
 ) -> Json | None:
-    api, _ = context
+    api, caller = context
     writes: dict[str, Json] = {}
     if comment is not None:
         comment = _outgoing_body(comment)
         writes["add_comment"] = {"body": comment}
     if state_reason is not None:
         writes["close_issue"] = {"state": "closed", "state_reason": state_reason}
+        writes[close_status.STEP] = {"status": close_status.DONE}
+    plan: list[native_status.StatusWrite] = []
 
     def validate(pending: Sequence[str]) -> None:
+        if close_status.STEP in pending:
+            plan[:] = [native_status.plan_status(api, ref, close_status.DONE)]
         # The initial close check covers both steps in a close receipt.
         if state_reason == "completed" and len(pending) == len(writes):
             _check_completed_close(api, ref)
@@ -304,7 +309,17 @@ def _write_text(
     with issue_journal.write_request(
         (ref,), "write_text", writes, tuple(writes), validate
     ) as state:
-        issue_journal.apply_text_writes(ref, writes, (*context, _audit), state)
+        issue_journal.apply_text_writes(
+            ref,
+            writes,
+            (*context, _audit),
+            state,
+            {
+                close_status.STEP: lambda: close_status.set_done(
+                    api, ref, plan[0], caller
+                )
+            },
+        )
     return None
 
 

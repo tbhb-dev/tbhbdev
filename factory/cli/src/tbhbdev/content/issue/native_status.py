@@ -1,7 +1,9 @@
 """Read and set GitHub's native issue status (the organization's planning statuses)."""
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
@@ -16,10 +18,24 @@ _ISSUE_STATUS_QUERY = (
     "query($owner: String!, $repo: String!, $number: Int!) { repository(owner: $owner, "
     "name: $repo) { issue(number: $number) { status { id name } } } }"
 )
+_PROJECT_STATUS_QUERY = (
+    "query($issue: ID!) { node(id: $issue) { ... on Issue { projectItems(first: 20) "
+    '{ nodes { project { title } fieldValueByName(name: "Status") { ... on '
+    "ProjectV2ItemFieldSingleSelectValue { name } } } } } } }"
+)
+_WORK_PROJECT = "Work"
 _SET_STATUS_MUTATION = (
     "mutation($issue: ID!, $status: ID!) { "
     "setIssueStatus(input: {issueId: $issue, statusId: $status}) { issue { id } } }"
 )
+
+
+@dataclass(frozen=True)
+class StatusWrite:
+    """The planning status id to set and the status the issue holds now."""
+
+    status_id: str
+    current: str | None
 
 
 def _nodes(response: Json, *path: str) -> object:
@@ -55,3 +71,37 @@ def read_status(api: Client, ref: IssueRef) -> str | None:
 def set_status(api: Client, issue_node_id: str, status_id: str) -> None:
     """Set the issue's native status; the Work project Status syncs from it."""
     api.graphql(_SET_STATUS_MUTATION, {"issue": issue_node_id, "status": status_id})
+
+
+def read_project_status(api: Client, issue_node_id: str) -> str | None:
+    """Return the Status the Work project holds for the issue, or None."""
+    resp = api.graphql(_PROJECT_STATUS_QUERY, {"issue": issue_node_id})
+    items = _nodes(resp, "node", "projectItems", "nodes")
+    for item in cast("list[Json]", items) if isinstance(items, list) else []:
+        project, value = item.get("project"), item.get("fieldValueByName")
+        if isinstance(project, dict) and project.get("title") == _WORK_PROJECT:
+            name = value.get("name") if isinstance(value, dict) else None
+            return name if isinstance(name, str) else None
+    return None
+
+
+def apply_status(
+    api: Client,
+    ref: IssueRef,
+    issue_node_id: str,
+    plan: StatusWrite,
+    ctx: tuple[str, str],
+) -> None:
+    """Set the native status unless it holds, then fail if GitHub reads another."""
+    status, caller = ctx
+    if plan.current != status:
+        set_status(api, issue_node_id, plan.status_id)
+        _audit(ref, "set_work_status", caller=caller)
+    if read_status(api, ref) != status:
+        msg = "GitHub issue read-back failed for Work status"
+        raise RuntimeError(msg)
+
+
+def plan_status(api: Client, ref: IssueRef, status: str) -> StatusWrite:
+    """Look up the status id and read the issue's current native status."""
+    return StatusWrite(status_option_id(api, ref.owner, status), read_status(api, ref))
