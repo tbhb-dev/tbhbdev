@@ -735,10 +735,12 @@ def test_stale_read_back_journals_set_work_status_for_retry(
     writes_before = len(github.writes)
     cw.change_decision(asked, client=github)
     stored = journal.receipt("req-1")
-    patches = [("PATCH", LATER.path), ("PATCH", DECIDED.path)]
     assert stored is not None
     assert stored.pending_steps == ()
-    assert github.writes[writes_before:] == patches
+    assert github.writes[writes_before:] == [
+        ("PATCH", LATER.path),
+        ("PATCH", DECIDED.path),
+    ]
     assert "pending_steps" not in values(github, DECIDED) | values(github, LATER)
     assert (github.status, github.project_status) == ("Done", "Done")
     assert len(github.status_writes) == (2 if stale[0] else 1)
