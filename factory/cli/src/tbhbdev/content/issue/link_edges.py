@@ -91,7 +91,7 @@ def _reconcile_unmark(api: Client, dup_id: str, canon_id: str) -> str | None:
     ev = nodes[-1] if isinstance(nodes, list) and nodes else None
     if not isinstance(ev, dict) or ev.get("__typename") != "UnmarkedAsDuplicateEvent":
         return None
-    canon, state = ev.get("canonical"), node.get("state")
+    canon, state = ev.get("canonical"), cast("object", node.get("state"))
     ok = isinstance(canon, dict) and canon.get("id") == canon_id
     return cast("str", state) if ok and state in {"OPEN", "CLOSED"} else None
 

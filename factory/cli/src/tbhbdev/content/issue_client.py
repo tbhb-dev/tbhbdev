@@ -19,7 +19,7 @@ from tbhbdev.support import gh_command
 from tbhbdev.support.model import Invalid
 from tbhbdev.support.vale import ValeError
 from tbhbdev.support.vale import errors as vale_errors
-lazy from tbhbdev.support.json import Json
+lazy from tbhbdev.support.json import Json, JSONValue
 
 CalledProcessError = subprocess.CalledProcessError
 SubprocessError = subprocess.SubprocessError
@@ -40,7 +40,8 @@ _GRAPHQL_REFUSALS = frozenset(
 def _graphql_rejected(payload: object) -> bool:
     if not isinstance(payload, dict):
         return False
-    errors, data = payload.get("errors"), payload.get("data")
+    body = cast("dict[str, JSONValue]", payload)
+    errors, data = body.get("errors"), body.get("data")
     return (
         isinstance(errors, list)
         and bool(errors)
