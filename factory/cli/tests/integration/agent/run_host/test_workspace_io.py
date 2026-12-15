@@ -29,13 +29,9 @@ from tbhbdev.testing.builders.agent_host_example import (
     constant,
     local_mirror_fetches,
     make_run,
+    preparation,
     preparation_failure,
     repository,
-)
-from tbhbdev.testing.fixtures.run_host_fixtures import (
-    HOST_FIXTURES,
-    preparation,
-    shipped_bundle,
 )
 from tbhbdev.testing.git import git
 lazy from tbhbdev.agent.run_host import state
@@ -43,11 +39,10 @@ lazy from tbhbdev.agent.run_host import state
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize(
@@ -128,7 +123,8 @@ def test_hook_probe_refuses_before_credentials(
 
 
 def test_scratch_workspace_is_one_private_directory_without_a_clone(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run = make_run(tmp_path, profile="scratch", repo="")
     monkeypatch.setattr(worktree_checkout, "create", preparation_failure)
@@ -262,7 +258,11 @@ def otel_run(
     settings = dataclasses.replace(run.settings, otel_endpoint=endpoint)
     run = dataclasses.replace(run, settings=settings)
     runfiles.private_dir(run.home / ".codex")
-    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
+    monkeypatch.setattr(
+        credentials,
+        "deliver",
+        constant(credentials.Delivery({}, None, claude_profile=None)),
+    )
     monkeypatch.setattr(worktree_checkout, "create", constant(run.home / "workspace"))
     monkeypatch.setattr(push, "head", constant("a" * 40))
     monkeypatch.setattr(credentials, "auth_copy", constant(None))
@@ -306,12 +306,12 @@ def test_codex_run_config_holds_the_otel_table(
 def test_codex_run_without_an_endpoint_writes_stop_config(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
+    make_shipped_bundle: Callable[[], Path],
     *,
     shipped: bool,
 ) -> None:
     run = otel_run(tmp_path, monkeypatch, Harness.CODEX)
-    bundle = shipped_bundle(tmp_path, mocker) if shipped else None
+    bundle = make_shipped_bundle() if shipped else None
     program = f"'{bundle}/bin/tbhbdev'" if bundle is not None else "tbhbdev"
     result = host_workspace.prepare_workspace(run)
     assert_stop_config(Path(result.paths.codex_home), program)

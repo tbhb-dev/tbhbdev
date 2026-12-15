@@ -11,11 +11,10 @@ from tbhbdev.agent.model import (
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.testing.builders.agent_host_example import make_run
-from tbhbdev.testing.fixtures.run_host_fixtures import HOST_FIXTURES
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize("common", [False, True])

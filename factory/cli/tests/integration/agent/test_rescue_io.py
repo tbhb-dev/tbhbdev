@@ -26,10 +26,10 @@ from tbhbdev.testing.builders.agent_host_example import (
     git,
     host_settings,
     make_run,
+    preparation,
     repository,
     run_request,
 )
-from tbhbdev.testing.fixtures.run_host_fixtures import preparation
 
 # A stand-in for the host's private gitleaks config: it extends the committed
 # config and defines the canary rule that marks it as the private one, a

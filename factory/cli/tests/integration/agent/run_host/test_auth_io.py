@@ -15,12 +15,8 @@ from tbhbdev.agent import credentials, process_group, push, runfiles, worktree_c
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.agent.run_host import workspace as host_workspace
-from tbhbdev.testing.builders.agent_host_example import make_run
-from tbhbdev.testing.fixtures.run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    preparation,
-)
+from tbhbdev.testing.builders.agent_host_example import make_run, preparation
+from tbhbdev.testing.fakes.child import Child
 
 __all__ = ["pytestmark"]
 
@@ -29,7 +25,8 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.run_host.state import Prepared, Run
 
-pytestmark = HOST_FIXTURES
+
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 def test_agent_cleanup_stops_and_reaps_the_child(mocker: MockerFixture) -> None:
@@ -152,7 +149,8 @@ def test_finish_keeps_the_rollout_before_removing_codex_home(
 
 
 def test_finish_skips_symlinked_sessions_directory(
-    tmp_path: Path, mocker: MockerFixture
+    tmp_path: Path,
+    mocker: MockerFixture,
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)

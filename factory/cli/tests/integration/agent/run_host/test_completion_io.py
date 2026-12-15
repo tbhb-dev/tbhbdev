@@ -41,15 +41,10 @@ from tbhbdev.testing.builders.agent_host_example import (
     constant,
     git,
     make_run,
+    preparation,
     repository,
 )
-from tbhbdev.testing.fixtures.run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    bazel_run,
-    make_base,
-    preparation,
-)
+from tbhbdev.testing.fakes.child import Child
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -57,7 +52,7 @@ if TYPE_CHECKING:
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 PUSH_RUN = push.run
 
@@ -200,10 +195,13 @@ def test_signer_stop_denial_keeps_harness_rc(
 
 
 def test_finish_survives_a_locked_base_and_a_failing_cleanup(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make_bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
+    make_bazel_base: Callable[[state.Prepared], Path],
 ) -> None:
-    run, prepared = bazel_run(tmp_path)
-    base = make_base(prepared)
+    run, prepared = make_bazel_run(tmp_path)
+    base = make_bazel_base(prepared)
     (base / "dead").mkdir()
     (base / "dead").chmod(0)
     entries: list[dict[str, object]] = []
@@ -242,9 +240,7 @@ def test_finish_records_rc_phase_and_index_when_cleanup_raises(
 
 @pytest.mark.parametrize("job_kind", ["mech-fix", "build-issue"])
 def test_finish_rescues_without_opening_a_draft_pr(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    job_kind: str,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job_kind: str
 ) -> None:
     run = make_run(tmp_path, job_kind=job_kind)
     prepared = preparation(run)
@@ -397,10 +393,7 @@ def test_finish_rescues_before_it_writes_the_end(
     ids=["failed", "empty", "found"],
 )
 def test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    lookup: str | None,
-    recorded: str,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lookup: str | None, recorded: str
 ) -> None:
     run = make_run(tmp_path)
     run.exit_producer = "harness"
@@ -435,10 +428,7 @@ def build_workspace(
 
 @pytest.mark.parametrize("raises", [False, True], ids=["returned", "raised"])
 def test_the_wait_timeout_124_is_produced_by_the_wrapper(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    raises: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, raises: bool
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     build_workspace(run, tmp_path, monkeypatch, mocker)

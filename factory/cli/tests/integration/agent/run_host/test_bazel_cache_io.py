@@ -1,6 +1,8 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
+import getpass
+import hashlib
 import os
 import shutil
 from pathlib import Path
@@ -9,17 +11,33 @@ import pytest
 
 from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
-from tbhbdev.testing.fixtures.run_host_fixtures import (
-    HOST_FIXTURES,
-    bazel_base,
-    bazel_run,
-    make_base,
-)
+from tbhbdev.testing.builders.agent_host_example import make_run, preparation
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
+
+
+def bazel_base(run: state.Run, worktree: Path) -> Path:
+    digest = hashlib.md5(
+        os.path.realpath(worktree).encode(), usedforsecurity=False
+    ).hexdigest()
+    return run.home / ".cache/bazel" / f"_bazel_{getpass.getuser()}" / digest
+
+
+def make_base(prepared: state.Prepared) -> Path:
+    prepared.bases[0].mkdir(parents=True)
+    return prepared.bases[0]
+
+
+def bazel_run(tmp_path: Path) -> tuple[state.Run, state.Prepared]:
+    run = make_run(tmp_path)
+    prepared = preparation(run)
+    return run, dataclasses.replace(
+        prepared,
+        bases=host_bazel_cache.bazel_bases(run.home, prepared.paths.worktree),
+    )
 
 
 def stop_and_clean(run: state.Run, prepared: state.Prepared) -> dict[str, int]:

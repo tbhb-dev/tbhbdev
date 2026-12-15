@@ -29,20 +29,22 @@ from tbhbdev.testing.builders.agent_host_example import (
     constant,
     git,
     make_run,
-    repository,
-)
-from tbhbdev.testing.fixtures.run_host_fixtures import (
-    HOST_FIXTURES,
-    HostRuntime,
     preparation,
+    repository,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Protocol
+
+    class _HostRuntime(Protocol):
+        events: list[str]
+
     from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 PUSH_RUN = push.run
 
@@ -305,11 +307,12 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     start_ref: str | None,
     pulls: list[dict[str, int]],
     expected: int,
+    make_host_runtime: Callable[[state.Run, state.Prepared, str | None], _HostRuntime],
 ) -> None:
     run = make_run(tmp_path, expect_commit=expect_commit)
     run.request = dataclasses.replace(run.request, start_ref=start_ref)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    HostRuntime(run, prepared, None).patch(mocker)
+    make_host_runtime(run, prepared, None)
     origin_contains = Mock(return_value=published)
     monkeypatch.setattr(host_publication, "origin_contains", origin_contains)
     republish = Mock(wraps=host_republish.republish)
@@ -396,12 +399,12 @@ def test_execute_reports_pull_request_verification_failure(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     case: tuple[int | Exception, str | Exception | None, bool, str],
+    make_host_runtime: Callable[[state.Run, state.Prepared, str | None], _HostRuntime],
 ) -> None:
     pull_result, fresh, draft_present, reason = case
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    runtime = HostRuntime(run, prepared, None)
-    runtime.patch(mocker)
+    make_host_runtime(run, prepared, None)
     if draft_present:
         draft = Path(prepared.paths.worktree) / DRAFT
         draft.parent.mkdir()
@@ -498,7 +501,9 @@ def test_origin_tip_reads_the_run_branch_over_https(
 
 
 def test_execute_rejects_a_stale_head_when_requiring_a_commit(
-    tmp_path: Path, mocker: MockerFixture
+    tmp_path: Path,
+    mocker: MockerFixture,
+    make_host_runtime: Callable[[state.Run, state.Prepared, str | None], _HostRuntime],
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     _, clone = repository(tmp_path / "repo")
@@ -509,7 +514,7 @@ def test_execute_rejects_a_stale_head_when_requiring_a_commit(
         paths=dataclasses.replace(prepared.paths, worktree=str(clone)),
         auth_before="example-before",
     )
-    HostRuntime(run, prepared, None).patch(mocker)
+    make_host_runtime(run, prepared, None)
     mocker.patch.object(host_harness, "run_harness", autospec=False, new=constant(0))
     mocker.patch.object(push, "run", autospec=PUSH_RUN, side_effect=PUSH_RUN)
     run.files.write("head", "a" * 40)

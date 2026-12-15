@@ -11,7 +11,7 @@ import tempfile
 import time
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO, cast
+from typing import TextIO, cast
 lazy from collections.abc import Callable
 
 import httpx2
@@ -32,6 +32,7 @@ from tbhbdev.agent.model import (
     Harness,
     Invalid,
     Profile,
+    RunPaths,
 )
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
@@ -48,34 +49,26 @@ from tbhbdev.testing.builders.agent_host_example import (
     git,
     host_settings,
     make_run,
-)
-from tbhbdev.testing.fixtures.run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    bazel_run,
     preparation,
-    shipped_bundle,
 )
+from tbhbdev.testing.fakes.child import Child
 lazy from tbhbdev.agent.run_host import state
-
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize("shipped", [False, True])
 def test_claude_settings_name_the_stop_hook_program(
-    tmp_path: Path, mocker: MockerFixture, *, shipped: bool
+    tmp_path: Path, *, shipped: bool, make_shipped_bundle: Callable[[], Path]
 ) -> None:
     run = make_run(
         tmp_path, harness="claude", claude_profile="primary", reason="example"
     )
     prepared = preparation(run)
     run.files.write("prompt", "example task")
-    bundle = shipped_bundle(tmp_path, mocker) if shipped else None
+    bundle = make_shipped_bundle() if shipped else None
     program = f"'{bundle}/bin/tbhbdev'" if bundle is not None else "tbhbdev"
     value, executable = host_preflight.resolve_harness(run, prepared.paths)
     command = host_harness.harness_command(run, prepared, value, executable)
@@ -334,7 +327,13 @@ def tmux_environment_probe(root: Path, harness: Harness) -> None:
         claude_profile="primary" if harness is Harness.CLAUDE else None,
         reason="example" if harness is Harness.CLAUDE else None,
     )
-    paths = preparation(run).paths
+    paths = RunPaths(
+        worktree=str(runfiles.private_dir(run.home / "worktree")),
+        home=str(run.home),
+        audit_dir=str(run.tmpdir / "audit"),
+        tmpdir=str(run.tmpdir),
+        codex_home=str(runfiles.private_dir(run.tmpdir.parent / "codex")),
+    )
     env = host_environment.environment(
         run.host, harness, paths, run.request.account, host_tools.search()
     )
@@ -558,9 +557,7 @@ def test_only_headless_codex_can_supply_final_output(
 
 @pytest.mark.parametrize("harness", [Harness.CODEX, Harness.CLAUDE])
 def test_codex_argv_is_logged_without_environment_values(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    harness: Harness,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: Harness
 ) -> None:
     run = make_run(
         tmp_path,
@@ -728,9 +725,11 @@ def test_harness_cleanup_errors_keep_the_observed_exit_status(
 
 
 def test_stop_harness_shuts_servers_down_after_stopping_the_group(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make_bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
 ) -> None:
-    run, prepared = bazel_run(tmp_path)
+    run, prepared = make_bazel_run(tmp_path)
     worktree = Path(prepared.paths.worktree)
     server = bazel_servers.Server(41, belongs=True, started="start")
     base = tmp_path / "base"

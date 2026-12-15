@@ -28,7 +28,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     run_request,
 )
 from tbhbdev.testing.builders.run_request import BUILD, CLAUDE
-from tbhbdev.testing.fixtures.run_host_fixtures import HOST_FIXTURES
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
@@ -36,7 +35,7 @@ __all__ = ["pytestmark"]
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize("source", ["file", "stdin", "recorded"])

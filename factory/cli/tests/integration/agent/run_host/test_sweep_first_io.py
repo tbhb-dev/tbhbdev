@@ -15,7 +15,6 @@ from tbhbdev.agent.run_host import execution, sweep_first
 from tbhbdev.agent.run_host.state import RunInterruptedError
 from tbhbdev.support.github import rest as github_rest
 from tbhbdev.testing.builders.agent_host_example import constant, make_run
-from tbhbdev.testing.fixtures.run_host_fixtures import HOST_FIXTURES
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
@@ -26,7 +25,7 @@ if TYPE_CHECKING:
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 REAL_SWEEP = sweep_first.run_sweep
 
 

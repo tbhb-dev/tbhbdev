@@ -32,11 +32,10 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     run_request,
 )
-from tbhbdev.testing.fixtures.run_host_fixtures import HOST_FIXTURES
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 def test_run_host_refuses_when_host_has_zero_slots(config_file: Path) -> None:
@@ -128,8 +127,7 @@ def test_hangup_stops_harness_group_writes_auth_and_rc(
     script = r'''
 import dataclasses, os, signal, subprocess, sys
 from pathlib import Path
-from tbhbdev.testing.builders.agent_host_example import make_run
-from tbhbdev.testing.fixtures.run_host_fixtures import preparation
+from tbhbdev.testing.builders.agent_host_example import make_run, preparation
 from tbhbdev.agent import admission, process_group, push, runfiles
 from tbhbdev.support import host_tools
 from tbhbdev.agent.run_host import dispatcher, intake, sweep_first
