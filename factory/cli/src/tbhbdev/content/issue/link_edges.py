@@ -86,16 +86,11 @@ def _unmark_duplicate(
 ) -> None:
     plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
     state, current_canonical = _duplicate_state(api, duplicate_id)
-    if current_canonical is None and state == "OPEN":
-        reopened = False
-    else:
-        sent: Json = {
-            "duplicateId": duplicate_id,
-            "canonicalId": canonical_id,
-        }
+    reopened = False
+    if current_canonical is not None or state != "OPEN":
+        sent: Json = {"duplicateId": duplicate_id, "canonicalId": canonical_id}
         reply = api.graphql(_UNMARK, {"input": sent})
-        data = cast("Json", reply["data"])
-        result = cast("Json", data["unmarkIssueAsDuplicate"])
+        result = cast("Json", cast("Json", reply["data"])["unmarkIssueAsDuplicate"])
         reopened = cast("Json", result["duplicate"]).get("state") == "CLOSED"
         if reopened:
             api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
