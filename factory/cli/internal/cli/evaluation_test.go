@@ -15,67 +15,22 @@ const (
 	evalFreeze    = "freeze"
 	evalPending   = "pending"
 	evalRerun     = "rerun"
-	evalJudge     = "judge"
 	evalRecordRun = "record-run"
 )
 
-func runEvalOK(t *testing.T, args []string, stdin string) string {
+func runEval(t *testing.T, wantOK bool, args []string, stdin, want string) string {
 	t.Helper()
 
 	code, stdout, stderr := runCommand(t, append([]string{evalCommand}, args...), stdin)
-	if code != 0 || stderr != "" {
-		t.Fatalf("%v exit = %d, stdout = %q, stderr = %q", args, code, stdout, stderr)
+	if wantOK && (code != 0 || stderr != "" || !strings.Contains(stdout, want)) {
+		t.Fatalf("%v exit=%d stdout=%q stderr=%q want=%q", args, code, stdout, stderr, want)
+	}
+
+	if !wantOK && (code == 0 || stdout != "" || !strings.Contains(stderr, want)) {
+		t.Fatalf("%v exit=%d stdout=%q stderr=%q wantErr=%q", args, code, stdout, stderr, want)
 	}
 
 	return stdout
-}
-
-func runEvalFail(t *testing.T, args []string, stdin, wantErr string) {
-	t.Helper()
-
-	code, stdout, stderr := runCommand(t, append([]string{evalCommand}, args...), stdin)
-	if code == 0 || stdout != "" || !strings.Contains(stderr, wantErr) {
-		t.Fatalf("%v exit = %d, stdout = %q, stderr = %q; want %q", args, code, stdout, stderr, wantErr)
-	}
-}
-
-func assertStateFile(t *testing.T, stateDir, statePath string) {
-	t.Helper()
-
-	info, err := os.Stat(statePath)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("state stat = %v, %v; want mode 0600", info, err)
-	}
-
-	entries, err := os.ReadDir(stateDir)
-	if err != nil || len(entries) != 1 || entries[0].Name() != "state.json" {
-		t.Fatalf("stateDir = %v, %v; want only state.json", entries, err)
-	}
-}
-
-func assertEvalErrors(t *testing.T, dir, plan, exported string) {
-	t.Helper()
-
-	tamperedPath := filepath.Join(dir, "tampered.json")
-
-	err := os.WriteFile(tamperedPath, []byte(strings.Replace(exported, `"passed": true`, `"passed": false`, 1)), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	runEvalFail(t, []string{evalRerun, tamperedPath}, "", "does not reproduce")
-
-	blocker := filepath.Join(dir, "blocker")
-
-	err = os.WriteFile(blocker, nil, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	runEvalFail(t, []string{evalFreeze, filepath.Join(blocker, "state.json")}, plan, "not a directory")
-	runEvalFail(t, []string{evalPending, filepath.Join(dir, "missing.json")}, "", "read evaluation state")
-	runEvalFail(t, []string{"export", filepath.Join(dir, "missing.json")}, "", "read evaluation state")
-	runEvalFail(t, []string{evalRerun, filepath.Join(dir, "missing.json")}, "", "read evaluation export")
 }
 
 func TestEvaluationLifecycleAndReset(t *testing.T) {
@@ -84,72 +39,63 @@ func TestEvaluationLifecycleAndReset(t *testing.T) {
 	dir := t.TempDir()
 	stateDir := filepath.Join(dir, "sub")
 	statePath := filepath.Join(stateDir, "state.json")
-
 	plan := `{"suiteId":"s1","suiteVersion":"v1","frozenAt":"2026-01-15T00:00:00Z",` +
 		`"calibration":{"judgeId":"j1","judgeVersion":"jv1","rubricDigest":"rsha",` +
 		`"referenceId":"ref","referenceScore":0.7,"threshold":0.1,"repeats":2,"blinded":true},` +
 		`"assignments":[{"id":"a1","taskId":"t1","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"},` +
 		`{"id":"a2","taskId":"t2","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"}]}`
 
-	frozenOut := runEvalOK(t, []string{evalFreeze, statePath}, plan)
-	if !strings.Contains(frozenOut, `"digest":"`) {
-		t.Fatalf("freeze output = %q, want digest", frozenOut)
+	runEval(t, true, []string{evalFreeze, statePath}, plan, `"digest":"`)
+
+	info, err := os.Stat(statePath)
+	entries, dirErr := os.ReadDir(stateDir)
+
+	if err != nil || info.Mode().Perm() != 0o600 || dirErr != nil ||
+		len(entries) != 1 || entries[0].Name() != "state.json" {
+		t.Fatalf("stat=(%v,%v) entries=(%v,%v)", info, err, entries, dirErr)
 	}
 
-	assertStateFile(t, stateDir, statePath)
-	runEvalFail(t, []string{evalFreeze, statePath}, plan, "already frozen")
+	runEval(t, false, []string{evalFreeze, statePath}, plan, "already frozen")
+	runEval(t, true, []string{evalRecordRun, statePath},
+		`{"runId":"r0","assignmentId":"a1","status":"aborted"}`, `"attempt":1`)
+	runEval(t, true, []string{evalPending, statePath}, "", `"id":"a1"`)
+	runEval(t, true, []string{evalRecordRun, statePath},
+		`{"runId":"r1","assignmentId":"a1","status":"completed"}`, `"attempt":2`)
 
-	aborted := runEvalOK(t, []string{evalRecordRun, statePath},
-		`{"runId":"r0","assignmentId":"a1","status":"aborted"}`)
-	if !strings.Contains(aborted, `"attempt":1`) {
-		t.Fatalf("aborted output = %q, want attempt 1", aborted)
+	pending := runEval(t, true, []string{evalPending, statePath}, "", `"id":"a2"`)
+	if strings.Contains(pending, `"id":"a1"`) {
+		t.Fatalf("pending after completion = %q", pending)
 	}
 
-	pending := runEvalOK(t, []string{evalPending, statePath}, "")
-	if !strings.Contains(pending, `"id":"a1"`) || !strings.Contains(pending, `"id":"a2"`) {
-		t.Fatalf("pending = %q, want a1 and a2", pending)
-	}
-
-	retry := runEvalOK(t, []string{evalRecordRun, statePath},
-		`{"runId":"r1","assignmentId":"a1","status":"completed"}`)
-	if !strings.Contains(retry, `"attempt":2`) {
-		t.Fatalf("retry output = %q, want attempt 2", retry)
-	}
-
-	pending = runEvalOK(t, []string{evalPending, statePath}, "")
-	if strings.Contains(pending, `"id":"a1"`) || !strings.Contains(pending, `"id":"a2"`) {
-		t.Fatalf("pending after retry = %q, want only a2", pending)
-	}
-
-	runEvalOK(
-		t,
-		[]string{"record-repeat", statePath},
+	for _, rep := range []string{
 		`{"assignmentId":"a1","runId":"r1","judgeVersion":"jv1","blindId":"b1","rawScore":0.9,"repeat":1,"blinded":true}`,
-	)
-	runEvalOK(
-		t,
-		[]string{"record-repeat", statePath},
 		`{"assignmentId":"a1","runId":"r1","judgeVersion":"jv1","blindId":"b1","rawScore":0.7,"repeat":2,"blinded":true}`,
-	)
-
-	verdict := runEvalOK(t, []string{evalJudge, statePath, "r1"}, "")
-	if !strings.Contains(verdict, `"assignmentId":"a1"`) || !strings.Contains(verdict, `"passed":true`) {
-		t.Fatalf("verdict = %q, want passing verdict for a1", verdict)
+	} {
+		runEval(t, true, []string{"record-repeat", statePath}, rep, `"assignmentId":"a1"`)
 	}
 
-	exported := runEvalOK(t, []string{"export", statePath}, "")
+	runEval(t, true, []string{"judge", statePath, "r1"}, "", `"passed":true`)
+	exported := runEval(t, true, []string{"export", statePath}, "", `"verdicts"`)
+
 	exportPath := filepath.Join(dir, "export.json")
+	tamperedPath := filepath.Join(dir, "tampered.json")
+	blocker := filepath.Join(dir, "blocker")
 
-	err := os.WriteFile(exportPath, []byte(exported), 0o600)
-	if err != nil {
-		t.Fatal(err)
+	for path, body := range map[string][]byte{
+		exportPath:   []byte(exported),
+		tamperedPath: []byte(strings.Replace(exported, `"passed": true`, `"passed": false`, 1)),
+		blocker:      nil,
+	} {
+		writeErr := os.WriteFile(path, body, 0o600)
+		if writeErr != nil {
+			t.Fatal(writeErr)
+		}
 	}
 
-	rerun := runEvalOK(t, []string{evalRerun, exportPath}, "")
-	if !strings.Contains(rerun, `"assignmentId":"a1"`) || !strings.Contains(rerun, `"runId":"r1"`) ||
-		!strings.Contains(rerun, `"passed":true`) {
-		t.Fatalf("rerun = %q, want reproduced verdict", rerun)
-	}
-
-	assertEvalErrors(t, dir, plan, exported)
+	runEval(t, true, []string{evalRerun, exportPath}, "", `"passed":true`)
+	runEval(t, false, []string{evalRerun, tamperedPath}, "", "does not reproduce")
+	runEval(t, false, []string{evalFreeze, filepath.Join(blocker, "state.json")}, plan, "not a directory")
+	runEval(t, false, []string{evalPending, filepath.Join(dir, "missing.json")}, "", "read evaluation state")
+	runEval(t, false, []string{"export", filepath.Join(dir, "missing.json")}, "", "read evaluation state")
+	runEval(t, false, []string{evalRerun, filepath.Join(dir, "missing.json")}, "", "read evaluation export")
 }

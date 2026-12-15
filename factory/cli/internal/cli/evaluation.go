@@ -45,20 +45,13 @@ func runEvaluation(ctx context.Context, command CommandInvocation) int {
 	cmd.SetOut(inv.Stdout)
 	cmd.SetErr(inv.Stderr)
 	cmd.AddCommand(
-		evalLeaf("freeze STATE", "Freeze an evaluation plan into a state file",
-			cobra.ExactArgs(1), runEvalFreeze),
-		evalLeaf("record-run STATE", "Record an execution attempt for a frozen assignment",
-			cobra.ExactArgs(1), runEvalRecordRun),
-		evalLeaf("record-repeat STATE", "Record a blinded judge repeat for a completed run",
-			cobra.ExactArgs(1), runEvalRecordRepeat),
-		evalLeaf("judge STATE RUN_ID", "Compute and record the verdict for a completed run",
-			cobra.ExactArgs(evalTwoArgs), runEvalJudge),
-		evalLeaf("pending STATE", "List assignments without a completed run",
-			cobra.ExactArgs(1), runEvalPending),
-		evalLeaf("export STATE", "Export durable evaluation evidence as JSON",
-			cobra.ExactArgs(1), runEvalExport),
-		evalLeaf("rerun EXPORT", "Rerun judgments from an exported evidence file",
-			cobra.ExactArgs(1), runEvalRerun),
+		evalLeaf("freeze STATE", "Freeze an evaluation plan", cobra.ExactArgs(1), runEvalFreeze),
+		evalLeaf("record-run STATE", "Record an execution attempt", cobra.ExactArgs(1), runEvalRecordRun),
+		evalLeaf("record-repeat STATE", "Record a blinded judge repeat", cobra.ExactArgs(1), runEvalRecordRepeat),
+		evalLeaf("judge STATE RUN_ID", "Compute a run verdict", cobra.ExactArgs(evalTwoArgs), runEvalJudge),
+		evalLeaf("pending STATE", "List uncompleted assignments", cobra.ExactArgs(1), runEvalPending),
+		evalLeaf("export STATE", "Export durable evaluation evidence", cobra.ExactArgs(1), runEvalExport),
+		evalLeaf("rerun EXPORT", "Rerun verdicts from an export", cobra.ExactArgs(1), runEvalRerun),
 	)
 
 	return writeResult(inv.Stderr, cmd.ExecuteContext(ctx))
@@ -101,83 +94,39 @@ func runEvalFreeze(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("freeze evaluation plan: %w", err)
 	}
 
-	err = saveEvalState(args[0], state)
-	if err != nil {
-		return err
-	}
-
-	return writeEvalJSON(cmd.OutOrStdout(), state.Frozen)
+	return persistAndWrite(cmd.OutOrStdout(), args[0], state, state.Frozen)
 }
 
 func runEvalRecordRun(cmd *cobra.Command, args []string) error {
-	state, err := loadEvalState(args[0])
-	if err != nil {
-		return err
-	}
-
 	var run evaluation.Run
 
-	err = decodeEvalJSON(cmd.InOrStdin(), &run)
+	err := decodeEvalJSON(cmd.InOrStdin(), &run)
 	if err != nil {
 		return err
 	}
 
-	recorded, err := state.RecordRun(run)
-	if err != nil {
-		return fmt.Errorf("record evaluation run: %w", err)
-	}
-
-	err = saveEvalState(args[0], state)
-	if err != nil {
-		return err
-	}
-
-	return writeEvalJSON(cmd.OutOrStdout(), recorded)
+	return mutateEvalState(cmd.OutOrStdout(), args[0], func(state *evaluation.State) (any, error) {
+		return state.RecordRun(run)
+	})
 }
 
 func runEvalRecordRepeat(cmd *cobra.Command, args []string) error {
-	state, err := loadEvalState(args[0])
-	if err != nil {
-		return err
-	}
-
 	var rep evaluation.JudgeRepeat
 
-	err = decodeEvalJSON(cmd.InOrStdin(), &rep)
+	err := decodeEvalJSON(cmd.InOrStdin(), &rep)
 	if err != nil {
 		return err
 	}
 
-	err = state.RecordRepeat(rep)
-	if err != nil {
-		return fmt.Errorf("record judge repeat: %w", err)
-	}
-
-	err = saveEvalState(args[0], state)
-	if err != nil {
-		return err
-	}
-
-	return writeEvalJSON(cmd.OutOrStdout(), rep)
+	return mutateEvalState(cmd.OutOrStdout(), args[0], func(state *evaluation.State) (any, error) {
+		return rep, state.RecordRepeat(rep)
+	})
 }
 
 func runEvalJudge(cmd *cobra.Command, args []string) error {
-	state, err := loadEvalState(args[0])
-	if err != nil {
-		return err
-	}
-
-	verdict, err := state.Judge(args[1])
-	if err != nil {
-		return fmt.Errorf("judge evaluation run: %w", err)
-	}
-
-	err = saveEvalState(args[0], state)
-	if err != nil {
-		return err
-	}
-
-	return writeEvalJSON(cmd.OutOrStdout(), verdict)
+	return mutateEvalState(cmd.OutOrStdout(), args[0], func(state *evaluation.State) (any, error) {
+		return state.Judge(args[1])
+	})
 }
 
 func runEvalPending(cmd *cobra.Command, args []string) error {
@@ -229,6 +178,29 @@ func runEvalRerun(cmd *cobra.Command, args []string) error {
 	}
 
 	return writeEvalJSON(cmd.OutOrStdout(), verdicts)
+}
+
+func mutateEvalState(out io.Writer, path string, mutate func(*evaluation.State) (any, error)) error {
+	state, err := loadEvalState(path)
+	if err != nil {
+		return err
+	}
+
+	result, err := mutate(&state)
+	if err != nil {
+		return fmt.Errorf("update evaluation state: %w", err)
+	}
+
+	return persistAndWrite(out, path, state, result)
+}
+
+func persistAndWrite(out io.Writer, path string, state evaluation.State, result any) error {
+	err := saveEvalState(path, state)
+	if err != nil {
+		return err
+	}
+
+	return writeEvalJSON(out, result)
 }
 
 func loadEvalState(path string) (evaluation.State, error) {
