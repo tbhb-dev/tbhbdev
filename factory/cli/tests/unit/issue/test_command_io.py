@@ -1,6 +1,8 @@
 """Regression tests for GitHub issue writes through the command line."""
 
 import json
+import os
+import shlex
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,6 +18,8 @@ from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.testing.fakes.native_status import status_reply
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pytest_mock import MockerFixture, MockType
 
 
@@ -463,3 +467,152 @@ def test_transition_names_the_error_when_github_is_unreachable_and_writes_nothin
     assert [call.args[0] for call in api.rest.call_args_list] == ["GET"]
     api.graphql.assert_not_called()
     assert IssueJournal().receipt("req") is None
+
+
+_POSTING = (
+    "LLM harness=claude-code:2.1.0;model=anthropic:m1;"
+    "session=sha-256-64:aaaaaaaaaaaaaaaa"
+)
+_UNREACHABLE_REQUEST_ID = "0194b1e8-1234-7234-8234-123456789abc"
+
+
+@pytest.fixture
+def unreachable_gh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> tuple[Path, Path, Path]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh_log = tmp_path / "gh.log"
+    gh_stub = bin_dir / "gh"
+    gh_stub.write_text(
+        "#!/bin/sh\n"
+        f"printf '%s\\n' \"$*\" >> {shlex.quote(str(gh_log))}\n"
+        "printf '%s\\n' 'error connecting to api.github.com: dial tcp "
+        "127.0.0.1:443: connect: connection refused' >&2\n"
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    gh_stub.chmod(0o700)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GH_CONFIG_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    journal_dir = tmp_path / "journal"
+    audit_log = tmp_path / "audit.jsonl"
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(journal_dir))
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(audit_log))
+    mocker.patch(
+        "tbhbdev.pull_request.attribution.posting_value",
+        autospec=True,
+        return_value=_POSTING,
+    )
+    return journal_dir, audit_log, gh_log
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+def test_create_fails_with_named_error_and_no_journal_when_github_is_unreachable(
+    unreachable_gh: tuple[Path, Path, Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    as_json: bool,
+) -> None:
+    journal_dir, audit_log, gh_log = unreachable_gh
+    body = tmp_path / "body.md"
+    body.write_text("criteria:\n- Reports reach every team\n", encoding="utf-8")
+    argv = [
+        "issue",
+        "create",
+        "--repo",
+        "tbhb-dev/work-private",
+        "--type",
+        "Chore",
+        "--title",
+        "Deliver weekly reports",
+        "--body-file",
+        str(body),
+        "--request-id",
+        _UNREACHABLE_REQUEST_ID,
+        *(["--json"] if as_json else []),
+    ]
+    assert cli.main(argv) == 1
+    captured = capsys.readouterr()
+    assert "GitHub is unreachable" in captured.err
+    assert "gh failed (exit 1)" in captured.err
+    assert "connection refused" in captured.err
+    assert not journal_dir.exists()
+    assert not audit_log.exists()
+    if as_json:
+        receipt = json.loads(captured.out)
+        assert receipt["issue_id"] is None
+        assert receipt["completed_steps"] == []
+    else:
+        assert captured.out == ""
+    assert IssueJournal().receipt(_UNREACHABLE_REQUEST_ID) is None
+    assert gh_log.read_text(encoding="utf-8").splitlines() == [
+        "api --method GET /repos/tbhb-dev/work-private"
+    ]
+
+
+def test_issue_close_fails_with_named_error_when_github_is_unreachable(
+    unreachable_gh: tuple[Path, Path, Path],
+) -> None:
+    journal_dir, audit_log, gh_log = unreachable_gh
+    with pytest.raises(SystemExit) as caught:
+        cli.main(
+            [
+                "issue",
+                "close",
+                "2",
+                "--repo",
+                "tbhb-dev/work-private",
+                "--reason",
+                "completed",
+            ]
+        )
+    message = str(caught.value.code)
+    assert "cannot read issue 2" in message
+    assert "connection refused" in message
+    assert not journal_dir.exists()
+    assert not audit_log.exists()
+    calls = gh_log.read_text(encoding="utf-8").splitlines()
+    assert len(calls) == 1
+    assert calls[0].startswith("issue view 2 ")
+
+
+def test_issue_update_closed_fails_when_github_is_unreachable(
+    unreachable_gh: tuple[Path, Path, Path],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    journal_dir, audit_log, gh_log = unreachable_gh
+    assert (
+        cli.main(["issue", "update", "tbhb-dev/work-private#2", "--state", "closed"])
+        == 2
+    )
+    captured = capsys.readouterr()
+    assert "GitHub is unreachable" in captured.err
+    assert "gh failed (exit 1)" in captured.err
+    assert "connection refused" in captured.err
+    assert not journal_dir.exists()
+    assert not audit_log.exists()
+    assert gh_log.read_text(encoding="utf-8").splitlines() == [
+        "api --method GET /repos/tbhb-dev/work-private/issues/2"
+    ]
+
+
+def test_journaled_close_issue_fails_when_github_is_unreachable(
+    unreachable_gh: tuple[Path, Path, Path],
+) -> None:
+    journal_dir, audit_log, gh_log = unreachable_gh
+    with (
+        IssueJournal().request("close-unreachable"),
+        pytest.raises(GHCommandError) as caught,
+    ):
+        close_issue(IssueRef("tbhb-dev", "work-private", 2), "not-planned")
+    assert caught.value.returncode == 1
+    assert "connection refused" in caught.value.stderr
+    assert IssueJournal().receipt("close-unreachable") is None
+    assert list(journal_dir.glob("*.json")) == []
+    assert not audit_log.exists()
+    assert gh_log.read_text(encoding="utf-8").splitlines() == [
+        "api --method POST graphql --input -"
+    ]

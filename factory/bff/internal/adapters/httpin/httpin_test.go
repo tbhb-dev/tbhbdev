@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -77,10 +78,12 @@ func TestMacOSVersion(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		upstreamStatus int
+		body           string
 		wantStatus     int
 	}{
-		{"both versions", http.StatusOK, http.StatusOK},
-		{"upstream unavailable", http.StatusServiceUnavailable, http.StatusBadGateway},
+		{"both versions", http.StatusOK, `{"version":"api-build"}`, http.StatusOK},
+		{"upstream unavailable", http.StatusServiceUnavailable, `{"version":"api-build"}`, http.StatusBadGateway},
+		{"empty upstream version", http.StatusOK, `{"version":""}`, http.StatusBadGateway},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +92,7 @@ func TestMacOSVersion(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tc.upstreamStatus)
-				fmt.Fprint(w, `{"version":"api-build"}`)
+				fmt.Fprint(w, tc.body)
 			}))
 			defer upstream.Close()
 
@@ -111,6 +114,13 @@ func TestMacOSVersion(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	h := appleHandler(t.Context(), testConfig(t, "http://127.0.0.1:0"), "/bff/macos/v1/version")
+	for _, path := range []string{"/api/v1/version", "/bff/ios/v1/version"} {
+		if rec := do(h, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+		}
 	}
 }
 
@@ -191,36 +201,100 @@ func TestWebRejectsChunkedBody(t *testing.T) {
 }
 
 func TestProbes(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/readyz" {
-			t.Errorf("upstream request = %s %s, want GET /readyz", r.Method, r.URL.Path)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer upstream.Close()
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	handler := handler(ctx, testConfig(t, upstream.URL))
-	for _, tc := range []struct {
-		path string
-		want int
+	for _, target := range []struct {
+		name  string
+		build func(context.Context, Config) http.Handler
 	}{
-		{"/healthz", http.StatusOK},
-		{"/readyz", http.StatusOK},
+		{"web", handler},
+		{"macos", func(ctx context.Context, cfg Config) http.Handler {
+			return appleHandler(ctx, cfg, "/bff/macos/v1/version")
+		}},
 	} {
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
-		if rec.Code != tc.want {
-			t.Errorf("GET %s = %d, want %d", tc.path, rec.Code, tc.want)
-		}
-	}
+		t.Run(target.name, func(t *testing.T) {
+			var upstreamStatus atomic.Int32
+			var rejectUpstream atomic.Bool
+			upstreamStatus.Store(http.StatusOK)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if rejectUpstream.Load() {
+					t.Errorf("unexpected upstream request to %s", r.URL.Path)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				if r.Method != http.MethodGet || r.URL.Path != "/readyz" {
+					t.Errorf("upstream request = %s %s, want GET /readyz", r.Method, r.URL.Path)
+				}
+				w.WriteHeader(int(upstreamStatus.Load()))
+			}))
+			defer upstream.Close()
 
-	cancel()
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("readiness after cancellation = %d, want 503", rec.Code)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			h := target.build(ctx, testConfig(t, upstream.URL))
+
+			for _, tc := range []struct {
+				path string
+				want int
+			}{
+				{"/healthz", http.StatusOK},
+				{"/readyz", http.StatusOK},
+			} {
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+				if rec.Code != tc.want {
+					t.Errorf("GET %s = %d, want %d", tc.path, rec.Code, tc.want)
+				}
+			}
+
+			upstreamStatus.Store(http.StatusServiceUnavailable)
+			for _, tc := range []struct {
+				path string
+				want int
+			}{
+				{"/healthz", http.StatusOK},
+				{"/readyz", http.StatusServiceUnavailable},
+			} {
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+				if rec.Code != tc.want {
+					t.Errorf("GET %s with upstream 503 = %d, want %d", tc.path, rec.Code, tc.want)
+				}
+			}
+			upstreamStatus.Store(http.StatusOK)
+
+			for _, path := range []string{"/healthz", "/readyz"} {
+				rec := do(h, http.MethodPost, path, "")
+				if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
+					t.Errorf("POST %s = %d with Allow %q, want 405 with GET, HEAD", path, rec.Code, rec.Header().Get("Allow"))
+				}
+			}
+
+			rejectUpstream.Store(true)
+			server := httptest.NewServer(h)
+			defer server.Close()
+			for _, path := range []string{"/healthz", "/readyz"} {
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, strings.NewReader("unexpected body"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.ContentLength = -1 // An HTTP/1.1 body with unknown length uses chunked encoding.
+				resp, err := server.Client().Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusRequestEntityTooLarge {
+					t.Errorf("GET %s with chunked body = %d, want 413", path, resp.StatusCode)
+				}
+			}
+			rejectUpstream.Store(false)
+
+			cancel()
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("readiness after cancellation = %d, want 503", rec.Code)
+			}
+		})
 	}
 }
 

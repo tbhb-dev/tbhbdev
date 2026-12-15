@@ -80,6 +80,7 @@ cli_py_test(
     srcs = ["test_ledger.py"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/build_launch:arm",
         "//factory/cli/src/tbhbdev/build_launch:ledger",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
