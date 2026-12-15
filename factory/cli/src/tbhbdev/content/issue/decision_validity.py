@@ -31,6 +31,7 @@ _LINKS = {
     "amend": ("amends", "amended_by"),
 }
 _ENDED = {"supersede": "superseded", "withdraw": "revoked", "expire": "deprecated"}
+_CLOSE_STEP = "close_ruling"
 _TYPED = re.compile(r"issue:(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>\d+)")
 
 
@@ -48,9 +49,9 @@ class Change:
 
 def _steps(change: Change) -> tuple[str, ...]:
     sides = ("successor", "ruling") if change.successor else ("ruling",)
-    closing = ("close_ruling", close_status.STEP) if change.verb != "amend" else ()
-    links = tuple(f"link_{s}" for s in sides)
-    return (*links, "note", *closing, *(f"finish_{s}" for s in sides))
+    closing = (_CLOSE_STEP, close_status.STEP) if change.verb != "amend" else ()
+    finishes = tuple(f"finish_{s}" for s in reversed(sides))
+    return (*(f"link_{s}" for s in sides), "note", *closing, *finishes)
 
 
 def _require(ok: object, message: str) -> None:
@@ -129,11 +130,9 @@ def _ref(change: Change, side: str) -> IssueRef:
     return change.ruling if side == "ruling" else cast("IssueRef", change.successor)
 
 
-def _payload(api: Client, change: Change, side: str, *, final: bool) -> Json:
-    ref = _ref(change, side)
-    prose, values = split_issue_record(cast("str", api.rest("GET", ref.path)["body"]))
-    body = render_issue_body(prose, _updated(change, side, values or {}, final=final))
-    return {"body": body}
+def _payload_body(current: str, change: Change, side: str, *, final: bool) -> str:
+    prose, values = split_issue_record(current)
+    return render_issue_body(prose, _updated(change, side, values or {}, final=final))
 
 
 def _note(change: Change) -> str:
@@ -177,8 +176,8 @@ def _validate(change: Change, apis: Callable[[str], Client], check: CheckText) -
     repo = f"{change.ruling.owner}/{change.ruling.repo}"
     texts = [("issue comment", _note(change))]
     for name, api in sides:
-        body = _payload(api, change, name, final=False)["body"]
-        texts.append((f"{name} body", cast("str", body)))
+        raw = cast("str", api.rest("GET", _ref(change, name).path).get("body") or "")
+        texts.append((f"{name} body", _payload_body(raw, change, name, final=False)))
     for what, text in texts:
         check(ruling_api, text, what, _visibility(ruling_api, repo), repo=repo)
 
@@ -196,17 +195,38 @@ def _write(
             )
         _audit(change.ruling, "decision_note", "pass", caller=caller)
         return {"comment_id": cast("int", found["id"])}
+    if step == _CLOSE_STEP:
+        if ruling_api.rest("GET", change.ruling.path).get("state") != "closed":
+            reason = "completed" if change.verb == "supersede" else "not_planned"
+            ruling_api.rest(
+                "PATCH", change.ruling.path, {"state": "closed", "state_reason": reason}
+            )
+            _audit(change.ruling, step, caller=caller)
+        return {}
     phase, _, side = step.partition("_")
     ref = _ref(change, side)
     api = apis(f"{ref.owner}/{ref.repo}")
-    if phase == "close":
-        reason = "completed" if change.verb == "supersede" else "not_planned"
-        payload: Json = {"state": "closed", "state_reason": reason}
-    else:
-        payload = _payload(api, change, side, final=phase == "finish")
-    api.rest("PATCH", ref.path, payload)
-    _audit(ref, step, caller=caller)
+    current = cast("str", api.rest("GET", ref.path).get("body") or "")
+    body = _payload_body(current, change, side, final=phase == "finish")
+    if body != current:
+        api.rest("PATCH", ref.path, {"body": body})
+        _audit(ref, step, caller=caller)
     return {}
+
+
+def _normalize_pending(
+    receipt: issue_journal.IssueReceipt, steps: tuple[str, ...]
+) -> issue_journal.IssueReceipt:
+    pending = receipt.pending_steps
+    if not pending or close_status.STEP not in steps:
+        return receipt
+    seen = {*pending, *receipt.completed_steps}
+    extra = (_CLOSE_STEP,) * ("finish_ruling" in pending) + (close_status.STEP,)
+    if not (missing := tuple(s for s in extra if s not in seen)):
+        return receipt
+    before = tuple(s for s in pending if not s.startswith("finish_"))
+    finishes = tuple(s for s in pending if s.startswith("finish_"))
+    return replace(receipt, pending_steps=(*before, *missing, *finishes))
 
 
 def change_decision(
@@ -226,13 +246,16 @@ def change_decision(
     ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
     plan: list[native_status.StatusWrite] = []
 
+    def _plan_done() -> None:
+        plan[:] = [
+            native_status.plan_status(ruling_api, change.ruling, close_status.DONE)
+        ]
+
     def validate(pending: Sequence[str]) -> None:
         if len(pending) == len(steps):
             _validate(change, apis, check)
-        if close_status.STEP in steps and pending:
-            plan[:] = [
-                native_status.plan_status(ruling_api, change.ruling, close_status.DONE)
-            ]
+        if close_status.STEP in pending:
+            _plan_done()
 
     journal = issue_journal.IssueJournal()
     with (
@@ -244,15 +267,9 @@ def change_decision(
         _, receipt = cast(
             "tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]", state
         )
-        todo = receipt.pending_steps
-        if (
-            todo
-            and close_status.STEP in steps
-            and close_status.STEP not in (*todo, *receipt.completed_steps)
-        ):
-            idx = next((i for i, s in enumerate(todo) if "finish_" in s), len(todo))
-            todo = (*todo[:idx], "close_ruling", close_status.STEP, *todo[idx:])
-            receipt = replace(receipt, pending_steps=todo)
+        receipt = _normalize_pending(receipt, steps)
+        if close_status.STEP in receipt.pending_steps and not plan:
+            _plan_done()
         for step in receipt.pending_steps:
             if step == close_status.STEP:
                 close_status.set_done(ruling_api, change.ruling, plan[0], caller)

@@ -58,9 +58,9 @@ def _id(api: Client, ref: IssueRef) -> int:
 _CLOSE = """mutation($input: CloseIssueInput!) {
   closeIssue(input: $input) { issue { state } }
 }"""
-_DUPLICATE_STATE = """query($id: ID!) {
-  node(id: $id) { ... on Issue { state duplicateOf { id } } }
-}"""
+_DUPLICATE_STATE = (
+    "query($id: ID!) { node(id: $id) { ... on Issue { state duplicateOf { id } } } }"
+)
 _UNMARK = """mutation($input: UnmarkIssueAsDuplicateInput!) {
   unmarkIssueAsDuplicate(input: $input) {
     duplicate { ... on Issue { state } }
@@ -74,46 +74,72 @@ _REOPEN_STATUS = "Backlog"
 
 def duplicate_state(api: Client, duplicate_id: str) -> tuple[str | None, str | None]:
     """Read an issue's state and duplicate target through GitHub GraphQL."""
-    reply = api.graphql(_DUPLICATE_STATE, {"id": duplicate_id})
-    data = reply.get("data")
+    data = api.graphql(_DUPLICATE_STATE, {"id": duplicate_id}).get("data")
     node = data.get("node") if isinstance(data, dict) else None
     issue = node if isinstance(node, dict) else {}
-    state, canonical = issue.get("state"), issue.get("duplicateOf")
-    canonical_id = canonical.get("id") if isinstance(canonical, dict) else None
-    return (
-        state if isinstance(state, str) else None,
-        canonical_id if isinstance(canonical_id, str) else None,
-    )
+    s, canonical = issue.get("state"), issue.get("duplicateOf")
+    cid = canonical.get("id") if isinstance(canonical, dict) else None
+    return s if isinstance(s, str) else None, cid if isinstance(cid, str) else None
 
 
-def _unmark_marker(duplicate_id: str, canonical_id: str) -> Path:
+def _marker(kind: str, duplicate_id: str, canonical_id: str) -> Path:
     key = hashlib.sha256(f"{duplicate_id}:{canonical_id}".encode()).hexdigest()
-    return userconfig.issue_journal_path() / f"unmark-{key}.pending"
+    return userconfig.issue_journal_path() / f"{kind}-{key}.pending"
 
 
-def _unmark_duplicate(
-    api: Client, issue: IssueRef, duplicate_id: str, canonical_id: str
+def _persist_marker(marker: Path) -> None:
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.parent.chmod(0o700)
+    marker.touch(mode=0o600)
+
+
+def _apply_reopen_status(
+    api: Client, issue: IssueRef, dup_id: str, plan: native_status.StatusWrite
 ) -> None:
+    native_status.apply_status(api, issue, dup_id, plan, (_REOPEN_STATUS, "tbhbdev"))
+    if native_status.read_project_status(api, dup_id) != _REOPEN_STATUS:
+        msg = "GitHub issue read-back failed for Work project Status"
+        raise RuntimeError(msg)
+
+
+def _mark_duplicate(api: Client, issue: IssueRef, dup_id: str, canon_id: str) -> None:
+    plan = native_status.plan_status(api, issue, close_status.DONE)
+    state, current_canonical = duplicate_state(api, dup_id)
+    marker = _marker("mark", dup_id, canon_id)
+    _persist_marker(marker)
+    if (state, current_canonical) != ("CLOSED", canon_id):
+        body = {
+            "issueId": dup_id,
+            "stateReason": "DUPLICATE",
+            "duplicateIssueId": canon_id,
+        }
+        api.graphql(_CLOSE, {"input": body})
+    close_status.set_done(api, issue, plan, "tbhbdev")
+    marker.unlink(missing_ok=True)
+
+
+def _unmark_duplicate(api: Client, issue: IssueRef, dup_id: str, canon_id: str) -> None:
     plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
-    state, current_canonical = duplicate_state(api, duplicate_id)
-    marker = _unmark_marker(duplicate_id, canonical_id)
+    state, current_canonical = duplicate_state(api, dup_id)
+    marker = _marker("unmark", dup_id, canon_id)
     pending = current_canonical is None and marker.is_file()
     reopened = state == "CLOSED" and pending
-    if not reopened and (current_canonical is not None or state != "OPEN"):
-        if state == "CLOSED" and current_canonical == canonical_id:
-            marker.parent.mkdir(parents=True, exist_ok=True)
-            marker.parent.chmod(0o700)
-            marker.touch(mode=0o600)
-        sent: Json = {"duplicateId": duplicate_id, "canonicalId": canonical_id}
-        reply = api.graphql(_UNMARK, {"input": sent})
-        result = cast("Json", cast("Json", reply["data"])["unmarkIssueAsDuplicate"])
-        reopened = cast("Json", result["duplicate"]).get("state") == "CLOSED"
+    needs_status = pending
+    if not pending and (current_canonical is not None or state != "OPEN"):
+        if current_canonical == canon_id and (
+            state == "CLOSED" or plan.current == close_status.DONE
+        ):
+            _persist_marker(marker)
+            needs_status = True
+        sent: Json = {"duplicateId": dup_id, "canonicalId": canon_id}
+        data = cast("Json", api.graphql(_UNMARK, {"input": sent})["data"])
+        dup = cast("Json", cast("Json", data["unmarkIssueAsDuplicate"])["duplicate"])
+        reopened = dup.get("state") == "CLOSED"
+        needs_status = needs_status or reopened
     if reopened:
-        api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
-    if reopened or pending or plan.current == close_status.DONE:
-        native_status.apply_status(
-            api, issue, duplicate_id, plan, (_REOPEN_STATUS, "tbhbdev")
-        )
+        api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
+    if needs_status:
+        _apply_reopen_status(api, issue, dup_id, plan)
     marker.unlink(missing_ok=True)
 
 
@@ -141,18 +167,7 @@ def write_duplicate(
         if remove:
             _unmark_duplicate(api, issue, duplicate_id, canonical_id)
         else:
-            plan = native_status.plan_status(api, issue, close_status.DONE)
-            api.graphql(
-                _CLOSE,
-                {
-                    "input": {
-                        "issueId": duplicate_id,
-                        "stateReason": "DUPLICATE",
-                        "duplicateIssueId": canonical_id,
-                    }
-                },
-            )
-            close_status.set_done(api, issue, plan, "tbhbdev")
+            _mark_duplicate(api, issue, duplicate_id, canonical_id)
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

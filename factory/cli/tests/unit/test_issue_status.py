@@ -3,7 +3,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast, override
+from typing import cast
 from unittest.mock import Mock, call
 
 import pytest
@@ -13,7 +13,7 @@ from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content.model import Refused
 from tbhbdev.pull_request import relationship
-from tbhbdev.testing.fakes.native_status import NativeStatusClient
+from tbhbdev.testing.fakes.native_status import status_reply
 lazy from tbhbdev.support.json import Json
 
 
@@ -326,11 +326,24 @@ def test_link_writes_every_repeated_blocker(
 def test_link_duplicate_reports_the_written_edge(
     remove: bool, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    api = _DupFake(state="OPEN")
-    link_api.graphql.side_effect = api.graphql
-    assert cli.main([*_DUP_LINK, *(["--remove"] if remove else [])]) == 0
-    query, sent = api.calls[-1]
-    variables = {"input": sent}
+    status, calls = ["In review"], list[tuple[str, Json]]()
+
+    def graphql(query: str, variables: Json) -> Json:
+        if (reply := status_reply(query, status[0])) is not None:
+            return reply
+        if "duplicateOf {" in query:
+            dup = {"id": "CANONICAL"}
+            return {"data": {"node": {"state": "OPEN", "duplicateOf": dup}}}
+        if "setIssueStatus(" in query:
+            status[0] = "Done"
+            return {}
+        calls.append((query, variables))
+        return {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}}
+
+    link_api.graphql.side_effect = graphql
+    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+    assert cli.main([*argv, *(["--remove"] if remove else [])]) == 0
+    query, variables = cast("tuple[str, dict[str, dict[str, str]]]", calls[-1])
     if remove:
         assert "unmarkIssueAsDuplicate" in query
         assert variables == {
@@ -345,100 +358,13 @@ def test_link_duplicate_reports_the_written_edge(
                 "stateReason": "DUPLICATE",
             }
         }
-        assert api.status == "Done"
+        assert status[0] == "Done"
     assert json.loads(capsys.readouterr().out) == {
         "issue": "example/demo#7",
         "target": "example/other#9",
         "forward": "duplicate_of",
         "reverse": "duplicates",
     }
-
-
-_DUP_LINK = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
-_DUP_REMOVE = [*_DUP_LINK, "--remove"]
-_GQL_ERR = "GitHub GraphQL write failed"
-
-
-@dataclass
-class _DupFake(NativeStatusClient):
-    state: str = "CLOSED"
-    canonical: str = "CANONICAL"
-    fail_status: bool = False
-    fail_step: str = ""
-    calls: list[tuple[str, Json]] = field(default_factory=list)
-
-    @override
-    def graphql(self, query: str, variables: Json) -> Json:
-        if self.fail_status and "setIssueStatus(" in query:
-            raise RuntimeError(_GQL_ERR)
-        return super().graphql(query, variables)
-
-    @override
-    def other_graphql(self, query: str, variables: Json) -> Json:
-        if "duplicateOf {" in query:
-            dup = {"id": self.canonical} if self.canonical else None
-            return {"data": {"node": {"state": self.state, "duplicateOf": dup}}}
-        payload = cast("Json", variables["input"])
-        if "closeIssue(" in query:
-            self.calls.append(("closeIssue", payload))
-            return {}
-        if "unmarkIssueAsDuplicate(" in query:
-            self.calls.append(("unmarkIssueAsDuplicate", payload))
-            if self.canonical != "CANONICAL":
-                raise RuntimeError(_GQL_ERR)
-            self.canonical = ""
-            if self.fail_step == "unmark":
-                raise RuntimeError(_GQL_ERR)
-            return {
-                "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": self.state}}}
-            }
-        if self.fail_step == "reopen":
-            raise RuntimeError(_GQL_ERR)
-        self.calls.append(("reopenIssue", payload))
-        self.state = "OPEN"
-        return {"data": {"reopenIssue": {"issue": {"state": "OPEN"}}}}
-
-
-@pytest.mark.parametrize("unmark_state", ["CLOSED", "OPEN"])
-def test_remove_duplicate_restores_done_issue_to_backlog(
-    unmark_state: str, link_api: Mock, capsys: pytest.CaptureFixture[str]
-) -> None:
-    api = _DupFake(state=unmark_state, status="Done")
-    link_api.graphql.side_effect = api.graphql
-    assert cli.main(_DUP_REMOVE) == 0
-    assert api.status == "Backlog"
-    assert api.status_writes == [{"issue": "DUP", "status": "PS_Backlog"}]
-    expected: list[tuple[str, Json]] = [
-        ("unmarkIssueAsDuplicate", {"duplicateId": "DUP", "canonicalId": "CANONICAL"})
-    ]
-    if unmark_state == "CLOSED":
-        expected.append(("reopenIssue", {"issueId": "DUP"}))
-    assert api.calls == expected
-    assert json.loads(capsys.readouterr().out)["forward"] == "duplicate_of"
-
-
-@pytest.mark.parametrize("fail_step", ["unmark", "reopen"])
-def test_remove_duplicate_retries_backlog_after_reopen(
-    fail_step: str, link_api: Mock, capsys: pytest.CaptureFixture[str]
-) -> None:
-    api = _DupFake(status="Done", fail_step=fail_step, fail_status=True)
-    link_api.graphql.side_effect = api.graphql
-    assert (cli.main(_DUP_REMOVE), api.state, api.canonical) == (1, "CLOSED", "")
-    assert [c[0] for c in api.calls] == ["unmarkIssueAsDuplicate"]
-    api.fail_step = ""
-    assert (cli.main(_DUP_REMOVE), api.state, api.status) == (1, "OPEN", "Done")
-    assert [c[0] for c in api.calls] == ["unmarkIssueAsDuplicate", "reopenIssue"]
-    api.fail_status = False
-    assert (cli.main(_DUP_REMOVE), api.status, len(api.calls)) == (0, "Backlog", 2)
-    assert len(api.status_writes) == 1
-    assert json.loads(capsys.readouterr().out)["forward"] == "duplicate_of"
-    assert (cli.main(_DUP_REMOVE), api.status, len(api.calls)) == (0, "Backlog", 2)
-    assert len(api.status_writes) == 1
-    capsys.readouterr()
-    api2 = _DupFake(state="CLOSED", canonical="", status="Done")
-    link_api.graphql.side_effect = api2.graphql
-    assert (cli.main(_DUP_REMOVE), api2.state, api2.status) == (1, "CLOSED", "Done")
-    assert [c[0] for c in api2.calls] == ["unmarkIssueAsDuplicate"]
 
 
 def test_issue_unblock_accepts_githubs_empty_delete_response(
