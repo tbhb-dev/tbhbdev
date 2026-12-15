@@ -26,6 +26,24 @@ def test_index_entry_contains_the_run_and_outcome(rc: int | None) -> None:
     assert entry["exit_code"] == rc
     assert entry["claude_profile"] == "primary"
     assert entry["state"] == ("running" if rc is None else "ended")
+    assert "plan_model" not in entry
+
+
+@pytest.mark.parametrize("rc", [None, 0])
+def test_index_entry_records_plan_model_when_set(rc: int | None) -> None:
+    value = request.parse(
+        BUILD
+        | {
+            "harness": "claude",
+            "claude_profile": "primary",
+            "reason": "split",
+            "plan_model": "claude-opus-4-6",
+            "unsandboxed": True,
+        }
+    )
+    run = IndexRun(value, "sample", "example", 10.0, "/repo", "primary")
+    entry = index_entry(run, rc, ended=None if rc is None else 11.0)
+    assert entry["plan_model"] == "claude-opus-4-6"
 
 
 @pytest.mark.parametrize("trace_id", [None, "4bf92f3577b34da6a3ce929d0e0e4736"])

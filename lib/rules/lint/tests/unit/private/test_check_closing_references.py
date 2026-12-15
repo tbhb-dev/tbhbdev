@@ -31,9 +31,19 @@ if TYPE_CHECKING:
     "reference",
     [
         "#123",
+        "GH-123",
+        "gh-123",
         "other-org/example_repo.v2#456",
         "https://github.com/owner/repo/issues/789",
+        "http://github.com/owner/repo/issues/789",
+        "https://www.github.com/owner/repo/issues/789",
+        "http://www.github.com/owner/repo/issues/789",
         "<https://github.com/owner/repo/issues/789>",
+        "<http://github.com/owner/repo/issues/789>",
+        "<https://www.github.com/owner/repo/issues/789>",
+        "<https://github.com/owner/repo/issues/789#issuecomment-1>",
+        "<https://github.com/owner/repo/issues/789/>",
+        "<https://github.com/owner/repo/issues/789?foo=bar>",
     ],
 )
 def test_closing_keyword_with_issue_reference(keyword: str, reference: str) -> None:
@@ -44,14 +54,21 @@ def test_closing_keyword_with_issue_reference(keyword: str, reference: str) -> N
     "text",
     [
         "Supersedes #123",
+        "Supersedes GH-123",
         "prefix #123",
         "Fix the test in #123",
+        "Fix gh-pages",
+        "Fix owner/repoGH-123",
         "Issue: owner/repo#123",
         "Closed #123abc",
+        "Closed GH-123abc",
         "Resolve https://example.com/owner/repo/issues/123",
+        "Resolve http://example.com/owner/repo/issues/123",
+        "Resolve https://www.github.com.example.com/owner/repo/issues/123",
         "Resolve <https://example.com/owner/repo/issues/123>",
         "Resolve <https://github.com/owner/repo/issues/123abc>",
         "Resolve <https://github.com/owner/repo/issues/123",
+        "Resolve <https://github.com/owner/repo/issues/123 foo>",
     ],
 )
 def test_other_text_is_allowed(text: str) -> None:

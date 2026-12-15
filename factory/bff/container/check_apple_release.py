@@ -9,6 +9,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
+UPSTREAM_VERSION = "api-build"
+
 
 class UpstreamVersion(BaseHTTPRequestHandler):
     """Serve the upstream API version required by the backend."""
@@ -20,7 +22,7 @@ class UpstreamVersion(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(b'{"version":"api-build"}')
+        self.wfile.write(json.dumps({"version": UPSTREAM_VERSION}).encode())
 
 
 image, expected, platform = sys.argv[1:]
@@ -64,15 +66,21 @@ with ThreadingHTTPServer((gateway, 0), UpstreamVersion) as upstream:
                     "--show-error",
                     "--retry",
                     "5",
-                    "--retry-connrefused",
+                    "--retry-all-errors",
                     "--max-time",
                     "5",
                     f"http://{address}/bff/{platform}/v1/version",
                 ]
             )
-            version = json.loads(response).get("version")
+            payload = json.loads(response)
+            version = payload.get("version")
+            api_version = payload.get("apiVersion")
             if version != expected:
                 sys.exit(f"{image} returned version {version!r}, expected {expected!r}")
+            if api_version != UPSTREAM_VERSION:
+                sys.exit(
+                    f"{image} returned apiVersion {api_version!r}, expected {UPSTREAM_VERSION!r}"
+                )
             print(f"Verified backend version {version} from {image}")
         finally:
             subprocess.run(["docker", "rm", "--force", container], check=True)

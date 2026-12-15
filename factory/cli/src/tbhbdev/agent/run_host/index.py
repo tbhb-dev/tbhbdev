@@ -24,35 +24,40 @@ class IndexRun:
 
 def index_entry(run: IndexRun, rc: int | None, *, ended: float | None) -> JSON:
     fields = request.to_dict(run.request)
-    return {
-        key: fields[key]
-        for key in (
-            "v",
-            "kind",
-            "harness",
-            "model",
-            "account",
-            "repo",
-            "class",
-            "variant",
-            "profile",
-            "effort",
-            "reason",
-            "role",
-            "unsandboxed",
-            "authorized_by",
-        )
-    } | {
-        "index_v": INDEX_VERSION,
-        "run": run.name,
-        "host": run.host,
-        "worktree": run.worktree,
-        "started": run.started,
-        "ended": ended,
-        "exit_code": rc,
-        "cleaned": None,
-        "kept": False,
-        "claude_profile": run.claude_profile,
-        "trace_id": run.trace_id,
-        "state": "running" if rc is None else "ended",
-    }
+    extra = {"plan_model": fields["plan_model"]} if "plan_model" in fields else {}
+    return (
+        {
+            key: fields[key]
+            for key in (
+                "v",
+                "kind",
+                "harness",
+                "model",
+                "account",
+                "repo",
+                "class",
+                "variant",
+                "profile",
+                "effort",
+                "reason",
+                "role",
+                "unsandboxed",
+                "authorized_by",
+            )
+        }
+        | extra
+        | {
+            "index_v": INDEX_VERSION,
+            "run": run.name,
+            "host": run.host,
+            "worktree": run.worktree,
+            "started": run.started,
+            "ended": ended,
+            "exit_code": rc,
+            "cleaned": None,
+            "kept": False,
+            "claude_profile": run.claude_profile,
+            "trace_id": run.trace_id,
+            "state": "running" if rc is None else "ended",
+        }
+    )

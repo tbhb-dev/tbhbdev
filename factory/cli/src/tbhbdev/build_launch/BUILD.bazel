@@ -67,9 +67,12 @@ cli_py_library(
     name = "ledger",
     srcs = ["ledger.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":arm",
         ":outcome",
+        "//factory/cli/src/tbhbdev/support:tools",
+        "//factory/cli/src/tbhbdev/support/github:graphql",
     ],
 )

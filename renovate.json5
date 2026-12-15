@@ -79,48 +79,28 @@
       rangeStrategy: "pin",
     },
     {
-      description: "Refresh Codex CLI digests from the GitHub release API",
+      description: "Ignore unstable Codex CLI releases",
       matchPackageNames: ["openai/codex"],
       ignoreUnstable: true,
-      postUpgradeTasks: {
-        commands: ["node ops/ansible/scripts/refresh_release_digests.mjs"],
-        fileFilters: ["ops/ansible/roles/codex_cli/defaults/main.yml"],
-        executionMode: "branch",
-      },
     },
     {
-      description: "Refresh Claude Code digests from the native release manifest",
-      matchPackageNames: ["@anthropic-ai/claude-code"],
+      description: "Refresh release digests for grouped harness role defaults",
+      matchPackageNames: [
+        "openai/codex",
+        "@anthropic-ai/claude-code",
+        "astral-sh/python-build-standalone",
+        "@agentclientprotocol/codex-acp",
+        "@agentclientprotocol/claude-agent-acp",
+      ],
       postUpgradeTasks: {
         commands: ["node ops/ansible/scripts/refresh_release_digests.mjs"],
-        fileFilters: ["ops/ansible/roles/claude_code/defaults/main.yml"],
-        executionMode: "branch",
-      },
-    },
-    {
-      description: "Refresh macOS Python version, URL and digest from SHA256SUMS",
-      matchPackageNames: ["astral-sh/python-build-standalone"],
-      postUpgradeTasks: {
-        commands: ["node ops/ansible/scripts/refresh_release_digests.mjs"],
-        fileFilters: ["ops/ansible/roles/agent_reconverge/defaults/main.yml"],
-        executionMode: "branch",
-      },
-    },
-    {
-      description: "Refresh Codex ACP integrity digest from the npm registry",
-      matchPackageNames: ["@agentclientprotocol/codex-acp"],
-      postUpgradeTasks: {
-        commands: ["node ops/ansible/scripts/refresh_release_digests.mjs"],
-        fileFilters: ["ops/ansible/roles/codex_acp/defaults/main.yml"],
-        executionMode: "branch",
-      },
-    },
-    {
-      description: "Refresh Claude Agent ACP integrity digest from the npm registry",
-      matchPackageNames: ["@agentclientprotocol/claude-agent-acp"],
-      postUpgradeTasks: {
-        commands: ["node ops/ansible/scripts/refresh_release_digests.mjs"],
-        fileFilters: ["ops/ansible/roles/claude_agent_acp/defaults/main.yml"],
+        fileFilters: [
+          "ops/ansible/roles/codex_cli/defaults/main.yml",
+          "ops/ansible/roles/claude_code/defaults/main.yml",
+          "ops/ansible/roles/agent_reconverge/defaults/main.yml",
+          "ops/ansible/roles/codex_acp/defaults/main.yml",
+          "ops/ansible/roles/claude_agent_acp/defaults/main.yml",
+        ],
         executionMode: "branch",
       },
     },

@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package cli_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	evalCommand   = "evaluation"
+	evalFreeze    = "freeze"
+	evalPending   = "pending"
+	evalRerun     = "rerun"
+	evalRecordRun = "record-run"
+)
+
+func runEval(t *testing.T, wantOK bool, args []string, stdin, want string) string {
+	t.Helper()
+
+	code, stdout, stderr := runCommand(t, append([]string{evalCommand}, args...), stdin)
+	if wantOK && (code != 0 || stderr != "" || !strings.Contains(stdout, want)) {
+		t.Fatalf("%v exit=%d stdout=%q stderr=%q want=%q", args, code, stdout, stderr, want)
+	}
+
+	if !wantOK && (code == 0 || stdout != "" || !strings.Contains(stderr, want)) {
+		t.Fatalf("%v exit=%d stdout=%q stderr=%q wantErr=%q", args, code, stdout, stderr, want)
+	}
+
+	return stdout
+}
+
+func TestEvaluationLifecycleAndReset(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	stateDir := filepath.Join(dir, "sub")
+	statePath := filepath.Join(stateDir, "state.json")
+	plan := `{"suiteId":"s1","suiteVersion":"v1","frozenAt":"2026-01-15T00:00:00Z",` +
+		`"calibration":{"judgeId":"j1","judgeVersion":"jv1","rubricDigest":"rsha",` +
+		`"referenceId":"ref","referenceScore":0.7,"threshold":0.1,"repeats":2,"blinded":true},` +
+		`"assignments":[{"id":"a1","taskId":"t1","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"},` +
+		`{"id":"a2","taskId":"t2","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"}]}`
+
+	runEval(t, true, []string{evalFreeze, statePath}, plan, `"digest":"`)
+
+	info, err := os.Stat(statePath)
+	entries, dirErr := os.ReadDir(stateDir)
+
+	if err != nil || info.Mode().Perm() != 0o600 || dirErr != nil ||
+		len(entries) != 1 || entries[0].Name() != "state.json" {
+		t.Fatalf("stat=(%v,%v) entries=(%v,%v)", info, err, entries, dirErr)
+	}
+
+	runEval(t, false, []string{evalFreeze, statePath}, plan, "already frozen")
+	runEval(t, true, []string{evalRecordRun, statePath},
+		`{"runId":"r0","assignmentId":"a1","status":"aborted"}`, `"attempt":1`)
+	runEval(t, true, []string{evalPending, statePath}, "", `"id":"a1"`)
+	runEval(t, true, []string{evalRecordRun, statePath},
+		`{"runId":"r1","assignmentId":"a1","status":"completed"}`, `"attempt":2`)
+
+	pending := runEval(t, true, []string{evalPending, statePath}, "", `"id":"a2"`)
+	if strings.Contains(pending, `"id":"a1"`) {
+		t.Fatalf("pending after completion = %q", pending)
+	}
+
+	for _, rep := range []string{
+		`{"assignmentId":"a1","runId":"r1","judgeVersion":"jv1","blindId":"b1","rawScore":0.9,"repeat":1,"blinded":true}`,
+		`{"assignmentId":"a1","runId":"r1","judgeVersion":"jv1","blindId":"b1","rawScore":0.7,"repeat":2,"blinded":true}`,
+	} {
+		runEval(t, true, []string{"record-repeat", statePath}, rep, `"assignmentId":"a1"`)
+	}
+
+	runEval(t, true, []string{"judge", statePath, "r1"}, "", `"passed":true`)
+	exported := runEval(t, true, []string{"export", statePath}, "", `"verdicts"`)
+
+	exportPath := filepath.Join(dir, "export.json")
+	tamperedPath := filepath.Join(dir, "tampered.json")
+	blocker := filepath.Join(dir, "blocker")
+
+	for path, body := range map[string][]byte{
+		exportPath:   []byte(exported),
+		tamperedPath: []byte(strings.Replace(exported, `"passed": true`, `"passed": false`, 1)),
+		blocker:      nil,
+	} {
+		writeErr := os.WriteFile(path, body, 0o600)
+		if writeErr != nil {
+			t.Fatal(writeErr)
+		}
+	}
+
+	runEval(t, true, []string{evalRerun, exportPath}, "", `"passed":true`)
+	runEval(t, false, []string{evalRerun, tamperedPath}, "", "does not reproduce")
+	runEval(t, false, []string{evalFreeze, filepath.Join(blocker, "state.json")}, plan, "not a directory")
+	runEval(t, false, []string{evalPending, filepath.Join(dir, "missing.json")}, "", "read evaluation state")
+	runEval(t, false, []string{"export", filepath.Join(dir, "missing.json")}, "", "read evaluation state")
+	runEval(t, false, []string{evalRerun, filepath.Join(dir, "missing.json")}, "", "read evaluation export")
+}
