@@ -4,12 +4,9 @@
 [build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
 [build-binary] exec $GO_TOOL -C $CLI_MODULE build -o $CLI_BINARY ./cmd/tbhbdev-next
 
-cp $CLI_BINARY $WORK/.bin/tbhbdev-next
-chmod 0755 $WORK/.bin/tbhbdev-next
-
 # Verify the exact command printed by the memory guard.
 stdin guard-note.json
-exec tbhbdev-next guard memory claude
+exec $CLI_BINARY guard memory claude
 cmp stdout guard-reply.json
 cmp stderr empty.txt
 
@@ -25,11 +22,11 @@ cmp stdout store-after-create.txt
 
 # Empty and whitespace-only notes exit nonzero and leave the store unchanged.
 stdin empty.txt
-! exec tbhbdev-next memory create
+! exec $CLI_BINARY memory create
 cmp stdout empty.txt
 stderr 'memory note is empty'
 
-! exec sh -c 'printf " \t\n" | tbhbdev-next memory create'
+! exec sh -c 'printf " \t\n" | "$CLI_BINARY" memory create'
 cmp stdout empty.txt
 stderr 'memory note is empty'
 
@@ -72,7 +69,7 @@ cmp $HOME/.tbhbdev empty.txt
 3c98ed222a23.json
 c95749f95f2d.json
 -- run-create.sh --
-printf '%s\n' "$1" | tbhbdev-next memory create
+printf '%s\n' "$1" | "$CLI_BINARY" memory create
 -- read-file.sh --
 while IFS= read -r line || [ -n "$line" ]; do
 	printf '%s\n' "$line"
