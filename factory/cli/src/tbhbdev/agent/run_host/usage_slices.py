@@ -18,7 +18,7 @@ class Window:
 
     start: float
     end: float
-    allowance: int
+    allowance: int | None
 
 
 @dataclass(frozen=True)

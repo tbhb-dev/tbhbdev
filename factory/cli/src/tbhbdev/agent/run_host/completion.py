@@ -251,17 +251,20 @@ def run_outcome(run: Run, rc: int) -> JSON:
 def _usage_slices(run: Run, usage: JSON) -> list[JSON]:
     """The run's charge as metered account slices, one per reset window.
 
-    The host holds no account reset windows, so a run with no window evidence
+    The host holds no account reset windows. A run whose provider reported a
+    token total, with no reset seen inside it, is charged to one window bounded
+    by the run itself, so the slice is measured. A run with no reported total
     exports one unmeasured slice rather than a guessed charge.
     """
     total = usage.get("total_tokens")
-    charged = total if isinstance(total, int) and not isinstance(total, bool) else None
+    charged = total if isinstance(total, int) else None
+    span = (run.started, max(run.started, time.time()))
     slices = usage_slices.collect(
         run.files.name,
         run.request.account,
-        (run.started, max(run.started, time.time())),
+        span,
         charged=charged,
-        windows=(),
+        windows=(usage_slices.Window(span[0], span[1], None),),
     )
     return [dict(dataclasses.asdict(item)) for item in slices]
 
