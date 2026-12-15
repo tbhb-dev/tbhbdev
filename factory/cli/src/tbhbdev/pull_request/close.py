@@ -74,6 +74,8 @@ def view(
     fields = "state,url,body"
     if kind == "pr":
         fields += ",author,headRefName,isCrossRepository"
+    elif kind == "issue":
+        fields += ",stateReason"
     pin = [] if repo is None else ["--repo", f"github.com/{repo}"]
     done = gh([kind, "view", str(number), *pin, "--json", fields])
     data = pr_github.gh_data(done)
@@ -468,14 +470,18 @@ def main(
         words = ["issue", "close", str(args.number), "--repo", f"github.com/{repo}"]
         words += ["--reason", reason]
         words += ["--comment", text]
+    issue_reason = args.reason
     if args.kind == "issue" and data["state"] == "CLOSED":
-        status = close_status.status_for_reason(args.reason)
+        issue_reason = close_status.reason_for_state_reason(
+            data.get("stateReason"), args.reason
+        )
+        status = close_status.status_for_reason(issue_reason)
         print(f"issue {args.number} is already closed; setting its status to {status}")
         code = 0
     else:
         code = run_close(words, dry_run=args.dry_run)
     if args.kind == "issue" and code == 0 and not args.dry_run:
-        set_done(repo, args.number, args.reason)
+        set_done(repo, args.number, issue_reason)
     if args.kind == "pr" and args.delete_branch and code == 0:
         return delete_branch(data, dry_run=args.dry_run)
     return code

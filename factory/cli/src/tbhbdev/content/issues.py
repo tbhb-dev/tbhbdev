@@ -40,6 +40,8 @@ lazy from tbhbdev.support.json import Json
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from tbhbdev.content.issue.native_status import StatusWrite
+
 __all__ = [
     "ADD_ITEM",
     "OPEN_WORK_STATUSES",
@@ -288,7 +290,7 @@ def _write_text(
         writes[close_status.STEP] = {
             "status": close_status.status_for_reason(state_reason)
         }
-    plan: list[close_status.StatusWrite] = []
+    plan: list[StatusWrite] = []
 
     def validate(pending: Sequence[str]) -> None:
         if close_status.STEP in pending and state_reason is not None:

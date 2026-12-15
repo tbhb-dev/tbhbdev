@@ -654,6 +654,17 @@ def test_close_issue_that_is_already_closed_only_sets_the_status(gh: Gh) -> None
     assert [call[1] for call in gh.calls] == ["view"]
 
 
+def test_close_issue_already_closed_preserves_existing_state_reason(
+    gh: Gh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh.view = {"state": "CLOSED", "url": "x", "stateReason": "DUPLICATE"}
+    argv = ["issue", "close", "3", "--repo", "example/other", "--reason", "not-planned"]
+    assert close.main(argv, env=ENV) == 0
+    done = cast("MockType", close.close_status.set_closed_done)
+    assert done.call_args.kwargs == {"reason": "duplicate"}
+    assert "setting its status to Duplicate" in capsys.readouterr().out
+
+
 def test_close_issue_reports_a_stale_done_status(gh: Gh) -> None:
     done = cast("MockType", close.close_status.set_closed_done)
     done.side_effect = RuntimeError("read-back failed (retry with request ID r1)")

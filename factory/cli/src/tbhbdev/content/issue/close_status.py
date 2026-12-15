@@ -29,6 +29,20 @@ def status_for_reason(reason: str) -> str:
     return _CLOSE_TARGETS[reason][0]
 
 
+_REASON_FOR_STATE_REASON = {
+    "COMPLETED": "completed",
+    "NOT_PLANNED": "not-planned",
+    "DUPLICATE": "duplicate",
+}
+
+
+def reason_for_state_reason(state_reason: object, fallback: str) -> str:
+    """Return the CLI close reason matching a GraphQL stateReason, or fallback."""
+    if isinstance(state_reason, str):
+        return _REASON_FOR_STATE_REASON.get(state_reason, fallback)
+    return fallback
+
+
 def plan_close(api: Client, ref: IssueRef, reason: str) -> StatusWrite:
     """Look up the target native status id for a close reason."""
     status = status_for_reason(reason)
