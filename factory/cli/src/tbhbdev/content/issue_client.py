@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess  # nosec B404
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html import unescape
@@ -18,7 +19,7 @@ from tbhbdev.support import gh_command
 from tbhbdev.support.model import Invalid
 from tbhbdev.support.vale import ValeError
 from tbhbdev.support.vale import errors as vale_errors
-lazy from tbhbdev.support.json import Json
+lazy from tbhbdev.support.json import Json, JSONValue
 
 CalledProcessError = subprocess.CalledProcessError
 SubprocessError = subprocess.SubprocessError
@@ -30,6 +31,27 @@ def http_status(exc: subprocess.CalledProcessError) -> int | None:
     return int(match[1]) if match else None
 
 
+_GRAPHQL_REFUSALS = frozenset(
+    {"FORBIDDEN", "INSUFFICIENT_SCOPES", "NOT_FOUND"}
+    | {"RATE_LIMITED", "SAML_ENFORCEMENT_FAILED", "UNPROCESSABLE"}
+)
+
+
+def _graphql_rejected(payload: object) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    body = cast("dict[str, JSONValue]", payload)
+    errors, data = body.get("errors"), body.get("data")
+    return (
+        isinstance(errors, list)
+        and bool(errors)
+        and not (isinstance(data, dict) and any(v is not None for v in data.values()))
+        and all(
+            isinstance(e, dict) and e.get("type") in _GRAPHQL_REFUSALS for e in errors
+        )
+    )
+
+
 def rejected(exc: subprocess.CalledProcessError) -> bool:
     """Say whether GitHub refused a write, as opposed to losing its reply."""
     status = http_status(exc)
@@ -38,6 +60,8 @@ def rejected(exc: subprocess.CalledProcessError) -> bool:
             HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR
             and status != HTTPStatus.REQUEST_TIMEOUT
         )
+    with suppress(ValueError, TypeError):
+        return _graphql_rejected(json.loads(exc.stdout or ""))
     return False
 
 
@@ -169,6 +193,8 @@ class GitHubClient:
         response = self._run("POST", "graphql", payload, env=env)
         if response.get("errors"):
             message = "GitHub GraphQL write failed"
+            if _graphql_rejected(response):
+                raise Refused(message)
             raise RuntimeError(message)
         return response
 

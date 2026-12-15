@@ -11,6 +11,7 @@ import pytest
 from tbhbdev import cli
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import link_checks as checks
+from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.model import Refused
 from tbhbdev.pull_request import relationship
 lazy from tbhbdev.support.json import Json
@@ -347,12 +348,58 @@ def test_link_duplicate_reports_the_written_edge(
                 "stateReason": "DUPLICATE",
             }
         }
-    assert json.loads(capsys.readouterr().out) == {
+    result = json.loads(capsys.readouterr().out)
+    assert result.pop("receipt")["status"] == "completed"
+    assert result == {
         "issue": "example/demo#7",
         "target": "example/other#9",
         "forward": "duplicate_of",
         "reverse": "duplicates",
     }
+
+
+_DUP_ARGV = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+_RATE = subprocess.CalledProcessError(1, ["gh"], stderr="(HTTP 429)")
+
+
+def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
+    link_api: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    link_api.graphql.side_effect = [TimeoutError("lost reply"), {}]
+    argv = [*_DUP_ARGV, "--request-id", "dup-1"]
+    assert cli.main(argv) == 1
+    assert "request ID dup-1" in capsys.readouterr().err
+    link_api.rest.reset_mock()
+    assert cli.main(argv) == 0
+    r = json.loads(capsys.readouterr().out)["receipt"]
+    steps = ["resolve_endpoints", "link_duplicate"]
+    assert (r["status"], r["completed_steps"]) == ("completed", steps)
+    link_api.rest.assert_not_called()
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["receipt"] == r
+
+
+@pytest.mark.parametrize("err", [TimeoutError("lost"), _RATE, Refused("limited")])
+def test_unlink_duplicate_journals_reopen_separately_on_retry(
+    err: Exception, link_api: Mock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unmark = {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "CLOSED"}}}}
+    link_api.graphql.side_effect = [unmark, err, {}]
+    argv = [*_DUP_ARGV, "--remove", "--request-id", "unlink-1"]
+    assert cli.main(argv) == 1
+    assert "request ID unlink-1" in capsys.readouterr().err
+    pending = IssueJournal().receipt("unlink-1")
+    assert pending is not None
+    done, reop = ("resolve_endpoints", "unlink_duplicate"), ("reopen_duplicate",)
+    assert (pending.completed_steps, pending.pending_steps) == (done, reop)
+    link_api.rest.reset_mock()
+    link_api.graphql.reset_mock()
+    assert cli.main(argv) == 0
+    r = json.loads(capsys.readouterr().out)["receipt"]
+    assert (r["status"], r["completed_steps"]) == ("completed", [*done, *reop])
+    link_api.rest.assert_not_called()
+    assert link_api.graphql.call_count == 1
+    assert "reopenIssue" in link_api.graphql.call_args.args[0]
 
 
 def test_issue_unblock_accepts_githubs_empty_delete_response(
