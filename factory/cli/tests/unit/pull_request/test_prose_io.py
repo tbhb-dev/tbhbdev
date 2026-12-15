@@ -623,7 +623,26 @@ def test_close_issue_sets_the_native_status_to_done_after_closing(gh: Gh) -> Non
     assert close.main(argv, env=ENV) == 0
     done = cast("MockType", close.close_status.set_closed_done)
     assert done.call_args.args[1] == cw.IssueRef("example", "other", 3)
+    assert done.call_args.kwargs == {"reason": "completed"}
     assert gh.calls[-1][:2] == ["issue", "close"]
+
+
+def test_close_issue_not_planned_passes_reason_to_native_status(
+    gh: Gh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["issue", "close", "3", "--repo", "example/other", "--reason", "not-planned"]
+    assert close.main(argv, env=ENV) == 0
+    done = cast("MockType", close.close_status.set_closed_done)
+    assert done.call_args.args[1] == cw.IssueRef("example", "other", 3)
+    assert done.call_args.kwargs == {"reason": "not-planned"}
+
+    gh.view = {"state": "CLOSED", "url": "x"}
+    assert close.main(argv, env=ENV) == 0
+    assert "setting its status to Not planned" in capsys.readouterr().out
+
+    done.side_effect = RuntimeError("read-back failed")
+    with pytest.raises(SystemExit, match="could not set its status to Not planned"):
+        close.main(argv, env=ENV)
 
 
 def test_close_issue_that_is_already_closed_only_sets_the_status(gh: Gh) -> None:

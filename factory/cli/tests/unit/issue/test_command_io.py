@@ -244,28 +244,44 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert rest_methods == (["GET"] if status == "In progress" else [])
 
 
-class CloseGitHub:
-    """Fake GitHub whose native status and Work project Status sync on write."""
+_CLOSE_REASON_TO_STATUS = {
+    "completed": ("Done", "COMPLETED"),
+    "not_planned": ("Not planned", "NOT_PLANNED"),
+    "duplicate": ("Duplicate", "DUPLICATE"),
+}
+_STATUS_TO_REASON = dict(_CLOSE_REASON_TO_STATUS.values())
 
-    def __init__(self, failure: str) -> None:
+
+class CloseGitHub:
+    """Fake GitHub whose native status, stateReason, and Work Status sync on write."""
+
+    def __init__(self, failure: str, *, auto_status: bool = False) -> None:
         self.failure = failure
+        self.auto_status = auto_status
         self.state = "open"
+        self.state_reason: str | None = None
         self.patches = 0
         self.status_writes = 0
         self.status = "In review"
 
     def rest(
-        self, method: str, path: str, *_payload: object
+        self, method: str, path: str, payload: dict[str, object] | None = None
     ) -> list[object] | dict[str, object]:
         if "/comments?" in path:
             return []
         if method == "PATCH":
             self.patches += 1
             self.state = "closed"
+            reason = str((payload or {}).get("state_reason", "completed"))
+            status, gql_reason = _CLOSE_REASON_TO_STATUS[reason]
+            self.state_reason = gql_reason
+            if self.auto_status:
+                self.status = status
             if self.failure == "lost reply" and self.patches == 1:
                 raise TimeoutError(self.failure)
         return {
             "state": self.state,
+            "state_reason": (self.state_reason or "").lower() or None,
             "node_id": "I1",
             "visibility": "private",
             "full_name": "example/demo",
@@ -274,12 +290,17 @@ class CloseGitHub:
         }
 
     def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
-        if (reply := status_reply(query, self.status)) is not None:
+        reason = (
+            "COMPLETED" if self.failure == "wrong state_reason" else self.state_reason
+        )
+        if (reply := status_reply(query, self.status, reason)) is not None:
             return reply
-        assert variables == {"issue": "I1", "status": "PS_Done"}
+        target = str(variables["status"]).removeprefix("PS_")
+        assert variables == {"issue": "I1", "status": f"PS_{target}"}
         self.status_writes += 1
         if self.failure != "stale read-back" or self.status_writes == 2:
-            self.status = "Done"
+            self.status = target
+            self.state_reason = _STATUS_TO_REASON[target]
         return {}
 
 
@@ -311,7 +332,11 @@ def test_close_sets_done_and_reads_back_org_and_project_status(
             assert "read-back failed" in str(caught.value)
             assert "retry with request ID req" in str(caught.value)
     close()
-    assert (github.status, github.state) == ("Done", "closed")
+    assert (github.status, github.state, github.state_reason) == (
+        "Not planned",
+        "closed",
+        "NOT_PLANNED",
+    )
     assert github.status_writes == (2 if failure == "stale read-back" else 1)
     assert github.patches == (2 if failure == "lost reply" else 1)
     stored = journal.receipt("req")
@@ -323,6 +348,74 @@ def test_close_sets_done_and_reads_back_org_and_project_status(
         2 if failure == "stale read-back" else 1,
         2 if failure == "lost reply" else 1,
     )
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(
+    ("reason", "expected_status", "expected_reason"),
+    [
+        ("completed", "Done", "COMPLETED"),
+        ("not-planned", "Not planned", "NOT_PLANNED"),
+        ("duplicate", "Duplicate", "DUPLICATE"),
+    ],
+)
+def test_close_preserves_state_reason_and_sets_matching_native_status(
+    reason: str,
+    expected_status: str,
+    expected_reason: str,
+    mocker: MockerFixture,
+) -> None:
+    github = CloseGitHub("")
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    close_issue(IssueRef("example", "demo", 2), reason)
+    assert (github.state, github.status, github.state_reason) == (
+        "closed",
+        expected_status,
+        expected_reason,
+    )
+    assert github.status_writes == 1
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_close_fails_when_state_reason_mismatches_on_read_back(
+    mocker: MockerFixture,
+) -> None:
+    github = CloseGitHub("wrong state_reason")
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    with (
+        IssueJournal().request("req"),
+        pytest.raises(
+            RuntimeError, match=r"state_reason.*NOT_PLANNED.*COMPLETED.*request ID req"
+        ),
+    ):
+        close_issue(IssueRef("example", "demo", 2), "not-planned")
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_close_skips_status_write_when_close_already_synced_native_status(
+    mocker: MockerFixture,
+) -> None:
+    github = CloseGitHub("", auto_status=True)
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    close_issue(IssueRef("example", "demo", 2), "duplicate")
+    assert (github.state, github.status, github.state_reason) == (
+        "closed",
+        "Duplicate",
+        "DUPLICATE",
+    )
+    assert github.status_writes == 0
 
 
 def test_set_closed_done_sets_the_status_of_an_issue_closed_elsewhere(

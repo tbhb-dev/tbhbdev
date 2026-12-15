@@ -1,16 +1,38 @@
-"""Set the native issue status to Done when an issue closes, and read it back."""
+"""Set the matching native issue status when an issue closes, and read it back."""
 
 from typing import TYPE_CHECKING
 
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import native_status
+from tbhbdev.content.issue.native_status import StatusWrite
 
 if TYPE_CHECKING:
-    from tbhbdev.content.issue.native_status import StatusWrite
     from tbhbdev.content.issue_client import Client, IssueRef
 
 DONE = "Done"
 STEP = "set_work_status"
+CLOSE_REASONS = {
+    "completed": "completed",
+    "not-planned": "not_planned",
+    "duplicate": "duplicate",
+}
+_CLOSE_TARGETS: dict[str, tuple[str, str]] = {
+    "completed": (DONE, "COMPLETED"),
+    "not-planned": ("Not planned", "NOT_PLANNED"),
+    "not_planned": ("Not planned", "NOT_PLANNED"),
+    "duplicate": ("Duplicate", "DUPLICATE"),
+}
+
+
+def status_for_reason(reason: str) -> str:
+    """Return the native planning status matching a close reason."""
+    return _CLOSE_TARGETS[reason][0]
+
+
+def plan_close(api: Client, ref: IssueRef, reason: str) -> StatusWrite:
+    """Look up the target native status id for a close reason."""
+    status = status_for_reason(reason)
+    return StatusWrite(native_status.status_option_id(api, ref.owner, status), None)
 
 
 def _failure(message: object) -> RuntimeError:
@@ -19,19 +41,35 @@ def _failure(message: object) -> RuntimeError:
     return RuntimeError(f"{message}{retry}")
 
 
-def set_done(api: Client, ref: IssueRef, plan: StatusWrite, caller: str) -> None:
-    """Set the status, then read back the native status and the Work project Status."""
+def set_done(
+    api: Client,
+    ref: IssueRef,
+    plan: StatusWrite,
+    caller: str,
+    *,
+    reason: str = "completed",
+) -> None:
+    """Set the status, then read back native status, stateReason, and project Status."""
+    status, expected_reason = _CLOSE_TARGETS[reason]
     node_id = str(api.rest("GET", ref.path)["node_id"])
+    current = native_status.StatusWrite(
+        plan.status_id, native_status.read_status(api, ref), expected_reason
+    )
     try:
-        native_status.apply_status(api, ref, node_id, plan, (DONE, caller))
+        native_status.apply_status(api, ref, node_id, current, (status, caller))
     except RuntimeError as exc:
         raise _failure(exc) from exc
-    if native_status.read_project_status(api, node_id) != DONE:
+    if native_status.read_project_status(api, node_id) != status:
         msg = "GitHub issue read-back failed for Work project Status"
         raise _failure(msg)
 
 
-def set_closed_done(api: Client, ref: IssueRef, caller: str = "tbhbdev") -> None:
-    """Set the status of an issue closed elsewhere to Done and read it back."""
-    plan = native_status.plan_status(api, ref, DONE)
-    set_done(api, ref, plan, caller)
+def set_closed_done(
+    api: Client,
+    ref: IssueRef,
+    caller: str = "tbhbdev",
+    *,
+    reason: str = "completed",
+) -> None:
+    """Set the status of an issue closed elsewhere and read it back."""
+    set_done(api, ref, plan_close(api, ref, reason), caller, reason=reason)

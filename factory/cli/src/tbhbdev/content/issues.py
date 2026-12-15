@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from tbhbdev.content.issue import close_status, native_status
+from tbhbdev.content.issue import close_status
 from tbhbdev.content.issue import create as issue_create
 from tbhbdev.content.issue import decision_validity as issue_decision_validity
 from tbhbdev.content.issue import journal as issue_journal
@@ -255,11 +255,7 @@ def close_issue(  # noqa: PLR0913 -- Public plugin interface.
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    state_reason = {
-        "completed": "completed",
-        "not-planned": "not_planned",
-        "duplicate": "duplicate",
-    }[reason]
+    state_reason = close_status.CLOSE_REASONS[reason]
     api = _client(client, f"{ref.owner}/{ref.repo}")
     result = _write_text(ref, (api, caller), comment, state_reason, dry_run=dry_run)
     if not dry_run:
@@ -289,12 +285,14 @@ def _write_text(
         writes["add_comment"] = {"body": comment}
     if state_reason is not None:
         writes["close_issue"] = {"state": "closed", "state_reason": state_reason}
-        writes[close_status.STEP] = {"status": close_status.DONE}
-    plan: list[native_status.StatusWrite] = []
+        writes[close_status.STEP] = {
+            "status": close_status.status_for_reason(state_reason)
+        }
+    plan: list[close_status.StatusWrite] = []
 
     def validate(pending: Sequence[str]) -> None:
-        if close_status.STEP in pending:
-            plan[:] = [native_status.plan_status(api, ref, close_status.DONE)]
+        if close_status.STEP in pending and state_reason is not None:
+            plan[:] = [close_status.plan_close(api, ref, state_reason)]
         # The initial close check covers both steps in a close receipt.
         if state_reason == "completed" and len(pending) == len(writes):
             _check_completed_close(api, ref)
@@ -316,7 +314,7 @@ def _write_text(
             state,
             {
                 close_status.STEP: lambda: close_status.set_done(
-                    api, ref, plan[0], caller
+                    api, ref, plan[0], caller, reason=state_reason or "completed"
                 )
             },
         )

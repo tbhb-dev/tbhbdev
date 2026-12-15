@@ -240,14 +240,19 @@ def run_close(argv: list[str], *, dry_run: bool) -> int:
     return done.returncode
 
 
-def set_done(repo: str, number: int) -> None:
-    """Set the closed issue's native status to Done; refuse when it cannot be read."""
+def set_done(repo: str, number: int, reason: str = "completed") -> None:
+    """Set the closed issue's native status to match reason; refuse when unreadable."""
     owner, name = repo.split("/", 1)
+    status = close_status.status_for_reason(reason)
     try:
         ref = IssueRef(owner, name, number)
-        close_status.set_closed_done(content.resolve_client(None, repo), ref)
+        close_status.set_closed_done(
+            content.resolve_client(None, repo), ref, reason=reason
+        )
     except (content.Refused, RuntimeError) as exc:
-        message = f"closed {repo}#{number} but could not set its status to Done: {exc}"
+        message = (
+            f"closed {repo}#{number} but could not set its status to {status}: {exc}"
+        )
         raise SystemExit(message) from exc
 
 
@@ -464,12 +469,13 @@ def main(
         words += ["--reason", reason]
         words += ["--comment", text]
     if args.kind == "issue" and data["state"] == "CLOSED":
-        print(f"issue {args.number} is already closed; setting its status to Done")
+        status = close_status.status_for_reason(args.reason)
+        print(f"issue {args.number} is already closed; setting its status to {status}")
         code = 0
     else:
         code = run_close(words, dry_run=args.dry_run)
     if args.kind == "issue" and code == 0 and not args.dry_run:
-        set_done(repo, args.number)
+        set_done(repo, args.number, args.reason)
     if args.kind == "pr" and args.delete_branch and code == 0:
         return delete_branch(data, dry_run=args.dry_run)
     return code
