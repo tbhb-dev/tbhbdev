@@ -30,6 +30,7 @@ def test_the_record_keeps_the_assigned_arm_and_the_arm_that_ran() -> None:
     ran = next(a for a in arm.ARMS if a != assigned)
     record = arm.Build(key, "run-1", "agent/x", "tbhb-dev/tbhbdev", assigned, ran)
     data = json.loads(record.to_json())
+    assert data["version"] == arm.VERSION
     assert data["assigned_arm"] == assigned
     assert data["ran_arm"] == ran
 

@@ -7,6 +7,7 @@ a fallback arm. Run ``join`` nightly, querying GitHub or reading ``--pulls``.
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import replace
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.build_launch import arm, outcome
+from tbhbdev.support import files, locks
 from tbhbdev.support.github.graphql import graphql
 from tbhbdev.support.tools import gh
 
@@ -32,7 +34,7 @@ _INLINE_PAIR = re.compile(r"\b(P[0-3])[ \t]+[a-z]+[ \t]+(\d+)\b")
 _BULLET_FINDING = re.compile(r"^[ \t]*[-+*][ \t]+F[1-8]:[ \t]+(P[0-3])\b")
 _PR_FIELDS = (
     "state "
-    "commits(first: 100) { nodes { commit { messageBody } } } "
+    "commits(first: 100) { nodes { commit { messageBody parents { totalCount } } } } "
     "reviews(first: 100) { nodes { state body } }"
 )
 
@@ -62,18 +64,22 @@ def _parse_pull(node: JSON) -> outcome.Pull:
     commit_nodes = cast("JSON", node["commits"])["nodes"]
     runs: set[str] = set()
     for item in cast("list[JSON]", commit_nodes):
-        body = cast("str", cast("JSON", item["commit"])["messageBody"])
-        runs.update(_RUN_TRAILER.findall(body))
+        commit = cast("JSON", item["commit"])
+        if cast("int", cast("JSON", commit["parents"])["totalCount"]) > 1:
+            continue
+        runs.update(_RUN_TRAILER.findall(cast("str", commit["messageBody"])))
     review_nodes = cast("list[JSON]", cast("JSON", node["reviews"])["nodes"])
-    reviews = tuple(
-        outcome.Review(_review_severities(cast("str", item["body"])))
-        for item in review_nodes
-        if item["state"] != "PENDING"
-    )
+    reviews: list[outcome.Review] = []
+    for item in review_nodes:
+        state = cast("str", item["state"])
+        body = cast("str", item["body"])
+        if state == "PENDING" or (state == "COMMENTED" and not body.strip()):
+            continue
+        reviews.append(outcome.Review(_review_severities(body)))
     return outcome.Pull(
         str(node["state"]).lower(),
         max(len(runs) - 1, 0),
-        reviews,
+        tuple(reviews),
     )
 
 
@@ -121,19 +127,73 @@ def fetch_pulls(
     return pulls
 
 
-def read_builds(path: Path) -> list[arm.Build]:
-    """The builds recorded in PATH, none when it does not exist."""
+def _lock_path(path: Path) -> Path:
+    return path.with_name(f".{path.name}.lock")
+
+
+def _read_jsonl(path: Path, max_version: int) -> list[JSON]:
     if not path.exists():
         return []
-    return [arm.Build(**json.loads(line)) for line in path.read_text().splitlines()]
+    raw_lines = path.read_text(encoding="utf-8").splitlines()
+    entries: list[JSON] = []
+    last = len(raw_lines) - 1
+    for index, line in enumerate(raw_lines):
+        try:
+            parsed = json.loads(line)
+        except ValueError:
+            if index == last:
+                sys.stderr.write(f"warning: skipping malformed final line in {path}\n")
+                break
+            raise
+        if not isinstance(parsed, dict):
+            msg = f"{path}: expected JSON object on line {index + 1}"
+            raise TypeError(msg)
+        entry = cast("JSON", parsed)
+        version = entry.get("version", 1)
+        if (
+            not isinstance(version, int)
+            or isinstance(version, bool)
+            or version < 1
+            or version > max_version
+        ):
+            msg = (
+                f"{path}: unsupported version {version!r}; "
+                f"supported up to {max_version}"
+            )
+            raise ValueError(msg)
+        entries.append(entry)
+    return entries
+
+
+def read_builds(path: Path) -> list[arm.Build]:
+    """The builds recorded in PATH, none when it does not exist."""
+    return [
+        arm.Build(
+            issue_key=cast("str", entry["issue_key"]),
+            run=cast("str", entry["run"]),
+            branch=cast("str", entry["branch"]),
+            repo=cast("str", entry["repo"]),
+            assigned_arm=cast("str", entry["assigned_arm"]),
+            ran_arm=cast("str", entry["ran_arm"]),
+        )
+        for entry in _read_jsonl(path, arm.VERSION)
+    ]
 
 
 def read_ledger(path: Path) -> list[outcome.Outcome]:
     """The rows of the ledger at PATH, none when it does not exist."""
-    if not path.exists():
-        return []
     return [
-        outcome.Outcome(**json.loads(line)) for line in path.read_text().splitlines()
+        outcome.Outcome(
+            run=cast("str", entry["run"]),
+            issue_key=cast("str", entry["issue_key"]),
+            assigned_arm=cast("str", entry["assigned_arm"]),
+            ran_arm=cast("str", entry["ran_arm"]),
+            pr_state=cast("str", entry["pr_state"]),
+            fix_rounds=cast("int", entry["fix_rounds"]),
+            review_rounds=cast("int", entry["review_rounds"]),
+            block_findings=cast("int", entry["block_findings"]),
+        )
+        for entry in _read_jsonl(path, outcome.VERSION)
     ]
 
 
@@ -158,8 +218,9 @@ def start(args: argparse.Namespace) -> int:
     record = arm.started(args.issue_key, args.run, args.branch, args.repo)
     if args.ran is not None:
         record = replace(record, ran_arm=args.ran)
-    with args.builds.open("a") as handle:
-        handle.write(record.to_json() + "\n")
+    args.builds.parent.mkdir(parents=True, exist_ok=True)
+    with locks.locked_path(_lock_path(args.builds), os.O_CREAT | os.O_RDWR, 0o600):
+        files.append_text(args.builds, record.to_json() + "\n")
     sys.stdout.write(f"{record.ran_arm}\n")
     return 0
 
@@ -170,10 +231,10 @@ def join(args: argparse.Namespace) -> int:
     pulls = (
         read_pulls(args.pulls) if args.pulls is not None else fetch_pulls(gh, builds)
     )
-    rows = outcome.join(builds, pulls, read_ledger(args.ledger))
-    staged = args.ledger.with_name(args.ledger.name + ".new")
-    staged.write_text(outcome.lines(rows))
-    staged.replace(args.ledger)
+    args.ledger.parent.mkdir(parents=True, exist_ok=True)
+    with locks.locked_path(_lock_path(args.ledger), os.O_CREAT | os.O_RDWR, 0o600):
+        rows = outcome.join(builds, pulls, read_ledger(args.ledger))
+        files.write_atomic(args.ledger, outcome.lines(rows))
     return 0
 
 

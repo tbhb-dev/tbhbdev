@@ -22,14 +22,19 @@ def _build(branch: str, *, repo: str = REPO, run: str = "run-1") -> arm.Build:
     return arm.Build("k#1", run, branch, repo, "sonnet", "sonnet")
 
 
+def _commit_node(entry: str | tuple[str, int]) -> dict[str, object]:
+    body, parents = entry if isinstance(entry, tuple) else (entry, 1)
+    return {"commit": {"messageBody": body, "parents": {"totalCount": parents}}}
+
+
 def _pr_node(
     state: str,
-    commits: list[str],
+    commits: list[str | tuple[str, int]],
     reviews: list[tuple[str, str]],
 ) -> dict[str, object]:
     return {
         "state": state,
-        "commits": {"nodes": [{"commit": {"messageBody": body}} for body in commits]},
+        "commits": {"nodes": [_commit_node(entry) for entry in commits]},
         "reviews": {"nodes": [{"state": st, "body": body} for st, body in reviews]},
     }
 
@@ -112,7 +117,9 @@ def test_fetch_pulls_counts_distinct_commit_runs_as_fix_rounds() -> None:
                                     "MERGED",
                                     [
                                         "Generated-by: LLM run=aaa;model=m",
+                                        ("Generated-by: LLM run=merge-only;model=m", 2),
                                         "merge main",
+                                        ("Generated-by: LLM run=bbb;model=m", 2),
                                         "Generated-by: LLM run=bbb;model=m",
                                         "Generated-by: LLM run=ccc;model=m",
                                     ],
@@ -159,9 +166,14 @@ def test_fetch_pulls_parses_submitted_reviews_and_block_findings() -> None:
                                     [],
                                     [
                                         ("PENDING", "- F1: P0 security Ignored."),
+                                        ("COMMENTED", ""),
+                                        ("COMMENTED", "   \n"),
                                         ("CHANGES_REQUESTED", review_body),
                                         ("APPROVED", "## Summary\n\nLooks good."),
-                                        ("COMMENTED", ""),
+                                        (
+                                            "COMMENTED",
+                                            "## Summary\n\nNon-empty comment review.",
+                                        ),
                                     ],
                                 )
                             ]
