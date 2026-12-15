@@ -44,11 +44,12 @@ exports_files(
     visibility = ["//factory:__pkg__"],
 )
 
-# //factory/cli/tests/integration/pull_request:test_schema
+# //factory/cli/tests/integration/pull_request:test_schema, test_issue_creation_live
 exports_files(
     [
         ".github/PULL_REQUEST_TEMPLATE.md",
         ".github/pull-request-sections.toml",
+        ".gitleaks.toml",
     ],
     visibility = ["//factory/cli/tests/integration/pull_request:__pkg__"],
 )
