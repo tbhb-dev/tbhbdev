@@ -29,21 +29,16 @@ class Extract:
     event: str
     key: tuple[str, str, str, str]
     at: int
-    exposure: float
-    predicted: float | None
-    guards: int
     links: frozenset[str]
 
 
 @dataclass(frozen=True)
 class Ended:
-    """A skeleton `pr_ended` event: whether the pull request merged and escaped."""
+    """A skeleton `pr_ended` event."""
 
     run: str
     event: str
     at: int
-    merged: bool
-    escaped_at: int | None
 
 
 @dataclass(frozen=True)
@@ -61,7 +56,6 @@ def _extract(row: JSON) -> Extract:
         msg = f"unknown source {source!r}"
         raise ValueError(msg)
     key = tuple(str(row[name]) for name in ("repo", "issue", "branch", "sha"))
-    predicted = cast("float | None", row.get("predicted"))
     return Extract(
         source,
         str(row["workflow"]),
@@ -69,9 +63,6 @@ def _extract(row: JSON) -> Extract:
         str(row["event"]),
         (key[0], key[1], key[2], key[3]),
         cast("int", row["at"]),
-        float(cast("float", row.get("exposure", 0))),
-        None if predicted is None else float(predicted),
-        cast("int", row.get("guards", 0)),
         frozenset(map(str, cast("list[str]", row.get("links", [])))),
     )
 
@@ -81,8 +72,6 @@ def _ended(row: JSON) -> Ended:
         str(row["run"]),
         str(row["event"]),
         cast("int", row["at"]),
-        bool(row["merged"]),
-        cast("int | None", row.get("escaped_at")),
     )
 
 

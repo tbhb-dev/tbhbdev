@@ -4,11 +4,11 @@ import json
 from typing import TYPE_CHECKING, cast
 lazy from pathlib import Path
 
-import pytest
-
 from tbhbdev.cutover import command
 
 if TYPE_CHECKING:
+    import pytest
+
     from tbhbdev.support.json import JSON
 
 DAY = 86400
@@ -20,13 +20,7 @@ def row(kind: str, **fields: object) -> str:
     return json.dumps({"kind": kind, **fields})
 
 
-def extract(
-    source: str,
-    n: int,
-    *,
-    at: int | None = None,
-    predicted: float | None = 0.9,
-) -> str:
+def extract(source: str, n: int, *, at: int | None = None) -> str:
     return row(
         "extract",
         source=source,
@@ -38,21 +32,16 @@ def extract(
         branch=f"agent/b{n}",
         sha=f"sha{n}",
         at=at if at is not None else n * 100,
-        exposure=2,
-        predicted=predicted,
-        guards=1,
         links=PASSES,
     )
 
 
-def ended(source: str, n: int, at: int | None = None, **fields: object) -> str:
+def ended(source: str, n: int) -> str:
     return row(
         "pr_ended",
         run=f"{source}-run-{n}",
         event=f"{source}-end-{n}",
-        at=at if at is not None else n * 100 + 50,
-        merged=True,
-        **fields,
+        at=n * 100 + 50,
     )
 
 
@@ -137,35 +126,6 @@ def test_a_missing_link_withholds_credit(
     report = run(tmp_path, lines, capsys)
     rows = cast("list[JSON]", pick(report, "replay", "admissions"))
     assert [(r["credit"], r["missing"]) for r in rows] == [(1, []), (0, ["checked"])]
-
-
-def test_day_14_escapes_exposure_calibration_and_unknowns(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    lines = [
-        *both(1),
-        *both(2),
-        *both(3, at=30 * DAY),
-        extract("loop", 4, predicted=None),
-        extract("workflow", 4),
-        ended("loop", 1, escaped_at=100 + 3 * DAY),
-        ended("workflow", 1),
-        ended("loop", 2),
-        ended("workflow", 2, escaped_at=200 + 15 * DAY),
-        ended("loop", 3, at=30 * DAY),
-    ]
-    report = run(tmp_path, lines, capsys)
-    assert pick(report, "escapes_day_14", "loop") == {"merged": 2, "escaped": 1}
-    assert pick(report, "escapes_day_14", "workflow") == {"merged": 2, "escaped": 0}
-    assert pick(report, "matched_exposure") == {"loop": 8, "workflow": 8}
-    assert pick(report, "calibration", "workflow", "brier") == pytest.approx(0.01)
-    assert pick(report, "calibration", "loop", "brier") == pytest.approx(0.41)
-    assert pick(report, "guard_trends", "loop") == {"1970-01-01": 3, "1970-01-31": 1}
-    assert pick(report, "unknowns") == {
-        "escape_not_yet_known": 4,
-        "without_pr_ended": 3,
-        "without_prediction": 1,
-    }
 
 
 def test_a_bad_record_is_refused(
