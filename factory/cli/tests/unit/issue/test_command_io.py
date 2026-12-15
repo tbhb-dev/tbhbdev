@@ -344,6 +344,7 @@ def test_update_to_closed_sets_the_work_status_to_done(mocker: MockerFixture) ->
     api.graphql.side_effect = github.graphql
     assert cli.main(["issue", "update", "example/demo#2", "--state", "closed"]) == 0
     assert (github.state, github.status, github.status_writes) == ("closed", "Done", 1)
+    api.configure.assert_called_once_with("example/demo", projects=True)
 
 
 @pytest.mark.usefixtures("private_issue_scans")

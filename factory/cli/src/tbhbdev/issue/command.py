@@ -244,13 +244,15 @@ def _run_write(args: argparse.Namespace) -> str:
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
     issue_title.scan(api, ref, payload.get("title"))
-    if payload.get("state") == "closed":
+    closing = payload.get("state") == "closed"
+    api.configure(f"{ref.owner}/{ref.repo}", projects=closing)
+    if closing:
         content.close_issue(ref, "completed", client=api, dry_run=True)
     if args.dry_run:
         return json.dumps({"dry_run": True, "issue": current | payload})
     updated = api.rest("PATCH", ref.path, dict(payload))
     client.audit(ref, args.verb, "pass")
-    if payload.get("state") == "closed":
+    if closing:
         close_status.set_closed_done(api, ref)
     return json.dumps({"dry_run": False, "issue": updated})
 
