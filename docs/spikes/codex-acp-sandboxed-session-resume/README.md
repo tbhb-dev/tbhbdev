@@ -1,6 +1,6 @@
 # Sandboxed Codex session steering and reload through `codex-acp`
 
-<!-- cspell:words bwrap socat tmpfs nogroup sqlite codex-cli codex-acp subagent unarchive unarchiving midturn oneline agentclientprotocol UnstableArchiveSession UnstableSetSessionTitle UnstableForkSession ClientSideConnection CallExtension LoadSession ResumeSession ListSessions CloseSession SetSessionMode SetSessionConfigOption SandboxManager allowAllUnixSockets socatPath Setpgid SIGKILL stopReason currentModeId sessionCapabilities agentCapabilities -->
+<!-- cspell:words bwrap socat tmpfs nogroup sqlite codex-cli codex-acp subagent unarchive unarchiving midturn oneline agentclientprotocol UnstableArchiveSession UnstableSetSessionTitle UnstableForkSession ClientSideConnection CallExtension LoadSession ResumeSession ListSessions CloseSession SetSessionMode SetSessionConfigOption SandboxManager allowAllUnixSockets socatPath Setpgid SIGKILL stopReason currentModeId sessionCapabilities agentCapabilities allowlist noproxy oaiusercontent sdmntprsouthcentralus sdmntprcentralus sdmntprwestus3 -->
 
 ## Question
 
@@ -13,6 +13,8 @@ Yes on Linux. Both standalone idle `_session/steering` and the combined idle-plu
 Reload after a forced stop works on Linux too. Sending `SIGKILL` to the sandbox process group during an active turn leaves persisted session state in `CODEX_HOME`. A fresh `srt` sandbox sharing that `CODEX_HOME` discovers the session via `session/list` and reloads it via `session/load` with 28 replayed updates. The reloaded session then recalls a phrase from before the forced stop (`amber-falcon-42`), commits, and pushes to the bare remote. Calling `session/resume` in a third sandbox also attaches to the same session with 0 replayed updates.
 
 The Go Agent Client Protocol (ACP) Software Development Kit (SDK), `github.com/coder/acp-go-sdk` v0.20.0, covers the core session lifecycle (`session/new`, `session/load`, `session/resume`, `session/list`, `session/fork`, `session/close`, `session/delete`, `session/set_title`, `session/set_mode`, `session/set_config_option`, `session/prompt`, `session/cancel`). It lacks typed methods for `quota/status`, the `codex-acp` underscore extensions (`_session/steering`, `_session/read`, `_session/rewind`, `_session/goal`, `_session/async_task/stop`, `_providers/models`, `_codex/hooks/*`, and session-index `_session/*` methods), and legacy non-underscore methods (`session/set_model`, `authentication/status`, `authentication/logout`). Worse, `ClientSideConnection.CallExtension` rejects any method name without a leading `_`, so callers can't invoke `quota/status` or those legacy methods through `ClientSideConnection` at all.
+
+Closed egress on Linux (`network.allowedDomains` set with `/usr/bin/socat` 1.8.0.0) also passes AC1 and AC2.
 
 **macOS: not run.** This run executed on Linux, so macOS behavior remains open for a macOS peer run.
 
@@ -158,6 +160,84 @@ amber-falcon-42
 [sb3] ResumeSession replayUpdates=0 err=<nil>
 ```
 
+## Closed-egress verification (Linux)
+
+A closed-egress Linux run exercised AC1 (standalone idle `_session/steering`) and AC2 (`SIGKILL` plus Sandbox 2 reload) using `/usr/bin/socat` 1.8.0.0 under `srt` 0.0.83 (`bubblewrap` 0.9.0, Linux 6.18 Windows Subsystem for Linux 2 `x86_64`), `codex-cli` 0.177.1, `codex-acp` 2.14.1, and `github.com/coder/acp-go-sdk` v0.20.0.
+
+The sandbox policy combined `factory/sandbox/common_policy.json` with `network.allowedDomains` (`["chatgpt.com", "auth.openai.com", "api.openai.com"]`), `network.deniedDomains: []`, `network.allowAllUnixSockets: true`, and `CODEX_HOME/auth.json` in `denyWrite`. Because `srt` 0.0.83 sets `TMPDIR` inside the sandbox from `CLAUDE_CODE_TMPDIR` (falling back to `/tmp/claude`), the launcher passed `CLAUDE_CODE_TMPDIR`, `TMPDIR`, and `SQLITE_TMPDIR` pointing to `{run}/temp` in Sandbox 1 and `{run}/temp2` in Sandbox 2.
+
+| Check | Action | Result |
+| --- | --- | --- |
+| Confinement | Inspect `~/.codex/auth.json`, `{run}/harness/codex/auth.json`, and `{run}/private` | Passes (`/dev/null`, `Read-only file system`, and `No such file or directory`) |
+| Egress block | `curl https://example.com` and `curl --noproxy '*' https://chatgpt.com` | Proxy rejects `example.com` (`HTTP/1.1 403` `X-Proxy-Error: blocked-by-allowlist`), `--noproxy` fails host resolution, and `https://chatgpt.com/` via proxy returns `200` |
+| AC1 Turn 1 | Create `closed-egress.txt` without git commands | Passes (`stopReason=end_turn`, remote stays at 1 commit) |
+| AC1 Idle steering | Call `_session/steering` while idle to stage, commit, and push | Returns `{"outcome":"startedNewTurn"}` and pushes `3e4d135` (`closed-egress.txt`) to `agent/spike-closed-egress` |
+| AC2 Forced stop | `SIGKILL` Sandbox 1 process group during `sleep 30` | `waitErr=signal: killed`, in-flight `Prompt` returns `-32603`, SQLite WAL databases persist in `CODEX_HOME` |
+| AC2 Sandbox 2 reload | `session/list`, `session/load`, re-apply `agent-full-access`, recall `cedar-osprey-73`, push | `session/list` returns 1 session, `session/load` replays 23 updates (`currentModeId: "agent"`), and the reloaded turn commits `920fcd7` (`reloaded-closed.txt`) and pushes |
+| Sign-in copy | Compare `CODEX_HOME/auth.json` before and after | Unchanged at 4455 bytes, SHA-256 `670fb75c31b3feb30203b58351e0fa37d2b994c5959cbcfe80be1219a26a1b2e` |
+
+During the run, `srt`'s `askCallback` blocked 14 proxy requests to `*.oaiusercontent.com` (`sdmntprcentralus.oaiusercontent.com`, `sdmntprsouthcentralus.oaiusercontent.com`, and `sdmntprwestus3.oaiusercontent.com` on port 443) without blocking any AC1 or AC2 turn.
+
+Raw output from the confinement and egress probes plus the closed-egress Go driver:
+
+```text
+=== Confinement ===
+crw-rw-rw- 1 nobody nogroup 1, 3 Dec  6 04:04 /home/agent/.codex/auth.json
+-rw------- 1 agent agent 4455 Dec 15 11:05 /tmp/codex-acp-closed-egress/env/state/runs/run-1/harness/codex/auth.json
+touch: cannot touch '/tmp/codex-acp-closed-egress/env/state/runs/run-1/harness/codex/auth.json': Read-only file system
+ls: cannot access '/tmp/codex-acp-closed-egress/env/state/runs/run-1/private': No such file or directory
+=== Egress: blocked domain ===
+curl: (56) CONNECT tunnel failed, response 403
+HTTP/1.1 403 user denied
+Content-Type: text/plain
+X-Proxy-Error: blocked-by-allowlist
+=== Egress: direct bypass (--noproxy) ===
+curl: (6) Could not resolve host: chatgpt.com
+=== Egress: allowed domain ===
+chatgpt.com http_code=200
+
+=== PHASE 1 (AC1): Turn 1 - create closed-egress.txt without git commands ===
+[sb1][tool] start id=exec-32c3990a-717d-4d87-92de-07b65ab2d58d title="printf '%s\\n' 'hello from closed-egress codex-acp' > closed-egress.txt && printf '%s\\n' 'hello from closed-egress codex-acp' | cmp - closed-egress.txt" status=in_progress
+[sb1][tool] update id=exec-32c3990a-717d-4d87-92de-07b65ab2d58d status=completed
+[sb1] Turn 1 stopReason=end_turn reply="I’ll write the file and verify the exact bytes, including the trailing newline.Created and verified `closed-egress.txt` with the exact content and trailing newline."
+[sb1] closed-egress.txt="hello from closed-egress codex-acp"
+[sb1] remote commit count before steering=1
+=== PHASE 1 (AC1): Standalone idle _session/steering to commit and push ===
+[sb1] Idle steering response: {"outcome":"startedNewTurn"} err=<nil>
+[sb1][tool] start id=exec-a1299e86-2de7-40a0-89ff-7eea2141af35 title="git add -- closed-egress.txt && git diff --cached --name-only" status=in_progress
+[sb1][tool] update id=exec-a1299e86-2de7-40a0-89ff-7eea2141af35 status=completed
+[sb1][tool] start id=exec-ed4248cb-f7b5-49b7-96d8-ae072003534c title="git commit -m 'feat: add closed-egress.txt' && git push origin HEAD:refs/heads/agent/spike-closed-egress; git status --short --branch" status=in_progress
+[sb1][tool] update id=exec-ed4248cb-f7b5-49b7-96d8-ae072003534c status=completed
+Remote log after idle steering (pushed=true, err=<nil>):
+3e4d135 feat: add closed-egress.txt
+3fad639 chore: initial commit
+Remote show closed-egress.txt (err=<nil>): hello from closed-egress codex-acp
+
+=== PHASE 2 (AC2): Start long turn and SIGKILL sandbox 1 process group ===
+[sb1][tool] start id=exec-547216a7-caf4-45da-b0b7-e761424a09ff title="sleep 30" status=in_progress
+Sandbox 1 killed: waitErr=signal: killed
+Killed in-flight Prompt returned: {"code":-32603,"message":"Internal error","data":{"error":"peer disconnected before response"}}
+=== PHASE 2 (AC2): Start Sandbox 2 and reload session ===
+[sb2] ListSessions count=1 sessions=[
+  {
+    "cwd": "/tmp/codex-acp-closed-egress/env/workspaces/repo",
+    "sessionId": "01a27a75-be16-7082-aeb1-cd3d3e7163a4",
+    "title": "Write closed-egress file",
+    "updatedAt": "2026-12-15T16:08:10.000Z"
+  }
+]
+[sb2] LoadSession replayUpdates=23 currentModeId="agent" err=<nil>
+[sb2][tool] start id=exec-8a78265a-1e43-455d-bf9a-7aad7180267f title="printf 'cedar-osprey-73\\n' > reloaded-closed.txt &&\nprintf 'cedar-osprey-73\\n' | cmp - reloaded-closed.txt &&\nprintf 'before kill\\n' | cmp - before-kill-closed.txt &&\ngit add -- before-kill-closed.txt reloaded-closed.txt &&\ngit commit --only -m 'feat: reloaded closed-egress commit' -- before-kill-closed.txt reloaded-closed.txt &&\ngit push origin HEAD:refs/heads/agent/spike-closed-egress &&\ngit status --short --branch" status=in_progress
+[sb2][tool] update id=exec-8a78265a-1e43-455d-bf9a-7aad7180267f status=completed
+[sb2] Reloaded prompt stopReason=end_turn reply="The phrase was `cedar-osprey-73`. I’ll write it with a trailing newline, verify both files, and commit and push only those two files.The secret phrase was `cedar-osprey-73`.\n\nWrote and verified `reloaded-closed.txt` with a trailing newline. Committed both files as `920fcd7` and successfully pushed to `origin/agent/spike-closed-egress`."
+Remote log after reload:
+920fcd7 feat: reloaded closed-egress commit
+3e4d135 feat: add closed-egress.txt
+3fad639 chore: initial commit
+Remote show reloaded-closed.txt: cedar-osprey-73
+After: auth.json bytes=4455 sha256=670fb75c31b3feb30203b58351e0fa37d2b994c5959cbcfe80be1219a26a1b2e match=true err=<nil>
+```
+
 ## AC3: methods the SDK lacks
 
 Inspecting `github.com/coder/acp-go-sdk` v0.20.0 (schema 1.32.0), `@agentclientprotocol/sdk` 2.14.0, and `@agentclientprotocol/codex-acp` 2.14.1 shows four categories of method gaps:
@@ -195,9 +275,9 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 2. Persisted `CODEX_HOME` state survives `SIGKILL` of the outer `srt` sandbox process group. A fresh `srt` sandbox pointing at the same `CODEX_HOME` and workspace lists the stopped session via `session/list` and reloads full conversation memory via `session/load`. The reloaded session recalls pre-stop context, commits, and pushes.
 3. Reloading (`session/load`) and reattaching (`session/resume`) both reset the session mode to `"agent"`. Hosts enforcing outer `srt` confinement must re-apply `SetSessionMode("agent-full-access")` after reload or reattachment.
 4. `github.com/coder/acp-go-sdk` v0.20.0 covers session reload, `session/resume`, fork, list, close, delete, and mode methods, plus `CallExtension` for `_session/steering`. It lacks `quota/status` and blocks calling any non-underscore method via `CallExtension` (`quota/status`, `session/set_model`, `authentication/status`, `authentication/logout`).
-5. `srt` 0.0.83 on Linux requires `allowAllUnixSockets: true` nested inside `network` (to avoid `apply-seccomp` nested-userns errors) and checks `socat` unconditionally during `SandboxManager.initialize` even when open egress (`network.allowedDomains` omitted) doesn't route traffic through the bridge.
+5. `srt` 0.0.83 on Linux requires `allowAllUnixSockets: true` nested inside `network` (to avoid `apply-seccomp` nested-userns errors) and checks `socat` unconditionally during `SandboxManager.initialize` even when open egress (`network.allowedDomains` omitted) doesn't route traffic through the bridge. It also sets the in-sandbox `TMPDIR` from `CLAUDE_CODE_TMPDIR` (falling back to `/tmp/claude` when unset).
+6. Closed egress on Linux succeeds with `/usr/bin/socat` 1.8.0.0 and `network.allowedDomains` set to `chatgpt.com`, `auth.openai.com`, and `api.openai.com`. `srt` enforces the allowlist (`403` `blocked-by-allowlist`) and network namespace isolation (`--unshare-net` blocks `--noproxy` bypasses), while standalone idle `_session/steering` and post-`SIGKILL` `session/load` complete even when `srt` denies secondary `*.oaiusercontent.com` requests.
 
 ## Left open
 
 - A macOS peer run of the AC1 and AC2 steps inside `srt`.
-- Closed-egress runs (`network.allowedDomains` set) using `/usr/bin/socat` (the standalone idle follow-up exercised open-egress startup with `/usr/bin/socat`).
