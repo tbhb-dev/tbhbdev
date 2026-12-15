@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content.issue import close_status, native_status
+from tbhbdev.content.issue import close_status
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.issue.work_notes import find_comment_by_marker
@@ -242,18 +242,10 @@ def change_decision(
     steps = _steps(change)
     refs = (change.ruling, *([change.successor] if change.successor else []))
     ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
-    plan: list[native_status.StatusWrite] = []
-
-    def _plan_done() -> None:
-        plan[:] = [
-            native_status.plan_status(ruling_api, change.ruling, close_status.DONE)
-        ]
 
     def validate(pending: Sequence[str]) -> None:
         if len(pending) == len(steps):
             _validate(change, apis, check)
-        if close_status.STEP in pending:
-            _plan_done()
 
     journal = issue_journal.IssueJournal()
     with (
@@ -266,11 +258,9 @@ def change_decision(
             "tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]", state
         )
         receipt = _normalize_pending(receipt, steps)
-        if close_status.STEP in receipt.pending_steps and not plan:
-            _plan_done()
         for step in receipt.pending_steps:
             if step == close_status.STEP:
-                close_status.set_done(ruling_api, change.ruling, plan[0], caller)
+                close_status.set_closed_done(ruling_api, change.ruling, caller)
                 data: dict[str, int] = {}
             else:
                 data = _write(step, change, apis, caller)

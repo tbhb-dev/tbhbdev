@@ -14,7 +14,7 @@ from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.model import Refused
 from tbhbdev.pull_request import relationship
-from tbhbdev.testing.fakes.native_status import status_reply
+from tbhbdev.testing.fakes.native_status import duplicate_reply, status_reply
 lazy from tbhbdev.support.json import Json
 
 
@@ -327,11 +327,7 @@ def _duplicate_reply(query: str, status: str, state: str) -> Json:
     if (reply := status_reply(query, status)) is not None:
         return reply
     if "timelineItems(" in query:
-        event = {
-            "__typename": "MarkedAsDuplicateEvent",
-            "canonical": {"id": "CANONICAL"},
-        }
-        return {"data": {"node": {"state": state, "timelineItems": {"nodes": [event]}}}}
+        return duplicate_reply(state, "CANONICAL")
     return {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": state}}}}
 
 
@@ -339,16 +335,14 @@ def _duplicate_reply(query: str, status: str, state: str) -> Json:
 def test_link_duplicate_reports_the_written_edge(
     remove: bool, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    mutations = []
-
-    def graphql(query: str, variables: Json) -> Json:
-        if "input" in variables:
-            mutations.append((query, variables))
-        return _duplicate_reply(query, "Backlog" if remove else "Done", "OPEN")
-
-    link_api.graphql.side_effect = graphql
+    status = "Backlog" if remove else "Done"
+    link_api.graphql.side_effect = lambda query, _: _duplicate_reply(
+        query, status, "OPEN"
+    )
     assert cli.main([*_DUP_ARGV, *(["--remove"] if remove else [])]) == 0
-    [(query, variables)] = mutations
+    [(query, variables)] = [
+        c.args for c in link_api.graphql.call_args_list if "input" in c.args[1]
+    ]
     if remove:
         assert "unmarkIssueAsDuplicate" in query
         assert variables == {
@@ -405,10 +399,11 @@ def test_unlink_duplicate_journals_reopen_separately_on_retry(
     err: Exception, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def graphql(query: str, _variables: Json) -> Json:
-        if "reopenIssue(" in query:
+        if "reopenIssue(" in query and not recovered:
             raise err
         return _duplicate_reply(query, "Backlog", "CLOSED")
 
+    recovered = False
     link_api.graphql.side_effect = graphql
     argv = [*_DUP_ARGV, "--remove", "--request-id", "unlink-1"]
     assert cli.main(argv) == 1
@@ -419,9 +414,7 @@ def test_unlink_duplicate_journals_reopen_separately_on_retry(
     assert (pending.completed_steps, pending.pending_steps) == (done, reop)
     link_api.rest.reset_mock()
     link_api.graphql.reset_mock()
-    link_api.graphql.side_effect = lambda query, _: _duplicate_reply(
-        query, "Backlog", "CLOSED"
-    )
+    recovered = True
     assert cli.main(argv) == 0
     r = json.loads(capsys.readouterr().out)["receipt"]
     assert (r["status"], r["completed_steps"]) == ("completed", [*done, *reop])

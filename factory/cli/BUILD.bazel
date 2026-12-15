@@ -201,7 +201,6 @@ filegroup(
         "//factory/cli/tests:__pkg__",
         "//factory/cli/tests/integration/config:__pkg__",
         "//factory/cli/tests/unit/agent:__pkg__",
-        "//factory/cli/tests/unit/content:__pkg__",
     ],
 )
 

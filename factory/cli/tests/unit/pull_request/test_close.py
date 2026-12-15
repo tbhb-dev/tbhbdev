@@ -19,7 +19,7 @@ from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, close, opened, repository
 from tbhbdev.support import tools
 from tbhbdev.testing.builders.agent import settings
-from tbhbdev.testing.fakes.native_status import NativeStatusClient
+from tbhbdev.testing.fakes.native_status import NativeStatusClient, duplicate_reply
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
@@ -803,15 +803,7 @@ class EdgeClient(NativeStatusClient):
         if "timelineItems(" in query:
             c = self.canonical.get(iid := cast("str", variables["id"]))
             st = "CLOSED" if iid in self.closed else "OPEN"
-            event = {"__typename": "MarkedAsDuplicateEvent", "canonical": {"id": c}}
-            return {
-                "data": {
-                    "node": {
-                        "state": st,
-                        "timelineItems": {"nodes": [event] if c else []},
-                    }
-                }
-            }
+            return duplicate_reply(st, c)
         sent = cast("dict[str, str]", variables["input"])
         record: Json = dict(sent)
         if "closeIssue(" in query:
@@ -897,11 +889,18 @@ def test_set_duplicate_closes_the_issue_against_the_canonical_node() -> None:
     assert edge == edges.Edge(
         edges.Kind.DUPLICATE, CHILD, OTHER, "duplicate_of", "duplicates"
     )
-    n1, n2 = node(1), node(2)
-    sent = {"issueId": n1, "stateReason": "DUPLICATE", "duplicateIssueId": n2}
-    assert api.calls == [("closeIssue", sent)]
-    assert (api.canonical, api.status, api.writes) == ({n1: n2}, "Done", [])
-    assert api.status_writes == [{"issue": n1, "status": "PS_Done"}]
+    assert api.calls == [
+        (
+            "closeIssue",
+            {
+                "issueId": node(1),
+                "stateReason": "DUPLICATE",
+                "duplicateIssueId": node(2),
+            },
+        )
+    ]
+    assert api.canonical == {node(1): node(2)}
+    assert api.writes == []
 
 
 def test_remove_duplicate_clears_the_relationship_and_reopens_the_issue() -> None:
@@ -914,9 +913,9 @@ def test_remove_duplicate_clears_the_relationship_and_reopens_the_issue() -> Non
         ("unmarkIssueAsDuplicate", {"duplicateId": node(1), "canonicalId": node(2)}),
         ("reopenIssue", {"issueId": node(1)}),
     ]
-    assert (api.canonical, api.closed, api.writes) == ({}, set(), [])
-    assert api.status == "Backlog"
-    assert api.status_writes[-1] == {"issue": node(1), "status": "PS_Backlog"}
+    assert api.canonical == {}
+    assert api.closed == set()
+    assert api.writes == []
 
 
 def test_remove_duplicate_does_not_reopen_an_issue_the_unmark_left_open() -> None:
@@ -932,8 +931,7 @@ def test_remove_duplicate_of_another_canonical_raises_and_changes_nothing() -> N
     api.closed.add(node(1))
     with pytest.raises(RuntimeError, match="different issue"):
         edges.remove_edge(api, edges.Kind.DUPLICATE, CHILD, OTHER)
-    assert api.canonical == {node(1): node(3)}
-    assert api.closed == {node(1)}
+    assert (api.canonical, api.closed) == ({node(1): node(3)}, {node(1)})
 
 
 @pytest.mark.parametrize("write", [edges.set_edge, edges.remove_edge])

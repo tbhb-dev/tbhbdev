@@ -1,8 +1,7 @@
 """Write and remove the parent, blocker, and duplicate edges of an issue.
 
-Each edge runs its link check first, then sends one write. A related link is
-not an edge here and never gates work. A pull request prerequisite is
-satisfied only by a merge: closing the pull request unmerged does not count.
+Each edge runs its link check before writing. A related link never gates work.
+A pull request prerequisite is satisfied only by a merge.
 """
 
 import hashlib
@@ -84,7 +83,7 @@ def _duplicate_state(api: Client, dup_id: str) -> tuple[str, object, object]:
     timeline = node.get("timelineItems") if isinstance(node, dict) else None
     nodes = timeline.get("nodes") if isinstance(timeline, dict) else None
     event = nodes[-1] if isinstance(nodes, list) and nodes else {}
-    state = node.get("state") if isinstance(node, dict) else None
+    state: object = node.get("state") if isinstance(node, dict) else None
     if state not in ("OPEN", "CLOSED") or not isinstance(event, dict):
         msg = "GitHub issue read-back failed for duplicate state"
         raise RuntimeError(msg)
@@ -133,7 +132,7 @@ def _mark_duplicate(
     if not already_marked:
         sent: Json = {"issueId": dup_id, "stateReason": "DUPLICATE"}
         api.graphql(_CLOSE, {"input": sent | {"duplicateIssueId": canon_id}})
-    close_status.set_done(api, issue, plan, "tbhbdev", node_id=dup_id)
+    close_status.set_verified(api, issue, dup_id, plan, (close_status.DONE, "tbhbdev"))
     marker.unlink(missing_ok=True)
     _advance(state, "link_duplicate", issue.issue_id)
 
@@ -143,14 +142,13 @@ def _unlink(
 ) -> str:
     dup_id, canon_id = ids
     state, event, canonical = current
-    if (event, canonical) == (
-        "UnmarkedAsDuplicateEvent",
-        canon_id,
-    ) and marker.is_file():
+    same_target = canonical == canon_id
+    pending = marker.is_file()
+    if event == "UnmarkedAsDuplicateEvent" and same_target and pending:
         return state
-    if event != "MarkedAsDuplicateEvent" and state == "OPEN" and not marker.is_file():
+    if event != "MarkedAsDuplicateEvent" and state == "OPEN" and not pending:
         return ""
-    if (event, canonical) != ("MarkedAsDuplicateEvent", canon_id):
+    if event != "MarkedAsDuplicateEvent" or not same_target:
         msg = "GitHub duplicate points to a different issue or has no canonical issue"
         raise Refused(msg)
     _persist(marker)
@@ -211,19 +209,21 @@ def write_duplicate(
         d_id, c_id = cast("str", dup["node_id"]), cast("str", canon["node_id"])
         resolved.update(duplicate_id=d_id, canonical_id=c_id)
 
+    edge = Edge.between(Kind.DUPLICATE, issue, target)
     if dry_run:
         validate(steps)
-        return Edge.between(Kind.DUPLICATE, issue, target)
+        return edge
 
     iid, inp = issue.issue_id, {"endpoint": target.issue_id}
     with issue_journal.write_request((issue, target), op, inp, steps, validate) as req:
-        if req is None or req[1].pending_steps:
-            cur = _advance(req, steps[0], iid, resolved) if resolved else req
-            data = cur[1].data if cur is not None else resolved
-            ids = (str(data["duplicate_id"]), str(data["canonical_id"]))
-            write = _unmark_duplicate if remove else _mark_duplicate
-            write(api, issue, ids, cur)
-    return Edge.between(Kind.DUPLICATE, issue, target)
+        if req and not req[1].pending_steps:
+            return edge
+        cur = _advance(req, steps[0], iid, resolved) if resolved else req
+        data = cur[1].data if cur is not None else resolved
+        ids = (str(data["duplicate_id"]), str(data["canonical_id"]))
+        write = _unmark_duplicate if remove else _mark_duplicate
+        write(api, issue, ids, cur)
+    return edge
 
 
 def set_edge(api: Client, kind: Kind, issue: IssueRef, target: IssueRef) -> Edge:

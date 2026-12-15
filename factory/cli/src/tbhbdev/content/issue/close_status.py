@@ -1,10 +1,10 @@
 """Set the native issue status to Done when an issue closes, and read it back."""
 
-from subprocess import CalledProcessError
 from typing import TYPE_CHECKING
 
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import native_status
+from tbhbdev.content.issue_client import CalledProcessError
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue.native_status import StatusWrite
@@ -34,16 +34,9 @@ def set_verified(
         raise _failure(msg)
 
 
-def set_done(
-    api: Client,
-    ref: IssueRef,
-    plan: StatusWrite,
-    caller: str,
-    *,
-    node_id: str | None = None,
-) -> None:
+def set_done(api: Client, ref: IssueRef, plan: StatusWrite, caller: str) -> None:
     """Set Done and verify both status surfaces."""
-    node_id = node_id or str(api.rest("GET", ref.path)["node_id"])
+    node_id = str(api.rest("GET", ref.path)["node_id"])
     set_verified(api, ref, node_id, plan, (DONE, caller))
 
 

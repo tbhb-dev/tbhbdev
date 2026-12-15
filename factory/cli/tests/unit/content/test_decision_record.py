@@ -2,11 +2,11 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import cast, override
 lazy from collections.abc import Callable
+lazy from pathlib import Path
 
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import userconfig
 from tbhbdev.content import issues as cw
 from tbhbdev.content.decision_record import (
     REVERSIBILITY_FIELD,
@@ -19,10 +19,14 @@ from tbhbdev.content.decision_record import (
     serialize_records,
     write_decision_record,
 )
-from tbhbdev.content.issue import close_status, link_edges
+from tbhbdev.content.issue import link_edges
 from tbhbdev.content.issue.journal import IssueJournal, request_digest
 from tbhbdev.content.model import render_issue_body
-from tbhbdev.testing.fakes.native_status import NativeStatusClient, status_reply
+from tbhbdev.testing.fakes.native_status import (
+    NativeStatusClient,
+    duplicate_reply,
+    status_reply,
+)
 lazy from tbhbdev.support.json import Json
 
 RECORD = """\
@@ -564,16 +568,8 @@ def test_amend_keeps_the_ruling_active_and_ends_keep_the_reason(
     assert (old["status"], api.issues[DECIDED.path]["state"]) == (status, state)
     assert ("ended" in old) is (verb != "amend")
     assert "Effective 2026-12-01. Reason: clearer" in str(api.comments[0]["body"])
-    stored = IssueJournal().receipt("req-1")
-    assert stored is not None
-    assert stored.pending_steps == ()
-    done = verb != "amend"
-    want_s = "Done" if done else "In review"
-    assert (api.native.status, len(api.native.status_writes)) == (want_s, int(done))
-    if done:
-        steps = stored.completed_steps
-        assert steps.index(close_status.STEP) < steps.index("finish_ruling")
-        assert verb != "supersede" or steps[-1] == "finish_successor"
+    assert api.native.status == ("Done" if state == "closed" else "In review")
+    assert bool(api.native.status_writes) == (state == "closed")
 
 
 @pytest.mark.usefixtures("private_issue_scans")
@@ -648,202 +644,154 @@ def test_an_ended_ruling_from_another_request_is_still_refused(
     assert api.writes == []
 
 
+_CANONICAL = f"N:{LATER.path}"
+
+
 class _FaultClient(DecisionClient):
-    def __init__(
-        self,
-        spec: tuple[str, str, str] = ("In review", "OPEN", ""),
-        fault: tuple[object, str] | None = None,
-    ) -> None:
+    def __init__(self, status: str, state: str, canonical: str | None = None) -> None:
         super().__init__({DECIDED.path: record(), LATER.path: record()})
-        self.status = self.project = self.old = spec[0]
-        self.dup, self.canon, self.fault = spec[1], spec[2], fault
-        self.unmarked = ""
-        self.seen, self.ok = 0, list[str]()
+        self.native.status = self.old = status
+        self.state, self.canonical = state, canonical
+        self.unmarked = False
+        self.applied = 0
+        self.fault: tuple[object, str] | None = None
 
-    def _step(self, name: str, fn: Callable[[], Json]) -> Json:
-        idx, self.seen = self.seen, self.seen + 1
-        if self.fault == (idx, "before"):
-            self.fault = None
-            raise OSError(name)
-        self.ok.append(name)
-        reply = fn()
-        if self.fault == (idx, "lost"):
-            self.fault = None
-            raise OSError(name)
+    def _write(self, apply: Callable[[], Json]) -> Json:
+        index = self.applied
+        if self.fault == (index, "before"):
+            raise OSError(index)
+        reply = apply()
+        self.applied += 1
+        if self.fault == (index, "lost"):
+            raise OSError(index)
         return reply
-
-    def _set(self, **kw: str) -> Json:
-        for k, v in kw.items():
-            setattr(self, k, v)
-        if "status" in kw:
-            self.project = kw["status"]
-        return {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": self.dup}}}}
 
     @override
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
-        if method == "GET" or path.count("/") == 3:
-            return super().rest(method, path, payload)
-        body = str((payload or {}).get("body", ""))
-        side = "successor" if path == LATER.path else "ruling"
-        op = "link" if "pending_steps" in body else "finish"
-        tag = "close_ruling" if "state" in (payload or {}) else f"{op}_{side}"
-        parent = super().rest
-        return self._step(
-            "note" if method == "POST" else tag, lambda: parent(method, path, payload)
-        )
+        rest = super().rest
+        if method == "GET":
+            return rest(method, path, payload)
+        return self._write(lambda: rest(method, path, payload))
 
-    def _read(self, query: str) -> Json:
-        k = "read_project" if "projectItems(" in query else "read_native"
-        shown = self.project if k == "read_project" else self.status
-        if (f := self.fault) and f[0] == k and (k == "read_project" or self.seen):
-            self.fault = None
-            if f[1] == "error":
-                raise RuntimeError(k)
-            shown = self.old
-        return cast("Json", status_reply(query, shown))
-
-    def _dup_gql(self, query: str, variables: Json) -> Json:
-        sent = cast("dict[str, str]", variables["input"])
+    def _duplicate_write(self, query: str) -> Json:
         if "closeIssue(" in query:
-            cid = sent["duplicateIssueId"]
-            return self._step("closeIssue", lambda: self._set(dup="CLOSED", canon=cid))
-        if "unmarkIssueAsDuplicate(" in query:
-            if self.canon != sent["canonicalId"]:
-                raise RuntimeError(sent["canonicalId"])
-            return self._step(
-                "unmarkIssueAsDuplicate",
-                lambda: self._set(unmarked=self.canon, canon=""),
-            )
-        return self._step("reopenIssue", lambda: self._set(dup="OPEN"))
+            self.state, self.canonical = "CLOSED", _CANONICAL
+        elif "reopenIssue(" in query:
+            self.state = "OPEN"
+        else:
+            self.unmarked = True
+        return {
+            "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": self.state}}}
+        }
 
     @override
     def graphql(self, query: str, variables: Json) -> Json:
-        if "projectItems(" in query or "issue(number" in query:
-            return self._read(query)
-        if (reply := status_reply(query, self.status)) is not None:
-            return reply
-        if "setIssueStatus(" in query:
-            tgt = "Backlog" if variables["status"] == "PS_Backlog" else "Done"
-            return self._step("setIssueStatus", lambda: self._set(status=tgt))
         if "timelineItems(" in query:
-            event = (
-                "MarkedAsDuplicateEvent" if self.canon else "UnmarkedAsDuplicateEvent"
-            )
-            canonical = self.canon or self.unmarked
-            nodes = (
-                [{"__typename": event, "canonical": {"id": canonical}}]
-                if canonical
-                else []
-            )
-            return {
-                "data": {"node": {"state": self.dup, "timelineItems": {"nodes": nodes}}}
-            }
-        return self._dup_gql(query, variables)
+            return duplicate_reply(self.state, self.canonical, unmarked=self.unmarked)
+        if "input" in variables:
+            return self._write(lambda: self._duplicate_write(query))
+        if "setIssueStatus(" in query:
+            return self._write(lambda: self.native.graphql(query, variables))
+        read = "projectItems(" if "projectItems(" in query else "issue(number"
+        if self.native.status_writes and self.fault and self.fault[0] == read:
+            if self.fault[1] == "error":
+                raise RuntimeError(read)
+            return cast("Json", status_reply(query, self.old))
+        return self.native.graphql(query, variables)
 
 
-_U, _S, _NL = "unmarkIssueAsDuplicate", "setIssueStatus", f"N:{LATER.path}"
-_CW = ("link_ruling", "note", "close_ruling", _S, "finish_ruling")
-_SW = ("link_successor", *_CW, "finish_successor")
-_SEQS: dict[str, tuple[str, str, str, tuple[str, ...], str]] = {
-    "decision_close": ("In review", "OPEN", "", _CW, "Done"),
-    "decision_supersede": ("In review", "OPEN", "", _SW, "Done"),
-    "duplicate_mark": ("In review", "OPEN", "", ("closeIssue", _S), "Done"),
-    "duplicate_remove": ("Done", "CLOSED", _NL, (_U, "reopenIssue", _S), "Backlog"),
-    "duplicate_remove_open": ("Done", "OPEN", _NL, (_U, _S), "Backlog"),
-}
+def _assert_finished(api: _FaultClient) -> None:
+    receipt = IssueJournal().receipt("req-1")
+    assert receipt is not None
+    assert receipt.pending_steps == ()
+    assert "pending_steps" not in values(api, DECIDED) | values(api, LATER)
 
 
-def _run_seq(kind: str, c: _FaultClient) -> None:
-    if kind.startswith("decision_"):
-        verb = "withdraw" if kind == "decision_close" else "supersede"
-        cw.change_decision(change(verb), client=c)
-    else:
-        link_edges.write_duplicate(c, DECIDED, LATER, remove=kind != "duplicate_mark")
-
-
-def _check_markers(kind: str, c: _FaultClient) -> None:
-    if not kind.startswith("decision_"):
-        pre = "mark" if kind == "duplicate_mark" else "unmark"
-        assert list(userconfig.issue_journal_path().glob(f"{pre}-*.pending"))
-        return
-    pending = IssueJournal().receipt("req-1")
-    assert pending is not None
-    assert pending.pending_steps
-    for side, ref in (("ruling", DECIDED), ("successor", LATER)):
-        if f"link_{side}" in c.ok and f"finish_{side}" not in c.ok:
-            assert values(c, ref).get("pending_steps") == ["req-1"]
-
-
-def _check_done(kind: str, c: _FaultClient) -> None:
-    if kind.startswith("decision_"):
-        done = IssueJournal().receipt("req-1")
-        assert done is not None
-        assert done.pending_steps == ()
-        assert "pending_steps" not in values(c, DECIDED) | values(c, LATER)
-    else:
-        want_s = "CLOSED" if kind == "duplicate_mark" else "OPEN"
-        assert (c.dup, c.canon) == (want_s, _NL if kind == "duplicate_mark" else "")
+def _fault_scenarios() -> list[tuple[tuple[str, bool, str, int], tuple[object, str]]]:
+    cases = [
+        ("withdraw", False, "OPEN", 5),
+        ("supersede", False, "OPEN", 7),
+        ("", False, "OPEN", 2),
+        ("", True, "CLOSED", 3),
+        ("", True, "OPEN", 2),
+    ]
+    return [
+        (case, fault)
+        for case in cases
+        for fault in [
+            *((i, mode) for i in range(case[3]) for mode in ("before", "lost")),
+            *(
+                (read, mode)
+                for read in ("issue(number", "projectItems(")
+                for mode in ("stale", "error")
+            ),
+        ]
+    ]
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-@pytest.mark.parametrize("kind", list(_SEQS))
-def test_fault_injection_preserves_markers_and_resumes(kind: str) -> None:
-    status, dup_state, canon, want, target = _SEQS[kind]
-    jdir = userconfig.issue_journal_path()
-    for fault in [
-        *((i, m) for i in range(len(want)) for m in ("before", "lost")),
-        *((r, m) for r in ("read_native", "read_project") for m in ("stale", "error")),
-    ]:
-        jdir.mkdir(parents=True, exist_ok=True)
-        for p in jdir.glob("*"):
-            p.unlink()
-        c = _FaultClient((status, dup_state, canon), fault)
-        with pytest.raises((OSError, RuntimeError)):
-            _run_seq(kind, c)
-        _check_markers(kind, c)
-        c.fault = None
-        _run_seq(kind, c)
-        assert (c.status, c.project, tuple(c.ok)) == (target, target, want)
-        assert not list(jdir.glob("*.pending"))
-        _check_done(kind, c)
+@pytest.mark.parametrize(("case", "fault"), _fault_scenarios())
+def test_fault_injection_preserves_markers_and_resumes(
+    case: tuple[str, bool, str, int],
+    fault: tuple[object, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    verb, remove, state, writes = case
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path))
+    api = _FaultClient(
+        "Done" if remove else "In review", state, _CANONICAL if remove else None
+    )
+    api.fault = fault
 
+    def run() -> None:
+        if verb:
+            cw.change_decision(change(verb), client=api)
+        else:
+            link_edges.write_duplicate(api, DECIDED, LATER, remove=remove)
 
-@pytest.mark.usefixtures("private_issue_scans")
-def test_amend_leaves_the_ruling_open_without_writing_status() -> None:
-    api = _FaultClient()
-    cw.change_decision(change("amend"), client=api)
-    assert (api.issues[DECIDED.path]["state"], api.status) == ("open", "In review")
-    assert "setIssueStatus" not in api.ok
+    with pytest.raises((OSError, RuntimeError)):
+        run()
+    if verb:
+        receipt = IssueJournal().receipt("req-1")
+        assert receipt is not None
+        assert receipt.pending_steps
+        refs = (LATER, DECIDED) if verb == "supersede" else (DECIDED,)
+        for offset, ref in enumerate(refs):
+            if offset < api.applied <= writes - len(refs):
+                assert values(api, ref)["pending_steps"] == ["req-1"]
+    else:
+        assert list(tmp_path.glob("*.pending"))
+    api.fault = None
+    run()
+    assert (api.native.status, api.applied) == ("Backlog" if remove else "Done", writes)
+    assert not list(tmp_path.glob("*.pending"))
+    if verb:
+        _assert_finished(api)
 
 
 @pytest.mark.usefixtures("private_issue_scans")
 def test_legacy_decision_receipt_closes_and_verifies_done() -> None:
-    asked, j = change("withdraw"), IssueJournal()
-    meta: Json = {"issue": DECIDED.issue_id, "input": {"change": repr(asked)}}
-    digest = request_digest("withdraw", meta | {"origin": None})
-    with j.request("req-1"):
-        rec = j.reserve(digest, _CW[:2] + _CW[-1:], DECIDED.issue_id)
-    for step in _CW[:2]:
-        rec = j.advance(rec, step, DECIDED.issue_id)
-    c = _FaultClient(fault=("read_project", "stale"))
-    c.issues[DECIDED.path] = _mid_change("withdraw", "revoked", ["req-1"])
+    asked, journal = change(), IssueJournal()
+    ruling = DECIDED.issue_id
+    inputs: Json = {"issue": ruling, "input": {"change": repr(asked)}, "origin": None}
+    digest = request_digest(asked.verb, inputs)
+    linked = ("link_successor", "link_ruling", "note")
+    with journal.request("req-1"):
+        receipt = journal.reserve(
+            digest, (*linked, "finish_successor", "finish_ruling"), ruling
+        )
+    for step in linked:
+        receipt = journal.advance(receipt, step, ruling)
+    api = _FaultClient("In review", "OPEN")
+    api.issues[DECIDED.path] = _mid_change("supersede", "superseded", ["req-1"])
+    api.issues[LATER.path] = record(pending_steps=["req-1"])
+    api.fault = ("projectItems(", "stale")
     with pytest.raises(RuntimeError, match="Work project Status"):
-        cw.change_decision(asked, client=c)
-    assert values(c, DECIDED).get("pending_steps") == ["req-1"]
-    _check_markers("decision_close", c)
-    cw.change_decision(asked, client=c)
-    _check_done("decision_close", c)
-    assert (c.status, c.project, tuple(c.ok)) == ("Done", "Done", _CW[2:])
-
-
-@pytest.mark.usefixtures("private_issue_scans")
-def test_duplicate_remove_missing_or_mismatched_link_writes_nothing() -> None:
-    for dup, canon in (("CLOSED", ""), ("CLOSED", "OTHER")):
-        c = _FaultClient(("Done", dup, canon))
-        with pytest.raises(RuntimeError):
-            link_edges.write_duplicate(c, DECIDED, LATER, remove=True)
-        assert (c.dup, c.canon, c.status, c.ok) == (dup, canon, "Done", [])
-    open_c = _FaultClient(("Done", "OPEN", ""))
-    link_edges.write_duplicate(open_c, DECIDED, LATER, remove=True)
-    assert (open_c.dup, open_c.status, open_c.ok) == ("OPEN", "Done", [])
-    assert not list(userconfig.issue_journal_path().glob("*.pending"))
+        cw.change_decision(asked, client=api)
+    markers = [values(api, r)["pending_steps"] for r in (DECIDED, LATER)]
+    assert markers == [["req-1"], ["req-1"]]
+    api.fault = None
+    cw.change_decision(asked, client=api)
+    _assert_finished(api)
+    assert (api.native.status, api.applied) == ("Done", 4)

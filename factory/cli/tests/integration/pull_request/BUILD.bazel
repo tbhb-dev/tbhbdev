@@ -92,7 +92,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
-        "//factory/cli/src/tbhbdev/content/issue:link_edges",
         "//factory/cli/src/tbhbdev/content/issue:native_status",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
         "//factory/cli/src/tbhbdev/support:gh_command",

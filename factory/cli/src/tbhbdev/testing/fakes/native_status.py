@@ -1,18 +1,18 @@
 """Responses for the native issue status reads that a close makes."""
 
 from dataclasses import dataclass, field
-from typing import cast
 
 lazy from tbhbdev.support.json import Json
 
-_STATUSES = (("PS_Backlog", "Backlog"), ("PS_Done", "Done"))
-_STATUS_BY_ID = dict(_STATUSES)
+_STATUSES = {"PS_Backlog": "Backlog", "PS_Done": "Done"}
 
 
 def status_reply(query: str, status: str) -> Json | None:
     """Answer the status, project Status, and planning status reads, else None."""
     if "planningStatuses(" in query:
-        nodes = {"nodes": [{"id": sid, "name": name} for sid, name in _STATUSES]}
+        nodes = {
+            "nodes": [{"id": sid, "name": name} for sid, name in _STATUSES.items()]
+        }
         return {"data": {"organization": {"planningStatuses": nodes}}}
     if "projectItems(" in query:
         item = {"project": {"title": "Work"}, "fieldValueByName": {"name": status}}
@@ -22,6 +22,15 @@ def status_reply(query: str, status: str) -> Json | None:
         issue = {"status": {"id": "PS", "name": status}}
         return {"data": {"repository": {"issue": issue}}}
     return None
+
+
+def duplicate_reply(
+    state: str, canonical: str | None, *, unmarked: bool = False
+) -> Json:
+    """Answer an issue duplicate timeline read."""
+    kind = "UnmarkedAsDuplicateEvent" if unmarked else "MarkedAsDuplicateEvent"
+    nodes = [{"__typename": kind, "canonical": {"id": canonical}}] if canonical else []
+    return {"data": {"node": {"state": state, "timelineItems": {"nodes": nodes}}}}
 
 
 @dataclass
@@ -40,6 +49,6 @@ class NativeStatusClient:
             return reply
         if "setIssueStatus(" not in query:
             return self.other_graphql(query, variables)
-        self.status = _STATUS_BY_ID[cast("str", variables["status"])]
+        self.status = _STATUSES[str(variables["status"])]
         self.status_writes.append(variables)
         return {}
