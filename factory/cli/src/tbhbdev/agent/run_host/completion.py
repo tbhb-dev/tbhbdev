@@ -197,11 +197,12 @@ def run_outcome(run: Run, rc: int) -> JSON:
     tail: list[str] = []
     with suppress(Exception):
         harness = run.request.harness
-        out = (
-            _read_tail(run.files.path("out"), OUTPUT_LIMIT)
-            if harness is Harness.CLAUDE
-            else ""
-        )
+        out = ""
+        if harness is Harness.CLAUDE:
+            out_path = run.files.path("out")
+            if not out_path.is_file():
+                out_path = run.files.path("plan.out")
+            out = _read_tail(out_path, OUTPUT_LIMIT)
         want_tail = rc not in _RC_REASONS
         log = _read_tail(
             run.files.path("log"),

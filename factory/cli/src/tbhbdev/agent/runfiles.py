@@ -43,6 +43,15 @@ def private_dir(path: Path) -> Path:
     return path
 
 
+def plan_files(plans_dir: Path) -> list[Path]:
+    """Regular Markdown plan files in PLANS_DIR, ignoring links and folders."""
+    return [
+        path
+        for path in plans_dir.iterdir()
+        if path.suffix == ".md" and path.is_file(follow_symlinks=False)
+    ]
+
+
 def has_run_log_acl(path: Path) -> bool:
     with suppress(FileNotFoundError):
         if path.stat().st_mode == stat.S_IFDIR | _RUN_DIR_ACL_MODE and (

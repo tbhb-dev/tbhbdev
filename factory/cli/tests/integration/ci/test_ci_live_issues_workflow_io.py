@@ -85,3 +85,62 @@ def test_ci_live_step_fails_when_the_suite_skips_or_runs_nothing(
     result = _run_live_step(tmp_path, summary)
     assert result.returncode == 1
     assert "skipped cases or ran none" in result.stdout
+
+
+def test_ci_live_requests_app_requests_only_issues_write() -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    mint = next(step for step in steps if step.get("id") == "live-requests")
+    permissions = {
+        key: value
+        for key, value in mapping(mint["with"]).items()
+        if isinstance(key, str) and key.startswith("permission-")
+    }
+    assert permissions == {"permission-issues": "write"}
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "//factory/cli/tests/integration/pull_request:test_app_access_live\n",
+        "@@//factory/cli/tests/integration/pull_request:test_app_access_live\n",
+    ],
+)
+def test_ci_live_selection_runs_app_access_live(tmp_path: Path, target: str) -> None:
+    steps = workflow_steps(workflow_jobs()["bazel"])
+    select = next(step for step in steps if step.get("id") == "live-select")
+    listing = tmp_path / "targets.txt"
+    listing.write_text(target)
+    output = tmp_path / "output.txt"
+    output.write_text("")
+    run_shell(
+        select,
+        TARGETS=str(listing),
+        GITHUB_OUTPUT=str(output),
+        ISSUES_CLIENT_ID="id",
+        ISSUES_PRIVATE_KEY="key",
+        REQUESTS_CLIENT_ID="id",
+        REQUESTS_PRIVATE_KEY="key",
+    )
+    assert output.read_text() == "run=true\n"
+
+
+def test_ci_live_step_runs_both_live_targets_with_separate_app_tokens() -> None:
+    script = str(_live_run_step()["run"])
+    assert "//factory/cli/tests/integration/pull_request:test_app_access_live" in script
+    assert (
+        "//factory/cli/tests/integration/pull_request:test_issue_creation_live"
+        in script
+    )
+    assert "--test_env=TBHBDEV_LIVE_ISSUES_WRITE_TOKEN" in script
+    assert "--test_env=TBHBDEV_LIVE_REQUESTS_WRITE_TOKEN" in script
+
+
+def test_app_access_live_target_has_network_tag_and_no_manual_tag() -> None:
+    build = (
+        WORKSPACE / "factory/cli/tests/integration/pull_request/BUILD.bazel"
+    ).read_text()
+    target = build.split('name = "test_app_access_live"', 1)[1].split(
+        'name = "test_issue_creation_live"', 1
+    )[0]
+    assert 'tags = ["requires-network"]' in target
+    assert '"manual"' not in target

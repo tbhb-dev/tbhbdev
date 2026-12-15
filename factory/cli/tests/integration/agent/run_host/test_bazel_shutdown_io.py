@@ -8,15 +8,24 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from run_host_fixtures import HOST_FIXTURES, bazel_base, bazel_run, make_base
+from run_host_fixtures import (
+    HOST_FIXTURES,
+    bazel_base,
+    bazel_run,
+    make_base,
+)
 
 from tbhbdev.agent import bazel_servers, process_group
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.testing.builders.agent_host_example import constant, make_run
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
@@ -37,7 +46,7 @@ def server_row(base: Path, workspace: Path, pid: int, parent: int, group: int) -
 
 
 def test_shutdown_bazel_discovers_and_stops_only_the_runs_servers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     worktree = Path(prepared.paths.worktree).resolve()
@@ -68,7 +77,9 @@ def test_shutdown_bazel_discovers_and_stops_only_the_runs_servers(
             f"{uid} ", f"{uid + 1} ", 1
         ),
     ]
-    monkeypatch.setattr(bazel_servers, "listing", constant("\n".join(rows)))
+    mocker.patch.object(
+        bazel_servers, "listing", autospec=True, return_value="\n".join(rows)
+    )
     monkeypatch.setattr(bazel_servers, "sys", SimpleNamespace(platform="darwin"))
     killed: list[int] = []
 
@@ -123,7 +134,7 @@ def test_shutdown_bazel_uses_recorded_bases_without_listed_servers(
 
 
 def test_timed_out_run_kills_bazel_and_removes_its_output_base(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]
@@ -135,7 +146,9 @@ def test_timed_out_run_kills_bazel_and_removes_its_output_base(
     ) as process:
         try:
             row = server_row(base, workspace, process.pid, os.getpid(), os.getpgrp())
-            monkeypatch.setattr(bazel_servers, "listing", constant(row))
+            mocker.patch.object(
+                bazel_servers, "listing", autospec=True, return_value=row
+            )
             assert host_completion.finish(run, prepared, None, 124) == 124
             assert process.wait(timeout=1) == -signal.SIGKILL
             assert not base.exists()
@@ -194,7 +207,7 @@ def test_stop_bazel_validates_the_process_and_bounds_the_wait(
 
 
 def test_discovery_refuses_unconfirmed_server_metadata(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     base = tmp_path / "candidate"
     workspace = tmp_path / "workspace"
@@ -210,7 +223,9 @@ def test_discovery_refuses_unconfirmed_server_metadata(
         row.replace(f"{uid} 17", f"{uid} 20", 1).replace(str(base), str(tmp_path), 1),
     ]
     cmdline.unlink()
-    monkeypatch.setattr(bazel_servers, "listing", constant("\n".join([*rows, row])))
+    mocker.patch.object(
+        bazel_servers, "listing", autospec=True, return_value="\n".join([*rows, row])
+    )
     monkeypatch.setattr(process_group, "leader_start", constant("start"))
     assert bazel_servers.find(workspace) == {}
     for args in ("bazel(workspace)", f"--workspace_directory={workspace}/../other"):
@@ -282,14 +297,14 @@ def start_server(
 
 
 def test_shutdown_ends_the_processes_the_server_started(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]
     workspace = Path(prepared.paths.worktree)
     server, child, rows = start_server(base, workspace, STAY)
     try:
-        monkeypatch.setattr(bazel_servers, "listing", constant(rows))
+        mocker.patch.object(bazel_servers, "listing", autospec=True, return_value=rows)
         snapshot = bazel_servers.find(workspace)
         assert [pid for pid, _ in snapshot[base.resolve()].below] == [child]
         run.bazel_shutdown = host_bazel_shutdown.shutdown_bazel(
@@ -307,12 +322,12 @@ def test_shutdown_ends_the_processes_the_server_started(
 
 
 def test_shutdown_kills_a_child_that_ignores_terminate_after_the_grace(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     base = tmp_path / "base"
     server, child, rows = start_server(base, tmp_path, IGNORE)
     try:
-        monkeypatch.setattr(bazel_servers, "listing", constant(rows))
+        mocker.patch.object(bazel_servers, "listing", autospec=True, return_value=rows)
         found = bazel_servers.find(tmp_path)[base.resolve()]
         begin = time.monotonic()
         assert bazel_servers.stop_tree(base, found, GRACE) == ("exit_code=0", 1)

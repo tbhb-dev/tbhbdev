@@ -33,9 +33,15 @@ FAKE_DOCKER = textwrap.dedent(
         api_url = args[1]
         stub_version = os.environ["FAKE_STUB_VERSION"]
         stub_api_version = os.environ.get("FAKE_STUB_API_VERSION", "")
+        drop_first = os.environ.get("FAKE_DROP_FIRST") == "1"
 
         class Handler(BaseHTTPRequestHandler):
+            attempts = 0
+
             def do_GET(self) -> None:
+                Handler.attempts += 1
+                if drop_first and Handler.attempts == 1:
+                    return
                 if self.path != "/bff/macos/v1/version":
                     self.send_error(404)
                     return
@@ -102,7 +108,7 @@ class CheckAppleReleaseTest(unittest.TestCase):
     """Verify check_apple_release.py against a stub Docker backend."""
 
     def run_check(
-        self, stub_version: str, stub_api_version: str = ""
+        self, stub_version: str, stub_api_version: str = "", drop_first: bool = False
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -130,6 +136,7 @@ class CheckAppleReleaseTest(unittest.TestCase):
             env["FAKE_DOCKER_DIR"] = str(root)
             env["FAKE_STUB_VERSION"] = stub_version
             env["FAKE_STUB_API_VERSION"] = stub_api_version
+            env["FAKE_DROP_FIRST"] = "1" if drop_first else ""
 
             result = subprocess.run(
                 [
@@ -172,6 +179,12 @@ class CheckAppleReleaseTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("apiVersion", result.stderr)
         self.assertIn("api-build", result.stderr)
+        self.assertIn("rm fake-container", docker_log)
+
+    def test_macos_retries_empty_reply_during_startup(self) -> None:
+        result, docker_log = self.run_check(stub_version="1.2.3", drop_first=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("1.2.3", result.stdout)
         self.assertIn("rm fake-container", docker_log)
 
 

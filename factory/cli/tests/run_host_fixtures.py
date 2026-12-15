@@ -176,15 +176,6 @@ class HostRuntime:
         monkeypatch.setattr(self.run.files, "write", self.write)
 
 
-def harness_without_push(
-    run: state.Run,
-    prepared: state.Prepared,
-    stack: ExitStack,
-    harness: Callable[[state.Run, state.Prepared, ExitStack], int],
-) -> int:
-    return harness(run, prepared, stack)
-
-
 RESOLVE = host_tools.resolve
 
 
