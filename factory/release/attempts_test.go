@@ -4,16 +4,19 @@
 package release_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/release"
 )
 
-func openWithIntent(t *testing.T) (release.Store, string) {
+func openWithIntent(t *testing.T) (release.Store, string, string) {
 	t.Helper()
 
-	store, err := release.OpenStore(t.TempDir())
+	dir := t.TempDir()
+
+	store, err := release.OpenStore(dir)
 	if err != nil {
 		t.Fatalf("OpenStore() error = %v", err)
 	}
@@ -25,7 +28,7 @@ func openWithIntent(t *testing.T) (release.Store, string) {
 		t.Fatalf("RecordIntent() error = %v", err)
 	}
 
-	return store, cut.CutID
+	return store, dir, cut.CutID
 }
 
 func sampleAttempt(stage, cause, outcome string, when time.Time) release.Attempt {
@@ -42,7 +45,7 @@ func sampleAttempt(stage, cause, outcome string, when time.Time) release.Attempt
 func TestAttemptsKeepOrdinalOnReplayAndAdvanceOnRerun(t *testing.T) {
 	t.Parallel()
 
-	store, cutID := openWithIntent(t)
+	store, _, cutID := openWithIntent(t)
 	start := time.Date(2026, 12, 13, 19, 0, 0, 0, time.UTC)
 
 	_, err := store.RecordAttempt("missing", sampleAttempt("signing", "initial", "failed", start))
@@ -69,7 +72,7 @@ func TestAttemptsKeepOrdinalOnReplayAndAdvanceOnRerun(t *testing.T) {
 	}
 
 	loaded, err := store.Load(cutID)
-	if err != nil || len(loaded.Attempts) != 3 || loaded.Attempts[0] != first || loaded.Attempts[1] != rerun {
+	if err != nil || !slices.Equal(loaded.Attempts, []release.Attempt{first, rerun, other}) {
 		t.Fatalf("Load() attempts = %+v, err = %v", loaded.Attempts, err)
 	}
 
@@ -96,7 +99,7 @@ func checkRepair(t *testing.T, rec release.Record, defect, repair string) {
 func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *testing.T) {
 	t.Parallel()
 
-	store, cutID := openWithIntent(t)
+	store, dir, cutID := openWithIntent(t)
 	stamp := time.Date(2026, 12, 13, 20, 0, 0, 0, time.FixedZone("EST", -5*3600))
 	withdrawal := release.Withdrawal{Kind: kindImage, Reason: "bad digest", Time: stamp}
 	decision := release.Decision{Defect: "defect-7", Verdict: "accepted", Time: stamp}
@@ -117,7 +120,7 @@ func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *test
 		}
 	}
 
-	reopened, err := release.OpenStore(store.Dir())
+	reopened, err := release.OpenStore(dir)
 	if err != nil {
 		t.Fatalf("reopen error = %v", err)
 	}
@@ -142,4 +145,77 @@ func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *test
 		release.ErrInvalidInput,
 	)
 	checkErr(t, store.LinkRepair("missing", defect, repair), release.ErrIntentMissing)
+}
+
+func recordAttemptWant(
+	t *testing.T, store release.Store, cutID string, attempt release.Attempt, wantOrdinal int, wantTime time.Time,
+) {
+	t.Helper()
+
+	got, err := store.RecordAttempt(cutID, attempt)
+	if err != nil || got.Ordinal != wantOrdinal || !got.Time.Equal(wantTime) || got.Time.Location() != time.UTC {
+		t.Fatalf("RecordAttempt(%s, %s) = %+v, err = %v; want ordinal %d at %v",
+			attempt.Stage, attempt.EffectKey, got, err, wantOrdinal, wantTime)
+	}
+}
+
+func checkAttemptCount(t *testing.T, store release.Store, cutID string, want int) {
+	t.Helper()
+
+	loaded, err := store.Load(cutID)
+	if err != nil || len(loaded.Attempts) != want {
+		t.Fatalf("Load(%s) attempts = %d, err = %v; want %d", cutID, len(loaded.Attempts), err, want)
+	}
+}
+
+func TestAllStagesRecordIndependentOrdinalsAndKeepOrdinalOnLookup(t *testing.T) {
+	t.Parallel()
+
+	const (
+		estOffsetSeconds = -5 * 3600
+		extraTagAttempts = 2
+		rerunOrdinal     = 2
+		replayDelayFirst = 2 * time.Hour
+		replayDelayRerun = 3 * time.Hour
+		stageTag         = "tag"
+		causeInitial     = "initial"
+		causeRerun       = "rerun"
+		outcomeSucceeded = "succeeded"
+	)
+
+	store, dir, cutID := openWithIntent(t)
+	start := time.Date(2026, 12, 13, 19, 0, 0, 0, time.FixedZone("EST", estOffsetSeconds))
+	stages := []string{"signing", stageTag, "notes", "verification", "publish"}
+
+	for _, stage := range stages {
+		recordAttemptWant(t, store, cutID, sampleAttempt(stage, causeInitial, outcomeSucceeded, start), 1, start)
+	}
+
+	tagBinary := release.Attempt{
+		Time: start, Stage: stageTag, EffectKey: "tag/binary",
+		Cause: causeInitial, Outcome: outcomeSucceeded, Ordinal: 0,
+	}
+	recordAttemptWant(t, store, cutID, tagBinary, 1, start)
+
+	rerunAt := start.Add(time.Hour)
+	rerunAttempt := sampleAttempt(stageTag, causeRerun, outcomeSucceeded, rerunAt)
+	recordAttemptWant(t, store, cutID, rerunAttempt, rerunOrdinal, rerunAt)
+
+	wantCount := len(stages) + extraTagAttempts
+	checkAttemptCount(t, store, cutID, wantCount)
+
+	reopened, openErr := release.OpenStore(dir)
+	if openErr != nil {
+		t.Fatalf("OpenStore() error = %v", openErr)
+	}
+
+	checkAttemptCount(t, reopened, cutID, wantCount)
+
+	firstReplay := sampleAttempt(stageTag, causeInitial, outcomeSucceeded, start.Add(replayDelayFirst).UTC())
+	recordAttemptWant(t, store, cutID, firstReplay, 1, start)
+
+	secondReplay := sampleAttempt(stageTag, causeRerun, outcomeSucceeded, start.Add(replayDelayRerun))
+	recordAttemptWant(t, store, cutID, secondReplay, rerunOrdinal, rerunAt)
+
+	checkAttemptCount(t, store, cutID, wantCount)
 }
