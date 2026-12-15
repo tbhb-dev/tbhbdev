@@ -27,6 +27,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":attribution_schema",
+        ":body",
         ":description",
         ":github",
         ":metadata",

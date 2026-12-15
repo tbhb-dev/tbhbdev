@@ -312,7 +312,8 @@ def kill(settings: Settings, run: Run) -> int:
 def _print_receipt(
     run: Run, outcome: str, receipt: TerminalReceipt | None = None
 ) -> None:
-    elapsed, end = run.elapsed, None if receipt is None else receipt.ended_at
+    elapsed = None if receipt is None else run.elapsed
+    end = None if receipt is None else receipt.ended_at
     print(
         json.dumps(
             {
@@ -333,6 +334,9 @@ def collect(settings: Settings, run: Run) -> int:
     if run.run_id is None:
         msg = f"{run.name}: run record has no run_id"
         raise Invalid(msg)
+    if run.receipt is not None and run.receipt.outcome is not Outcome.UNKNOWN:
+        _print_receipt(run, run.receipt.outcome.value, run.receipt)
+        return 0
     try:
         r = transport.read(settings, run.host, (run.name, run.owner), terminal=True)
     except ssh.TransportError:

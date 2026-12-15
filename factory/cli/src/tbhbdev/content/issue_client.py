@@ -221,6 +221,10 @@ _TRAILER_LINE = re.compile(
     r"^(?:Generated-by|Assisted-by):[ \t]*(?:LLM|tbhbdev)\b.*", re.MULTILINE
 )
 _ITEM_ID_COLON = re.compile(r"^([ \t]*[-*][ \t]+(?:AC|V)\d+):", re.MULTILINE)
+# The labels a status move writes into its note: the status line is a fixed
+# name from the Work statuses, and the colon after "Reason" precedes free text.
+_STATUS_LINE = re.compile(r"^Work status:[ \t]*.*", re.MULTILINE)
+_REASON_COLON = re.compile(r"^(Reason):", re.MULTILINE)
 
 
 def check_private_and_prose(text: str, what: str, visibility: str) -> None:
@@ -238,6 +242,9 @@ def check_private_and_prose(text: str, what: str, visibility: str) -> None:
     if what == "issue body":
         text = _TRAILER_LINE.sub("", text)
         text = _ITEM_ID_COLON.sub(r"\1 ", text)
+    else:
+        text = _STATUS_LINE.sub("", text)
+        text = _REASON_COLON.sub(r"\1 ", text)
     try:
         findings = vale_errors(text)
     except ValeError, OSError:

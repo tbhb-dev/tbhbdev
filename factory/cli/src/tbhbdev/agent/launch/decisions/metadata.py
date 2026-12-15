@@ -207,8 +207,13 @@ def receipt_from_dict(data: JSON) -> TerminalReceipt:
     end = (
         None
         if outcome is Outcome.UNKNOWN or raw_end is None
-        else datetime.fromisoformat(str(raw_end)).astimezone(UTC)
+        else datetime.fromisoformat(str(raw_end))
     )
+    if end is not None:
+        if end.tzinfo is None:
+            msg = "terminal receipt requires timezone-aware ended_at"
+            raise ValueError(msg)
+        end = end.astimezone(UTC)
     cause = _maybe_text(data.get("cause"))
     code = None if raw_code is None else _whole(raw_code)
     if outcome is not Outcome.UNKNOWN and (end is None or not cause):

@@ -78,11 +78,6 @@ func OpenStore(dir string) (Store, error) {
 	return Store{dir: cleaned}, nil
 }
 
-// Dir returns the directory backing the store.
-func (store Store) Dir() string {
-	return store.dir
-}
-
 // Load reads the persisted Record for cutID.
 func (store Store) Load(cutID string) (Record, error) {
 	if !validCutID(cutID) {
@@ -125,8 +120,8 @@ func (store Store) Load(cutID string) (Record, error) {
 
 // RecordIntent persists an immutable cut intent if absent, or verifies an identical replay.
 func (store Store) RecordIntent(cut Cut) (Record, error) {
-	if !validCutID(cut.CutID) || cut.GreenTime.IsZero() || cut.Route == "" || len(cut.Kinds) == 0 ||
-		slices.Contains(cut.Kinds, "") {
+	if !validCutID(cut.CutID) || cut.GreenTime.IsZero() || blank(cut.Route) || len(cut.Kinds) == 0 ||
+		blank(cut.Kinds...) {
 		return Record{}, fmt.Errorf("%w: invalid cut intent", ErrInvalidInput)
 	}
 

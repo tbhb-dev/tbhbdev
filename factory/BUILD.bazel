@@ -121,10 +121,20 @@ RELEASE_PLATFORMS = [
     "darwin_arm64",
 ]
 
+# Disabling inlining keeps the distributed executable within its size budget.
+[
+    platform(
+        name = "release_" + platform_name,
+        flags = ["--@rules_go//go/config:gc_goopts=-l"],
+        parents = ["@rules_go//go/toolchain:" + platform_name],
+    )
+    for platform_name in RELEASE_PLATFORMS
+]
+
 [
     go_cross_binary(
         name = "tbhbdev-next_" + platform,
-        platform = "@rules_go//go/toolchain:" + platform,
+        platform = ":release_" + platform,
         tags = ["manual"],
         target = "//factory/cli/cmd/tbhbdev-next:tbhbdev-next-release",
     )
