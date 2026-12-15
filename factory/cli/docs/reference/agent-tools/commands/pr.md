@@ -22,8 +22,10 @@ Both default to `.github/PULL_REQUEST_DRAFT.md`.
 
 `pr check` and `pr create` report the draft line when a GitHub closing keyword such as `Fixes` precedes an issue reference. The factory closes issues after its closure checks.
 
-`pr edit DRAFT --pr N` updates pull request N and requires the draft path.
+`pr edit DRAFT --pr N [--issue OWNER/REPO#N]` updates pull request N and requires the draft path.
 It reads the LLM trailers from the pull request's commits on GitHub and refuses the edit if it cannot list those commits.
+`pr edit --issue OWNER/REPO#N` places one `Issue: OWNER/REPO#N` line in its own paragraph before the final trailer paragraph, replacing any existing unfenced `Issue:` trailer line in the draft or on the pull request, and refuses an invalid reference before reading the draft or calling GitHub.
+When `--issue` is omitted, `pr edit` preserves a valid unfenced `Issue:` line already on the pull request and ignores `TBHBDEV_ISSUE`.
 `pr ready N [N...]` marks each one ready for review, only when the pull request's GitHub author is the account the agent's own `gh` runs as.
 `pr retitle N TITLE` changes only the title of pull request N, leaving its body and labels as they were.
 It applies the title rules of `pr create` (a Conventional Commit header of at most 64 characters, and the secret scan).
