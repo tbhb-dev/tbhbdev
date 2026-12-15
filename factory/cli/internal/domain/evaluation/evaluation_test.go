@@ -117,6 +117,86 @@ func TestFreezeAndReset(t *testing.T) {
 	}
 }
 
+func TestExportRerun(t *testing.T) {
+	t.Parallel()
+
+	var state evaluation.State
+
+	_, err := state.Export()
+	assertErr(t, err, evaluation.ErrNotFrozen)
+
+	assigns := []evaluation.Assignment{makeAssign(assignOne), makeAssign(assignTwo)}
+	assertErr(t, state.Freeze("suite", "v1", sampleCal(2), assigns, time.Unix(1700000000, 0).UTC()), nil)
+
+	_, err = state.RecordRun(makeRun("r0", assignOne, evaluation.RunAborted))
+	assertErr(t, err, nil)
+
+	_, err = state.RecordRun(makeRun("r1", assignOne, evaluation.RunCompleted))
+	assertErr(t, err, nil)
+
+	_, err = state.Judge("r1")
+	assertErr(t, err, evaluation.ErrInvalid)
+
+	assertErr(t, state.RecordRepeat(makeRep(assignOne, "r1", "b1", 1, 0.9)), nil)
+	assertErr(t, state.RecordRepeat(makeRep(assignOne, "r1", "b1", 2, 0.7)), nil)
+
+	_, err = state.Judge("missing")
+	assertErr(t, err, evaluation.ErrUnknownRun)
+
+	verdict, err := state.Judge("r1")
+	assertErr(t, err, nil)
+
+	if verdict.AssignmentID != assignOne || !verdict.Passed || math.Abs(verdict.MeanScore-0.8) > 1e-9 {
+		t.Fatalf("verdict = %+v", verdict)
+	}
+
+	_, err = state.Judge("r1")
+	assertErr(t, err, evaluation.ErrInvalid)
+
+	raw, err := state.Export()
+	assertErr(t, err, nil)
+
+	verdicts, err := evaluation.Rerun(raw)
+	assertErr(t, err, nil)
+
+	if len(verdicts) != 1 || verdicts[0] != verdict {
+		t.Fatalf("rerun = %+v, want %+v", verdicts, verdict)
+	}
+
+	var restored evaluation.State
+
+	assertErr(t, json.Unmarshal(raw, &restored), nil)
+
+	pending, err := restored.Pending()
+	assertErr(t, err, nil)
+
+	if len(restored.Runs) != 2 || restored.Runs[0].Status != evaluation.RunAborted || len(pending) != 1 ||
+		pending[0].ID != assignTwo {
+		t.Fatalf("runs=%+v pending=%+v", restored.Runs, pending)
+	}
+
+	for _, tamper := range []func(*evaluation.State){
+		func(st *evaluation.State) { st.Verdicts[0].Passed = false },
+		func(st *evaluation.State) { st.JudgeRepeats[0].RawScore = 0.1 },
+		func(st *evaluation.State) { st.Frozen.Calibration.Threshold = 0.9 },
+		func(st *evaluation.State) { st.Runs[1].AssignmentID = "gone" },
+	} {
+		var bad evaluation.State
+
+		assertErr(t, json.Unmarshal(raw, &bad), nil)
+		tamper(&bad)
+
+		badRaw, marshalErr := json.Marshal(bad)
+		assertErr(t, marshalErr, nil)
+
+		_, err = evaluation.Rerun(badRaw)
+		assertErr(t, err, evaluation.ErrMismatch)
+	}
+
+	_, err = evaluation.Rerun([]byte("not-json"))
+	assertErr(t, err, evaluation.ErrInvalid)
+}
+
 func TestStateProperty(t *testing.T) {
 	t.Parallel()
 
