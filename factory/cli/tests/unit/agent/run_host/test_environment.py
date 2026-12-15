@@ -19,7 +19,7 @@ from tbhbdev.agent.model import (
 )
 from tbhbdev.agent.run_host import environment
 from tbhbdev.testing.builders.agent import LINUX, MACOS, paths, settings
-from tbhbdev.testing.builders.run_request import BUILD
+from tbhbdev.testing.builders.run_request import BUILD, CLAUDE
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -132,3 +132,20 @@ def test_stamp_variables_are_set_only_when_run_log_is_present(harness: Harness) 
     )
     assert stamp.LOG_ENV not in without_log.env
     assert stamp.DIR_ENV not in without_log.env
+
+
+def test_claude_settings_include_plans_directory_only_when_set() -> None:
+    value = request.parse(CLAUDE | {"unsandboxed": True})
+    base = paths("agent")
+    without = environment.build(settings(), LINUX, value, base, "/example/bin")
+    assert isinstance(without.detail, ClaudePolicy)
+    assert "plansDirectory" not in without.detail.settings
+    with_plans = environment.build(
+        settings(),
+        LINUX,
+        value,
+        dataclasses.replace(base, plans_dir="/example/plans"),
+        "/example/bin",
+    )
+    assert isinstance(with_plans.detail, ClaudePolicy)
+    assert with_plans.detail.settings["plansDirectory"] == "/example/plans"

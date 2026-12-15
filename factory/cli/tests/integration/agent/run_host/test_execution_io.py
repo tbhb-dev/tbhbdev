@@ -149,12 +149,15 @@ def test_preflight_prepares_and_stops_signing_without_launch(
         return True
 
     def command(
-        value: state.Run, ready: state.Prepared, policy: Policy, executable: str
+        value: state.Run,
+        ready: state.Prepared,
+        policy: Policy,
+        executable: str,
+        *,
+        plan: tuple[str, Path] | None = None,
     ) -> tuple[str, ...]:
-        assert value is run
-        assert ready is prepared
-        assert policy.env
-        assert Path(executable).is_absolute()
+        assert (value is run, ready is prepared, plan) == (True, True, None)
+        assert (bool(policy.env), Path(executable).is_absolute()) == (True, True)
         events.append("command")
         return (executable,)
 
@@ -584,23 +587,23 @@ def test_codex_preflight_without_github_reference(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
+    creds = tuple(dataclasses.replace(c, gh=None) for c in run.settings.credentials)
     run = dataclasses.replace(
-        run,
-        settings=dataclasses.replace(
-            run.settings,
-            credentials=tuple(
-                dataclasses.replace(c, gh=None) for c in run.settings.credentials
-            ),
-        ),
+        run, settings=dataclasses.replace(run.settings, credentials=creds)
     )
     prepared = preparation(run)
     original_command = host_harness.harness_command
     commands: list[tuple[str, ...]] = []
 
     def command(
-        value: state.Run, ready: state.Prepared, policy: Policy, executable: str
+        value: state.Run,
+        ready: state.Prepared,
+        policy: Policy,
+        executable: str,
+        *,
+        plan: tuple[str, Path] | None = None,
     ) -> tuple[str, ...]:
-        result = original_command(value, ready, policy, executable)
+        result = original_command(value, ready, policy, executable, plan=plan)
         overrides = "\n".join(
             value for index, value in enumerate(result) if result[index - 1] == "-c"
         )
@@ -852,12 +855,9 @@ def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
     run = make_run(tmp_path)
     prepared = preparation(run)
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
+    policy = host_preflight.resolve_harness(run, prepared.paths)[0]
     monkeypatch.setattr(
-        host_preflight,
-        "resolve_harness",
-        constant(
-            (host_preflight.resolve_harness(run, prepared.paths)[0], "/example/harness")
-        ),
+        host_preflight, "resolve_harness", constant((policy, "/example/harness"))
     )
     child = Child()
 

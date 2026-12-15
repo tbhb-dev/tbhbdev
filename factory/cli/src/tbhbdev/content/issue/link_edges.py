@@ -5,19 +5,19 @@ not an edge here and never gates work. A pull request prerequisite is
 satisfied only by a merge: closing the pull request unmerged does not count.
 """
 
-import hashlib
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev import userconfig
 from tbhbdev.content.issue import close_status, native_status
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
+from tbhbdev.content.issue_client import CalledProcessError, rejected
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Sequence
 
     from tbhbdev.content.issue_client import Client, IssueRef
 
@@ -58,9 +58,6 @@ def _id(api: Client, ref: IssueRef) -> int:
 _CLOSE = """mutation($input: CloseIssueInput!) {
   closeIssue(input: $input) { issue { state } }
 }"""
-_DUPLICATE_STATE = """query($id: ID!) {
-  node(id: $id) { ... on Issue { state duplicateOf { id } } }
-}"""
 _UNMARK = """mutation($input: UnmarkIssueAsDuplicateInput!) {
   unmarkIssueAsDuplicate(input: $input) {
     duplicate { ... on Issue { state } }
@@ -70,51 +67,96 @@ _REOPEN = """mutation($input: ReopenIssueInput!) {
   reopenIssue(input: $input) { issue { state } }
 }"""
 _REOPEN_STATUS = "Backlog"
+_RESTORE_STATUS_STEP = "restore_work_status"
+_UNMARK_STATE = (
+    "query($id: ID!) { node(id: $id) { ... on Issue { state "
+    "timelineItems(last: 1, itemTypes: [MARKED_AS_DUPLICATE_EVENT, "
+    "UNMARKED_AS_DUPLICATE_EVENT]) { nodes { __typename "
+    "... on UnmarkedAsDuplicateEvent { canonical { ... on Issue { id } } } } } } } }"
+)
 
 
-def duplicate_state(api: Client, duplicate_id: str) -> tuple[str | None, str | None]:
-    """Read an issue's state and duplicate target through GitHub GraphQL."""
-    reply = api.graphql(_DUPLICATE_STATE, {"id": duplicate_id})
-    data = reply.get("data")
+def _unmark_duplicate(api: Client, duplicate_id: str, canonical_id: str) -> str:
+    sent: Json = {"duplicateId": duplicate_id, "canonicalId": canonical_id}
+    reply = api.graphql(_UNMARK, {"input": sent})
+    data = cast("Json", reply["data"])
+    result = cast("Json", data["unmarkIssueAsDuplicate"])
+    return cast("str", cast("Json", result["duplicate"]).get("state") or "")
+
+
+def _reconcile_unmark(api: Client, dup_id: str, canon_id: str) -> str | None:
+    data = api.graphql(_UNMARK_STATE, {"id": dup_id}).get("data")
     node = data.get("node") if isinstance(data, dict) else None
-    issue = node if isinstance(node, dict) else {}
-    state, canonical = issue.get("state"), issue.get("duplicateOf")
-    canonical_id = canonical.get("id") if isinstance(canonical, dict) else None
-    return (
-        state if isinstance(state, str) else None,
-        canonical_id if isinstance(canonical_id, str) else None,
-    )
+    tl = node.get("timelineItems") if isinstance(node, dict) else None
+    nodes = tl.get("nodes") if isinstance(tl, dict) else None
+    ev = nodes[-1] if isinstance(nodes, list) and nodes else None
+    if not (isinstance(node, dict) and isinstance(ev, dict)):
+        return None
+    canon, state = ev.get("canonical"), cast("object", node.get("state"))
+    ok = ev.get("__typename") == "UnmarkedAsDuplicateEvent"
+    ok = ok and isinstance(canon, dict) and canon.get("id") == canon_id
+    return cast("str", state) if ok and state in {"OPEN", "CLOSED"} else None
 
 
-def _unmark_marker(duplicate_id: str, canonical_id: str) -> Path:
-    key = hashlib.sha256(f"{duplicate_id}:{canonical_id}".encode()).hexdigest()
-    return userconfig.issue_journal_path() / f"unmark-{key}.pending"
+def _unmark_or_reconcile(
+    api: Client, dup_id: str, canon_id: str, *, replay: bool
+) -> str:
+    try:
+        return _unmark_duplicate(api, dup_id, canon_id)
+    except (CalledProcessError, Refused) as exc:
+        ok = replay and (isinstance(exc, Refused) or rejected(exc))
+        if ok and (dup := _reconcile_unmark(api, dup_id, canon_id)) is not None:
+            return dup
+        raise
 
 
-def _unmark_duplicate(
-    api: Client, issue: IssueRef, duplicate_id: str, canonical_id: str
+type _State = tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]
+
+
+def _advance(
+    state: _State | None, step: str, issue_id: str, data: dict[str, str] | None = None
+) -> _State | None:
+    if state is None:
+        return None
+    return state[0], state[0].advance(state[1], step, issue_id, data=data)
+
+
+def _run_duplicate(
+    api: Client,
+    state: _State | None,
+    issue: IssueRef,
+    ids: tuple[str, str],
+    rm: tuple[bool, bool],
 ) -> None:
+    dup_id, canon_id = ids
+    rec = state[1] if state is not None else None
+    if not rm[0]:
+        plan = native_status.plan_status(api, issue, close_status.DONE)
+        if rec is None or "link_duplicate" in rec.pending_steps:
+            sent: Json = {"issueId": dup_id, "duplicateIssueId": canon_id}
+            api.graphql(_CLOSE, {"input": {**sent, "stateReason": "DUPLICATE"}})
+            state = _advance(state, "link_duplicate", issue.issue_id)
+        close_status.set_done(api, issue, plan, "tbhbdev")
+        _advance(state, close_status.STEP, issue.issue_id)
+        return
+    dup_state = rec.data.get("duplicate_state") if rec else None
+    if rec is None or "unlink_duplicate" in rec.pending_steps:
+        dup_state = _unmark_or_reconcile(api, dup_id, canon_id, replay=rm[1])
+        data = {"duplicate_state": dup_state}
+        state = _advance(state, "unlink_duplicate", issue.issue_id, data)
+        rec = state[1] if state is not None else None
+    if rec is None or "reopen_duplicate" in rec.pending_steps:
+        if dup_state == "CLOSED":
+            api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
+        state = _advance(state, "reopen_duplicate", issue.issue_id)
     plan = native_status.plan_status(api, issue, _REOPEN_STATUS)
-    state, current_canonical = duplicate_state(api, duplicate_id)
-    marker = _unmark_marker(duplicate_id, canonical_id)
-    pending = current_canonical is None and marker.is_file()
-    reopened = state == "CLOSED" and pending
-    if not reopened and (current_canonical is not None or state != "OPEN"):
-        if state == "CLOSED" and current_canonical == canonical_id:
-            marker.parent.mkdir(parents=True, exist_ok=True)
-            marker.parent.chmod(0o700)
-            marker.touch(mode=0o600)
-        sent: Json = {"duplicateId": duplicate_id, "canonicalId": canonical_id}
-        reply = api.graphql(_UNMARK, {"input": sent})
-        result = cast("Json", cast("Json", reply["data"])["unmarkIssueAsDuplicate"])
-        reopened = cast("Json", result["duplicate"]).get("state") == "CLOSED"
-    if reopened:
-        api.graphql(_REOPEN, {"input": {"issueId": duplicate_id}})
-    if reopened or pending or plan.current == close_status.DONE:
+    if (dup_state == "CLOSED" or plan.current == close_status.DONE) and api.rest(
+        "GET", issue.path
+    ).get("state") != "closed":
         native_status.apply_status(
-            api, issue, duplicate_id, plan, (_REOPEN_STATUS, "tbhbdev")
+            api, issue, dup_id, plan, (_REOPEN_STATUS, "tbhbdev")
         )
-    marker.unlink(missing_ok=True)
+    _advance(state, _RESTORE_STATUS_STEP, issue.issue_id)
 
 
 def write_duplicate(
@@ -126,33 +168,38 @@ def write_duplicate(
     dry_run: bool = False,
 ) -> Edge:
     """Check and set or remove a duplicate relationship through GitHub."""
-    duplicate, canonical = issue_link_checks.read_endpoints(api, (issue, target))
-    if duplicate["id"] == canonical["id"]:
-        message = f"{issue.issue_id} cannot be its own duplicate"
-        raise Refused(message)
-    if not remove and issue_link_checks.exposes_private_target(api, issue, target):
-        message = (
-            f"a public issue cannot name a private duplicate target: {target.issue_id}"
-        )
-        raise Refused(message)
-    if not dry_run:
-        duplicate_id = cast("str", duplicate["node_id"])
-        canonical_id = cast("str", canonical["node_id"])
-        if remove:
-            _unmark_duplicate(api, issue, duplicate_id, canonical_id)
-        else:
-            plan = native_status.plan_status(api, issue, close_status.DONE)
-            api.graphql(
-                _CLOSE,
-                {
-                    "input": {
-                        "issueId": duplicate_id,
-                        "stateReason": "DUPLICATE",
-                        "duplicateIssueId": canonical_id,
-                    }
-                },
-            )
-            close_status.set_done(api, issue, plan, "tbhbdev")
+    op = "unlink_duplicate" if remove else "link_duplicate"
+    tail = (
+        ("reopen_duplicate", _RESTORE_STATUS_STEP) if remove else (close_status.STEP,)
+    )
+    steps = ("resolve_endpoints", op, *tail)
+    resolved: dict[str, str] = {}
+
+    def validate(pending: Sequence[str]) -> None:
+        if steps[0] not in pending:
+            return
+        dup, canon = issue_link_checks.read_endpoints(api, (issue, target))
+        if dup["id"] == canon["id"]:
+            msg = f"{issue.issue_id} cannot be its own duplicate"
+            raise Refused(msg)
+        if not remove and issue_link_checks.exposes_private_target(api, issue, target):
+            pre = "a public issue cannot name a private duplicate target"
+            msg = f"{pre}: {target.issue_id}"
+            raise Refused(msg)
+        d_id, c_id = cast("str", dup["node_id"]), cast("str", canon["node_id"])
+        resolved.update(duplicate_id=d_id, canonical_id=c_id)
+
+    if dry_run:
+        validate(steps)
+        return Edge.between(Kind.DUPLICATE, issue, target)
+
+    iid, inp = issue.issue_id, {"endpoint": target.issue_id}
+    with issue_journal.write_request((issue, target), op, inp, steps, validate) as req:
+        if req is None or req[1].pending_steps:
+            cur = _advance(req, steps[0], iid, resolved) if resolved else req
+            data = cur[1].data if cur is not None else resolved
+            ids = (str(data["duplicate_id"]), str(data["canonical_id"]))
+            _run_duplicate(api, cur, issue, ids, (remove, not resolved))
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

@@ -28,6 +28,13 @@ DOWN = (4, "unexpected response", "lost reply")
 MISSING = (1, None, "gh: Not Found (HTTP 404)")
 UNBLOCK = ["unblock", "example/demo#7", "--by", "example/demo#9"]
 UNLINK = ["unlink-sub", "example/demo#7", "example/demo#9"]
+DUP_UNLINK = ["link", "example/demo#7", "--remove", "--duplicate-of", "example/demo#9"]
+UNPROC: dict[str, object] = {"data": None, "errors": [{"type": "UNPROCESSABLE"}]}
+INTERN: dict[str, object] = {"data": None, "errors": [{"type": "INTERNAL"}]}
+PART: dict[str, object] = {"data": {"ok": 1}, "errors": [{"type": "UNPROCESSABLE"}]}
+GQL = "POST graphql"
+D7 = (f"GET {ISSUE}", {"id": 107, "node_id": "DUP"})
+C9 = (f"GET {TARGET}", {"id": 109, "node_id": "CANON"})
 type Reply = tuple[str, object]
 
 
@@ -156,11 +163,111 @@ def test_multi_blocker_failure_reports_the_batch_request_id(
 
 
 @pytest.mark.parametrize("flags", [[], ["--remove"]])
-def test_duplicate_relationship_still_refuses_a_request_id(
-    flags: list[str],
+def test_duplicate_relationship_reports_request_id_on_failure(
+    flags: list[str], github: Callable[..., None], capsys: pytest.CaptureFixture[str]
+) -> None:
+    github((f"GET {ISSUE}", DOWN))
+    assert run([*DUP_UNLINK[:2], *DUP_UNLINK[3:], *flags]) == 1
+    assert capsys.readouterr().err.endswith("request ID retry\n")
+
+
+_CASES = [(1, UNPROC, 1), (0, UNPROC, 1), (1, INTERN, 0), (0, PART, 0), (1, None, 0)]
+
+
+_PLAN_REPLIES: list[Reply] = [
+    (
+        GQL,
+        {
+            "data": {
+                "organization": {
+                    "planningStatuses": {"nodes": [{"id": "PS_B", "name": "Backlog"}]}
+                }
+            }
+        },
+    ),
+    (
+        GQL,
+        {
+            "data": {
+                "repository": {"issue": {"status": {"id": "PS", "name": "In review"}}}
+            }
+        },
+    ),
+]
+_RESTORE_REPLIES: list[Reply] = [
+    *_PLAN_REPLIES,
+    (f"GET {ISSUE}", {"id": 107, "node_id": "DUP", "state": "open"}),
+    (GQL, {}),
+    (
+        GQL,
+        {
+            "data": {
+                "repository": {"issue": {"status": {"id": "PS", "name": "Backlog"}}}
+            }
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize(("status", "payload", "release"), _CASES)
+def test_rejected_duplicate_unlink_releases_the_issue(
+    status: int,
+    payload: object,
+    release: int,
+    github: Callable[..., None],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert (
-        run(["link", "example/demo#7", "--duplicate-of", "example/demo#9", *flags]) == 1
+    reply: object = (status, payload, "gh: error") if status else payload
+    github(D7, C9, (GQL, reply))
+    assert run(DUP_UNLINK) == 1
+    assert capsys.readouterr().err.endswith("request ID retry\n")
+    assert (IssueJournal().receipt("retry") is None) is bool(release)
+    if release:
+        ok = {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}}
+        c8 = ("GET /repos/example/demo/issues/8", {"id": 108, "node_id": "C8"})
+        github(D7, c8, (GQL, ok), *_PLAN_REPLIES)
+    assert run([*DUP_UNLINK[:-1], "example/demo#8"], "corrected") == int(not release)
+
+
+@pytest.mark.parametrize("state", ["CLOSED", "OPEN"])
+def test_duplicate_unlink_retry_reconciles_applied_unmark(
+    state: str, github: Callable[..., None], capsys: pytest.CaptureFixture[str]
+) -> None:
+    def node(nodes: object = ()) -> Reply:
+        val = {"state": state, "timelineItems": {"nodes": nodes}}
+        return GQL, {"data": {"node": val}}
+
+    steps = (
+        "resolve_endpoints",
+        "unlink_duplicate",
+        "reopen_duplicate",
+        "restore_work_status",
     )
-    assert "duplicate links do not yet support --request-id" in capsys.readouterr().err
+    github(D7, C9, (GQL, DOWN))
+    assert run(DUP_UNLINK) == 4
+    assert capsys.readouterr().err.endswith("request ID retry\n")
+    pending = IssueJournal().receipt("retry")
+    assert pending is not None
+    assert (pending.completed_steps, pending.pending_steps) == (steps[:1], steps[1:])
+    refused = (1, UNPROC, "gh: unprocessable")
+    if state == "CLOSED":
+        marked = [{"__typename": "MarkedAsDuplicateEvent"}]
+        for unmark, checked in [(refused, node(marked)), (UNPROC, node())]:
+            github((GQL, unmark), checked)
+            assert run(DUP_UNLINK) == 1
+            assert IssueJournal().receipt("retry") == pending
+        github((GQL, DOWN))
+        assert run(DUP_UNLINK) == 4
+        assert IssueJournal().receipt("retry") == pending
+    ev = [{"__typename": "UnmarkedAsDuplicateEvent", "canonical": {"id": "CANON"}}]
+    reopen: list[Reply] = [
+        (GQL, {"data": {"reopenIssue": {"issue": {"state": "OPEN"}}}})
+    ]
+    tail = [*reopen, *_RESTORE_REPLIES] if state == "CLOSED" else _PLAN_REPLIES
+    github((GQL, refused), node(nodes=ev), *tail)
+    assert run(DUP_UNLINK) == 0
+    got = json.loads(capsys.readouterr().out)["receipt"]
+    assert (got["status"], got["completed_steps"]) == ("completed", list(steps))
+    assert got["opaque_marker"] == pending.opaque_marker
+    assert run(DUP_UNLINK) == 0
+    assert json.loads(capsys.readouterr().out)["receipt"] == got

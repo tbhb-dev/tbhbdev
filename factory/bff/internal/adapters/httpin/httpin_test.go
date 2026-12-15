@@ -25,12 +25,15 @@ func TestVersion(t *testing.T) {
 		ios            bool
 		path           string
 		upstreamStatus int
+		body           string
 		wantStatus     int
 	}{
-		{"web both versions", false, "/api/v1/version", http.StatusOK, http.StatusOK},
-		{"web upstream unavailable", false, "/api/v1/version", http.StatusServiceUnavailable, http.StatusBadGateway},
-		{"ios both versions", true, "/bff/ios/v1/version", http.StatusOK, http.StatusOK},
-		{"ios upstream unavailable", true, "/bff/ios/v1/version", http.StatusServiceUnavailable, http.StatusBadGateway},
+		{"web both versions", false, "/api/v1/version", http.StatusOK, `{"version":"api-build"}`, http.StatusOK},
+		{"web upstream unavailable", false, "/api/v1/version", http.StatusServiceUnavailable, `{"version":"api-build"}`, http.StatusBadGateway},
+		{"web empty upstream version", false, "/api/v1/version", http.StatusOK, `{"version":""}`, http.StatusBadGateway},
+		{"ios both versions", true, "/bff/ios/v1/version", http.StatusOK, `{"version":"api-build"}`, http.StatusOK},
+		{"ios upstream unavailable", true, "/bff/ios/v1/version", http.StatusServiceUnavailable, `{"version":"api-build"}`, http.StatusBadGateway},
+		{"ios empty upstream version", true, "/bff/ios/v1/version", http.StatusOK, `{"version":""}`, http.StatusBadGateway},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +42,7 @@ func TestVersion(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tc.upstreamStatus)
-				fmt.Fprint(w, `{"version":"api-build"}`)
+				fmt.Fprint(w, tc.body)
 			}))
 			defer upstream.Close()
 
@@ -66,6 +69,13 @@ func TestVersion(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	ios := appleHandler(t.Context(), testConfig(t, "http://127.0.0.1:0"), "/bff/ios/v1/version")
+	for _, path := range []string{"/api/v1/version", "/bff/macos/v1/version", "/api/v1/me", "/auth/login/github"} {
+		if rec := do(ios, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+		}
 	}
 }
 
@@ -206,6 +216,9 @@ func TestProbes(t *testing.T) {
 		build func(context.Context, Config) http.Handler
 	}{
 		{"web", handler},
+		{"ios", func(ctx context.Context, cfg Config) http.Handler {
+			return appleHandler(ctx, cfg, "/bff/ios/v1/version")
+		}},
 		{"macos", func(ctx context.Context, cfg Config) http.Handler {
 			return appleHandler(ctx, cfg, "/bff/macos/v1/version")
 		}},

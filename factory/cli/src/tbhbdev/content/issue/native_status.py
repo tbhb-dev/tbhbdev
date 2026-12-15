@@ -73,16 +73,18 @@ def set_status(api: Client, issue_node_id: str, status_id: str) -> None:
     api.graphql(_SET_STATUS_MUTATION, {"issue": issue_node_id, "status": status_id})
 
 
-def read_project_status(api: Client, issue_node_id: str) -> str | None:
-    """Return the Status the Work project holds for the issue, or None."""
+def read_project_status(api: Client, issue_node_id: str) -> tuple[bool, str | None]:
+    """Return whether the issue is in Work and its Work project Status."""
     resp = api.graphql(_PROJECT_STATUS_QUERY, {"issue": issue_node_id})
     items = _nodes(resp, "node", "projectItems", "nodes")
-    for item in cast("list[Json]", items) if isinstance(items, list) else []:
+    if not isinstance(items, list):
+        return True, None
+    for item in cast("list[Json]", items):
         project, value = item.get("project"), item.get("fieldValueByName")
         if isinstance(project, dict) and project.get("title") == _WORK_PROJECT:
             name = value.get("name") if isinstance(value, dict) else None
-            return name if isinstance(name, str) else None
-    return None
+            return True, name if isinstance(name, str) else None
+    return False, None
 
 
 def apply_status(

@@ -255,34 +255,38 @@ def test_run_is_recorded_before_starting_harness(
     git(worktree := Path(prepared.paths.worktree), "init")
     launch_file = worktree / ".git" / "tbhbdev-state" / "launch.json"
     run.files.write("prompt", "review")
-    binary = tmp_path / "bin" / "codex"
-    binary.parent.mkdir()
+    (binary := tmp_path / "bin" / "codex").parent.mkdir()
     binary.write_text("#!/bin/sh\necho 'codex-cli 0.171.0'\n")
     binary.chmod(0o755)
     value, _ = host_preflight.resolve_harness(run, prepared.paths)
-    monkeypatch.setattr(
-        host_preflight, "resolve_harness", constant((value, str(binary)))
-    )
+    set_attr = monkeypatch.setattr
+    set_attr(host_preflight, "resolve_harness", constant((value, str(binary))))
+
+    def forbid(*_a: object, **_kw: object) -> None:
+        raise AssertionError
+
+    if preflight_only:
+        set_attr(run_stop_hook, "run_context", forbid)
+        set_attr(host_harness, "launch_version", forbid)
 
     def launch(
         _spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
-        record = json.loads(launch_file.read_text())
-        assert record["run"] == sha256_64(run.files.name)
-        assert record["harness_version"] == "0.171.0"
-        assert start_ok(record["started_at"])
-        assert "session" not in record
-        child = Child()
-        started(child)
+        rec = json.loads(launch_file.read_text())
+        assert (rec["run"], rec["harness_version"]) == (
+            sha256_64(run.files.name),
+            "0.171.0",
+        )
+        assert (bool(start_ok(rec["started_at"])), "session" in rec) == (True, False)
+        started(child := Child())
         return child
 
-    monkeypatch.setattr(process_group, "launch_owned", launch)
-    monkeypatch.setattr(process_group, "record", constant(None))
-    monkeypatch.setattr(process_group, "stop_started", constant(None))
+    set_attr(process_group, "launch_owned", launch)
+    set_attr(process_group, "record", constant(None))
+    set_attr(process_group, "stop_started", constant(None))
+    run_h = host_harness.run_harness
     with ExitStack() as stack:
-        result = host_harness.run_harness(
-            run, prepared, stack, preflight_only=preflight_only
-        )
+        result = run_h(run, prepared, stack, preflight_only=preflight_only)
     assert result == (0 if preflight_only else 7)
     assert launch_file.exists() is not preflight_only
 
@@ -577,8 +581,7 @@ def test_codex_argv_is_logged_without_environment_values(
     def launch(
         _spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
-        child = Child()
-        started(child)
+        started(child := Child())
         return child
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
@@ -651,8 +654,7 @@ def test_driver_schema_file_reaches_harness(
         spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
         commands.append(spec.command)
-        child = Child()
-        started(child)
+        started(child := Child())
         return child
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
@@ -832,15 +834,11 @@ def check_launch_contract(
             "permissions": [],
             "timeout": 60,
         }
-        assert spec.command[spec.command.index("--project") + 1] == str(
-            run.tmpdir / "agy-project.json"
-        )
+        proj = str(run.tmpdir / "agy-project.json")
+        assert spec.command[spec.command.index("--project") + 1] == proj
     if run.request.harness is Harness.CODEX:
-        assert spec.command[-3:] == (
-            "--output-last-message",
-            str(run.tmpdir / "out.final"),
-            "-",
-        )
+        final = str(run.tmpdir / "out.final")
+        assert spec.command[-3:] == ("--output-last-message", final, "-")
     else:
         assert "--output-last-message" not in spec.command
 

@@ -56,18 +56,10 @@ def write_relationship(args: argparse.Namespace) -> int:
     edges = relationship_edges(args)
     request_id = None if args.dry_run else args.request_id or uuid4().hex
     for index, (verb, first, second) in enumerate(edges):
-        if verb == "duplicate" and args.request_id:
-            print(
-                "duplicate links do not yet support --request-id; "
-                "see tbhb-dev/tbhbdev#3154",
-                file=sys.stderr,
-            )
-            return 1
         key = request_id and (
             request_id if len(edges) == 1 else f"{request_id}:{index}"
         )
-        keys = (None, None) if verb == "duplicate" else (key, request_id)
-        if status := write_edge(args, verb, (first, second), keys):
+        if status := write_edge(args, verb, (first, second), (key, request_id)):
             return status
     return 0
 

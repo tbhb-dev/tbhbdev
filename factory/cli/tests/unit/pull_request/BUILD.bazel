@@ -579,6 +579,7 @@ cli_py_test(
     name = "test_close_number",
     srcs = ["test_close_number.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/tests:conftest",

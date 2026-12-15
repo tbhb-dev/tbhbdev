@@ -72,6 +72,8 @@ cli_py_library(
     deps = [
         ":arm",
         ":outcome",
+        "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:locks",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/support/github:graphql",
     ],

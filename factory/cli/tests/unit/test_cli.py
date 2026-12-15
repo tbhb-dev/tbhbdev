@@ -470,7 +470,9 @@ def test_github_title_update_scans_after_clean_vale_result(
         audit.assert_not_called()
     else:
         assert captured.err == ""
-        assert json.loads(captured.out) == {"dry_run": False, "issue": updated}
+        result = json.loads(captured.out)
+        assert result.pop("receipt")["status"] == "completed"
+        assert result == {"dry_run": False, "issue": updated}
         assert client.rest.call_args_list == [
             *reads,
             mocker.call("PATCH", "/repos/example/demo/issues/2", {"title": title}),

@@ -2,12 +2,23 @@
 
 # gazelle:include_pytest_conftest false
 
+import json
+
 from tbhbdev.agent.run_host import usage_slices
 from tbhbdev.agent.run_host.usage_slices import Window
 
 DAY = 86_400.0
 FIRST = Window(start=0.0, end=DAY, allowance=1000)
 SECOND = Window(start=DAY, end=2 * DAY, allowance=1500)
+UNMEASURED = usage_slices.Slice(
+    run_id="run-6",
+    account="acct",
+    units=None,
+    allowance=None,
+    reset_start=None,
+    reset_end=None,
+    basis="unmeasured",
+)
 
 
 def test_a_run_inside_one_window_is_one_measured_slice() -> None:
@@ -70,12 +81,66 @@ def test_windows_that_do_not_cover_the_run_leave_it_unmeasured() -> None:
         "run-6", "acct", (DAY - 10.0, DAY + 10.0), charged=5, windows=(FIRST,)
     )
 
-    assert only == usage_slices.Slice(
-        run_id="run-6",
-        account="acct",
-        units=None,
-        allowance=None,
-        reset_start=None,
-        reset_end=None,
-        basis="unmeasured",
+    assert only == UNMEASURED
+
+
+def test_overlapping_gap_and_empty_windows_leave_run_unmeasured() -> None:
+    overlap = (FIRST, Window(start=DAY / 2, end=2 * DAY, allowance=1500))
+    gap = (
+        Window(start=0.0, end=50.0, allowance=1000),
+        Window(start=60.0, end=120.0, allowance=1500),
     )
+    empty = (
+        Window(start=100.0, end=100.0, allowance=1000),
+        Window(start=200.0, end=100.0, allowance=1000),
+    )
+
+    assert usage_slices.collect(
+        "run-6", "acct", (10.0, DAY + 10.0), charged=5, windows=overlap
+    ) == (UNMEASURED,)
+    assert usage_slices.collect(
+        "run-6", "acct", (10.0, 100.0), charged=5, windows=gap
+    ) == (UNMEASURED,)
+    assert usage_slices.collect(
+        "run-6", "acct", (10.0, 100.0), charged=5, windows=empty
+    ) == (UNMEASURED,)
+
+
+def _codex(r: object = 36000, m: object = 300, k: str = "primary", **kw: object) -> str:
+    rate = {k: {"window_minutes": m, "resets_at": r}, **kw}
+    return json.dumps(
+        {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": rate}}
+    )
+
+
+W5 = Window(18000.0, 36000.0, None)
+W7 = Window(700000.0 - 7 * DAY, 700000.0, None)
+
+
+def test_codex_windows_extracts_single_and_crossing_resets() -> None:
+    single = _codex(limit_name=None)
+    assert usage_slices.codex_windows([single]) == (W5,)
+    lines = [_codex(18000, limit_name=None), _codex(18000, limit_name="Codex"), single]
+    windows = usage_slices.codex_windows(lines)
+    assert windows == (Window(0.0, 18000.0, None), W5)
+    slices = usage_slices.collect(
+        "r", "a", (17700.0, 18100.0), charged=101, windows=windows
+    )
+    assert [(s.units, s.basis) for s in slices] == [(76, "modeled"), (25, "modeled")]
+    both = _codex(secondary={"window_minutes": 10080, "resets_at": 700000})
+    assert usage_slices.codex_windows([both]) == (W5,)
+    w7 = _codex(700000, 10080, "secondary", limit_name="Codex")
+    assert usage_slices.codex_windows([w7]) == (W7,)
+    bad = [_codex(m=0), _codex(r=True), _codex(r=-5), _codex(limit_name="Other")]
+    ignored = [
+        "no",
+        '{"rate_limits": x',
+        '["rate_limits"]',
+        '{"type": "other", "rate_limits": 1}',
+        '{"type": "event_msg", "payload": "rate_limits"}',
+        '{"type": "event_msg", "payload": {"type": "other", "rate_limits": 1}}',
+        '{"type": "event_msg", "payload": {"type": "token_count", "rate_limits": 1}}',
+        _codex(1, m=True, k="secondary", primary="bad"),
+        *bad,
+    ]
+    assert usage_slices.codex_windows(ignored) == ()

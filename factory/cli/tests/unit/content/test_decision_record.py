@@ -640,9 +640,12 @@ def test_an_ended_ruling_from_another_request_is_still_refused(
 
 
 class _StatusDecisionClient(DecisionClient):
-    def __init__(self, stale: tuple[bool, bool] = (False, False)) -> None:
+    def __init__(
+        self, stale: tuple[bool, bool] = (False, False), *, in_work: bool = True
+    ) -> None:
         super().__init__({DECIDED.path: record(), LATER.path: record()})
         self.stale_native, self.stale_project = stale
+        self.in_work = in_work
         self.project_status = "In review"
         self.read_backs: list[str] = []
 
@@ -650,6 +653,12 @@ class _StatusDecisionClient(DecisionClient):
     def graphql(self, query: str, variables: Json) -> Json:
         if "projectItems(" in query:
             self.read_backs.append("project")
+            if not self.in_work:
+                other = {
+                    "project": {"title": "Other"},
+                    "fieldValueByName": {"name": "Todo"},
+                }
+                return {"data": {"node": {"projectItems": {"nodes": [other]}}}}
             if self.stale_project and len(self.read_backs) > 3:
                 self.project_status = "Done"
             return cast("Json", status_reply(query, self.project_status))
@@ -679,6 +688,19 @@ def test_closing_decision_writes_done_and_reads_back_both_statuses(verb: str) ->
     fin = ("finish_successor",) if verb == "supersede" else ()
     tail = ("close_ruling", close_status.STEP, *fin, "finish_ruling")
     assert (stored.pending_steps, stored.completed_steps[-len(tail) :]) == ((), tail)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize("verb", ["supersede", "withdraw", "expire"])
+def test_closing_decision_outside_work_clears_pending_markers(verb: str) -> None:
+    github = _StatusDecisionClient(in_work=False)
+    cw.change_decision(change(verb), client=github)
+    assert github.issues[DECIDED.path]["state"] == "closed"
+    assert github.status == "Done"
+    stored = IssueJournal().receipt("req-1")
+    assert stored is not None
+    assert stored.pending_steps == ()
+    assert "pending_steps" not in values(github, DECIDED) | values(github, LATER)
 
 
 @pytest.mark.usefixtures("private_issue_scans")

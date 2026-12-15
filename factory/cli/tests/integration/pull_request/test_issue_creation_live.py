@@ -22,7 +22,7 @@ lazy from pytest_mock import MockerFixture
 
 from tbhbdev.agent import credentials
 from tbhbdev.content import issues, org_fields
-from tbhbdev.content.issue import link_edges, native_status
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, visibility
 from tbhbdev.issue_check import issue_type_name
 from tbhbdev.pull_request import issue_creation
@@ -171,7 +171,6 @@ def _check_issue_placement(
 ) -> None:
     response = api.graphql(ISSUE_PLACEMENT, {"issue": node_id})
     node = cast("Json", cast("Json", response["data"])["node"])
-    assert link_edges.duplicate_state(api, cast("str", node_id)) == ("OPEN", None)
     assert node["repository"] == {
         "nameWithOwner": PRIVATE_REPO,
         "visibility": "PRIVATE",

@@ -11,7 +11,7 @@ from tbhbdev.agent.decisions import request
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import command_line, environment
 from tbhbdev.testing.builders.agent import LINUX, paths, settings
-from tbhbdev.testing.builders.run_request import BUILD
+from tbhbdev.testing.builders.run_request import BUILD, CLAUDE
 
 
 @pytest.mark.parametrize("harness", Harness)
@@ -193,3 +193,21 @@ def test_command_refuses_unmatched_policy(
             final_message="/example/final",
             stop_hooks={},
         )
+
+
+def test_claude_plan_mode_passes_plan_permission_and_plans_directory() -> None:
+    value = request.parse(CLAUDE | {"unsandboxed": True})
+    files = dataclasses.replace(paths("agent"), plans_dir="/example/plans")
+    policy = environment.build(settings(), LINUX, value, files, "/example/bin")
+    command = command_line.harness(
+        value,
+        policy,
+        worktree=files.worktree,
+        executable="/example/tool",
+        final_message="/example/final",
+        stop_hooks={"Stop": []},
+        permission_mode="plan",
+    )
+    assert command[command.index("--permission-mode") + 1] == "plan"
+    config = json.loads(command[command.index("--settings") + 1])
+    assert config["plansDirectory"] == "/example/plans"

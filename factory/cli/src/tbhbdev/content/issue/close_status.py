@@ -26,7 +26,8 @@ def set_done(api: Client, ref: IssueRef, plan: StatusWrite, caller: str) -> None
         native_status.apply_status(api, ref, node_id, plan, (DONE, caller))
     except RuntimeError as exc:
         raise _failure(exc) from exc
-    if native_status.read_project_status(api, node_id) != DONE:
+    in_work, project_status = native_status.read_project_status(api, node_id)
+    if in_work and project_status != DONE:
         msg = "GitHub issue read-back failed for Work project Status"
         raise _failure(msg)
 
