@@ -31,23 +31,19 @@ def test_close_issue_accepts_hash_number_with_repo(mocker: MockerFixture) -> Non
     def fake_view(
         kind: str, number: int, repo: str | None = None, *, resume: bool = False
     ) -> dict[str, str]:
-        assert resume is True
+        assert resume
         seen.append((kind, number, repo))
         return {"state": "OPEN", "url": "https://github.com/octo/demo/issues/3"}
 
-    def fake_run(words: list[str], *, dry_run: bool = False) -> int:
-        seen.append((words[:5], dry_run))
-        return 0
-
-    patch = mocker.patch.object
-    patch(close, "closer", autospec=True, return_value="Generated-by: agent")
-    patch(close, "view", autospec=True, side_effect=fake_view)
-    patch(close, "close_comment", autospec=True, return_value="Closed.\n")
-    patch(close, "run_close", autospec=True, side_effect=fake_run)
-    patch(close, "set_done", autospec=True)
+    p = mocker.patch.object
+    p(close, "closer", autospec=True, return_value="Generated-by: agent")
+    p(close, "view", autospec=True, side_effect=fake_view)
+    p(close, "close_comment", autospec=True, return_value="Closed.\n")
+    run_c = p(close, "run_close", autospec=True, return_value=0)
+    p(close, "set_done", autospec=True)
     argv = ["issue", "close", "#3", "--repo", "octo/demo", "--reason", "completed"]
     assert close.main(argv, env={}) == 0
-    assert seen == [
-        ("issue", 3, "octo/demo"),
-        (["issue", "close", "3", "--repo", "github.com/octo/demo"], False),
-    ]
+    assert seen == [("issue", 3, "octo/demo")]
+    exp = ["issue", "close", "3", "--repo", "github.com/octo/demo"]
+    got = (run_c.call_args.args[0][:5], run_c.call_args.kwargs)
+    assert got == (exp, {"dry_run": False})

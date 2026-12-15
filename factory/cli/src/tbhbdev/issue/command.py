@@ -180,10 +180,7 @@ def _run_read(args: argparse.Namespace) -> str:
 
 
 def _validate_patch(
-    api: GitHubClient,
-    ref: client.IssueRef,
-    args: argparse.Namespace,
-    current: JSON,
+    api: GitHubClient, ref: client.IssueRef, args: argparse.Namespace, current: JSON
 ) -> dict[str, str]:
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
@@ -208,7 +205,7 @@ def _apply_patch_steps(
     if not receipt.pending_steps:
         return api.rest("GET", ref.path), receipt
     if step in receipt.pending_steps:
-        if any(current.get(key) != value for key, value in desired.items()):
+        if any(current.get(k) != v for k, v in desired.items()):
             current = api.rest("PATCH", ref.path, dict(desired))
             client.audit(ref, verb, "pass")
         receipt = ledger.advance(receipt, step, ref.issue_id)
@@ -223,15 +220,14 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
     is_reopen = verb == "reopen"
     step = "reopen_issue" if is_reopen else "update_issue"
     closing = not is_reopen and args.state == "closed"
-    steps: tuple[str, ...] = (step, close_status.STEP) if closing else (step,)
+    steps = (step, close_status.STEP) if closing else (step,)
     inputs: JSON = {"if_version": args.if_version}
     if not is_reopen:
         issue_title.refuse_vale(getattr(args, "title", None))
         inputs.update({"title": args.title, "state": args.state})
-    api = GitHubClient()
+    api, ledger = GitHubClient(), journal.IssueJournal()
     current: JSON = {}
     payload: dict[str, str] = {}
-    ledger = journal.IssueJournal()
 
     def validate(_pending: object) -> None:
         current.update(api.rest("GET", ref.path))
@@ -245,11 +241,10 @@ def _journaled_patch(ref: client.IssueRef, args: argparse.Namespace) -> JSON:
         journal.write_request((ref,), step, inputs, steps, validate) as state,
     ):
         typed = cast("tuple[journal.IssueJournal, journal.IssueReceipt]", state)
-        desired = payload or _fields(args, None)
-        current, receipt = _apply_patch_steps(
-            api, ref, step, typed, (verb, current, desired)
+        cur, receipt = _apply_patch_steps(
+            api, ref, step, typed, (verb, current, payload or _fields(args, None))
         )
-    return {"dry_run": False, "issue": current, "receipt": asdict(receipt)}
+    return {"dry_run": False, "issue": cur, "receipt": asdict(receipt)}
 
 
 def _with_receipt(result: JSON | None, request_id: str | None) -> JSON | None:

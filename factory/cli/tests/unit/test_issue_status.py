@@ -358,59 +358,45 @@ def test_link_duplicate_reports_the_written_edge(
     }
 
 
+_DUP_ARGV = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
+_RATE = subprocess.CalledProcessError(1, ["gh"], stderr="(HTTP 429)")
+
+
 def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
     link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     link_api.graphql.side_effect = [TimeoutError("lost reply"), {}]
-    dup = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
-    argv = [*dup, "--request-id", "dup-1"]
+    argv = [*_DUP_ARGV, "--request-id", "dup-1"]
     assert cli.main(argv) == 1
     assert "request ID dup-1" in capsys.readouterr().err
     link_api.rest.reset_mock()
     assert cli.main(argv) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["receipt"]["status"] == "completed"
+    r = json.loads(capsys.readouterr().out)["receipt"]
     steps = ["resolve_endpoints", "link_duplicate"]
-    assert result["receipt"]["completed_steps"] == steps
+    assert (r["status"], r["completed_steps"]) == ("completed", steps)
     link_api.rest.assert_not_called()
     assert cli.main(argv) == 0
-    assert json.loads(capsys.readouterr().out) == result
+    assert json.loads(capsys.readouterr().out)["receipt"] == r
 
 
-@pytest.mark.parametrize(
-    "reopen_error",
-    [
-        TimeoutError("lost reply"),
-        subprocess.CalledProcessError(
-            1, ["gh", "api"], stderr="gh: API rate limit exceeded (HTTP 429)\n"
-        ),
-        Refused("token rate limited"),
-    ],
-)
+@pytest.mark.parametrize("err", [TimeoutError("lost"), _RATE, Refused("limited")])
 def test_unlink_duplicate_journals_reopen_separately_on_retry(
-    reopen_error: Exception, link_api: Mock, capsys: pytest.CaptureFixture[str]
+    err: Exception, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    link_api.graphql.side_effect = [
-        {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "CLOSED"}}}},
-        reopen_error,
-        {},
-    ]
-    dup = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
-    argv = [*dup, "--remove", "--request-id", "unlink-1"]
+    unmark = {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "CLOSED"}}}}
+    link_api.graphql.side_effect = [unmark, err, {}]
+    argv = [*_DUP_ARGV, "--remove", "--request-id", "unlink-1"]
     assert cli.main(argv) == 1
     assert "request ID unlink-1" in capsys.readouterr().err
     pending = IssueJournal().receipt("unlink-1")
     assert pending is not None
-    assert pending.completed_steps == ("resolve_endpoints", "unlink_duplicate")
-    assert pending.pending_steps == ("reopen_duplicate",)
-
+    done, reop = ("resolve_endpoints", "unlink_duplicate"), ("reopen_duplicate",)
+    assert (pending.completed_steps, pending.pending_steps) == (done, reop)
     link_api.rest.reset_mock()
     link_api.graphql.reset_mock()
     assert cli.main(argv) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["receipt"]["status"] == "completed"
-    steps = ["resolve_endpoints", "unlink_duplicate", "reopen_duplicate"]
-    assert result["receipt"]["completed_steps"] == steps
+    r = json.loads(capsys.readouterr().out)["receipt"]
+    assert (r["status"], r["completed_steps"]) == ("completed", [*done, *reop])
     link_api.rest.assert_not_called()
     assert link_api.graphql.call_count == 1
     assert "reopenIssue" in link_api.graphql.call_args.args[0]

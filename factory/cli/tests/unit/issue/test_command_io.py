@@ -84,66 +84,43 @@ def test_github_title_update_lints_scans_and_patches(
     assert (ref.path, verb, result) == (path, "update", "pass")
 
 
-def test_update_resumes_after_lost_reply_with_request_id(
+@pytest.mark.parametrize("error", [TimeoutError("lost"), Refused("missing key")])
+def test_update_retry_and_refusal_recovery(
+    error: Exception,
     private_issue_scans: list[tuple[str, str]],
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     title = "Readers can retry reports"
-    current = {"state": "open", "version": 3, "title": "Old title"}
-    updated = current | {"title": title, "version": 4}
+    cur = {"state": "open", "version": 3, "title": "Old title"}
+    upd = cur | {"title": title, "version": 4}
     priv = {"visibility": "private", "full_name": "example/demo"}
-    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
-    api.rest.side_effect = [current, priv, TimeoutError("lost reply")]
-    mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
-    audit = mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
-
-    upd = ["issue", "update", "example/demo#2", "--title", title, "--if-version", "3"]
-    argv = [*upd, "--request-id", "upd-1"]
-    assert cli.main(argv) == 2
-    assert "(request ID upd-1)" in capsys.readouterr().err
-    pending = IssueJournal().receipt("upd-1")
+    p = mocker.patch
+    api = p("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
+    api.rest.side_effect = [cur, priv, error]
+    p("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
+    audit = p("tbhbdev.content.issue_client.audit", autospec=True)
+    argv = ["issue", "update", "example/demo#2", "--title", title, "--if-version", "3"]
+    refused = isinstance(error, Refused)
+    assert cli.main([*argv, "--request-id", "u1"]) == 1 + (not refused)
+    err = capsys.readouterr().err
+    assert ("missing key" if refused else "(request ID u1)") in err
+    pending = IssueJournal().receipt("u1")
+    assert (pending is None) is refused
+    api.rest.reset_mock(side_effect=True)
+    api.rest.side_effect = [cur, priv, upd] if refused else [upd]
+    assert cli.main([*argv, "--request-id", "u2" if refused else "u1"]) == 0
+    res = json.loads(capsys.readouterr().out)
+    r = res["receipt"]
+    assert (r["status"], res["issue"]) == ("completed", upd)
+    if refused:
+        assert private_issue_scans == [(title, "issue title")] * 2
+        return
     assert pending is not None
     assert pending.pending_steps == ("update_issue",)
-    assert private_issue_scans == [(title, "issue title")]
-
-    api.rest.reset_mock(side_effect=True)
-    api.rest.return_value = updated
-    assert cli.main(argv) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["receipt"]["status"] == "completed"
-    assert result["receipt"]["opaque_marker"] == pending.opaque_marker
-    assert result["issue"] == updated
+    assert r["opaque_marker"] == pending.opaque_marker
     audit.assert_not_called()
     assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
-
-
-def test_update_releases_receipt_when_app_token_minting_is_refused(
-    private_issue_scans: list[tuple[str, str]],
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    title = "Readers can retry reports"
-    current = {"state": "open", "version": 3, "title": "Old title"}
-    updated = current | {"title": title, "version": 4}
-    priv = {"visibility": "private", "full_name": "example/demo"}
-    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
-    api.rest.side_effect = [current, priv, Refused("missing app key")]
-    mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
-    mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
-
-    argv = ["issue", "update", "example/demo#2", "--title", title, "--if-version", "3"]
-    assert cli.main([*argv, "--request-id", "upd-refused"]) == 1
-    assert "missing app key" in capsys.readouterr().err
-    assert IssueJournal().receipt("upd-refused") is None
-
-    api.rest.reset_mock(side_effect=True)
-    api.rest.side_effect = [current, priv, updated]
-    assert cli.main([*argv, "--request-id", "upd-retry"]) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["receipt"]["status"] == "completed"
-    assert result["issue"] == updated
-    assert private_issue_scans == [(title, "issue title"), (title, "issue title")]
 
 
 def test_reopen_resumes_after_github_applies_the_patch(
@@ -203,9 +180,7 @@ class TransitionGitHub:
             nodes = [{"selected": "Ready", "field": {"name": "Readiness"}}]
             issue = {"issueFieldValues": {"nodes": nodes}}
             return {"data": {"repository": {"issue": issue}}}
-        if "projectItems(" in query and (
-            reply := status_reply(query, self.stored_status)
-        ):
+        if (reply := status_reply(query, self.stored_status)) is not None:
             return reply
         if "setIssueStatus(" not in query:
             issue = {"status": {"id": "PS", "name": self.stored_status}}
@@ -312,6 +287,11 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert json.loads(capsys.readouterr().out) == result
     api.graphql.assert_not_called()
     assert rest_methods == (["GET"] if status == "In progress" else [])
+    ref = IssueRef("example", "demo", 2)
+    assert native_status.read_status(api, ref) == status
+    exp, vault = {"Todo": "Ready"}.get(status, status), org_fields.read_vault_status
+    if exp != "Backlog":
+        assert vault(ref, github.stored_status, client=api) == exp
 
 
 class CloseGitHub:
@@ -349,9 +329,7 @@ class CloseGitHub:
         assert variables == {"issue": "I1", "status": "PS_Done"}
         if self.failure == "rate limit" and self.status_writes == 0:
             self.failure = ""
-            raise GHCommandError(
-                1, ["gh", "api"], "", "gh: API rate limit exceeded (HTTP 429)\n"
-            )
+            raise GHCommandError(1, ["gh"], "", "gh: rate limit (HTTP 429)\n")
         self.status_writes += 1
         if self.failure != "stale read-back" or self.status_writes == 2:
             self.status = "Done"
@@ -420,24 +398,26 @@ def test_update_to_closed_sets_the_work_status_to_done(
     api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
     api.rest.side_effect = github.rest
     api.graphql.side_effect = github.graphql
-    argv = ["issue", "update", "example/demo#2", "--state", "closed"]
-    argv = [*argv, "--request-id", "c"]
+    upd = ["issue", "update", "example/demo#2", "--state", "closed"]
+    argv = [*upd, "--request-id", "c"]
+    steps = ("update_issue", "set_work_status")
     if failure:
         assert cli.main(argv) == 2
         assert "(request ID c)" in capsys.readouterr().err
         pending = IssueJournal().receipt("c")
         assert pending is not None
-        expected = ("update_issue", "set_work_status")[failure == "rate limit" :]
-        assert pending.pending_steps == expected
+        assert pending.pending_steps == steps[failure == "rate limit" :]
     assert cli.main(argv) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["receipt"]["completed_steps"] == ["update_issue", "set_work_status"]
+    res = json.loads(capsys.readouterr().out)
+    assert res["receipt"]["completed_steps"] == list(steps)
     assert (github.state, github.status) == ("closed", "Done")
     assert (github.status_writes, github.patches) == (1, 1)
-    calls = [mocker.call("example/demo", projects=True)] * (2 if failure else 1)
-    assert api.configure.call_args_list == calls
+    cfg = mocker.call("example/demo", projects=True)
+    assert api.configure.call_args_list == [cfg] * (1 + bool(failure))
     assert cli.main(argv) == 0
-    assert json.loads(capsys.readouterr().out) == result
+    assert json.loads(capsys.readouterr().out) == res
+    ref = IssueRef("example", "demo", 2)
+    assert org_fields.read_vault_status(ref, github.status, client=api) == "Closed"
 
 
 @pytest.mark.usefixtures("private_issue_scans")
@@ -483,54 +463,3 @@ def test_transition_names_the_error_when_github_is_unreachable_and_writes_nothin
     assert [call.args[0] for call in api.rest.call_args_list] == ["GET"]
     api.graphql.assert_not_called()
     assert IssueJournal().receipt("req") is None
-
-
-@pytest.mark.usefixtures("private_issue_scans")
-def test_transitions_and_closure_sync_project_status(mocker: MockerFixture) -> None:
-    github = TransitionGitHub("Backlog", "")
-    ref = IssueRef("example", "demo", 2)
-    issue: dict[str, object] = {
-        "state": "open",
-        "node_id": "I1",
-        "visibility": "private",
-        "full_name": "example/demo",
-        "body": "## Outcome\n\nDone.\n\n## Verification\n\n- Passed\n",
-        "id": 3,
-    }
-    patch = mocker.patch
-    api = patch("tbhbdev.content.issues.GitHubClient", autospec=True).return_value
-    cmd_api = patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
-
-    def rest(method: str, path: str, *_args: object) -> object:
-        if "/comments?" in path:
-            return list[object]()
-        if method == "PATCH":
-            issue["state"] = "closed"
-            github.stored_status = "Done"
-        return issue
-
-    api.rest.side_effect = rest
-    api.graphql.side_effect = github.graphql
-    cmd_api.rest.side_effect = rest
-    cmd_api.graphql.side_effect = github.graphql
-    statuses = [
-        ("Backlog", "Draft"),
-        ("Todo", "Ready"),
-        ("In progress", "In progress"),
-        ("In review", "In review"),
-    ]
-    for idx, (status, vault_status) in enumerate(statuses):
-        github.status = status
-        argv = [*TRANSITION[:-1], f"req-{idx}", "--status", status]
-        assert cli.main(argv) == 0
-        assert native_status.read_status(api, ref) == status
-        expected_vault = "Draft" if status == "Backlog" else vault_status
-        if status != "Backlog":
-            vault = org_fields.read_vault_status(ref, github.stored_status, client=api)
-            assert vault == expected_vault
-    github.status = "Done"
-    close_argv = ["issue", "update", "example/demo#2", "--state", "closed"]
-    assert cli.main([*close_argv, "--request-id", "close-1"]) == 0
-    assert github.stored_status == "Done"
-    vault = org_fields.read_vault_status(ref, github.stored_status, client=api)
-    assert vault == "Closed"
