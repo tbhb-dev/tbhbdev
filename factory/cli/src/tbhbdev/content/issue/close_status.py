@@ -1,5 +1,6 @@
 """Set the native issue status to Done when an issue closes, and read it back."""
 
+from subprocess import CalledProcessError
 from typing import TYPE_CHECKING
 
 from tbhbdev.content.issue import journal as issue_journal
@@ -19,16 +20,31 @@ def _failure(message: object) -> RuntimeError:
     return RuntimeError(f"{message}{retry}")
 
 
-def set_done(api: Client, ref: IssueRef, plan: StatusWrite, caller: str) -> None:
+def set_verified(
+    api: Client, ref: IssueRef, node_id: str, plan: StatusWrite, ctx: tuple[str, str]
+) -> None:
     """Set the status, then read back the native status and the Work project Status."""
-    node_id = str(api.rest("GET", ref.path)["node_id"])
     try:
-        native_status.apply_status(api, ref, node_id, plan, (DONE, caller))
-    except RuntimeError as exc:
+        native_status.apply_status(api, ref, node_id, plan, ctx)
+        project_status = native_status.read_project_status(api, node_id)
+    except (CalledProcessError, RuntimeError) as exc:
         raise _failure(exc) from exc
-    if native_status.read_project_status(api, node_id) != DONE:
+    if project_status != ctx[0]:
         msg = "GitHub issue read-back failed for Work project Status"
         raise _failure(msg)
+
+
+def set_done(
+    api: Client,
+    ref: IssueRef,
+    plan: StatusWrite,
+    caller: str,
+    *,
+    node_id: str | None = None,
+) -> None:
+    """Set Done and verify both status surfaces."""
+    node_id = node_id or str(api.rest("GET", ref.path)["node_id"])
+    set_verified(api, ref, node_id, plan, (DONE, caller))
 
 
 def set_closed_done(api: Client, ref: IssueRef, caller: str = "tbhbdev") -> None:
