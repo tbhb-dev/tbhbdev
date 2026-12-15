@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 lazy from collections.abc import Generator
 
@@ -53,6 +54,10 @@ def test_run_host_refuses_when_host_has_zero_slots(config_file: Path) -> None:
     assert files.path("exit_code").read_text() == "200\n"
     assert files.path("phase").read_text() == "ended"
     assert "max_concurrent_runs=0" in files.path("log").read_text()
+    receipt = json.loads(files.path("terminal.json").read_text())
+    assert datetime.fromisoformat(receipt.pop("ended_at")).tzinfo is not None
+    assert (receipt["outcome"], receipt["exit_code"]) == ("failure", 200)
+    assert "max_concurrent_runs=0" in receipt["cause"]
 
 
 @pytest.mark.parametrize(
@@ -111,6 +116,9 @@ def test_command_refuses_invalid_input(
     else:
         assert files.path("exit_code").read_text() == "1\n"
         assert files.path("log").read_text() == f"run refused: {details[case]}\n"
+        receipt = json.loads(files.path("terminal.json").read_text())
+        assert isinstance(receipt.pop("ended_at"), str)
+        assert receipt == {"outcome": "failure", "cause": details[case], "exit_code": 1}
 
 
 @pytest.mark.parametrize("escalate", [False, True])
@@ -281,6 +289,13 @@ def test_load_interrupt_is_recorded_before_handlers_restore(
     assert (
         root / "example.log"
     ).read_text() == "run refused: interrupted during load\n"
+    receipt = json.loads((root / "example.terminal.json").read_text())
+    assert datetime.fromisoformat(receipt.pop("ended_at")).tzinfo is not None
+    assert receipt == {
+        "outcome": "failure",
+        "cause": "interrupted during load",
+        "exit_code": 143,
+    }
     assert signal.getsignal(signal.SIGHUP) == previous
 
 
@@ -587,7 +602,7 @@ def test_failure_records_are_written_while_the_lock_is_held(
     monkeypatch.setattr(runfiles.RunFiles, "write", write)
     monkeypatch.setattr(host_intake, "load", load)
     assert host_dispatcher.main(["example"], "run-host") == 143
-    assert held == [True, True]
+    assert held == [True, True, True]
 
 
 def test_interrupted_second_admission_leaves_the_completed_run_alone(

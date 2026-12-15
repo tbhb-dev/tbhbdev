@@ -412,6 +412,48 @@
     "want": null
   },
   {
+    "name": "store_submitted_but_unavailable",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["store_app"],
+    "receipts": [
+      {
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "state": {
+          "version": "1.0.0",
+          "tag": "app/v1.0.0",
+          "attestationSubjectDigest": "sha256:app",
+          "trustedSigner": "release.yml",
+          "store": {"submitted": true, "available": true}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "state": {
+          "version": "1.0.0",
+          "tag": "app/v1.0.0",
+          "attestationSubjectDigest": "sha256:app",
+          "trustedSigner": "release.yml",
+          "store": {"submitted": true, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "store_app",
+        "key": {"target": "apps.apple.com/tbhb", "id": "1.0.0"},
+        "direction": "receipt_to_destination",
+        "field": "store_availability",
+        "expected": "true",
+        "actual": "false"
+      }
+    ]
+  },
+  {
     "name": "store_false_availability_keeps_first_detected",
     "now": "2026-12-13T12:00:00-05:00",
     "kinds": ["store_app"],
