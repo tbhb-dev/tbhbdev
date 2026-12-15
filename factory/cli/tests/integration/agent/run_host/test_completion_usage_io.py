@@ -40,7 +40,8 @@ def _finish_codex(
     )
     if len(resets) == 1:
         (tmp_path / "out.jsonl").write_text(_codex_ev(resets[0] + 99999) + "\n")
-        kept = tmp_path / "state/tbhbdev/sessions/kept" / run.files.name / "codex"
+        sub = f"tbhbdev/sessions/kept/{run.files.name}/codex"
+        kept = runfiles.state_home(run.home) / sub
         kept.mkdir(parents=True)
         (kept / "rollout-link.jsonl").symlink_to(tmp_path / "out.jsonl")
     assert host_completion.finish(run, prepared, None, 0) == 0
