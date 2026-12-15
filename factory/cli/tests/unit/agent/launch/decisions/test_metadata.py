@@ -166,6 +166,12 @@ def test_unknown_and_invalid_receipts() -> None:
         {"run_id": "", "outcome": "success", "ended_at": END_S},
         {"run_id": "r1", "outcome": "success", "ended_at": None, "cause": "ok"},
         {"run_id": "r1", "outcome": "failure", "ended_at": END_S, "cause": None},
+        {
+            "run_id": "r1",
+            "outcome": "success",
+            "ended_at": "2026-11-28T09:30:00",
+            "cause": "ok",
+        },
     ):
         with pytest.raises(ValueError, match="terminal receipt requires"):
             parse(dict[str, object](bad))
@@ -199,7 +205,15 @@ def test_receipt_from_host_cases() -> None:
     raw = json.dumps(receipt_fields(ok))
     assert receipt_from_host("r1", raw, exit_code=0, session=False) == ok
     unk = R("r1", None, Outcome.UNKNOWN, "lost", 1)
-    for bad_raw in ("{bad", "[]"):
+    naive = json.dumps(
+        {
+            "ended_at": "2026-11-28T09:30:00",
+            "outcome": "success",
+            "cause": "ok",
+            "exit_code": 1,
+        }
+    )
+    for bad_raw in ("{bad", "[]", naive):
         assert receipt_from_host("r1", bad_raw, exit_code=1, session=False) == unk
     assert receipt_from_host("r1", "", exit_code=None, session=True) is None
     lost = R("r1", None, Outcome.UNKNOWN, "lost", 137)
