@@ -4,6 +4,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 import shlex
 import signal
 import sys
@@ -877,3 +878,67 @@ def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
         rc, run, inv = _run_split(tmp_path, mocker)
     assert (futs[0].result(), rc, [c["mode"] for c in inv]) == (0, 143, ["plan"])
     assert run.files.path("exit_code").read_text() == "143\n"
+
+
+def _codex_event(resets_at: int) -> str:
+    rate = {"primary": {"window_minutes": 300, "resets_at": resets_at}}
+    ev = {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": rate}}
+    return json.dumps(ev)
+
+
+def _setup_codex(
+    tmp_path: Path, offset: float, *resets: int
+) -> tuple[state.Run, state.Prepared]:
+    run = make_run(tmp_path)
+    run.started = time.time() - offset
+    prepared = preparation(run)
+    run.files.write("log", CODEX_LOG)
+    sessions = Path(prepared.paths.codex_home) / "sessions"
+    sessions.mkdir(parents=True)
+    text = "\n".join(_codex_event(value) for value in resets) + "\n"
+    (sessions / "rollout-1.jsonl").write_text(text)
+    return run, prepared
+
+
+def test_codex_rollout_windows_measure_completed_run_slice(tmp_path: Path) -> None:
+    resets_at = int(time.time()) + 3600
+    run, prepared = _setup_codex(tmp_path, 10.0, resets_at)
+    outside = tmp_path / "outside.jsonl"
+    outside.write_text(_codex_event(resets_at + 99999) + "\n")
+    kept = tmp_path / "state/tbhbdev/sessions/kept" / run.files.name / "codex"
+    kept.mkdir(parents=True)
+    (kept / "rollout-link.jsonl").symlink_to(outside)
+    assert host_completion.finish(run, prepared, None, 0) == 0
+    (sl,) = cast("list[dict[str, object]]", end_row(run)["usage_slices"])
+    assert (sl["run_id"], sl["account"]) == (run.files.name, run.request.account)
+    assert (sl["units"], sl["allowance"], sl["basis"]) == (54534, None, "measured")
+    assert [sl["reset_start"], sl["reset_end"]] == [resets_at - 18000.0, resets_at]
+
+
+def test_codex_rollout_crossing_reset_splits_and_reconciles(tmp_path: Path) -> None:
+    boundary = int(time.time() - 100.0)
+    run, prepared = _setup_codex(tmp_path, 400.0, boundary, boundary + 18000)
+    assert host_completion.finish(run, prepared, None, 0) == 0
+    before, after = cast("list[dict[str, object]]", end_row(run)["usage_slices"])
+    assert (before["basis"], after["basis"]) == ("modeled", "modeled")
+    assert (before["reset_end"], after["reset_start"]) == (float(boundary),) * 2
+    assert cast("int", before["units"]) + cast("int", after["units"]) == 54534
+
+
+def test_claude_transcript_window_measures_completed_run_slice(tmp_path: Path) -> None:
+    run = make_run(tmp_path, harness="claude", claude_profile="primary", reason="x")
+    run.started = time.time() - 10.0
+    prepared = preparation(run)
+    out = {"type": "result", "usage": {"input_tokens": 10, "output_tokens": 5}}
+    run.files.write("out", json.dumps(out) + "\n")
+    resets_at = int(run.started) + 3600
+    slug = re.sub(r"[^A-Za-z0-9]", "-", prepared.paths.worktree)
+    project = run.home / ".claude/projects" / slug
+    project.mkdir(parents=True)
+    win = {"five_hour": {"resetsAt": resets_at}}
+    ev = {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": win}}
+    (project / "session-1.jsonl").write_text(json.dumps(ev) + "\n")
+    assert host_completion.finish(run, prepared, None, 0) == 0
+    (sl,) = cast("list[dict[str, object]]", end_row(run)["usage_slices"])
+    assert (sl["units"], sl["basis"]) == (15, "measured")
+    assert [sl["reset_start"], sl["reset_end"]] == [resets_at - 18000.0, resets_at]
