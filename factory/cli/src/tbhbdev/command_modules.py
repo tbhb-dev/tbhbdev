@@ -3,6 +3,7 @@
 from tbhbdev.agent import command as agent
 from tbhbdev.agent import run_stop_hook, session_context
 from tbhbdev.build_launch import brief, ledger
+from tbhbdev.cutover import command as cutover
 from tbhbdev.gh_app import command as gh_app
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.guard import (
@@ -34,6 +35,7 @@ __all__ = [
     "agent_model",
     "brief",
     "close",
+    "cutover",
     "gh_app",
     "gh_config_dir",
     "gh_shim",
