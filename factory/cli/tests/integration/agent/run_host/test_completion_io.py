@@ -56,15 +56,19 @@ pytestmark = pytest.mark.usefixtures("host_run")
 PUSH_RUN = push.run
 
 
+def _prep(run: state.Run) -> state.Prepared:
+    h, t, p = run.home, run.tmpdir, runfiles.private_dir
+    ps = [str(x) for x in (h, p(h / "worktree"), t, p(t.parent / "codex"), t / "audit")]
+    dlv = credentials.Delivery({}, None, claude_profile=None)
+    return state.Prepared(RunPaths(*ps), dlv, None)
+
+
 @pytest.mark.parametrize("code", [0, 7], ids=["finished", "failed"])
 def test_finished_run_writes_host_audit_summary(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    code: int,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
 ) -> None:
     run = make_run(tmp_path)
-    prepared = preparation(run)
+    prepared = _prep(run)
     _, workspace = repository(tmp_path / "repository")
 
     def harness(*_args: object) -> int:
@@ -126,16 +130,11 @@ def index_should_fail(failure: str, entry: dict[str, object]) -> bool:
 
 @pytest.mark.parametrize("failure", ["initial-index", "final-index", "agent", "phase"])
 def test_cleanup_failures_cannot_skip_rc(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    failure: str,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     run = make_run(tmp_path)
-    prepared = dataclasses.replace(
-        preparation(run),
-        delivery=credentials.Delivery({}, "key", claude_profile=None),
-    )
+    dlv = credentials.Delivery({}, "key", claude_profile=None)
+    prepared = dataclasses.replace(_prep(run), delivery=dlv)
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
     monkeypatch.setattr(host_harness, "run_harness", constant(7))
     monkeypatch.setattr(credentials, "signing_agent", constant(Child()))
@@ -177,11 +176,8 @@ def check_cleanup_result(run: state.Run, stopped: list[str], failure: str) -> No
     )
     assert stopped == ([] if failure == "initial-index" else ["stopped"])
     if failure == "final-index":
-        assert (
-            run.files.path("log")
-            .read_text()
-            .endswith("completion index append failed\n")
-        )
+        log = run.files.path("log").read_text()
+        assert log.endswith("completion index append failed\n")
 
 
 def test_signer_stop_denial_keeps_harness_rc(
@@ -227,9 +223,8 @@ def test_finish_records_rc_phase_and_index_when_cleanup_raises(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
 ) -> None:
     run = make_run(tmp_path)
-    monkeypatch.setattr(
-        host_bazel_shutdown, "shutdown_bazel", Mock(side_effect=TypeError)
-    )
+    mp = monkeypatch.setattr
+    mp(host_bazel_shutdown, "shutdown_bazel", Mock(side_effect=TypeError))
     if rc == 3:
         monkeypatch.setattr(rescue, "on_fault", Mock(side_effect=RuntimeError))
     assert host_completion.finish(run, None, None, rc) == rc
@@ -245,13 +240,10 @@ def test_finish_records_rc_phase_and_index_when_cleanup_raises(
 
 @pytest.mark.parametrize("job_kind", ["mech-fix", "build-issue"])
 def test_finish_rescues_without_opening_a_draft_pr(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    job_kind: str,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job_kind: str
 ) -> None:
     run = make_run(tmp_path, job_kind=job_kind)
-    prepared = preparation(run)
+    prepared = _prep(run)
     workspace = Path(prepared.paths.worktree)
 
     def publish(target: state.Run, *_args: object) -> None:
@@ -278,11 +270,9 @@ def end_row(run: state.Run) -> dict[str, object]:
     return runfiles.latest(run.files.root)[run.files.name]
 
 
-def test_finished_run_index_row_has_usage_phases_and_published(
-    tmp_path: Path, preparation: Callable[[state.Run], state.Prepared]
-) -> None:
+def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -> None:
     run = make_run(tmp_path)
-    prepared = preparation(run)
+    prepared = _prep(run)
     run.files.write("log", CODEX_LOG)
     run.files.write("branch", "agent/example")
     run.files.write("pr", "example-org/example-repo#12")
@@ -380,12 +370,10 @@ def test_end_record_of_a_run_without_bazel_counts_has_zeros(tmp_path: Path) -> N
 
 
 def test_finish_rescues_before_it_writes_the_end(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
-    prepared = preparation(run)
+    prepared = _prep(run)
     seen: list[bool] = []
 
     def on_fault(*_args: object) -> None:
@@ -426,12 +414,11 @@ def build_workspace(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
-    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     """Point the run at a real checkout and skip the setup that needs a host."""
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
-    prepared = preparation(run)
+    prepared = _prep(run)
     paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
     prepared = dataclasses.replace(prepared, paths=paths)
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
@@ -445,10 +432,9 @@ def test_the_wait_timeout_124_is_produced_by_the_wrapper(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     raises: bool,
-    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
-    build_workspace(run, tmp_path, monkeypatch, mocker, preparation)
+    build_workspace(run, tmp_path, monkeypatch, mocker)
     harness = Mock(side_effect=TimeoutError) if raises else constant(124)
     monkeypatch.setattr(host_harness, "run_harness", harness)
     assert host_execution.execute(run, "example") == 124
@@ -457,13 +443,10 @@ def test_the_wait_timeout_124_is_produced_by_the_wrapper(
 
 
 def test_the_commit_check_exit_4_is_produced_by_the_wrapper(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
-    build_workspace(run, tmp_path, monkeypatch, mocker, preparation)
+    build_workspace(run, tmp_path, monkeypatch, mocker)
     monkeypatch.setattr(host_harness, "run_harness", constant(0))
 
     def commit_check(
@@ -482,14 +465,11 @@ def test_the_commit_check_exit_4_is_produced_by_the_wrapper(
 
 
 def test_republish_that_returns_zero_records_the_pull_request(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     run.request = dataclasses.replace(run.request, start_ref="refs/heads/topic")
-    build_workspace(run, tmp_path, monkeypatch, mocker, preparation)
+    build_workspace(run, tmp_path, monkeypatch, mocker)
 
     def harness(*_args: object) -> int:
         run.files.write("head", "a" * 40)
@@ -560,35 +540,28 @@ def test_unreadable_log_keeps_the_rc_and_the_row(
 
 
 def test_publication_seconds_run_from_the_end_of_the_wait(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path)
     run.waited = 10.0
     monkeypatch.setattr(host_execution, "time", SimpleNamespace(monotonic=lambda: 14.5))
     mocker.patch.object(push, "run", autospec=True, return_value=0)
     monkeypatch.setattr(host_publication, "require_commit", constant(0))
-    assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
+    assert host_execution.run_and_check(run, _prep(run), ExitStack()) == 0
     assert run.publication_seconds == 4.5
 
 
 def test_a_read_run_ends_with_exit_code_0_and_posts_no_review(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path)
     run.request = dataclasses.replace(
         run.request, profile=Profile.READ, expect_commit=False
     )
     mocker.patch.object(push, "run", autospec=True, return_value=0)
-    monkeypatch.setattr(
-        host_publication, "post_review", Mock(side_effect=AssertionError)
-    )
-    assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
+    mp = monkeypatch.setattr
+    mp(host_publication, "post_review", Mock(side_effect=AssertionError))
+    assert host_execution.run_and_check(run, _prep(run), ExitStack()) == 0
 
 
 def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:
@@ -674,13 +647,12 @@ def test_build_end_reason_survives_rescue(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     case: tuple[int, str, str],
-    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     code, harness_log, reason = case
     run = make_run(tmp_path, expect_commit=True)
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
-    prepared = preparation(run)
+    prepared = _prep(run)
     paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
     prepared = dataclasses.replace(prepared, paths=paths)
 
@@ -751,22 +723,7 @@ def _run_split(
     lim, dl = timeout if isinstance(timeout, tuple) else (timeout, None)
     run = make_run(tmp_path, timeout=lim, plan_model=_P[1], model=_B[1], **_SP)
     run.deadline = run.deadline if dl is None else dl
-    paths = RunPaths(
-        *map(
-            str,
-            (
-                run.home,
-                runfiles.private_dir(run.home / "worktree"),
-                run.tmpdir,
-                runfiles.private_dir(run.tmpdir.parent / "codex"),
-                run.tmpdir / "audit",
-            ),
-        )
-    )
-    prep = state.Prepared(
-        paths, credentials.Delivery({}, None, claude_profile=None), None
-    )
-    rec = tmp_path / "inv.jsonl"
+    prep, rec = _prep(run), tmp_path / "inv.jsonl"
     if hasattr(host_harness.gh_refresh.serve, "assert_called"):
         dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
         prep = dataclasses.replace(prep, delivery=dlv)

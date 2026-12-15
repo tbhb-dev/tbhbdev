@@ -128,12 +128,12 @@ def test_hook_probe_refuses_before_credentials(
 def test_scratch_workspace_is_one_private_directory_without_a_clone(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    prep: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, profile="scratch", repo="")
     monkeypatch.setattr(worktree_checkout, "create", preparation_failure)
     monkeypatch.setattr(worktree_mirror, "fetch_commit", preparation_failure)
-    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
+    monkeypatch.setattr(credentials, "deliver", constant(prep(run).delivery))
     result = host_workspace.prepare_workspace(run)
     scratch = Path(result.paths.worktree)
     assert scratch.is_dir()

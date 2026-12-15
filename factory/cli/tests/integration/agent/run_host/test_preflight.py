@@ -333,12 +333,12 @@ def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     profile: str,
-    preparation: Callable[[state.Run], state.Prepared],
+    prep: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(
         tmp_path, profile=profile, commit="0" * 40 if profile == "review" else None
     )
-    paths = preparation(run).paths
+    paths = prep(run).paths
     (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
     calls = fake_mise(tmp_path)
     monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "data"))
@@ -352,10 +352,10 @@ def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
 def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    prep: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, profile="review", commit="0" * 40)
-    paths = preparation(run).paths
+    paths = prep(run).paths
     (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
     fake_mise(tmp_path, fail=True)
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
@@ -370,10 +370,10 @@ def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
 def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    prep: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
-    paths = preparation(run).paths
+    paths = prep(run).paths
     (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
     fake_mise(tmp_path / "mise")
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
@@ -390,7 +390,7 @@ def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
 
 
 def test_full_access_is_available_behind_the_existing_gate(
-    tmp_path: Path, preparation: Callable[[state.Run], state.Prepared]
+    tmp_path: Path, prep: Callable[[state.Run], state.Prepared]
 ) -> None:
     run = make_run(
         tmp_path,
@@ -399,7 +399,7 @@ def test_full_access_is_available_behind_the_existing_gate(
         reason="isolated host",
     )
     host_preflight.preflight(run)
-    prepared = preparation(run)
+    prepared = prep(run)
     run.files.write("prompt", "probe")
     value, executable = host_preflight.resolve_harness(run, prepared.paths)
     command = host_harness.harness_command(run, prepared, value, executable)

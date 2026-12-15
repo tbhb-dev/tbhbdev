@@ -46,10 +46,10 @@ def test_agent_cleanup_stops_and_reaps_the_child(mocker: MockerFixture) -> None:
 
 
 def test_refused_auth_is_moved_whole_to_private_recovery(
-    tmp_path: Path, preparation: Callable[[Run], Prepared]
+    tmp_path: Path, prep: Callable[[Run], Prepared]
 ) -> None:
     run = make_run(tmp_path)
-    prepared = preparation(run)
+    prepared = prep(run)
     source = runfiles.private_dir(run.home / ".codex") / "auth.json"
     runfiles.atomic(source, '{"tokens":{}}')
     prepared = dataclasses.replace(prepared, auth_before=source.read_text())
@@ -153,10 +153,10 @@ def test_finish_keeps_the_rollout_before_removing_codex_home(
 def test_finish_skips_symlinked_sessions_directory(
     tmp_path: Path,
     mocker: MockerFixture,
-    preparation: Callable[[Run], Prepared],
+    prep: Callable[[Run], Prepared],
 ) -> None:
     run = make_run(tmp_path)
-    prepared = preparation(run)
+    prepared = prep(run)
     mocker.patch.object(
         credentials, "auth_write_back", autospec=True, return_value=None
     )

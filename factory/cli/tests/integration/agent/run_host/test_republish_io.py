@@ -96,7 +96,7 @@ def scene(
     tmp_path: Path,
     mocker: MockerFixture,
     case: str,
-    preparation: Callable[[state.Run], state.Prepared],
+    prep: Callable[[state.Run], state.Prepared],
 ) -> tuple[state.Run, Path, str, str, list[str]]:
     private = tmp_path / "private.toml"
     private.write_text(POLICY)
@@ -105,7 +105,7 @@ def scene(
     key_text = None if no_sign else (tmp_path / "k").read_text()
     ref = "refs/heads/main" if case == "protected" else START_REF
     run = make_run(tmp_path / "r", expect_commit=True, start_ref=ref, fetch_refs=[ref])
-    prep = preparation(run)
+    prep = prep(run)
     sock = str(run.tmpdir / "ssh.sock") if key_text else None
     paths = dataclasses.replace(prep.paths, worktree=str(ws), signing_socket=sock)
     delivery = credentials.Delivery({}, key_text, claude_profile=None)

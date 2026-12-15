@@ -54,7 +54,7 @@ __all__ = [
     "make_bazel_run",
     "make_host_runtime",
     "make_shipped_bundle",
-    "preparation",
+    "prep",
 ]
 
 
@@ -369,7 +369,7 @@ def bazel_base_path() -> Callable[[Run, Path], Path]:
 
 
 @pytest.fixture
-def preparation() -> Callable[[Run], Prepared]:
+def prep() -> Callable[[Run], Prepared]:
     return _preparation
 
 
