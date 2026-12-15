@@ -198,3 +198,13 @@ cli_py_test(
     imports = ["../.."],
     deps = ["//factory/cli/src/tbhbdev/support:seen"],
 )
+
+cli_py_test(
+    name = "test_retries",
+    srcs = ["test_retries.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:retries",
+        "@cli_pip//pytest",
+    ],
+)
