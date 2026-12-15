@@ -462,7 +462,10 @@ cli_py_test(
     name = "test_preflight",
     srcs = ["test_preflight.py"],
     imports = ["../../.."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
+    pyi_deps = [
+        "@cli_pip//pytest_mock",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+    ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
