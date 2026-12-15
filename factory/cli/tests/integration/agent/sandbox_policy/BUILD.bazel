@@ -38,6 +38,7 @@ cli_py_test(
     },
     imports = ["../../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent/worktree:clone",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/integration/agent:conftest",

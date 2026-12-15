@@ -687,3 +687,33 @@ def test_push_preserves_harness_failure_when_git_metadata_is_unusable(
         assert push.run(run, prepared, stack, failed) == 7
     assert git(target, "for-each-ref") == ""
     assert not run.files.path("log").exists()
+
+
+def test_publication_excludes_srt_stubs_only_at_root(local_run: LocalRun) -> None:
+    run, prepared, _target = local_run
+    workspace = Path(prepared.paths.worktree)
+    head = git(workspace, "rev-parse", "HEAD")
+    (workspace / ".claude").mkdir()
+    for rel in (".bashrc", ".mcp.json", ".claude/agents", ".claude/commands"):
+        (workspace / rel).touch()
+    with push.publication(run.files.root, workspace, head) as directory:
+        assert (directory / "info" / "exclude").is_file()
+
+        def status() -> str:
+            location = ("--git-dir", str(directory), "--work-tree", str(workspace))
+            env = {"GIT_INDEX_FILE": str(workspace / ".git/index")}
+            return push.history_git(
+                directory,
+                *location,
+                "--no-optional-locks",
+                "status",
+                "--porcelain",
+                "-uall",
+                extra_env=env,
+            )
+
+        assert status() == ""
+        nested = workspace / "sub"
+        nested.mkdir()
+        (nested / ".bashrc").touch()
+        assert status() == "?? sub/.bashrc\n"
