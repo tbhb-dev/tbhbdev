@@ -12,17 +12,17 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-
-from tbhbdev.agent import bazel_servers, process_group
-from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
-from tbhbdev.agent.run_host import completion as host_completion
-from tbhbdev.testing.builders.agent_host_example import constant, make_run
-from tbhbdev.testing.fixtures.run_host_fixtures import (
+from run_host_fixtures import (
     HOST_FIXTURES,
     bazel_base,
     bazel_run,
     make_base,
 )
+
+from tbhbdev.agent import bazel_servers, process_group
+from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
+from tbhbdev.agent.run_host import completion as host_completion
+from tbhbdev.testing.builders.agent_host_example import constant, make_run
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

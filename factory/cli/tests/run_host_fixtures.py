@@ -7,7 +7,6 @@ import os
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING
 lazy from collections.abc import Callable
 
 import pytest
@@ -24,18 +23,16 @@ from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import state
 from tbhbdev.support import host_tools
-from tbhbdev.testing.builders.agent_host_example import make_run
-
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
+from tbhbdev.testing.builders.agent_host_example import constant, make_run
 
 HOST_FIXTURES = pytest.mark.usefixtures("host_run")
 
 
-def shipped_bundle(tmp_path: Path, mocker: MockerFixture) -> Path:
+def shipped_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     bundle = tmp_path / "state with spaces/agent-runs/n.cli"
-    module_path = str(bundle / "lib/tbhbdev/__init__.py")
-    mocker.patch.object(home, "module_file", autospec=True, return_value=module_path)
+    monkeypatch.setattr(
+        home, "module_file", constant(str(bundle / "lib/tbhbdev/__init__.py"))
+    )
     return bundle
 
 
@@ -134,23 +131,17 @@ class HostRuntime:
         return self.prepared
 
     def harness(
-        self,
-        run: state.Run,
-        prepared: state.Prepared,
-        stack: ExitStack,
-        *,
-        preflight_only: bool = False,
+        self, run: state.Run, prepared: state.Prepared, stack: ExitStack
     ) -> int:
-        del preflight_only
         assert run is self.run
         assert prepared is self.prepared
         assert isinstance(stack, ExitStack)
         self.events.append("group-stopped")
         return 7
 
-    def sign(self, key: str, temp_dir: Path, deadline: float) -> Child:
+    def sign(self, key: str, tmpdir: Path, deadline: float) -> Child:
         assert key == "example-key"
-        assert temp_dir == self.run.tmpdir
+        assert tmpdir == self.run.tmpdir
         assert deadline == self.run.deadline
         self.events.append("agent-started")
         return self.agent
@@ -176,26 +167,13 @@ class HostRuntime:
             assert entry is None or entry["rc"] is None
         self.write_file(suffix, text)
 
-    def patch(self, mocker: MockerFixture) -> None:
-        mocker.patch.object(process_group, "prepare", autospec=False, new=self.prepare)
-        mocker.patch.object(
-            host_harness, "run_harness", autospec=False, new=self.harness
-        )
-        mocker.patch.object(credentials, "signing_agent", autospec=False, new=self.sign)
-        mocker.patch.object(
-            credentials, "auth_write_back", autospec=False, new=self.write_back
-        )
-        mocker.patch.object(host_auth, "stop_agent", autospec=False, new=self.stop)
-        mocker.patch.object(self.run.files, "write", autospec=False, new=self.write)
-
-
-def harness_without_push(
-    run: state.Run,
-    prepared: state.Prepared,
-    stack: ExitStack,
-    harness: Callable[[state.Run, state.Prepared, ExitStack], int],
-) -> int:
-    return harness(run, prepared, stack)
+    def patch(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(process_group, "prepare", self.prepare)
+        monkeypatch.setattr(host_harness, "run_harness", self.harness)
+        monkeypatch.setattr(credentials, "signing_agent", self.sign)
+        monkeypatch.setattr(credentials, "auth_write_back", self.write_back)
+        monkeypatch.setattr(host_auth, "stop_agent", self.stop)
+        monkeypatch.setattr(self.run.files, "write", self.write)
 
 
 RESOLVE = host_tools.resolve

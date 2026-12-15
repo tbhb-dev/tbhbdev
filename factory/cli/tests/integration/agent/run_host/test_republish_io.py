@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from run_host_fixtures import HOST_FIXTURES, preparation
 
 from tbhbdev.agent import credentials, process_group, push, rescue
 from tbhbdev.agent.run_host import execution, harness, preflight, publication
@@ -18,7 +19,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
-from tbhbdev.testing.fixtures.run_host_fixtures import HOST_FIXTURES, preparation
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

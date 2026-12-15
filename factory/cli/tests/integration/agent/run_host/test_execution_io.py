@@ -19,6 +19,14 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
+from run_host_fixtures import (
+    HOST_FIXTURES,
+    Child,
+    HostRuntime,
+    bazel_run,
+    make_base,
+    preparation,
+)
 
 from tbhbdev import secrets
 from tbhbdev.agent import (
@@ -51,14 +59,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
 )
 from tbhbdev.testing.files import read_jsonl
-from tbhbdev.testing.fixtures.run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    HostRuntime,
-    bazel_run,
-    make_base,
-    preparation,
-)
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -79,14 +79,16 @@ pytestmark = HOST_FIXTURES
     ],
 )
 def test_execute_records_slot_refusal(
-    tmp_path: Path, mocker: MockerFixture, reason: str, rc: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    reason: str,
+    rc: int,
 ) -> None:
     run = make_run(tmp_path)
     message = f"{run.host.name}: {reason}"
-    error = host_execution.admission.SlotFullError(message)
-    mocker.patch.object(
-        host_execution.admission, "reserve", autospec=True, side_effect=error
-    )
+    reserve = Mock(side_effect=host_execution.admission.SlotFullError(message))
+    monkeypatch.setattr(host_execution.admission, "reserve", reserve)
     mocker.patch.object(host_execution.sweep_first, "run_sweep", autospec=True)
 
     assert host_execution.execute(run, "example") == rc
@@ -475,7 +477,7 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
 
 
 @pytest.mark.parametrize(
-    "case",
+    ("hook_reference", "enabled", "expected"),
     [
         (True, True, 7),
         (True, False, host_execution.INVALID_EXIT),
@@ -485,10 +487,10 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
 def test_run_builds_required_shims_before_harness(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    case: tuple[bool, bool, int],
+    hook_reference: bool,
+    enabled: bool,
+    expected: int,
 ) -> None:
-    hook_reference, enabled, expected = case
     run, prepared = bazel_run(tmp_path)
     run.host = dataclasses.replace(run.host, build_shims=enabled)
     prepared = dataclasses.replace(prepared, auth_before="example-before")
@@ -497,7 +499,7 @@ def test_run_builds_required_shims_before_harness(
     if hook_reference:
         (workspace / "prek.toml").write_text(".bazel_env/bin/cog")
     runtime = HostRuntime(run, prepared, None)
-    runtime.patch(mocker)
+    runtime.patch(monkeypatch)
     monkeypatch.setattr(host_preflight, "preflight", Mock())
     which = Mock(return_value="/tools/bazelisk")
     monkeypatch.setattr(shutil, "which", which)
@@ -554,11 +556,13 @@ def test_run_builds_required_shims_before_harness(
             assert runtime.phases == ["check", "workspace", "brief", "ended"]
 
 
-def test_preflight_skips_build_shims(tmp_path: Path, mocker: MockerFixture) -> None:
+def test_preflight_skips_build_shims(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
     runtime = HostRuntime(run, prepared, None)
-    runtime.patch(mocker)
+    runtime.patch(monkeypatch)
     (Path(prepared.paths.worktree) / "prek.toml").write_text(".bazel_env/bin/cog")
 
     def probe(
@@ -574,8 +578,9 @@ def test_preflight_skips_build_shims(tmp_path: Path, mocker: MockerFixture) -> N
         assert preflight_only is True
         return 0
 
-    build = mocker.patch.object(host_execution, "build_shims", autospec=True)
-    mocker.patch.object(host_harness, "run_harness", autospec=True, side_effect=probe)
+    build = Mock()
+    monkeypatch.setattr(host_execution, "build_shims", build)
+    monkeypatch.setattr(host_harness, "run_harness", probe)
     assert host_execution.execute(run, "example", preflight_only=True) == 0
     build.assert_not_called()
 
@@ -755,7 +760,7 @@ def test_go_evaluation_brief(
     ],
 )
 def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
-    tmp_path: Path, mocker: MockerFixture, failure: str | None, code: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str | None, code: int
 ) -> None:
     run = make_run(tmp_path)
     prepared = dataclasses.replace(
@@ -764,14 +769,14 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
         delivery=credentials.Delivery({}, "example-key", claude_profile=None),
     )
     runtime = HostRuntime(run, prepared, failure)
-    runtime.patch(mocker)
+    runtime.patch(monkeypatch)
     observed = Mock()
 
     def publish(*_args: object) -> None:
         # Rescue runs before the wrapper writes the end.
         observed(ended=run.files.exit_code_path().exists())
 
-    mocker.patch.object(rescue, "on_fault", autospec=True, side_effect=publish)
+    monkeypatch.setattr(rescue, "on_fault", publish)
     assert host_execution.execute(run, "example") == code
     observed.assert_called_once_with(ended=False)
     assert run.files.path("exit_code").read_text() == f"{code}\n"
