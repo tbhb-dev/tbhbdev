@@ -1,8 +1,37 @@
-"""Test selecting an arm before a launch records it."""
+"""Test build arm assignment and GitHub pull request outcome fetching."""
 
 import pytest
 
-from tbhbdev.build_launch import ledger
+from tbhbdev.build_launch import arm, ledger
+
+REPO = "tbhb-dev/tbhbdev"
+OTHER_REPO = "tbhb-dev/other"
+
+
+class _FakeTransport:
+    def __init__(self, responses: list[object]) -> None:
+        self._responses = iter(responses)
+        self.calls: list[tuple[str, str, object]] = []
+
+    def request(self, method: str, path: str, payload: object = None) -> object:
+        self.calls.append((method, path, payload))
+        return next(self._responses)
+
+
+def _build(branch: str, *, repo: str = REPO, run: str = "run-1") -> arm.Build:
+    return arm.Build("k#1", run, branch, repo, "sonnet", "sonnet")
+
+
+def _pr_node(
+    state: str,
+    commits: list[str],
+    reviews: list[tuple[str, str]],
+) -> dict[str, object]:
+    return {
+        "state": state,
+        "commits": {"nodes": [{"commit": {"messageBody": body}} for body in commits]},
+        "reviews": {"nodes": [{"state": st, "body": body} for st, body in reviews]},
+    }
 
 
 @pytest.mark.parametrize(
@@ -14,3 +43,155 @@ def test_assign_prints_the_arm_before_launch(
 ) -> None:
     assert ledger.main(["assign", key], "build-ledger") == 0
     assert capsys.readouterr().out == expected + "\n"
+
+
+def test_fetch_pulls_with_no_builds_skips_github() -> None:
+    transport = _FakeTransport([])
+    assert ledger.fetch_pulls(transport, []) == {}
+    assert transport.calls == []
+
+
+def test_fetch_pulls_batches_by_repo_and_omits_missing_prs() -> None:
+    transport = _FakeTransport(
+        [
+            {
+                "data": {
+                    "repository": {
+                        "b0": {"nodes": [_pr_node("CLOSED", [], [])]},
+                    }
+                }
+            },
+            {
+                "data": {
+                    "repository": {
+                        "b0": {
+                            "nodes": [
+                                _pr_node("MERGED", ["Generated-by: LLM run=r1"], [])
+                            ]
+                        },
+                        "b1": {"nodes": []},
+                    }
+                }
+            },
+        ]
+    )
+    builds = [
+        _build("agent/b2", run="r2"),
+        _build("agent/b1", run="r1"),
+        _build("agent/b1", run="r1b"),
+        _build("agent/b3", repo=OTHER_REPO, run="r3"),
+    ]
+    pulls = ledger.fetch_pulls(transport, builds)
+    assert set(pulls) == {(REPO, "agent/b1"), (OTHER_REPO, "agent/b3")}
+    assert pulls[(REPO, "agent/b1")].state == "merged"
+    assert pulls[(OTHER_REPO, "agent/b3")].state == "closed"
+    assert len(transport.calls) == 2
+
+
+def test_fetch_pulls_counts_distinct_commit_runs_as_fix_rounds() -> None:
+    transport = _FakeTransport(
+        [
+            {
+                "data": {
+                    "repository": {
+                        "b0": {
+                            "nodes": [
+                                _pr_node(
+                                    "OPEN",
+                                    [
+                                        "msg\n\nGenerated-by: LLM run=sha-1;x=1",
+                                        "msg\n\nGenerated-by: LLM run=sha-1;x=2",
+                                    ],
+                                    [],
+                                )
+                            ]
+                        },
+                        "b1": {
+                            "nodes": [
+                                _pr_node(
+                                    "MERGED",
+                                    [
+                                        "Generated-by: LLM run=aaa;model=m",
+                                        "merge main",
+                                        "Generated-by: LLM run=bbb;model=m",
+                                        "Generated-by: LLM run=ccc;model=m",
+                                    ],
+                                    [],
+                                )
+                            ]
+                        },
+                        "b2": {"nodes": [_pr_node("OPEN", ["plain commit"], [])]},
+                    }
+                }
+            }
+        ]
+    )
+    builds = [_build("agent/1-one"), _build("agent/2-three"), _build("agent/3-plain")]
+    pulls = ledger.fetch_pulls(transport, builds)
+    assert pulls[(REPO, "agent/1-one")].fix_rounds == 0
+    assert pulls[(REPO, "agent/2-three")].fix_rounds == 2
+    assert pulls[(REPO, "agent/3-plain")].fix_rounds == 0
+
+
+def test_fetch_pulls_parses_submitted_reviews_and_block_findings() -> None:
+    review_body = (
+        "## Summary\n\n"
+        "Mentions P1 and BLOCK in summary prose.\n\n"
+        "## Findings\n\n"
+        "Inline findings: 3 (P0 security 1, P1 design 1, P2 test 1).\n"
+        "F2 to F4.\n\n"
+        "- F1: P1 correctness Something broke. Occurs when: x.\n"
+        "* F5: P3 docs Minor typo.\n\n"
+        "## Suggestions\n\n"
+        "- S1: P1 mention in suggestion.\n\n"
+        "## Verification\n\n"
+        "- Read the diff."
+    )
+    transport = _FakeTransport(
+        [
+            {
+                "data": {
+                    "repository": {
+                        "b0": {
+                            "nodes": [
+                                _pr_node(
+                                    "OPEN",
+                                    [],
+                                    [
+                                        ("PENDING", "- F1: P0 security Ignored."),
+                                        ("CHANGES_REQUESTED", review_body),
+                                        ("APPROVED", "## Summary\n\nLooks good."),
+                                        ("COMMENTED", ""),
+                                    ],
+                                )
+                            ]
+                        }
+                    }
+                }
+            }
+        ]
+    )
+    pulls = ledger.fetch_pulls(transport, [_build("agent/rev")])
+    pull = pulls[(REPO, "agent/rev")]
+    assert len(pull.reviews) == 3
+    assert [r.severities for r in pull.reviews] == [
+        ("BLOCK", "BLOCK", "P2", "BLOCK", "P3"),
+        (),
+        (),
+    ]
+
+
+def test_fetch_pulls_splits_more_than_25_branches_across_batches() -> None:
+    first = {f"b{i}": {"nodes": [_pr_node("OPEN", [], [])]} for i in range(25)}
+    second = {"b0": {"nodes": [_pr_node("MERGED", [], [])]}}
+    transport = _FakeTransport(
+        [
+            {"data": {"repository": first}},
+            {"data": {"repository": second}},
+        ]
+    )
+    builds = [_build(f"agent/br-{i:02d}") for i in range(26)]
+    pulls = ledger.fetch_pulls(transport, builds)
+    assert len(transport.calls) == 2
+    assert len(pulls) == 26
+    assert pulls[(REPO, "agent/br-25")].state == "merged"
