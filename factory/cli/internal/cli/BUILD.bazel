@@ -13,6 +13,7 @@ go_library(
     name = "cli",
     srcs = [
         "commands.go",
+        "evaluation.go",
         "exit.go",
         "root.go",
         "stamp.go",
@@ -25,6 +26,7 @@ go_library(
         "//factory/cli/internal/cmd/guard",
         "//factory/cli/internal/cmd/memory",
         "//factory/cli/internal/contentports",
+        "//factory/cli/internal/domain/evaluation",
         "//factory/cli/internal/domain/report",
         "//factory/support/command",
         "//factory/support/files/digest",
@@ -37,6 +39,7 @@ go_test(
     name = "cli_test",
     srcs = [
         "commands_test.go",
+        "evaluation_test.go",
         "exit_test.go",
         "export_test.go",
         "root_test.go",

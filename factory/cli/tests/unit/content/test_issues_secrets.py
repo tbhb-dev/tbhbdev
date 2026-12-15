@@ -3,6 +3,7 @@
 import pytest
 lazy from pytest_mock import MockerFixture
 
+from tbhbdev.content import issue_client
 from tbhbdev.content import issues as cw
 lazy from tbhbdev.support.json import Json
 
@@ -52,3 +53,12 @@ def test_a_change_body_carrying_a_secret_is_refused(
         )
     assert token not in str(refusal.value)
     assert client.writes == []
+
+
+def test_status_move_note_labels_do_not_reach_vale(mocker: MockerFixture) -> None:
+    vale = mocker.patch.object(
+        issue_client, "vale_errors", autospec=True, return_value=[]
+    )
+    note = "Work status: Todo\nReason: Verify it.\n\nactor"
+    issue_client.check_private_and_prose(note, "issue comment", "PRIVATE")
+    vale.assert_called_once_with("\nReason  Verify it.\n\nactor")

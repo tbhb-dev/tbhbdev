@@ -13,7 +13,7 @@ okf_version: "0.2"
 * [GitHub read commands](design/gh-read-commands.md) - GitHub queries, compact output, event waits, and one rule for agent use of the command-line tool.
 * [macOS run ending spike](design/macos-run-ending-spike.md) - The protocol that tests how a macOS run ends every process it started, and the status of its results.
 * [Command-line tool structure](design/structure.md) - The rules for modules, imports, layers, commands, and sizes, and the check that enforces each.
-* [Go port manifest](design/go-port-manifest.md) - Each retained Python command by migration wave, the evidence for its Go port, and the scope, prerequisites and caller of each gap.
+* [Go port manifest](design/go-port-manifest.md) - The Go ports, outstanding work by migration wave, and evidence each caller needs to switch.
 * [Configuration sources and loader](design/configuration.md) - Inventory of every CLI configuration source, the IO-free frozen models that represent them, and the single loader that reads them.
 
 ## Reference

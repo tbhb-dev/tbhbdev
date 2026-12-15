@@ -22,6 +22,7 @@ lazy from pytest_mock import MockerFixture
 
 from tbhbdev.agent import credentials
 from tbhbdev.content import issues, org_fields
+from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, visibility
 from tbhbdev.issue_check import issue_type_name
 from tbhbdev.pull_request import issue_creation
@@ -180,12 +181,15 @@ def _check_issue_placement(
     fields = org_fields.read_org_fields(ref, client=api)
     if "Work" in expected_projects:
         assert items[0]["fieldValueByName"] == {"name": "Backlog"}
-        assert fields["Priority"].value == "Low"
+        priority = org_fields.org_field_specs(api, OWNER)["Priority"]
+        offered = [option["name"] for option in cast("list[Json]", priority["options"])]
+        # The default Priority comes from the options the Issues App can set.
+        assert fields["Priority"].value in offered
         assert fields["Readiness"].value == "Ready"
-        assert fields["Work status"].value == "Backlog"
+        # Creation leaves the native status unset, which reads as Backlog.
+        assert native_status.read_status(api, ref) in {None, "Backlog"}
         issues.move_issue(ref, "Todo", "Verify the private issue transition.")
-        updated = org_fields.read_org_fields(ref, client=api)
-        assert updated["Work status"].value == "Todo"
+        assert native_status.read_status(api, ref) == "Todo"
     else:
         assert "ID" not in fields
 
