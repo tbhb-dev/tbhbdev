@@ -147,11 +147,9 @@ def _run_duplicate(
         state = _advance(
             state, "unlink_duplicate", issue_id, {"duplicate_state": dup_state}
         )
-    rec = state[1] if state is not None else None
-    if rec is None or "reopen_duplicate" in rec.pending_steps:
-        if dup_state == "CLOSED":
-            api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
-        _advance(state, "reopen_duplicate", issue_id)
+    if dup_state == "CLOSED":
+        api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
+    _advance(state, "reopen_duplicate", issue_id)
 
 
 def write_duplicate(
