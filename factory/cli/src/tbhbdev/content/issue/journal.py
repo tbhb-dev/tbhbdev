@@ -326,6 +326,8 @@ def write_request(
             if (
                 active.release_rejected
                 and existing is None
+                and (latest := journal.receipt(active.request_id)) is not None
+                and operation in latest.pending_steps
                 and (isinstance(exc, Refused) or rejected(exc))
             ):
                 journal.release(receipt, ref.issue_id)
