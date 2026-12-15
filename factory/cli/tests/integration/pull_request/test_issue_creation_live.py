@@ -35,8 +35,6 @@ if TYPE_CHECKING:
 
 PRIVATE_REPO = "tbhb-dev/tbhbdev-testing-private"
 OWNER, REPO = PRIVATE_REPO.split("/")
-# Explicit Priority for the Issues App; its default, Low, is not an option there.
-PRIORITY = "High"
 ISSUE_PLACEMENT = """query($issue: ID!) { node(id: $issue) { ... on Issue {
   repository { nameWithOwner visibility }
   projectItems(first: 100) { nodes { project { title }
@@ -137,11 +135,7 @@ def _create(
     )
     path = tmp_path / "issue.md"
     path.write_text(body, encoding="utf-8")
-    options = (
-        ["--field", "Readiness=Ready", "--field", f"Priority={PRIORITY}", "--json"]
-        if kind == "Chore"
-        else []
-    )
+    options = ["--field", "Readiness=Ready", "--json"] if kind == "Chore" else []
     status = issue_creation.main(
         [
             "--repo",
@@ -187,7 +181,10 @@ def _check_issue_placement(
     fields = org_fields.read_org_fields(ref, client=api)
     if "Work" in expected_projects:
         assert items[0]["fieldValueByName"] == {"name": "Backlog"}
-        assert fields["Priority"].value == PRIORITY
+        priority = org_fields.org_field_specs(api, OWNER)["Priority"]
+        offered = [option["name"] for option in cast("list[Json]", priority["options"])]
+        # The default Priority comes from the options the Issues App can set.
+        assert fields["Priority"].value in offered
         assert fields["Readiness"].value == "Ready"
         # Creation leaves the native status unset, which reads as Backlog.
         assert native_status.read_status(api, ref) in {None, "Backlog"}
