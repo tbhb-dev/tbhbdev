@@ -65,11 +65,10 @@ def test_status_move_note_labels_do_not_reach_vale(mocker: MockerFixture) -> Non
 
 
 def test_unavailable_vale_refuses_prose_without_echoing_text(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    def missing(_text: str) -> list[tuple[int, str]]:
-        raise FileNotFoundError
-
-    monkeypatch.setattr(issue_client, "vale_errors", missing)
+    mocker.patch.object(
+        issue_client, "vale_errors", autospec=True, side_effect=FileNotFoundError
+    )
     with pytest.raises(cw.Refused, match=r"^cannot check issue body for prose$"):
         issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")
