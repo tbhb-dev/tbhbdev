@@ -108,12 +108,8 @@ def _mark_duplicate(api: Client, issue: IssueRef, dup_id: str, canon_id: str) ->
     marker = _marker("mark", dup_id, canon_id)
     _persist_marker(marker)
     if (state, current_canonical) != ("CLOSED", canon_id):
-        body = {
-            "issueId": dup_id,
-            "stateReason": "DUPLICATE",
-            "duplicateIssueId": canon_id,
-        }
-        api.graphql(_CLOSE, {"input": body})
+        sent: Json = {"issueId": dup_id, "stateReason": "DUPLICATE"}
+        api.graphql(_CLOSE, {"input": sent | {"duplicateIssueId": canon_id}})
     close_status.set_done(api, issue, plan, "tbhbdev")
     marker.unlink(missing_ok=True)
 
