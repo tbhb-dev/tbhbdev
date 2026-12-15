@@ -558,9 +558,7 @@ def test_a_read_run_ends_with_exit_code_0_and_posts_no_review(
 
 
 def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:
-    run = make_run(
-        tmp_path, harness="claude", claude_profile="primary", reason="example"
-    )
+    run = make_run(tmp_path, harness="claude", claude_profile="primary", reason="ex")
     run.files.write("out", "You've hit your weekly limit \xb7 resets 3am (UTC)\n")
     assert host_completion.finish(run, None, None, 1) == 1
     row = end_row(run)
@@ -641,7 +639,6 @@ def test_build_end_reason_survives_rescue(
     mocker: MockerFixture,
     case: tuple[int, str, str],
 ) -> None:
-    code, harness_log, reason = case
     run = make_run(tmp_path, expect_commit=True)
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
@@ -652,8 +649,8 @@ def test_build_end_reason_survives_rescue(
 
     def harness(*_args: object) -> int:
         run.files.write("launched", "\n")
-        run.files.write("log", harness_log)
-        return code
+        run.files.write("log", case[1])
+        return case[0]
 
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
@@ -662,7 +659,7 @@ def test_build_end_reason_survives_rescue(
 
     assert host_execution.execute(run, "example") == 6
     assert "fault publication: nothing to publish" in run.files.path("log").read_text()
-    assert (end_row(run)["exit_code"], end_row(run)["end_reason"]) == (6, reason)
+    assert (end_row(run)["exit_code"], end_row(run)["end_reason"]) == (6, case[2])
 
 
 def test_other_harness_failure_records_last_log_line_as_end_reason(
