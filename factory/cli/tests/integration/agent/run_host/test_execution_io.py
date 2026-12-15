@@ -64,6 +64,8 @@ lazy from tbhbdev.agent.run_host import state
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from pytest_mock import MockerFixture
+
 __all__ = ["pytestmark"]
 
 pytestmark = HOST_FIXTURES
@@ -77,13 +79,15 @@ pytestmark = HOST_FIXTURES
     ],
 )
 def test_execute_records_slot_refusal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str, rc: int
+    tmp_path: Path, mocker: MockerFixture, reason: str, rc: int
 ) -> None:
     run = make_run(tmp_path)
     message = f"{run.host.name}: {reason}"
-    reserve = Mock(side_effect=host_execution.admission.SlotFullError(message))
-    monkeypatch.setattr(host_execution.admission, "reserve", reserve)
-    monkeypatch.setattr(host_execution.sweep_first, "run_sweep", Mock())
+    error = host_execution.admission.SlotFullError(message)
+    mocker.patch.object(
+        host_execution.admission, "reserve", autospec=True, side_effect=error
+    )
+    mocker.patch.object(host_execution.sweep_first, "run_sweep", autospec=True)
 
     assert host_execution.execute(run, "example") == rc
     assert run.files.path("exit_code").read_text() == f"{rc}\n"
@@ -94,7 +98,10 @@ def test_execute_records_slot_refusal(
 
 @pytest.mark.parametrize("hook_tools", ["missing", "directory", "file"])
 def test_preflight_prepares_and_stops_signing_without_launch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hook_tools: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    hook_tools: str,
 ) -> None:
     run = make_run(tmp_path)
     (run.home / ".bazel_env" / "bin").mkdir(parents=True)
@@ -159,7 +166,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
     monkeypatch.setattr(host_auth, "stop_agent", stop)
     monkeypatch.setattr(host_harness, "harness_command", command)
     monkeypatch.setattr(process_group, "launch_owned", unexpected)
-    monkeypatch.setattr(push, "run", unexpected)
+    mocker.patch.object(push, "run", autospec=True, side_effect=unexpected)
     assert host_execution.execute(run, "example", preflight_only=True) == 0
     assert events == ["prepare", "workspace", "sign", "command", "stop"]
     status = (
@@ -180,7 +187,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
 
 @pytest.mark.parametrize("phase", ["fetch", "secret"])
 def test_startup_deadline_stops_the_recorded_setup_group(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, phase: str
 ) -> None:
     run = make_run(tmp_path)
     _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")
@@ -225,7 +232,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
         monkeypatch.setattr(
             worktree_checkout, "create", constant(Path(prepared.paths.worktree))
         )
-        monkeypatch.setattr(secrets, "read", read)
+        mocker.patch.object(secrets, "read", autospec=True, side_effect=read)
     ready_read, ready_write = os.pipe()
     with os.fdopen(ready_read, "rb") as ready, os.fdopen(ready_write, "wb"):
         monkeypatch.setattr(
