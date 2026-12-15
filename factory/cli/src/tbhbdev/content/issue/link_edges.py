@@ -87,12 +87,11 @@ def _reconcile_unmark(api: Client, dup_id: str, canon_id: str) -> str | None:
     tl = node.get("timelineItems") if isinstance(node, dict) else None
     nodes = tl.get("nodes") if isinstance(tl, dict) else None
     ev = nodes[-1] if isinstance(nodes, list) and nodes else None
-    if not isinstance(node, dict) or not isinstance(ev, dict):
-        return None
-    if ev.get("__typename") != "UnmarkedAsDuplicateEvent":
+    if not (isinstance(node, dict) and isinstance(ev, dict)):
         return None
     canon, state = ev.get("canonical"), cast("object", node.get("state"))
-    ok = isinstance(canon, dict) and canon.get("id") == canon_id
+    ok = ev.get("__typename") == "UnmarkedAsDuplicateEvent"
+    ok = ok and isinstance(canon, dict) and canon.get("id") == canon_id
     return cast("str", state) if ok and state in {"OPEN", "CLOSED"} else None
 
 
@@ -102,12 +101,8 @@ def _unmark_or_reconcile(
     try:
         return _unmark_duplicate(api, dup_id, canon_id)
     except (CalledProcessError, Refused) as exc:
-        ok = isinstance(exc, Refused) or rejected(exc)
-        if (
-            replay
-            and ok
-            and (dup := _reconcile_unmark(api, dup_id, canon_id)) is not None
-        ):
+        ok = replay and (isinstance(exc, Refused) or rejected(exc))
+        if ok and (dup := _reconcile_unmark(api, dup_id, canon_id)) is not None:
             return dup
         raise
 
@@ -118,22 +113,16 @@ type _State = tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]
 def _advance(
     state: _State | None, step: str, issue_id: str, data: dict[str, str] | None = None
 ) -> _State | None:
-    return (
-        None
-        if state is None
-        else (state[0], state[0].advance(state[1], step, issue_id, data=data))
-    )
+    if state is None:
+        return None
+    return state[0], state[0].advance(state[1], step, issue_id, data=data)
 
 
 def _run_duplicate(
-    api: Client,
-    state: _State | None,
-    ids: tuple[str, str, str],
-    *,
-    remove: bool,
-    replay: bool,
+    api: Client, state: _State | None, ids: tuple[str, str, str], rm: tuple[bool, bool]
 ) -> None:
     issue_id, dup_id, canon_id = ids
+    remove, replay = rm
     if not remove:
         sent: Json = {"issueId": dup_id, "stateReason": "DUPLICATE"}
         sent["duplicateIssueId"] = canon_id
@@ -144,9 +133,8 @@ def _run_duplicate(
     dup_state = rec.data.get("duplicate_state") if rec else None
     if rec is None or "unlink_duplicate" in rec.pending_steps:
         dup_state = _unmark_or_reconcile(api, dup_id, canon_id, replay=replay)
-        state = _advance(
-            state, "unlink_duplicate", issue_id, {"duplicate_state": dup_state}
-        )
+        data = {"duplicate_state": dup_state}
+        state = _advance(state, "unlink_duplicate", issue_id, data)
     if dup_state == "CLOSED":
         api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
     _advance(state, "reopen_duplicate", issue_id)
@@ -189,7 +177,7 @@ def write_duplicate(
             cur = _advance(req, steps[0], iid, resolved) if resolved else req
             data = cur[1].data if cur is not None else resolved
             ids = (iid, str(data["duplicate_id"]), str(data["canonical_id"]))
-            _run_duplicate(api, cur, ids, remove=remove, replay=not resolved)
+            _run_duplicate(api, cur, ids, (remove, not resolved))
     return Edge.between(Kind.DUPLICATE, issue, target)
 
 

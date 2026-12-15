@@ -89,29 +89,6 @@ def test_github_title_update_lints_scans_and_patches(
     assert (ref.path, verb, result) == (path, "update", "pass")
 
 
-@pytest.mark.usefixtures("private_issue_scans")
-def test_update_reads_issue_under_the_journal_lock(mocker: MockerFixture) -> None:
-    title = "Readers can retry reports"
-    cur: dict[str, object] = {"state": "open", "version": 3, "title": "Old title"}
-
-    def rest(method: str, path: str, *_payload: object) -> dict[str, object]:
-        if method == "GET" and path.endswith("/issues/2"):
-            files = sorted(IssueJournal().root.glob("lock-*.lock"))
-            assert len(files) == 2
-            for lock in files:
-                with lock.open("r+b") as handle, pytest.raises(BlockingIOError):
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return cur
-        if method == "GET":
-            return {"visibility": "private", "full_name": "example/demo"}
-        return cur | {"title": title}
-
-    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
-    api.rest.side_effect = rest
-    mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
-    assert cli.main(["issue", "update", "example/demo#2", "--title", title]) == 0
-
-
 @pytest.mark.parametrize("error", [TimeoutError("lost"), Refused("missing key")])
 def test_update_retry_and_refusal_recovery(
     error: Exception,
@@ -125,18 +102,34 @@ def test_update_retry_and_refusal_recovery(
     priv = {"visibility": "private", "full_name": "example/demo"}
     p = mocker.patch
     api = p("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
-    api.rest.side_effect = [cur, priv, error]
+    replies: list[object] = [cur, priv, error]
+
+    def rest(method: str, path: str, *_payload: object) -> object:
+        if method == "GET" and path.endswith("/issues/2"):
+            held = 0
+            for lock in IssueJournal().root.glob("lock-*.lock"):
+                with lock.open("r+b") as fh:
+                    try:
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                    except BlockingIOError:
+                        held += 1
+            assert held == 2
+        if isinstance(reply := replies.pop(0), Exception):
+            raise reply
+        return reply
+
+    api.rest.side_effect = rest
     p("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
     audit = p("tbhbdev.content.issue_client.audit", autospec=True)
     argv = ["issue", "update", "example/demo#2", "--title", title, "--if-version", "3"]
     refused = isinstance(error, Refused)
     assert cli.main([*argv, "--request-id", "u1"]) == 1 + (not refused)
-    err = capsys.readouterr().err
-    assert ("missing key" if refused else "(request ID u1)") in err
+    assert ("missing key" if refused else "(request ID u1)") in capsys.readouterr().err
     pending = IssueJournal().receipt("u1")
     assert (pending is None) is refused
-    api.rest.reset_mock(side_effect=True)
-    api.rest.side_effect = [cur, priv, upd] if refused else [upd]
+    api.rest.reset_mock()
+    replies[:] = [cur, priv, upd] if refused else [upd]
     assert cli.main([*argv, "--request-id", "u2" if refused else "u1"]) == 0
     res = json.loads(capsys.readouterr().out)
     r = res["receipt"]
