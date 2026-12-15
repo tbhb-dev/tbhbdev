@@ -44,14 +44,12 @@
         - "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/bin/codex-acp"
         - "{{ ansible_facts.getent_passwd['agent'][4] }}/.local/share/codex-acp/0.0.1/node_modules/.bin"
       register: codex_acp_verified_paths
-      vars:
-        codex_acp_home: "{{ ansible_facts.getent_passwd['agent'][4] }}"
 
     - name: Require symlink target, ownership, and older version preservation
       ansible.builtin.assert:
         that:
           - codex_acp_verified_paths.results[0].stat.islnk
-          - codex_acp_verified_paths.results[0].stat.lnk_source == codex_acp_binary
+          - codex_acp_verified_paths.results[0].stat.lnk_target == codex_acp_binary
           - codex_acp_verified_paths.results[0].stat.pw_name == 'agent'
           - codex_acp_verified_paths.results[1].stat.isdir
         quiet: true
