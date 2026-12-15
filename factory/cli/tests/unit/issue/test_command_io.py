@@ -337,6 +337,16 @@ def test_set_closed_done_sets_the_status_of_an_issue_closed_elsewhere(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
+def test_update_to_closed_sets_the_work_status_to_done(mocker: MockerFixture) -> None:
+    github = CloseGitHub("")
+    api = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True).return_value
+    api.rest.side_effect = github.rest
+    api.graphql.side_effect = github.graphql
+    assert cli.main(["issue", "update", "example/demo#2", "--state", "closed"]) == 0
+    assert (github.state, github.status, github.status_writes) == ("closed", "Done", 1)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
 def test_close_fails_when_the_project_status_has_not_synced(
     mocker: MockerFixture,
 ) -> None:

@@ -14,7 +14,7 @@ from tbhbdev import issue_check, userconfig
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet
-from tbhbdev.content.issue import journal, plans, read, relations, render
+from tbhbdev.content.issue import close_status, journal, plans, read, relations, render
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.read_filters import matches_alias
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError
@@ -250,6 +250,8 @@ def _run_write(args: argparse.Namespace) -> str:
         return json.dumps({"dry_run": True, "issue": current | payload})
     updated = api.rest("PATCH", ref.path, dict(payload))
     client.audit(ref, args.verb, "pass")
+    if payload.get("state") == "closed":
+        close_status.set_closed_done(api, ref)
     return json.dumps({"dry_run": False, "issue": updated})
 
 
