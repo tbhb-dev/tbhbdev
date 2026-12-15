@@ -10,7 +10,7 @@ Each decision has its own record under `decisions/`, with its rule, how to undo 
 | [D4](decisions/0004-the-service-stores-its-state-in-a-small-bbolt-fi.md) | The service stores its state in a small `bbolt` file on a mounted volume |
 | [D5](decisions/0005-child-spans-export-when-complete-and-the-root-ex.md) | Child spans export when complete, and the root exports once at the first merge or close |
 | [D6](decisions/0006-webhooks-answer-2xx-after-verification-dedupe-an.md) | Webhooks answer 2xx after verification, dedupe, and a synced enqueue |
-| [D7](decisions/0007-reconciliation-is-the-only-healer.md) | Reconciliation alone heals missed deliveries |
+| [D7](decisions/0007-reconciliation-is-the-only-healer.md) | Reconciliation alone heals missed webhook deliveries |
 | [D8](decisions/0008-the-service-reads-github-through-rest-with-condi.md) | The service reads GitHub through REST with conditional requests and one shared budget |
 | [D9](decisions/0009-export-over-http-with-protobuf-to-the-host-s-col.md) | Export over HTTP with protobuf to the host's collector |
 | [D10](decisions/0010-repository-and-author-type-are-the-only-metric-a.md) | Base metric attributes are repository and author type |

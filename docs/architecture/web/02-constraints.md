@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Constraints
-description: The repository, routing, and session rules that bound the web app.
+description: The repository, routing, and sign-in session rules that bound the web app.
 tags: [architecture, web]
 status: draft
 ---
@@ -28,9 +28,9 @@ Traefik routes by host and path prefix. The router named `web` has no prefix and
 
 The `frontend` router has higher priority than the broader `/api` route.
 
-## Sessions
+## Sign-in sessions
 
-The `factory/auth` module seals the session into the `__Host-session` cookie with `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain`. The web app opens that cookie with `session.Open`. It never sets a cookie with a `Domain` attribute, and `session.ParseSetCookie` refuses one.
+The `factory/auth` module seals the sign-in session into the `__Host-session` cookie with `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain`. The web app opens that cookie with `session.Open`. It never sets a cookie with a `Domain` attribute, and `session.ParseSetCookie` refuses one.
 
 ## Operations
 

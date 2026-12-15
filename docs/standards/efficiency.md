@@ -14,7 +14,7 @@ updated: "2026-12-09"
 ## Purpose
 
 Use this standard to keep a run from doing work twice.
-One advance of the pull request loop made 11 `gh` calls in 11.1 seconds, and 4 of them were identical. Each rule cites the check or review that catches that kind of waste.
+One advance of the legacy PR loop made 11 `gh` calls in 11.1 seconds, and 4 of them were identical. Each rule cites the check or review that catches that kind of waste.
 
 ## Scope
 

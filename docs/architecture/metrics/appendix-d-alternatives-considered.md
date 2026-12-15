@@ -48,7 +48,7 @@ The OTel Collector has a contributed GitHub receiver that scrapes repository met
 
 ## The redelivery API as a healer
 
-The service could list failed deliveries and redeliver them with an App-level JSON Web Token (JWT). Reconciliation is enough. The REST API exposes every fact the design records. If a fact appears in a webhook body and the API doesn't expose it, such as whether someone resolved a review thread, reconciliation can't recover it and the design skips it. Redelivery would reduce latency at the cost of more code and a second use of credentials. Adding a redelivery client is the undo path in [D7](decisions/0007-reconciliation-is-the-only-healer.md).
+The service could list failed webhook deliveries and redeliver them with an App-level JSON Web Token (JWT). Reconciliation is enough. The REST API exposes every fact the design records. If a fact appears in a webhook body and the API doesn't expose it, such as whether someone resolved a review thread, reconciliation can't recover it and the design skips it. Redelivery would reduce latency at the cost of more code and a second use of credentials. Adding a redelivery client is the undo path in [D7](decisions/0007-reconciliation-is-the-only-healer.md).
 
 ## Author login as a metric attribute
 
@@ -60,4 +60,4 @@ The root could go out again with the same IDs and a later end time each time a r
 
 ## Webhook payloads as a telemetry source
 
-The worker could read facts such as review thread resolution straight from webhook bodies. A missed delivery would then lose those facts permanently, because reconciliation can't fetch them. Some changes also have no GitHub timestamp in the payload. Using REST for all telemetry content gives the service one source of truth and lets the queue drop each body once the worker marks the PR.
+The worker could read facts such as review thread resolution straight from webhook bodies. A missed webhook delivery would then lose those facts permanently, because reconciliation can't fetch them. Some changes also have no GitHub timestamp in the payload. Using REST for all telemetry content gives the service one source of truth and lets the queue drop each body once the worker marks the PR.

@@ -23,4 +23,4 @@ generated:
 | Serve without Temporal | Without a deployment name and a build ID, the service answers HTTP only. A break-glass deploy runs this way while Temporal is down. |
 | Stop cleanly | The process context ends on a signal. The worker stops its poller and the HTTP server drains within 20 seconds. |
 
-The connection code stays apart from the registrations, so a later change can add a workflow without touching `Run`. The [building block view](05-building-block-view.md) lists the parts.
+The connection code stays apart from the registrations, so a later change can add a Temporal workflow without touching `Run`. The [building block view](05-building-block-view.md) lists the parts.
