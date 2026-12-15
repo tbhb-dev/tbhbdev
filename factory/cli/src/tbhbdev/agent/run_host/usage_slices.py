@@ -180,9 +180,13 @@ def codex_windows(lines: Iterable[str]) -> tuple[Window, ...]:
     return _scan_windows(lines, "rate_limits", "event_msg", _add_codex_record)
 
 
-def _add_claude_windows(
-    by_duration: dict[int, set[float]], unified: dict[str, object]
+def _add_claude_record(
+    rec: dict[str, object], by_duration: dict[int, set[float]]
 ) -> None:
+    info = _as_dict(rec.get("rate_limit_info"))
+    unified = _as_dict(info.get("unifiedWindows")) if info is not None else None
+    if unified is None:
+        return
     for key, duration in _CLAUDE_WINDOWS:
         entry = _as_dict(unified.get(key))
         if entry is None:
@@ -191,15 +195,6 @@ def _add_claude_windows(
         resets_at = _timestamp(entry.get("reset_time") if raw is None else raw)
         if resets_at is not None:
             by_duration.setdefault(duration, set()).add(resets_at)
-
-
-def _add_claude_record(
-    rec: dict[str, object], by_duration: dict[int, set[float]]
-) -> None:
-    info = _as_dict(rec.get("rate_limit_info"))
-    unified = _as_dict(info.get("unifiedWindows")) if info is not None else None
-    if unified is not None:
-        _add_claude_windows(by_duration, unified)
 
 
 def claude_windows(lines: Iterable[str]) -> tuple[Window, ...]:

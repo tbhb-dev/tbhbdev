@@ -70,11 +70,8 @@ def test_claude_transcript_window_measures_completed_run_slice(tmp_path: Path) -
     prepared = preparation(run)
     run.files.write("out", "Build finished.\n")
     resets_at = int(run.started) + 3600
-    project = (
-        run.home
-        / ".claude/projects"
-        / re.sub(r"[^A-Za-z0-9]", "-", prepared.paths.worktree)
-    )
+    slug = re.sub(r"[^A-Za-z0-9]", "-", prepared.paths.worktree)
+    project = run.home / ".claude/projects" / slug
     project.mkdir(parents=True)
     w = {"five_hour": {"resetsAt": resets_at}}
     ev = {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": w}}
