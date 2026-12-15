@@ -20,7 +20,7 @@ from tbhbdev.testing.files import read_jsonl
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from conftest import Installed
+    from tbhbdev.testing.fakes.plugins import Installed
 
 REPO = "example-org/example-repo"
 CONFIG = EXAMPLE

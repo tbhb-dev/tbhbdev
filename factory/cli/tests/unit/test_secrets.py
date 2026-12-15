@@ -28,9 +28,12 @@ from tbhbdev.testing.builders.agent_host_example import build_settings, run_requ
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from conftest import FakeConnect, Installed, Json
     from onepasswordconnectsdk.config import ClientConfig
     from pytest_mock import MockerFixture
+
+    from tbhbdev.support.json import Json
+    from tbhbdev.testing.fakes.connect import FakeConnect
+    from tbhbdev.testing.fakes.plugins import Installed
 
 VALUE = "plain-value-never-shown"
 # A tailnet suffix, which no URL may carry into a message.

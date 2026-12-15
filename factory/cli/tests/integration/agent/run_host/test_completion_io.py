@@ -19,14 +19,6 @@ lazy import subprocess
 lazy from collections.abc import Callable
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    PUSH_RUN,
-    Child,
-    bazel_run,
-    make_base,
-    preparation,
-)
 
 from tbhbdev.agent import (
     credentials,
@@ -50,6 +42,14 @@ from tbhbdev.testing.builders.agent_host_example import (
     git,
     make_run,
     repository,
+)
+from tbhbdev.testing.fixtures.run_host_fixtures import (
+    HOST_FIXTURES,
+    PUSH_RUN,
+    Child,
+    bazel_run,
+    make_base,
+    preparation,
 )
 lazy from tbhbdev.agent.run_host import state
 

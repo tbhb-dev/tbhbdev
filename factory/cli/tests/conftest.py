@@ -14,7 +14,6 @@ import os
 import shutil
 import sys
 import threading
-from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
@@ -22,6 +21,8 @@ from typing import TYPE_CHECKING, cast, override
 import pytest
 
 from tbhbdev import plugins
+from tbhbdev.testing.fakes.connect import FakeConnect
+from tbhbdev.testing.fakes.plugins import Installed
 from tbhbdev.testing.fixtures.fake_tool import pr_git_baseline as pr_git_baseline  # noqa: PLC0414
 
 if TYPE_CHECKING:
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture, MockType
 
-type Json = dict[str, object]
+    from tbhbdev.support.json import JSON
 
 
 @pytest.fixture
@@ -73,10 +74,6 @@ def private_issue_scans(
     monkeypatch.setattr("tbhbdev.content.issues.resolve", resolve)
     monkeypatch.setattr("tbhbdev.content.issues.secret_scan.scan", scan)
     return seen
-
-
-# The fake Connect API's own token, which reaches every vault.
-TOKEN = "fake-test-token"  # noqa: S105
 
 
 # Guarded Bazel targets redirect HOME before this module is imported.
@@ -223,116 +220,12 @@ def no_operator_credentials(
     monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "no-ssh-agent"))
 
 
-@dataclass
-class FakeConnect:
-    """A Connect API: vaults, items, the tokens that reach them, and faults.
-
-    `tokens` maps a token to the vault names it reaches, or None for every
-    vault. `tokens_file` adds the tokens the op stub has created. `status`
-    makes every request answer with that HTTP status. `fail` makes a method,
-    or a "METHOD /path", answer with a status instead of doing its work, and
-    `fail_after` makes a method answer with one after doing it, and `raw`
-    answers every request with that body.
-    """
-
-    vaults: dict[str, str] = field(default_factory=dict)
-    items: dict[str, dict[str, Json]] = field(default_factory=dict)
-    tokens: dict[str, list[str] | None] = field(default_factory=lambda: {TOKEN: None})
-    tokens_file: Path | None = None
-    status: int | None = None
-    fail: dict[str, int] = field(default_factory=dict)
-    fail_after: dict[str, int] = field(default_factory=dict)
-    raw: bytes | None = None
-    requests: list[tuple[str, str]] = field(default_factory=list)
-    url: str = ""
-    count: int = 0
-    token: str = TOKEN
-
-    def vault(self, name: str) -> str:
-        vault_id = f"v{len(self.vaults) + 1}"
-        self.vaults[vault_id] = name
-        self.items[vault_id] = {}
-        return vault_id
-
-    def item(self, vault_id: str, title: str, **values: str) -> str:
-        self.count += 1
-        item_id = f"i{self.count}"
-        self.items[vault_id][item_id] = {
-            "id": item_id,
-            "title": title,
-            "category": "LOGIN",
-            "vault": {"id": vault_id},
-            "version": 1,
-            "fields": [
-                {"id": f"f{n}", "label": k, "type": "CONCEALED", "value": v}
-                for n, (k, v) in enumerate(values.items())
-            ],
-        }
-        return item_id
-
-    def reach(self, auth: str) -> list[str]:
-        tokens = dict(self.tokens)
-        if self.tokens_file is not None and self.tokens_file.exists():
-            tokens.update(json.loads(self.tokens_file.read_text()))
-        token = auth.removeprefix("Bearer ")
-        if token not in tokens:
-            raise KeyError(token)
-        names = tokens[token]
-        if names is None:
-            return list(self.vaults)
-        return [i for i, n in self.vaults.items() if n in names]
-
-    def handle(self, method: str, path: str, auth: str, body: Json | None) -> object:
-        """The answer to one request: a JSON value, or an int status."""
-        self.requests.append((method, path))
-        if self.status is not None:
-            return self.status
-        try:
-            reach = self.reach(auth)
-        except KeyError:
-            return 401
-        parts = path.strip("/").split("/")[1:]
-        if parts == ["vaults"]:
-            return [{"id": v, "name": self.vaults[v]} for v in reach]
-        if parts[1] not in reach:
-            return 403
-        before = self.fail.get(f"{method} {path}", self.fail.get(method))
-        if before is not None:
-            return before
-        answer = self.items_route(method, parts[1], parts[3:], body)
-        return self.fail_after.get(method, answer)
-
-    def items_route(
-        self, method: str, vault_id: str, rest: list[str], body: Json | None
-    ) -> object:
-        items = self.items[vault_id]
-        if not rest:
-            if method == "POST":
-                self.count += 1
-                item = dict(body or {})
-                item["id"] = f"i{self.count}"
-                items[item["id"]] = item
-                return item
-            return [
-                {k: v for k, v in item.items() if k != "fields"}
-                for item in items.values()
-            ]
-        if rest[0] not in items:
-            return 404
-        if method == "DELETE":
-            del items[rest[0]]
-            return None
-        if method == "PUT":
-            items[rest[0]] = dict(body or {})
-        return items[rest[0]]
-
-
 def _handler(fake: FakeConnect) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def _serve(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if length else b""
-            body = cast("Json", json.loads(raw)) if raw else None
+            body = cast("JSON", json.loads(raw)) if raw else None
             auth = self.headers.get("Authorization") or ""
             if fake.raw is not None:
                 self.send_response(200)
@@ -385,49 +278,6 @@ def plain(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.delenv("FORCE_COLOR", raising=False)
     monkeypatch.setenv("COLUMNS", "80")
-
-
-@dataclass
-class StubPlugin:
-    """A plugin object that supplies config files by name."""
-
-    files: dict[str, str] = field(default_factory=dict)
-
-    def config(self, name: str) -> str | None:
-        return self.files.get(name)
-
-
-@dataclass
-class StubEntryPoint:
-    """An entry point that loads TARGET, or raises it when it's an exception."""
-
-    name: str
-    target: object
-
-    def load(self) -> object:
-        if isinstance(self.target, BaseException):
-            raise self.target
-        return self.target
-
-
-@dataclass
-class Installed:
-    """The entry points the fake `entry_points` returns, in order."""
-
-    points: list[object] = field(default_factory=list)
-
-    def add(self, name: str, target: object) -> None:
-        self.points.append(StubEntryPoint(name, target))
-        plugins.load.cache_clear()
-
-    def stub(
-        self,
-        name: str,
-        *,
-        files: dict[str, str] | None = None,
-    ) -> None:
-        """Add a plugin with the config FILES, by name."""
-        self.add(name, StubPlugin(files or {}))
 
 
 @pytest.fixture(autouse=True)
@@ -526,17 +376,6 @@ def isolated_agent_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         monkeypatch.setenv(key, str(tmp_path / key.lower()))
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
         monkeypatch.delenv(key, raising=False)
-
-
-SAFE_ENVIRONMENT: dict[str, object] = {
-    "reviewers": [{"type": "User", "id": 1}],
-    "can_admins_bypass": False,
-    "prevent_self_review": True,
-    "deployment_branch_policy": {
-        "protected_branches": True,
-        "custom_branch_policies": False,
-    },
-}
 
 
 @pytest.fixture

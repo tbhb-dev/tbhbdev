@@ -74,7 +74,10 @@ cli_py_test(
     name = "test_plugins",
     srcs = ["test_plugins.py"],
     imports = [".."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
+    pyi_deps = [
+        "@cli_pip//pytest_mock",
+        "//factory/cli/src/tbhbdev/testing/fakes:plugins",
+    ],
     deps = [
         "//factory/cli/src/tbhbdev:plugins",
         "//factory/cli/tests:conftest",
@@ -108,6 +111,7 @@ cli_py_test(
     name = "test_secret",
     srcs = ["test_secret.py"],
     imports = [".."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/testing/fakes:connect"],
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:secret",
@@ -121,7 +125,12 @@ cli_py_test(
     name = "test_secrets",
     srcs = ["test_secrets.py"],
     imports = [".."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
+    pyi_deps = [
+        "@cli_pip//pytest_mock",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/testing/fakes:connect",
+        "//factory/cli/src/tbhbdev/testing/fakes:plugins",
+    ],
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",

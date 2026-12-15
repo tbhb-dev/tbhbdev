@@ -6,20 +6,26 @@ import shutil
 from pathlib import Path
 
 import pytest
-from run_host_fixtures import (
+
+from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
+from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
+from tbhbdev.testing.fixtures.run_host_fixtures import (
     HOST_FIXTURES,
     bazel_base,
     bazel_run,
     make_base,
-    stop_and_clean,
 )
-
-from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
-from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
+lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 
 pytestmark = HOST_FIXTURES
+
+
+def stop_and_clean(run: state.Run, prepared: state.Prepared) -> dict[str, int]:
+    return host_bazel_cache.cleanup_bazel(
+        run, prepared, host_bazel_shutdown.shutdown_bazel(run, prepared)
+    )
 
 
 def test_cleanup_deletes_only_the_recorded_base_and_its_links(

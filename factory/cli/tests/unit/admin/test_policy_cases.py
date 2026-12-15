@@ -3,9 +3,9 @@
 # cspell:words ulesets nvitations idget illing fwidget EVIEWS MERG
 
 import pytest
-from conftest import SAFE_ENVIRONMENT
 
 from tbhbdev.admin.policy import deployment, rules, ruleset
+from tbhbdev.testing.builders.admin import SAFE_ENVIRONMENT
 
 ENVIRONMENT_PATH = "/repos/tbhb-dev/widget/environments/test"
 

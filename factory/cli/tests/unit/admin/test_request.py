@@ -12,7 +12,6 @@ lazy from collections.abc import Callable
 
 import httpx2
 import pytest
-from conftest import SAFE_ENVIRONMENT
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -23,6 +22,7 @@ from tbhbdev.admin.audit import Audit, RefusedError
 from tbhbdev.admin.policy import rules
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.testing.builders.admin import SAFE_ENVIRONMENT
 from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:

@@ -9,12 +9,6 @@ from typing import TYPE_CHECKING
 
 import httpx2
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    RESOLVE,
-    preparation,
-    shipped_bundle,
-)
 
 from tbhbdev.agent import review_post
 from tbhbdev.agent.model import (
@@ -27,6 +21,11 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.bazel import bazel_launchers
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import make_run
+from tbhbdev.testing.fixtures.run_host_fixtures import (
+    HOST_FIXTURES,
+    preparation,
+    shipped_bundle,
+)
 
 __all__ = ["pytestmark"]
 
@@ -34,6 +33,8 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture, MockType
 
 pytestmark = HOST_FIXTURES
+
+RESOLVE = host_tools.resolve
 
 
 @pytest.fixture(autouse=True)
@@ -92,20 +93,19 @@ def test_preflight_announces_access(
     assert run.files.path("log").read_text() == expected
 
 
-@pytest.mark.parametrize(
-    ("harness", "profile"), [("codex", None), ("claude", "primary")]
-)
+@pytest.mark.parametrize("target", [("codex", None), ("claude", "primary")])
 @pytest.mark.parametrize("shipped", [False, True])
 def test_preflight_run_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    harness: str,
-    profile: str | None,
+    mocker: MockerFixture,
+    target: tuple[str, str | None],
     *,
     shipped: bool,
 ) -> None:
+    harness, profile = target
     run = make_run(tmp_path, harness=harness, claude_profile=profile, reason="example")
-    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    bundle = shipped_bundle(tmp_path, mocker) if shipped else None
     inherited = str(tmp_path / "inherited")
     monkeypatch.setenv("PATH", inherited)
     account_path = (

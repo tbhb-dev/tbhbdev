@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from conftest import FakeConnect
+    from tbhbdev.testing.fakes.connect import FakeConnect
 
 VALUE = "plain-value-never-shown"
 PROG = "tbhbdev secret"
