@@ -9,14 +9,34 @@ repo_files(visibility = ["//factory/mcp:__subpackages__"])
 
 go_library(
     name = "github",
-    srcs = ["github.go"],
+    srcs = [
+        "github.go",
+        "toolset.go",
+    ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/mcp/internal/github",
     visibility = ["//factory/mcp:__subpackages__"],
+    deps = [
+        "//factory/mcp/internal/channel",
+        "@com_github_modelcontextprotocol_go_sdk//mcp",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+    ],
 )
 
 go_test(
     name = "github_test",
-    srcs = ["github_test.go"],
+    srcs = [
+        "github_test.go",
+        "toolset_test.go",
+    ],
     visibility = ["//factory/mcp:__pkg__"],
-    deps = [":github"],
+    deps = [
+        ":github",
+        "//factory/mcp/internal/channel",
+        "@com_github_modelcontextprotocol_go_sdk//jsonrpc",
+        "@com_github_modelcontextprotocol_go_sdk//mcp",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@com_github_nats_io_nats_server_v2//server",
+    ],
 )
