@@ -176,3 +176,15 @@ native_test(
     ],
     data = [":macos_image"],
 )
+
+python_tool(
+    name = "check_apple_release_test_tool",
+    main = "check_apple_release_test.py",
+)
+
+native_test(
+    name = "check_apple_release_test",
+    src = ":check_apple_release_test_tool",
+    args = ["$(rootpath check_apple_release.py)"],
+    data = ["check_apple_release.py"],
+)
