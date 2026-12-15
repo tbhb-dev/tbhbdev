@@ -9,12 +9,6 @@ from typing import TYPE_CHECKING
 
 import httpx2
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    RESOLVE,
-    preparation,
-    shipped_bundle,
-)
 
 from tbhbdev.agent import review_post
 from tbhbdev.agent.model import (
@@ -31,9 +25,16 @@ from tbhbdev.testing.builders.agent_host_example import make_run
 __all__ = ["pytestmark"]
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_mock import MockerFixture, MockType
 
-pytestmark = HOST_FIXTURES
+    from tbhbdev.agent.run_host import state
+
+
+pytestmark = pytest.mark.usefixtures("host_run")
+
+RESOLVE = host_tools.resolve
 
 
 @pytest.fixture(autouse=True)
@@ -92,20 +93,19 @@ def test_preflight_announces_access(
     assert run.files.path("log").read_text() == expected
 
 
-@pytest.mark.parametrize(
-    ("harness", "profile"), [("codex", None), ("claude", "primary")]
-)
+@pytest.mark.parametrize("target", [("codex", None), ("claude", "primary")])
 @pytest.mark.parametrize("shipped", [False, True])
 def test_preflight_run_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    harness: str,
-    profile: str | None,
+    make_shipped_bundle: Callable[[], Path],
+    target: tuple[str, str | None],
     *,
     shipped: bool,
 ) -> None:
+    harness, profile = target
     run = make_run(tmp_path, harness=harness, claude_profile=profile, reason="example")
-    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    bundle = make_shipped_bundle() if shipped else None
     inherited = str(tmp_path / "inherited")
     monkeypatch.setenv("PATH", inherited)
     account_path = (
@@ -330,12 +330,15 @@ def fake_mise(directory: Path, *, fail: bool = False) -> Path:
 
 @pytest.mark.parametrize("profile", ["build", "review"])
 def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+    prep: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(
         tmp_path, profile=profile, commit="0" * 40 if profile == "review" else None
     )
-    paths = preparation(run).paths
+    paths = prep(run).paths
     (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
     calls = fake_mise(tmp_path)
     monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "data"))
@@ -347,10 +350,12 @@ def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
 
 
 def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    prep: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, profile="review", commit="0" * 40)
-    paths = preparation(run).paths
+    paths = prep(run).paths
     (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
     fake_mise(tmp_path, fail=True)
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
@@ -363,10 +368,12 @@ def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
 
 
 def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    prep: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
-    paths = preparation(run).paths
+    paths = prep(run).paths
     (Path(paths.worktree) / "mise.toml").write_text('[tools]\nruff = "1.2.3"\n')
     fake_mise(tmp_path / "mise")
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
@@ -382,7 +389,9 @@ def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
     assert shutil.which("ruff", path=value.env["PATH"]) == str(pinned)
 
 
-def test_full_access_is_available_behind_the_existing_gate(tmp_path: Path) -> None:
+def test_full_access_is_available_behind_the_existing_gate(
+    tmp_path: Path, prep: Callable[[state.Run], state.Prepared]
+) -> None:
     run = make_run(
         tmp_path,
         unsandboxed=True,
@@ -390,7 +399,7 @@ def test_full_access_is_available_behind_the_existing_gate(tmp_path: Path) -> No
         reason="isolated host",
     )
     host_preflight.preflight(run)
-    prepared = preparation(run)
+    prepared = prep(run)
     run.files.write("prompt", "probe")
     value, executable = host_preflight.resolve_harness(run, prepared.paths)
     command = host_harness.harness_command(run, prepared, value, executable)
