@@ -215,6 +215,12 @@ def run_outcome(run: Run, prepared: Prepared | None, rc: int) -> JSON:
                 out,
             )
         )
+        if harness is Harness.CLAUDE and usage.get("source") == run_usage.NOT_REPORTED:
+            usage = dict(
+                run_usage.claude_transcript(
+                    _provider_lines(_claude_transcripts(run, prepared), "*.jsonl")
+                )
+            )
         notice = run_usage.limit_notice(log if harness is Harness.AGY else out)
         if want_tail:
             tail = [
@@ -264,6 +270,12 @@ def _provider_lines(directory: Path, pattern: str) -> Iterator[str]:
             yield from stream
 
 
+def _claude_transcripts(run: Run, prepared: Prepared | None) -> Path:
+    paths = planned_paths(run) if prepared is None else prepared.paths
+    project = re.sub(r"[^A-Za-z0-9]", "-", paths.worktree)
+    return run.home / ".claude" / "projects" / project
+
+
 def _provider_windows(
     run: Run, prepared: Prepared | None
 ) -> tuple[usage_slices.Window, ...]:
@@ -278,10 +290,9 @@ def _provider_windows(
         )
         return usage_slices.codex_windows(_provider_lines(kept, "rollout-*.jsonl"))
     if run.request.harness is Harness.CLAUDE:
-        paths = planned_paths(run) if prepared is None else prepared.paths
-        project = re.sub(r"[^A-Za-z0-9]", "-", paths.worktree)
-        transcripts = run.home / ".claude" / "projects" / project
-        return usage_slices.claude_windows(_provider_lines(transcripts, "*.jsonl"))
+        return usage_slices.claude_windows(
+            _provider_lines(_claude_transcripts(run, prepared), "*.jsonl")
+        )
     return ()
 
 

@@ -929,16 +929,23 @@ def test_claude_transcript_window_measures_completed_run_slice(tmp_path: Path) -
     run = make_run(tmp_path, harness="claude", claude_profile="primary", reason="x")
     run.started = time.time() - 10.0
     prepared = preparation(run)
-    out = {"type": "result", "usage": {"input_tokens": 10, "output_tokens": 5}}
-    run.files.write("out", json.dumps(out) + "\n")
+    run.files.write("out", "Build finished.\n")
     resets_at = int(run.started) + 3600
     slug = re.sub(r"[^A-Za-z0-9]", "-", prepared.paths.worktree)
     project = run.home / ".claude/projects" / slug
     project.mkdir(parents=True)
     win = {"five_hour": {"resetsAt": resets_at}}
     ev = {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": win}}
-    (project / "session-1.jsonl").write_text(json.dumps(ev) + "\n")
+    msg = {
+        "type": "assistant",
+        "message": {"id": "msg_1", "usage": {"input_tokens": 10, "output_tokens": 5}},
+    }
+    (project / "session-1.jsonl").write_text(
+        json.dumps(msg) + "\n" + json.dumps(ev) + "\n"
+    )
     assert host_completion.finish(run, prepared, None, 0) == 0
-    (sl,) = cast("list[dict[str, object]]", end_row(run)["usage_slices"])
+    row = end_row(run)
+    assert row["usage"]["source"] == "claude transcript"  # type: ignore[index]
+    (sl,) = cast("list[dict[str, object]]", row["usage_slices"])
     assert (sl["units"], sl["basis"]) == (15, "measured")
     assert [sl["reset_start"], sl["reset_end"]] == [resets_at - 18000.0, resets_at]
