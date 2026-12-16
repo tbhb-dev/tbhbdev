@@ -125,6 +125,7 @@ class PlanProject:
     writes: list[tuple[str, str]] = field(default_factory=list)
     reads: int = 0
     racing: bool = False
+    kind: str = "Plan"
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         number, _, tail = path.partition("/issues/")[2].partition("/")
@@ -138,7 +139,7 @@ class PlanProject:
                 self.order.append(7)
             return cast("Json", cast("object", [{"id": 100 + n} for n in self.order]))
         parent = {"parent_issue_url": "x"} if self.parents.get(int(number)) else {}
-        return {"id": 100 + int(number), **({"type": {"name": "Plan"}} | parent)}
+        return {"id": 100 + int(number), **({"type": {"name": self.kind}} | parent)}
 
     def _write(self, tail: str, payload: Json) -> Json:
         member = cast("int", payload["sub_issue_id"]) - 100
@@ -165,7 +166,7 @@ def plan_write(
 
 def test_plan_members_append_reorder_and_drop_read_the_order_back() -> None:
     project = PlanProject(order=[2, 3])
-    assert plan_write(project, "append", 4)["members"] == [102, 103, 104]
+    assert plan_write(project, "append", 4, 3)["members"] == [102, 103, 104]
     assert project.writes == [("POST", "sub_issues")]
     inserted = plan_write(project, "append", 5, 1)
     assert project.order == [5, 2, 3, 4]
@@ -194,6 +195,9 @@ def test_plan_members_refuses_bad_changes_without_writing(
         plan_write(project, op, number, rank)
     with pytest.raises(issues.Refused, match="stale membership"):
         plan_write(project, "drop", 2, guard="000000000000")
+    project.kind = "Task"
+    with pytest.raises(issues.Refused, match="must be a Plan"):
+        plan_write(project, "append", 4)
     assert project.writes == []
 
 
@@ -270,3 +274,24 @@ def test_plan_members_crashed_write_resumes_at_its_first_unfinished_step(
     assert [w for w in project.writes if w[1] == "sub_issues"] == [
         ("POST", "sub_issues")
     ]
+
+
+def test_plan_members_resumed_link_that_already_landed_is_not_sent_again(
+    tmp_path: Path,
+) -> None:
+    project = PlanProject(order=[2])
+    journal = issues.issue_journal.IssueJournal(root=tmp_path / "journal")
+    advance = journal.advance
+
+    def lose(receipt: object, step: str, *args: object, **kw: object) -> object:
+        if step == "link_sub_issue":
+            message = "crashed before recording the link"
+            raise RuntimeError(message)
+        return advance(receipt, step, *args, **kw)  # type: ignore[arg-type]
+
+    journal.advance = lose  # type: ignore[method-assign]
+    with journal.request("r1"), pytest.raises(RuntimeError, match="crashed"):
+        plan_write(project, "append", 4)
+    with issues.issue_journal.IssueJournal(root=journal.root).request("r1"):
+        plan_write(project, "append", 4)
+    assert project.writes == [("POST", "sub_issues")]
