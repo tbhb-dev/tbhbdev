@@ -65,6 +65,8 @@ GO_TARGETS = [
     "//factory/workflows/issue/machine:machine_test",
     "//factory/workflows/pr/machine",
     "//factory/workflows/pr/machine:machine_test",
+    "//factory/workflows/pr/workflow",
+    "//factory/workflows/pr/workflow:workflow_test",
     "//factory/workflows/internal/ownership",
     "//factory/workflows/internal/ownership:ownership_test",
     "//factory/workflows/internal/policy/engine",
