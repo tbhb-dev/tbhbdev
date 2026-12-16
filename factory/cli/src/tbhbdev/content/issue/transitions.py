@@ -64,11 +64,10 @@ def _read_field_values(api: Client, ref: IssueRef) -> dict[str, str]:
     }
 
 
-def _check_entry_gates(values: dict[str, str], issue: Json, status: str) -> None:
+def check_entry_gates(values: dict[str, str], type_name: object, status: str) -> None:
+    """Check the issue fields required to enter a started status."""
     if values.get("Readiness") != "Ready":
         _refuse(f"Readiness must be Ready to move to {status}")
-    issue_type = issue.get("type")
-    type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
     if type_name == "Defect" and values.get("Verification") != "Verified":
         _refuse(f"Verification must be Verified to move a Defect to {status}")
 
@@ -81,7 +80,9 @@ def _validate_work_status(
         _refuse(f"invalid Work status: {status!r}")
     status_id = native_status.status_option_id(api, ref.owner, status)
     if status != "Backlog":
-        _check_entry_gates(_read_field_values(api, ref), issue, status)
+        issue_type = issue.get("type")
+        type_name = issue_type.get("name") if isinstance(issue_type, dict) else None
+        check_entry_gates(_read_field_values(api, ref), type_name, status)
     # An unset status belongs in Backlog and follows the same entry gates.
     # Keep the native value so an explicit move to Backlog still sets it.
     return StatusWrite(status_id, native_status.read_status(api, ref))

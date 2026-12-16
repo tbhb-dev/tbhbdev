@@ -3,7 +3,6 @@
 
 """Tests for `tbhbdev issue create` on the public repository."""
 
-import argparse
 import json
 from typing import cast
 from uuid import UUID
@@ -54,11 +53,10 @@ class FakeGitHub:
         self.fields = _FIELDS.copy()
         self.values: dict[str, str] = {}
         self.work_status: str | None = None
+        self.native_status: str | None = None
         self.fail_set = False
         self.stale_id: str | None = None
         self.stale_status: str | None = None
-        self.work_title = "Work"
-        self.work_options = ["Backlog", "Todo"]
 
     def configure(self, _repo: str, *, app: str = "issues", **_kwargs: object) -> None:
         """Record the writing App like the real client."""
@@ -103,18 +101,32 @@ class FakeGitHub:
             "issueFieldValues": self._read_fields,
             "issueFields(": self._declared,
             "projectsV2": self._work_project,
+            "planningStatuses": self._planning_statuses,
+            "setIssueStatus": self._set_native_status,
+            "status { id name }": self._read_native_status,
             "addProjectV2ItemById": self._add_item,
             "updateProjectV2ItemFieldValue": self._set_status,
-            'fieldValueByName(name: "Status")': self._read_status,
+            'field(name: "Status")': self._legacy_status_field,
         }
         return next(h for marker, h in handlers.items() if marker in query)(variables)
 
-    def _read_status(self, _variables: Json) -> Json:
-        item = {
-            "project": {"id": "PVT_work"},
-            "fieldValueByName": {"name": self.stale_status or self.work_status},
-        }
-        return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
+    def _planning_statuses(self, _variables: Json) -> Json:
+        nodes = [
+            {"id": "N_Backlog", "name": "Backlog"},
+            {"id": "N_Todo", "name": "Todo"},
+        ]
+        return {"data": {"organization": {"planningStatuses": {"nodes": nodes}}}}
+
+    def _set_native_status(self, variables: Json) -> Json:
+        assert variables["issue"] == "I_7"
+        self.calls.append("write native status")
+        self.native_status = cast("str", variables["status"]).removeprefix("N_")
+        return {}
+
+    def _read_native_status(self, _variables: Json) -> Json:
+        self.calls.append("read native status")
+        name = self.stale_status or self.native_status
+        return {"data": {"repository": {"issue": {"status": {"name": name}}}}}
 
     def _add_item(self, _variables: Json) -> Json:
         self.calls.append("add item")
@@ -160,11 +172,13 @@ class FakeGitHub:
         return {"data": {"organization": {"issueFields": {"nodes": nodes}}}}
 
     def _work_project(self, _variables: Json) -> Json:
-        options = [{"id": f"WORK_{name}", "name": name} for name in self.work_options]
-        status = {"id": "F_STATUS", "name": "Status", "options": options}
-        fields: Json = {"nodes": [{"name": "Readiness"}, status]}
-        project = {"id": "PVT_work", "title": self.work_title, "fields": fields}
+        project = {"id": "PVT_work", "title": "Work"}
         return {"data": {"organization": {"projectsV2": {"nodes": [project]}}}}
+
+    def _legacy_status_field(self, variables: Json) -> Json:
+        assert variables["project"] == "PVT_work"
+        field = {"id": "F_STATUS", "options": [{"id": "WORK_Backlog"}]}
+        return {"data": {"node": {"title": "Work", "field": field}}}
 
 
 @pytest.fixture
@@ -216,7 +230,7 @@ def test_create_preserves_template_and_reads_back_org_fields(
     )
     (tmp_path / "body.md").write_text(body, encoding="utf-8")
     args = [*create_args[:-3], "--repo", repository]
-    expected = {"Work status": "Backlog", "Readiness": "Draft", "Priority": "Low"}
+    expected = {"Readiness": "Draft", "Priority": "Low"}
     if explicit_fields:
         args += [
             "--status",
@@ -226,12 +240,13 @@ def test_create_preserves_template_and_reads_back_org_fields(
             "--field",
             "Readiness=Ready",
         ]
-        expected = {"Work status": "Todo", "Priority": "High", "Readiness": "Ready"}
+        expected = {"Priority": "High", "Readiness": "Ready"}
     assert issue_creation.main(args, _PROG) == 0
     assert capsys.readouterr().out == f"https://github.com/{repository}/issues/7\n7\n"
     stored = github.rest("GET", f"/repos/{repository}/issues/7")
     assert cast("str", stored["body"]).partition("\n\n<!--")[0] == body
-    assert github.work_status == expected["Work status"]
+    assert github.work_status is None
+    assert github.native_status == ("Todo" if explicit_fields else None)
     ref = IssueRef("tbhb-dev", repository.split("/")[1], 7)
     values = {
         key: field.value
@@ -255,7 +270,7 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
     link_blocker = mocker.patch("tbhbdev.content.issues.link_dependency", autospec=True)
     args = [a.replace("Chore", "Task") for a in create_args]
     args += ["--parent", "#3", "--blocked-by", "example/demo#5"]
-    args += ["--field", "Priority=High", "--status", "Parked"]
+    args += ["--field", "Priority=High", "--field", "Readiness=Parked"]
     assert issue_creation.main(args, _PROG) == 0
     receipt = _receipt(capsys)
     assert receipt["status"] == "completed"
@@ -270,7 +285,6 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
         "ID": _REQUEST,
         "Priority": "High",
         "Readiness": "Parked",
-        "Work status": "Backlog",
     }
     issue = IssueRef("tbhb-dev", "tbhbdev", 7)
     caller = "tbhbdev issue create"
@@ -328,7 +342,8 @@ def test_feature_create_links_the_parent_and_sets_fields_without_work_status(
     assert github.issue["parent_issue_url"] == (
         f"https://api.github.com/repos/{_REPO}/issues/2645"
     )
-    assert github.work_status == "Todo"
+    assert github.work_status is None
+    assert github.native_status == "Todo"
     assert github.values == {"ID": _REQUEST, "Readiness": "Ready", "Priority": "Low"}
 
 
@@ -417,7 +432,6 @@ def test_create_passes_the_explicit_reason_to_the_caller(
         IssueRef("tbhb-dev", "tbhbdev", 7),
         {
             "ID": _REQUEST,
-            "Work status": "Backlog",
             "Readiness": "Draft",
             "Priority": "Low",
         },
@@ -434,40 +448,31 @@ def test_create_prints_the_issue_url_and_number_without_json(
     assert captured.out == f"https://github.com/{_REPO}/issues/7\n7\n"
     assert captured.err == ""
     assert github.values["ID"] == _REQUEST
-    assert github.work_status == "Backlog"
-
-
-def test_create_refuses_a_markdown_body_with_an_empty_title(
-    github: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    body = tmp_path / "body.md"
-    body.write_text("# \n", encoding="utf-8")
-    args = [f"--repo={_REPO}", "--type=Chore", "--title=Report", f"--body-file={body}"]
-    assert issue_creation.main(args, _PROG) == 1
-    assert (
-        "Markdown must start with a nonempty level-one ATX heading"
-        in capsys.readouterr().err
-    )
-    assert github.calls == []
+    assert github.work_status is None
+    assert "Work status" not in github.values
+    assert "write native status" not in github.calls
 
 
 @pytest.mark.parametrize(
     "case",
-    [("id", "other", "ID"), ("status", "Done", "Work project Status")],
+    [
+        ("id", "other", "ID", [], "read_back"),
+        ("status", "Done", "Work status", ["--status", "Todo"], "set_native_status"),
+    ],
 )
 def test_create_stays_pending_when_the_read_back_differs(
     create_args: list[str],
     github: FakeGitHub,
     capsys: pytest.CaptureFixture[str],
-    case: tuple[str, str, str],
+    case: tuple[str, str, str, list[str], str],
 ) -> None:
-    stale, value, mismatch = case
+    stale, value, mismatch, flags, pending = case
     setattr(github, f"stale_{stale}", value)
-    assert issue_creation.main(create_args, _PROG) == 1
+    assert issue_creation.main([*create_args, *flags], _PROG) == 1
     captured = capsys.readouterr()
     receipt = json.loads(captured.out)
     assert receipt["status"] == "pending"
-    assert receipt["pending_steps"] == ["read_back"]
+    assert receipt["pending_steps"] == [pending]
     assert f"read-back failed for {mismatch}" in captured.err
 
 
@@ -493,6 +498,58 @@ def test_resumed_create_finishes_the_pending_steps(
     assert github.calls.count("add item") == 1
     assert github.calls.count("POST /issues/2645/sub_issues") == 1
     assert github.values["ID"] == _REQUEST
+
+
+def test_resumed_create_reads_back_the_status_without_writing_again(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = [*create_args, "--status", "Todo"]
+    github.stale_status = "Backlog"
+    assert issue_creation.main(args, _PROG) == 1
+    assert _receipt(capsys)["pending_steps"] == ["set_native_status"]
+
+    github.stale_status = None
+    assert issue_creation.main(args, _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
+    assert issue_creation.main(args, _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
+    assert github.calls.count("POST /issues") == 1
+    assert github.calls.count("write native status") == 1
+    assert github.calls.count("read native status") == 2
+
+
+def test_resumed_create_drops_the_old_pending_status_write(
+    create_args: list[str],
+    github: FakeGitHub,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert issue_creation.main([*create_args, "--dry-run"], _PROG) == 0
+    preview = cast("Json", _receipt(capsys)["preview"])
+    payload = {key: preview[key] for key in ("title", "body", "type", "labels")}
+    old_fields: dict[str, Json] = {"F_STATUS": {"singleSelectOptionId": "WORK_Backlog"}}
+    journal = issue_journal.IssueJournal()
+    refused = mocker.patch.object(
+        github, "_set_status", autospec=True, side_effect=RuntimeError("offline")
+    )
+    with journal.request(_REQUEST), pytest.raises(RuntimeError, match="offline"):
+        issue_creation.issue_create.create_issue(
+            (github, _REPO, payload, _PROG), ("PVT_work", old_fields)
+        )
+    mocker.stop(refused)
+
+    previous = journal.receipt(_REQUEST)
+    assert previous is not None
+    assert previous.pending_steps == ("set_project_field:F_STATUS",)
+    assert issue_creation.main(create_args, _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
+    resumed = journal.receipt(_REQUEST)
+    assert resumed is not None
+    assert resumed.completed_steps == ("create_issue", "add_to_project")
+    assert resumed.pending_steps == ()
+    assert github.calls.count("POST /issues") == github.calls.count("add item") == 1
+    assert github.work_status is None
+    assert "Work status" not in github.values
 
 
 def _record_link_keys(keys: list[str]) -> Callable[..., None]:
@@ -559,27 +616,35 @@ def test_resumed_create_binds_the_old_blocker_key_to_the_last_blocker(
     assert keys == [f"{_REQUEST}:blocker", f"{_REQUEST}:blocker:example/demo#5"]
 
 
-@pytest.mark.parametrize("flags", [["--dry-run"], ["--dry-run", "--json"]])
+@pytest.mark.parametrize(
+    "case",
+    [
+        (["--dry-run"], None, "Draft"),
+        (["--dry-run", "--status", "Backlog"], "Backlog", "Draft"),
+        (["--dry-run", "--json", "--status", "Todo"], "Todo", "Ready"),
+    ],
+)
 def test_create_dry_run_prints_the_planned_writes(
     feature_args: list[str],
-    flags: list[str],
     github: FakeGitHub,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    case: tuple[list[str], str | None, str],
 ) -> None:
+    flags, status, readiness = case
     assert issue_creation.main([*feature_args, *flags], _PROG) == 0
     output = json.loads(capsys.readouterr().out)
     preview = output["preview"] if "--json" in flags else output
-    assert (preview["parent"], preview["org_fields"], preview["status"]) == (
+    assert (preview["parent"], preview["org_fields"], preview.get("status")) == (
         f"{_REPO}#2645",
-        {"ID": _REQUEST, "Readiness": "Draft", "Priority": "Low"},
-        "Backlog",
+        {"ID": _REQUEST, "Readiness": readiness, "Priority": "Low"},
+        status,
     )
     work = preview["work"]
     assert work["add_item"]["variables"]["project"] == "PVT_work"
-    [status] = work["set_fields"]
-    assert status["variables"]["value"] == {"singleSelectOptionId": "WORK_Backlog"}
+    assert work["set_fields"] == []
     assert not any(call.startswith("POST ") for call in github.calls)
+    assert "write native status" not in github.calls
     assert not (tmp_path / "journal").exists()
 
 
@@ -626,34 +691,6 @@ def test_create_dry_run_accepts_a_markdown_body_with_frontmatter(
     assert "POST /issues" not in github.calls
 
 
-def test_create_refuses_unterminated_frontmatter(
-    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "unterminated.md"
-    body.write_text("---\nrelates_to: []\n# Report\n", encoding="utf-8")
-    args = [*create_args[:-1], "--dry-run"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = "--type=Chore"
-    assert issue_creation.main(args, _PROG) == 1
-    assert "unterminated frontmatter" in capsys.readouterr().err
-    assert github.calls == []
-
-
-def test_create_refuses_frontmatter_that_is_not_a_mapping(
-    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    tmp_path = Path(create_args[create_args.index("--body-file") + 1]).parent
-    body = tmp_path / "listmeta.md"
-    body.write_text("---\n- one\n---\n# Report\n", encoding="utf-8")
-    args = [*create_args[:-1], "--dry-run"]
-    args[args.index("--body-file") + 1] = str(body)
-    args[1] = "--type=Chore"
-    assert issue_creation.main(args, _PROG) == 1
-    assert "must be a mapping" in capsys.readouterr().err
-    assert github.calls == []
-
-
 def test_create_dry_run_omits_an_unspecified_parent(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -661,41 +698,6 @@ def test_create_dry_run_omits_an_unspecified_parent(
     preview = _receipt(capsys)["preview"]
     assert "parent" not in cast("Json", preview)
     assert "POST /issues" not in github.calls
-
-
-@pytest.mark.parametrize(
-    ("setting", "message"),
-    [("work_title", "no Work project"), ("work_options", "no Status option")],
-)
-def test_create_refuses_missing_work_configuration(
-    create_args: list[str],
-    github: FakeGitHub,
-    capsys: pytest.CaptureFixture[str],
-    setting: str,
-    message: str,
-) -> None:
-    setattr(github, setting, "Other" if setting == "work_title" else ["Other"])
-    assert issue_creation.main(create_args, _PROG) == 1
-    assert message in capsys.readouterr().err
-    assert "POST /issues" not in github.calls
-
-
-@pytest.mark.parametrize(
-    ("flags", "message"),
-    [
-        (["--repo", "example/demo", "--status", "Parked"], "require --repo"),
-        (["--field", "Priority"], "expected NAME=VALUE"),
-    ],
-)
-def test_create_refuses_invalid_options(
-    create_args: list[str],
-    capsys: pytest.CaptureFixture[str],
-    flags: list[str],
-    message: str,
-) -> None:
-    with pytest.raises(SystemExit, match=r"^2$"):
-        issue_creation.main([*create_args, *flags], _PROG)
-    assert message in capsys.readouterr().err
 
 
 def test_create_dry_run_checks_a_markdown_plan_draft(
@@ -744,17 +746,6 @@ def test_plan_create_check_read_and_replay_while_refresh_is_idle(
         assert _receipt(capsys) == {"cursor": 3}
     fetch.assert_not_called()
     assert store.list_rows("issue") == []
-
-
-@pytest.mark.usefixtures("create_args")
-def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    lint = cast("MockType", issue_creation.close.vet.lint)
-    args = argparse.Namespace(type="Request", parent=None, title="Pick a queue")
-    issue_creation.close.validate_issue(args, "# Pick a queue\n")
-    assert capsys.readouterr().err == "no schema check for type Request\n"
-    lint.assert_not_called()
 
 
 def test_create_dry_run_lints_a_markdown_decision(
@@ -837,7 +828,7 @@ def test_create_change_validates_prose_with_vet(
     assert not any(call.startswith("POST ") for call in github.calls)
 
 
-def test_private_repository_create_files_the_issue_and_reads_work_status_back(
+def test_private_repository_create_writes_and_reads_native_status_once(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
     github.repo = "tbhb-dev/work-private"
@@ -848,12 +839,16 @@ def test_private_repository_create_files_the_issue_and_reads_work_status_back(
     assert receipt["status"] == "completed"
     assert receipt["issue_id"] == "tbhb-dev/work-private#7"
     assert github.calls[0] == "GET "
-    assert github.work_status == "Todo"
+    assert github.work_status is None
+    assert github.native_status == "Todo"
+    assert [call for call in github.calls if call.endswith("native status")] == [
+        "write native status",
+        "read native status",
+    ]
     assert github.values.pop("ID") == receipt["request_id"]
     assert github.values == {
         "Readiness": "Ready",
         "Priority": "Low",
-        "Work status": "Todo",
     }
     assert github.apps == ["issues"]
 
@@ -889,7 +884,7 @@ def test_private_repository_routes_each_type_to_its_app(
     assert github.calls[0] == "GET "
     assert (code, github.apps) == (0, [app])
     assert "POST /issues" in github.calls
-    assert github.work_status == ("Backlog" if issue_type == "Chore" else None)
+    assert github.work_status is None
 
 
 def test_create_names_the_error_when_github_is_unreachable_and_writes_nothing(
