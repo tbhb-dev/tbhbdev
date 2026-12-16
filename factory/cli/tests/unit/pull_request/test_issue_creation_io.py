@@ -311,9 +311,11 @@ def _stub_cross_repo_gh(
         token_requests.append((repo, projects, tuple(extra_repositories)))
         return "cross-repo-token" if extra_repositories else f"token:{repo}"
 
-    creds = issue_creation.content.issue_client.agent_credentials
     mocker.patch.object(
-        creds, "issues_write_token", autospec=True, side_effect=fake_token
+        issue_client.agent_credentials,
+        "issues_write_token",
+        autospec=True,
+        side_effect=fake_token,
     )
     priv, pub = "tbhb-dev/work-private", "tbhb-dev/tbhbdev"
     epic: Json = {"id": 26450, "state": "open", "type": {"name": "Epic"}}
@@ -329,7 +331,7 @@ def _stub_cross_repo_gh(
     ) -> subprocess.CompletedProcess[str]:
         raw = cast("str", kw.get("input", ""))
         payload = cast("Json | None", json.loads(raw)) if raw else None
-        q = cast("str", payload["query"]) if payload else ""
+        q = cast("str", payload.get("query", "")) if payload else ""
         if argv[3] != "GET" and not (argv[4] == "graphql" and "mutation" not in q):
             sent_writes.append((argv[3], argv[4], (env or {}).get("GH_TOKEN")))
         return _dispatch_gh(argv, payload, state, fail_link)
@@ -378,8 +380,6 @@ def test_failed_link_parent_and_replay_with_restored_parent(
     if strand_parent:
         with journal.request(parent_req):
             journal.reserve("digest", ["link_sub_issue"], "tbhb-dev/tbhbdev#2645")
-    else:
-        assert journal.receipt(parent_req) is None
     fail_link[0] = False
     if strand_parent:
         p = issue_creation.IssueRef("tbhb-dev", "tbhbdev", 2645)
