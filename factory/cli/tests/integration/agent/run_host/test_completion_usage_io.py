@@ -137,3 +137,15 @@ def test_codex_log_and_rollout_without_an_allowance_are_unmeasured(
     row = runfiles.latest(run.files.root)[run.files.name]
     (sl,) = cast("list[dict[str, object]]", row["usage_slices"])
     assert (sl["basis"], sl["units"], sl["allowance"]) == ("unmeasured", None, None)
+
+
+def test_read_tail_bounds_output_and_survives_oserror(tmp_path: Path) -> None:
+    sample = tmp_path / "plan.out"
+    sample.write_text("x")
+    sample.chmod(0o000)
+    try:
+        assert completion.read_tail(sample, 64) == ""
+    finally:
+        sample.chmod(0o600)
+    sample.write_bytes(b"A" * 100 + b"tail")
+    assert completion.read_tail(sample, 10) == "AAAAAAtail"

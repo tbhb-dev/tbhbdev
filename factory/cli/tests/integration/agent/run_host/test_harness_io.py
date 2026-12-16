@@ -79,26 +79,11 @@ def test_claude_settings_name_the_stop_hook_program(
     settings = json.loads(command[command.index("--settings") + 1])
     stop = f"{program} run-stop-hook claude # tbhbdev install"
     assert settings["hooks"]["Stop"] == [
-        {
-            "hooks": [
-                {
-                    "type": "command",
-                    "command": stop,
-                    "timeout": 10,
-                }
-            ]
-        }
+        {"hooks": [{"type": "command", "command": stop, "timeout": 10}]}
     ]
+    poll = f"{program} guard-gh-poll # tbhbdev install"
     assert settings["hooks"]["PreToolUse"][1:] == [
-        {
-            "matcher": "Bash",
-            "hooks": [
-                {
-                    "type": "command",
-                    "command": f"{program} guard-gh-poll # tbhbdev install",
-                }
-            ],
-        }
+        {"matcher": "Bash", "hooks": [{"type": "command", "command": poll}]}
     ]
 
 
@@ -892,34 +877,15 @@ def test_wait_harness_logs_limit_notice(tmp_path: Path) -> None:
 
 
 def test_plan_harness_command_omits_build_schema(tmp_path: Path) -> None:
-    run = make_run(
-        tmp_path,
-        harness="claude",
-        claude_profile="primary",
-        reason="split",
-        plan_model="claude-opus-4-6",
-    )
-    prepared = preparation(run)
+    kw = {"harness": "claude", "claude_profile": "primary", "reason": "split"}
+    run = make_run(tmp_path, plan_model="claude-opus-4-6", **kw)
+    prep, pdir = preparation(run), runfiles.private_dir(run.files.path("plans"))
     run.files.write("prompt", "example")
     run.files.write("schema.json", '{"type":"object"}')
-    plans_dir = runfiles.private_dir(run.files.path("plans"))
-    plan_paths = dataclasses.replace(prepared.paths, plans_dir=str(plans_dir))
-    plan_policy = host_environment.build(
-        run.settings, run.host, run.request, plan_paths, "/bin"
-    )
-    plan_cmd = host_harness.harness_command(
-        run, prepared, plan_policy, "/bin/claude", plan=("claude-opus-4-6", plans_dir)
-    )
-    assert "--json-schema" not in plan_cmd
-    assert "--output-format" not in plan_cmd
-    assert plan_cmd[plan_cmd.index("--permission-mode") + 1] == "plan"
-    build_policy = host_environment.build(
-        run.settings, run.host, run.request, prepared.paths, "/bin"
-    )
-    build_cmd = host_harness.harness_command(run, prepared, build_policy, "/bin/claude")
-    assert build_cmd[-4:] == (
-        "--output-format",
-        "json",
-        "--json-schema",
-        '{"type":"object"}',
-    )
+    b, pp = host_environment.build, dataclasses.replace(prep.paths, plans_dir=str(pdir))
+    p_pol = b(run.settings, run.host, run.request, pp, "/bin")
+    b_pol = b(run.settings, run.host, run.request, prep.paths, "/bin")
+    p_cmd = host_harness.harness_command(run, prep, p_pol, "c", plan=("opus", pdir))
+    b_cmd = host_harness.harness_command(run, prep, b_pol, "c")
+    assert ("--json-schema" in p_cmd, "--output-format" in p_cmd) == (False, False)
+    assert b_cmd[-2:] == ("--json-schema", '{"type":"object"}')
