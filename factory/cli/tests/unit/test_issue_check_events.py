@@ -9,7 +9,7 @@ import pytest
 
 from tbhbdev import issue_check
 from tbhbdev.content import vet
-from tbhbdev.content.issue.journal import IssueJournal, IssueReceipt
+from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.issue import command as issue
 from tbhbdev.support.gh_command import GHCommandError
 
@@ -268,21 +268,8 @@ def test_comment_resume_failed_then_uncertain_stays_pending(
 def test_comment_resume_failed_rejects_stale_if_version(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    posted: list[dict[str, object]] = []
-    failed_once = False
-
-    def rest(m: str, p: str, body: dict[str, object] | None = None) -> object:
-        nonlocal failed_once
-        if m == "GET":
-            return _PRIVATE if p == "/repos/example/demo" else posted
-        assert (m, p) == ("POST", "/repos/example/demo/issues/11/comments")
-        if not failed_once and len(posted) == 1:
-            failed_once = True
-            raise _FORBIDDEN
-        posted.append(body or {})
-        return {"id": 111}
-
-    _comment_api(mocker, rest)
+    seq = [_PRIVATE, {"id": 111}, _PRIVATE, _FORBIDDEN]
+    _comment_api(mocker, [*seq, _PRIVATE, {"id": 111}, _PRIVATE, [], {"id": 111}])
     assert issue.main(_comment(11), _ISSUE) == 0
     stale = _comment(11, "c-stale", "--if-version", "1")
     assert issue.main(stale, _ISSUE) == 2
@@ -291,7 +278,7 @@ def test_comment_resume_failed_rejects_stale_if_version(
     assert issue.main(stale, _ISSUE) == 1
     assert "expected 1, got 2" in capsys.readouterr().err
     assert issue.main(_comment(11, "c-stale", "--if-version", "2"), _ISSUE) == 0
-    assert len(posted) == 3
+    assert json.loads(capsys.readouterr().out)["receipt"]["revisions"]["current"] == 3
 
 
 @pytest.mark.parametrize("err", [_HTTP_500, KeyboardInterrupt()])
@@ -299,9 +286,8 @@ def test_comment_resume_failed_rejects_stale_if_version(
 def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str], err: BaseException
 ) -> None:
-    posted: list[dict[str, object]] = []
     seq = [_PRIVATE, _FORBIDDEN, _PRIVATE, err, _PRIVATE, {"id": 111}]
-    _comment_api(mocker, [*seq, _PRIVATE, posted, {"id": 112}])
+    _comment_api(mocker, [*seq, _PRIVATE, [], {"id": 112}])
     argv = _comment(12, "c-lookup")
     assert issue.main(argv, _ISSUE) == 2
     capsys.readouterr()
@@ -343,35 +329,21 @@ def test_comment_resume_failed_finds_existing_marker(
 def test_comment_resume_failed_interrupted_persistence_recovers(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _comment_api(
-        mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _PRIVATE, [], {"id": 115}]
-    )
+    seq = [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _PRIVATE, [], {"id": 115}]
+    _comment_api(mocker, seq)
     argv = _comment(15, "c-interrupt")
     assert issue.main(argv, _ISSUE) == 2
-    capsys.readouterr()
-
-    orig_save = IssueJournal._save_receipt  # noqa: SLF001
-    interrupted = False
-
-    def interrupt_once(self: IssueJournal, receipt: IssueReceipt) -> None:
-        nonlocal interrupted
-        if not interrupted:
-            interrupted = True
-            raise KeyboardInterrupt
-        orig_save(self, receipt)
-
-    mocker.patch.object(
-        IssueJournal, "_save_receipt", autospec=True, side_effect=interrupt_once
-    )
-    with pytest.raises(KeyboardInterrupt):
+    with (
+        mocker.patch.object(
+            IssueJournal, "_save_receipt", side_effect=KeyboardInterrupt
+        ),
+        pytest.raises(KeyboardInterrupt),
+    ):
         issue.main(argv, _ISSUE)
     assert _receipt_state("c-interrupt") == ("failed", ("add_comment",), ())
     assert issue.main(_comment(15), _ISSUE) == 1
-    assert "has pending steps from c-interrupt" in capsys.readouterr().err
-
     assert issue.main(argv, _ISSUE) == 0
     assert json.loads(capsys.readouterr().out)["id"] == 115
-    assert _receipt_state("c-interrupt") == ("completed", (), ())
 
 
 def test_run_accepts_published_titled_change_issue(

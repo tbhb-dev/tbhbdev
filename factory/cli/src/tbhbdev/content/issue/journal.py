@@ -343,10 +343,9 @@ def _check_digest(spec: _ActiveRequest, existing: IssueReceipt, digest: str) -> 
 def _check_pending_conflict(
     issue_id: str | None, state: Json, *, allow_request_id: str | None = None
 ) -> None:
-    active_id = state.get("active_request_id")
     if (
         issue_id is not None
-        and active_id
+        and (active_id := state.get("active_request_id"))
         and active_id != allow_request_id
         and state.get("pending_steps")
     ):
