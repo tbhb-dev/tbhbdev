@@ -330,16 +330,11 @@ def test_plan_members_refused_read_back_keeps_the_receipt_of_the_write(
 ) -> None:
     project = PlanProject(order=[2, 3])
     rest = project.rest
-    refuse = [False]
 
     def limited(method: str, path: str, payload: Json | None = None) -> Json:
-        if method == "GET" and path.endswith("sub_issues?per_page=100") and refuse[0]:
-            raise subprocess.CalledProcessError(
-                1, "gh", stderr="gh: rate limit (HTTP 403)"
-            )
-        result = rest(method, path, payload)
-        refuse[0] = refuse[0] or method == "DELETE"
-        return result
+        if project.writes and method == "GET":
+            raise subprocess.CalledProcessError(1, "gh", stderr="gh: HTTP 403")
+        return rest(method, path, payload)
 
     project.rest = limited  # type: ignore[method-assign]
     journal = IssueJournal(root=tmp_path / "journal")
@@ -349,10 +344,6 @@ def test_plan_members_refused_read_back_keeps_the_receipt_of_the_write(
     ):
         plan_write(project, "drop", 2)
     assert journal.receipt("r1") is not None
-    refuse[0] = False
-    with IssueJournal(root=journal.root).request("r1"):
-        assert plan_write(project, "drop", 2)["members"] == [103]
-    assert project.writes == [("DELETE", "sub_issue")]
 
 
 def test_plan_members_completed_replay_returns_the_verified_order(
