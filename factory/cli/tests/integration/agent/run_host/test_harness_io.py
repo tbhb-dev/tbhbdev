@@ -144,8 +144,12 @@ def test_launch_uses_the_policy_and_marks_only_after_spawn(
         if harness is Harness.CLAUDE
         else {}
     )
-    dlv = credentials.Delivery(env, None, claude_profile="primary" if env else None)
-    prepared = dataclasses.replace(prepared, delivery=dlv)
+    prepared = dataclasses.replace(
+        prepared,
+        delivery=credentials.Delivery(
+            env, None, claude_profile="primary" if env else None
+        ),
+    )
     run.files.write("prompt", render.brief("example task"))
     metadata: list[tuple[str, str]] = []
     real_write = run.files.write
@@ -741,15 +745,16 @@ def test_stop_harness_shuts_servers_down_after_stopping_the_group(
 
 
 @pytest.mark.parametrize(
-    "case",
+    ("timeout", "max_run_minutes", "expected"),
     [(1800, None, 1800), (1800, 10, 600), (300, 10, 300)],
 )
 def test_agy_launch_uses_run_timeout_and_survives_export_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    case: tuple[int, int | None, int],
+    timeout: int,
+    max_run_minutes: int | None,
+    expected: int,
 ) -> None:
-    timeout, max_run_minutes, expected = case
     run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
     run.settings = dataclasses.replace(
         run.settings, max_run_minutes=max_run_minutes, otel_endpoint="http://collector"
