@@ -160,7 +160,7 @@ func TestParseInterval(t *testing.T) {
 		{[]string{serveCommand, "--interval=1ns"}, time.Nanosecond},
 		{[]string{serveCommand, "--interval=2s"}, 2 * time.Second},
 	} {
-		got, err := parseServe(testCase.args)
+		got, err := parseServe(testCase.args, nil)
 		require.NoError(t, err)
 		assert.Equal(t, testCase.want, got.interval)
 	}
@@ -173,8 +173,10 @@ func TestParseInterval(t *testing.T) {
 		{serveCommand, "--interval=-1ns"},
 		{serveCommand, extraArgument},
 		{serveCommand, "--endpoint=unused"},
+		{serveCommand, "--codex-source-kind=unknown"},
+		{serveCommand, "--claude-source-kind=unknown"},
 	} {
-		got, err := parseServe(args)
+		got, err := parseServe(args, nil)
 		require.EqualError(t, err, "invalid arguments")
 		assert.Zero(t, got)
 	}
@@ -294,21 +296,21 @@ func TestCodexFlags(t *testing.T) {
 	}{
 		{args: []string{serveCommand}, home: "synthetic-env-home", account: "primary"},
 		{
-			args:    []string{serveCommand, "--codex-home=synthetic-flag-home", "--codex-account=work_2-a"},
+			args:    []string{serveCommand, "--codex-home=synthetic-flag-home", "--codex-source=work_2-a"},
 			home:    "synthetic-flag-home",
 			account: testAccount,
 		},
 		{args: []string{serveCommand, "--codex-home="}, home: "", account: "primary"},
 	} {
-		options, err := parseServe(testCase.args)
+		options, err := parseServe(testCase.args, nil)
 		require.NoError(t, err)
 		assert.Equal(t, testCase.home, options.codexHome)
-		assert.Equal(t, testCase.account, options.codexAccount)
+		assert.Equal(t, testCase.account, options.codexSource)
 	}
 
 	t.Setenv("CODEX_HOME", "")
 
-	options, err := parseServe([]string{serveCommand})
+	options, err := parseServe([]string{serveCommand}, nil)
 	require.NoError(t, err)
 	assert.Empty(t, options.codexHome)
 }
@@ -383,12 +385,17 @@ func TestCodexRuntime(t *testing.T) {
 				),
 			)
 			assert.Contains(t, logs.String(), `"source":"codex_rollout","class":"canceled"`)
-			assert.Contains(t, logs.String(), `"msg":"codex windows","account":"work_2-a","windows_seen":[60,10080]`)
+			assert.Contains(t, logs.String(), `"msg":"codex windows","source":"work_2-a","windows_seen":[60,10080]`)
+			assert.Contains(
+				t,
+				logs.String(),
+				`"level":"WARN","msg":"--codex-account is deprecated; use --codex-source"`,
+			)
 		} else {
 			assert.Equal(
 				t,
 				1,
-				runtime.Run(ctx, withSpool([]string{serveCommand, "--codex-account=" + account}), &out, logger),
+				runtime.Run(ctx, withSpool([]string{serveCommand, "--codex-source=" + account}), &out, logger),
 			)
 			assertLogs(t, &logs, invalidCommand)
 		}
@@ -678,7 +685,7 @@ func TestServe(t *testing.T) {
 				}
 
 				return []capacity.Reading{{
-					Bucket: "", Vendor: "openai", Window: "5h", Account: "work", Source: codexSource,
+					Bucket: "", Vendor: "openai", Window: "5h", Account: workAccount, Source: codexSource,
 					UsedRatio: float64(calls) / 10, ResetAt: time.Time{}, ObservedAt: observed,
 				}}, nil
 			}),

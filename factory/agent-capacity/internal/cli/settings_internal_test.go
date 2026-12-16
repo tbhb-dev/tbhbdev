@@ -7,6 +7,7 @@ import (
 	"context"
 	"flag"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -134,13 +135,13 @@ func TestInvalidProtocolFailsEveryCommandThatReadsSettings(t *testing.T) {
 	_, err := readSettings(os.LookupEnv, nil)
 	require.ErrorContains(t, err, keyLogsProtocol)
 
-	_, err = parseServe([]string{serveCommand})
+	_, err = parseServe([]string{serveCommand}, nil)
 	require.ErrorIs(t, err, errArguments)
 
-	_, err = parseProbe([]string{claudeFlag, workFlag})
+	_, err = parseProbe([]string{claudeFlag, workFlag}, nil)
 	require.ErrorIs(t, err, capacity.ErrInvalidReading)
 
-	err = capture([]string{claudeFlag, workFlag}, strings.NewReader(emptyLimits), time.Now())
+	err = capture([]string{claudeFlag, workFlag}, strings.NewReader(emptyLimits), time.Now(), nil)
 	require.ErrorIs(t, err, capacity.ErrInvalidReading)
 
 	var diagnostic strings.Builder
@@ -153,5 +154,5 @@ func TestInvalidProtocolFailsEveryCommandThatReadsSettings(t *testing.T) {
 	assert.Equal(t, loginRefused, diagnostic.String())
 
 	args := []string{runSubcommand, instanceFlag, aliasFileFlag, aliasRootFlag}
-	assert.Equal(t, argumentExit, sessionCommand(context.Background(), args, io.Discard))
+	assert.Equal(t, argumentExit, sessionCommand(context.Background(), args, io.Discard, slog.New(slog.DiscardHandler)))
 }

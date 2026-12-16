@@ -93,6 +93,7 @@ func (collector *Collector) observe(observer metric.Observer, gauges []metric.Fl
 			attribute.String("agent.plan.vendor", reading.Vendor),
 			attribute.String("agent.plan.window", reading.Window),
 			attribute.String("agent.capacity.source", reading.Source),
+			attribute.String("agent.capacity.kind", string(reading.Kind.WithDefault())),
 			attribute.String("agent.capacity.freshness", freshness),
 			attribute.String("agent.account", reading.Account),
 		}

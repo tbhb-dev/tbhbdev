@@ -61,6 +61,12 @@ func TestValidate(t *testing.T) {
 		require.NoError(t, r.Validate())
 	}
 
+	for _, kind := range []capacity.Kind{"", capacity.Subscription, capacity.API, unknownLabel} {
+		r := reading()
+		r.Kind = kind
+		assert.Equal(t, kind == unknownLabel, errors.Is(r.Validate(), capacity.ErrInvalidReading))
+	}
+
 	for _, ratio := range []float64{-0.001, 1.001, math.NaN(), math.Inf(-1), math.Inf(1)} {
 		r := reading()
 		r.UsedRatio = ratio
@@ -260,6 +266,22 @@ func TestRegistry(t *testing.T) {
 	got, failures := capacity.Registry(nil).Read(t.Context(), now)
 	assert.Empty(t, got)
 	assert.Empty(t, failures)
+}
+
+func TestRegistryRecordsConfiguredKind(t *testing.T) {
+	t.Parallel()
+
+	registry := capacity.Registry{{
+		Name: claudeSource,
+		Source: sourceFunc(func(context.Context, time.Time) ([]capacity.Reading, error) {
+			return []capacity.Reading{reading()}, nil
+		}),
+	}}
+	registry.SetKind(capacity.API)
+	got, failures := registry.Read(t.Context(), time.Time{})
+	assert.Empty(t, failures)
+	require.Len(t, got, 1)
+	assert.Equal(t, capacity.API, got[0].Kind)
 }
 
 func TestErrorClass(t *testing.T) {

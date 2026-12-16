@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,7 +24,6 @@ import (
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/export"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/session"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/agy"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/codex"
@@ -94,7 +94,7 @@ func exportsLogs(args []string) bool {
 	}
 
 	if args[0] == "probe" {
-		opts, err := parseProbe(args[1:])
+		opts, err := parseProbe(args[1:], nil)
 
 		return err == nil && opts.interval > 0
 	}
@@ -223,7 +223,7 @@ func (r Runtime) Run(ctx context.Context, args []string, out io.Writer, logger *
 		return command()
 	}
 
-	options, err := parseServe(args)
+	options, err := parseServe(args, logger)
 	if err != nil {
 		logger.ErrorContext(ctx, "invalid command", "class", "arguments")
 
@@ -238,23 +238,25 @@ func (r Runtime) Run(ctx context.Context, args []string, out io.Writer, logger *
 
 	registry := r.Registry(options.spoolDir)
 	if r.NewRegistry != nil {
-		codexRegistry, registryErr := r.NewRegistry(options.codexHome, options.codexAccount)
+		codexRegistry, registryErr := r.NewRegistry(options.codexHome, options.codexSource)
 		if registryErr != nil {
 			logger.ErrorContext(ctx, "invalid command", "class", "arguments")
 
 			return 1
 		}
 
+		codexRegistry.SetKind(options.codexKind)
 		registry = append(registry, codexRegistry...)
 	}
 
-	transcripts, transcriptErr := claude.RegisterTranscripts(options.claudeTranscripts, options.claudeAccount)
+	transcripts, transcriptErr := claude.RegisterTranscripts(options.claudeTranscripts, options.claudeSource)
 	if transcriptErr != nil {
 		logger.ErrorContext(ctx, "invalid command", "class", "arguments")
 
 		return 1
 	}
 
+	transcripts.SetKind(options.claudeKind)
 	registry = append(registry, transcripts...)
 
 	provider, err := r.NewProvider(ctx)
@@ -300,7 +302,7 @@ func runSessionCommand(ctx context.Context, args []string, out io.Writer, logger
 		// gomutants:disable-next-line INTEGER_INCREMENT,INTEGER_DECREMENT reason="Any other slice ends in the same refusal."
 		return loginCommand(ctx, args[1:], os.Stdin, out, os.Stderr), true
 	case "session":
-		return sessionCommand(session.WithLogger(ctx, logger), args[1:], out), true
+		return sessionCommand(ctx, args[1:], out, logger), true
 	default:
 		return 0, false
 	}
@@ -354,14 +356,41 @@ func version(ctx context.Context, out, diagnostics io.Writer, logger *slog.Logge
 
 type serveOptions struct {
 	claudeTranscripts string
-	claudeAccount     string
+	claudeSource      string
+	claudeKind        capacity.Kind
 	spoolDir          string
 	codexHome         string
-	codexAccount      string
+	codexSource       string
+	codexKind         capacity.Kind
 	interval          time.Duration
 }
 
-func parseServe(args []string) (serveOptions, error) {
+func sourceFlag(flags *flag.FlagSet, name, initial, help string, logger *slog.Logger) *string {
+	value := new(string)
+	sourceFlagVar(flags, value, name, initial, help, logger)
+
+	return value
+}
+
+func sourceFlagVar(flags *flag.FlagSet, value *string, name, initial, help string, logger *slog.Logger) {
+	flags.StringVar(value, name, initial, help)
+	old := strings.Replace(name, "source", "account", 1)
+	flags.Func(old, "deprecated alias for --"+name, func(alias string) error {
+		if logger != nil {
+			logger.Warn("--" + old + " is deprecated; use --" + name)
+		}
+
+		*value = alias
+
+		return nil
+	})
+}
+
+func kindFlag(flags *flag.FlagSet, name string) *string {
+	return flags.String(name, string(capacity.Subscription), "capacity source kind (subscription or api)")
+}
+
+func parseServe(args []string, logger *slog.Logger) (serveOptions, error) {
 	if len(args) == 0 || args[0] != "serve" {
 		return serveOptions{}, errArguments
 	}
@@ -369,13 +398,17 @@ func parseServe(args []string) (serveOptions, error) {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.String(flagCodexHome, "", "Codex rollout home")
-	codexAccount := flags.String("codex-account", "primary", "Codex account alias")
+	codexSource := sourceFlag(flags, "codex-source", "primary", "Codex capacity source alias", logger)
+	codexKind := kindFlag(flags, "codex-source-kind")
 	flags.String(flagClaudeTranscripts, "", "transcript files or directories, separated by commas")
-	claudeAccount := flags.String(
-		"claude-account",
+	claudeSource := sourceFlag(
+		flags,
+		"claude-source",
 		"primary",
-		"Claude transcript account alias, or an absolute path to a file holding it",
+		"Claude capacity source alias or an absolute path to a file holding it",
+		logger,
 	)
+	claudeKind := kindFlag(flags, "claude-source-kind")
 	flags.String(flagSpoolDir, "", "snapshot directory")
 	interval := flags.Duration("interval", time.Minute, "source read interval")
 
@@ -384,7 +417,8 @@ func parseServe(args []string) (serveOptions, error) {
 		return serveOptions{}, errArguments
 	}
 
-	if flags.NArg() != 0 || *interval <= 0 {
+	if flags.NArg() != 0 || *interval <= 0 || !capacity.Kind(*codexKind).Valid() ||
+		!capacity.Kind(*claudeKind).Valid() {
 		return serveOptions{}, errArguments
 	}
 
@@ -398,9 +432,11 @@ func parseServe(args []string) (serveOptions, error) {
 		interval:          *interval,
 		spoolDir:          values.spoolDir,
 		codexHome:         values.codexHome,
-		codexAccount:      *codexAccount,
+		codexSource:       *codexSource,
+		codexKind:         capacity.Kind(*codexKind),
 		claudeTranscripts: values.claudeTranscripts,
-		claudeAccount:     *claudeAccount,
+		claudeSource:      *claudeSource,
+		claudeKind:        capacity.Kind(*claudeKind),
 	}, nil
 }
 

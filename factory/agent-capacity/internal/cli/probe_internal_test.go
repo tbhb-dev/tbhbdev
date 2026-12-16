@@ -113,6 +113,7 @@ func TestProbeUsageErrors(t *testing.T) {
 		args  []string
 	}{
 		{fixed(valid, nil), capacity.ErrInvalidReading, []string{"--account=@"}},
+		{fixed(valid, nil), capacity.ErrInvalidReading, []string{workFlag, "--source-kind=unknown"}},
 		{fixed(valid, nil), capacity.ErrInvalidReading, []string{unknownFlag}},
 		{fixed(valid, nil), capacity.ErrInvalidReading, []string{workFlag, "--vendor=claude"}},
 		{fixed(valid, nil), capacity.ErrInvalidReading, []string{workFlag, "extra"}},
@@ -360,10 +361,12 @@ func testProbeClaudePreservesEventsOnWriteFailure(t *testing.T) {
 
 	runtime.ClaudeUsage = fixed([]byte(claudeEvent+"\n"), nil)
 
+	opts := probeOptions{dir: "", vendor: vendorClaude, eventsFile: path, source: workAccount, kind: "", interval: 0}
+
 	t.Run("write", func(t *testing.T) {
 		t.Cleanup(func() { require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit)) })
 		require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &small))
-		_, err := runtime.probeClaude(t.Context(), path, "work", time.Now())
+		_, err := runtime.probeClaude(t.Context(), opts, time.Now())
 		require.ErrorIs(t, err, syscall.EFBIG)
 	})
 
@@ -377,7 +380,9 @@ func testProbeClaudePreservesEventsOnWriteFailure(t *testing.T) {
 
 	target := filepath.Join(dir, "directory")
 	require.NoError(t, os.Mkdir(target, 0o700))
-	_, err = runtime.probeClaude(t.Context(), target, "work", time.Now())
+
+	opts.eventsFile = target
+	_, err = runtime.probeClaude(t.Context(), opts, time.Now())
 	require.Error(t, err)
 
 	entries, err := os.ReadDir(dir)
@@ -568,7 +573,7 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 
 			var runtime Runtime
 
-			args := []string{workFlag, "--interval=5ms", "--spool-dir=" + t.TempDir()}
+			args := []string{"--account=work", "--interval=5ms", "--spool-dir=" + t.TempDir()}
 			payload := validAgy
 
 			if vendor == claudeVendor {
@@ -595,7 +600,8 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 			assert.Equal(t, 0, runtime.probe(ctx, args, slog.New(slog.NewJSONHandler(&logs, nil))))
 			assert.GreaterOrEqual(t, calls, 2)
 			assert.Contains(t, logs.String(), `"msg":"probe failed"`)
-			assert.Contains(t, logs.String(), `"account":"work"`)
+			assert.Contains(t, logs.String(), `"source":"work"`)
+			assert.Contains(t, logs.String(), `"level":"WARN","msg":"--account is deprecated; use --source"`)
 			assert.Contains(t, logs.String(), `"vendor":"`+vendor+`"`)
 			assert.Contains(t, logs.String(), `"class":"read"`)
 		})
@@ -609,10 +615,12 @@ func TestProbeClaudeWriteFailure(t *testing.T) {
 
 	runtime.ClaudeUsage = fixed([]byte(claudeEvent+"\n"), nil)
 	missing := filepath.Join(t.TempDir(), "missing", "events.jsonl")
-	_, err := runtime.probeClaude(t.Context(), missing, "work", time.Now())
+	opts := probeOptions{dir: "", vendor: vendorClaude, eventsFile: missing, source: workAccount, kind: "", interval: 0}
+	_, err := runtime.probeClaude(t.Context(), opts, time.Now())
 	require.ErrorIs(t, err, fs.ErrNotExist)
 
-	valid := filepath.Join(t.TempDir(), "events.jsonl")
-	_, err = runtime.probeClaude(t.Context(), valid, "bad/alias", time.Now())
+	opts.eventsFile = filepath.Join(t.TempDir(), "events.jsonl")
+	opts.source = "bad/alias"
+	_, err = runtime.probeClaude(t.Context(), opts, time.Now())
 	require.ErrorIs(t, err, capacity.ErrInvalidReading)
 }

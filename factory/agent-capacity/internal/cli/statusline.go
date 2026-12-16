@@ -26,7 +26,7 @@ const (
 )
 
 func statusline(ctx context.Context, args []string, input io.Reader, logger *slog.Logger) int {
-	err := capture(args, input, time.Now())
+	err := capture(args, input, time.Now(), logger)
 	if err != nil {
 		message := "statusline capture failed"
 		if errors.Is(err, spool.ErrDirectory) {
@@ -39,15 +39,17 @@ func statusline(ctx context.Context, args []string, input io.Reader, logger *slo
 	return 0
 }
 
-func capture(args []string, input io.Reader, now time.Time) error {
+func capture(args []string, input io.Reader, now time.Time, logger *slog.Logger) error {
 	flags := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.String(flagSpoolDir, "", "snapshot directory")
 	vendor := flags.String("vendor", "", "snapshot vendor")
 
-	account := flags.String("account", "", "account alias")
+	source := sourceFlag(flags, "source", "", "capacity source alias", logger)
+	kind := kindFlag(flags, "source-kind")
 	// Antigravity usage comes from the probe command, not from a status line.
-	if flags.Parse(args) != nil || flags.NArg() != 0 || *vendor != "claude" || !spool.ValidIdentity(*vendor, *account) {
+	if flags.Parse(args) != nil || flags.NArg() != 0 || *vendor != "claude" || !spool.ValidIdentity(*vendor, *source) ||
+		!capacity.Kind(*kind).Valid() {
 		return capacity.ErrInvalidReading
 	}
 
@@ -79,7 +81,9 @@ func capture(args []string, input io.Reader, now time.Time) error {
 		return nil
 	}
 
-	snapshot, mergeErr := retainWindows(values.spoolDir, *account, now, subtree)
+	snapshot, mergeErr := retainWindows(values.spoolDir, spool.Snapshot{
+		Vendor: "claude", Account: *source, Kind: capacity.Kind(*kind), ObservedAt: now, Data: subtree,
+	})
 
 	err = errors.Join(mergeErr, spool.Write(values.spoolDir, snapshot))
 	if err != nil {
@@ -89,20 +93,18 @@ func capture(args []string, input io.Reader, now time.Time) error {
 	return nil
 }
 
-// retainWindows keeps each window the new capture lacks from the account's
+// retainWindows keeps each window the new capture lacks from the capacity source's
 // previous snapshot, with its original observation time, until the window
 // length has passed.
-func retainWindows(dir, account string, now time.Time, subtree json.RawMessage) (spool.Snapshot, error) {
-	snapshot := spool.Snapshot{Vendor: "claude", Account: account, ObservedAt: now, Data: subtree}
+func retainWindows(dir string, snapshot spool.Snapshot) (spool.Snapshot, error) {
+	current := decodeObject(snapshot.Data)
 
-	current := decodeObject(subtree)
-
-	old := previousOf(dir, account)
+	old := previousOf(dir, snapshot)
 	if current == nil || old == nil {
 		return snapshot, nil
 	}
 
-	retained := keepWindows(*old, current, now)
+	retained := keepWindows(*old, current, snapshot.ObservedAt)
 	if len(retained) == 0 {
 		return snapshot, nil
 	}
@@ -114,16 +116,16 @@ func retainWindows(dir, account string, now time.Time, subtree json.RawMessage) 
 	return snapshot, errors.Join(err)
 }
 
-// previousOf returns the account's stored snapshot. An unreadable spool has
+// previousOf returns the capacity source's stored snapshot. An unreadable spool has
 // none, so the new capture replaces it.
-func previousOf(dir, account string) *spool.Snapshot {
+func previousOf(dir string, snapshot spool.Snapshot) *spool.Snapshot {
 	previous, _, err := spool.Read(dir, "claude")
 	if err != nil {
 		return nil
 	}
 
 	for _, old := range previous {
-		if old.Account == account {
+		if old.Account == snapshot.Account && old.Kind.WithDefault() == snapshot.Kind {
 			return &old
 		}
 	}

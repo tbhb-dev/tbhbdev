@@ -22,9 +22,32 @@ type Reading struct {
 	Bucket     string
 	Account    string
 	Source     string
-	UsedRatio  float64
+	//exhaustruct:optional
+	Kind      Kind
+	UsedRatio float64
 	//exhaustruct:optional
 	TokensOnly bool // Tokens over a rolling window ending at ObservedAt: no utilization or reset time.
+}
+
+// Kind describes how the capacity source is billed.
+type Kind string
+
+// Supported capacity source kinds.
+const (
+	Subscription Kind = "subscription"
+	API          Kind = "api"
+)
+
+// Valid recognizes the supported kinds.
+func (kind Kind) Valid() bool { return kind == Subscription || kind == API }
+
+// WithDefault treats readings and snapshots that predate kind as subscriptions.
+func (kind Kind) WithDefault() Kind {
+	if kind == "" {
+		return Subscription
+	}
+
+	return kind
 }
 
 // WindowTokenBytes bounds token scans across all windows in one source collection.
@@ -50,9 +73,9 @@ var ErrInvalidReading = errors.New("invalid reading")
 
 var accountAlias = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
-// Validate rejects unknown labels, private account identifiers and invalid ratios.
+// Validate rejects unknown labels, private source identifiers and invalid ratios.
 func (r Reading) Validate() error {
-	if !accountAlias.MatchString(r.Account) {
+	if !accountAlias.MatchString(r.Account) || !r.Kind.WithDefault().Valid() {
 		return ErrInvalidReading
 	}
 

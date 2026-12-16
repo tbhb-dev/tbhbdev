@@ -29,22 +29,35 @@ const transcriptAccount = "transcript-work"
 func TestTranscriptFlags(t *testing.T) {
 	t.Setenv("AGENT_CAPACITY_CLAUDE_TRANSCRIPTS", "synthetic-env-file")
 
-	options, err := parseServe([]string{serveCommand})
+	options, err := parseServe([]string{serveCommand}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "synthetic-env-file", options.claudeTranscripts)
-	assert.Equal(t, "primary", options.claudeAccount)
+	assert.Equal(t, "primary", options.claudeSource)
 	options, err = parseServe(
-		[]string{serveCommand, "--claude-transcripts=one,two", "--claude-account=" + transcriptAccount},
+		[]string{
+			serveCommand,
+			"--claude-transcripts=one,two",
+			"--claude-source=" + transcriptAccount,
+			"--claude-source-kind=api",
+		},
+		nil,
 	)
 	require.NoError(t, err)
 	assert.Equal(t, "one,two", options.claudeTranscripts)
-	assert.Equal(t, transcriptAccount, options.claudeAccount)
-	options, err = parseServe([]string{serveCommand, "--claude-transcripts="})
+	assert.Equal(t, transcriptAccount, options.claudeSource)
+	assert.Equal(t, capacity.API, options.claudeKind)
+
+	var logs bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	options, err = parseServe([]string{serveCommand, "--claude-transcripts=", "--claude-account=legacy"}, logger)
 	require.NoError(t, err)
 	assert.Empty(t, options.claudeTranscripts)
+	assert.Equal(t, "legacy", options.claudeSource)
+	assert.Contains(t, logs.String(), `"level":"WARN","msg":"--claude-account is deprecated; use --claude-source"`)
 	t.Setenv("AGENT_CAPACITY_CLAUDE_TRANSCRIPTS", "")
 
-	options, err = parseServe([]string{serveCommand})
+	options, err = parseServe([]string{serveCommand}, nil)
 	require.NoError(t, err)
 	assert.Empty(t, options.claudeTranscripts)
 }
@@ -79,7 +92,7 @@ func TestTranscriptRuntime(t *testing.T) {
 
 		code := runtime.Run(
 			ctx,
-			withSpool([]string{serveCommand, "--claude-transcripts=synthetic-file", "--claude-account=" + account}),
+			withSpool([]string{serveCommand, "--claude-transcripts=synthetic-file", "--claude-source=" + account}),
 			&out,
 			logger,
 		)
@@ -110,6 +123,7 @@ func TestTranscriptMetrics(t *testing.T) {
 	require.NoError(t, os.Chtimes(name, observed.Add(time.Hour), observed.Add(time.Hour)))
 	registry, err := claude.RegisterTranscripts(name, transcriptAccount)
 	require.NoError(t, err)
+	registry.SetKind(capacity.API)
 	readings, failures := registry.Read(t.Context(), observed)
 	assert.Empty(t, failures)
 	require.Len(t, readings, 1)
@@ -162,6 +176,7 @@ func TestTranscriptMetrics(t *testing.T) {
 					attribute.String("agent.plan.vendor", "anthropic"),
 					attribute.String("agent.plan.window", "7d"),
 					attribute.String("agent.capacity.source", "claude_transcript"),
+					attribute.String("agent.capacity.kind", "api"),
 					attribute.String("agent.capacity.freshness", fixture.freshness),
 					attribute.String("agent.account", transcriptAccount),
 				), gauge.DataPoints[0].Attributes)

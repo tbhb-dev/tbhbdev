@@ -104,6 +104,6 @@
           - "'Environment=CODEX_HOME=/home/agent/.codex' in unit.splitlines()"
           - "'Environment=AGENT_CAPACITY_CLAUDE_TRANSCRIPTS=/home/agent/.claude/projects' in unit.splitlines()"
           - >-
-              'ExecStart=/usr/local/bin/agent-capacity serve --interval=60s --codex-account=primary
-              --claude-account=primary' in unit.splitlines()
+              'ExecStart=/usr/local/bin/agent-capacity serve --interval=60s --codex-source=primary
+              --claude-source=primary' in unit.splitlines()
         quiet: true

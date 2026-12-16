@@ -184,6 +184,9 @@ func TestWriteFailures(t *testing.T) {
 	invalid.ObservedAt = time.Time{}
 	require.ErrorIs(t, Write(dir, invalid), capacity.ErrInvalidReading)
 	invalid = sample()
+	invalid.Kind = "unknown"
+	require.ErrorIs(t, Write(dir, invalid), capacity.ErrInvalidReading)
+	invalid = sample()
 	invalid.Data = json.RawMessage(`{`)
 	require.ErrorIs(t, Write(dir, invalid), capacity.ErrInvalidReading)
 	file := filepath.Join(dir, "file")
@@ -211,6 +214,7 @@ func TestRead(t *testing.T) {
 		`{"vendor":"claude","account":"other","observed_at":"1970-01-02T03:46:40Z","data":{}}`,
 		`{"vendor":"claude","account":"bad","data":{}}`,
 		`{"vendor":"claude","account":"bad","observed_at":"1970-01-02T03:46:40Z"}`,
+		`{"vendor":"claude","account":"bad","observed_at":"1970-01-02T03:46:40Z","data":{},"kind":"unknown"}`,
 	} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "claude-bad.json"), []byte(data), 0o600))
 		got, failures, err := Read(dir, claudeVendor)

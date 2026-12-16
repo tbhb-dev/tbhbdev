@@ -158,9 +158,13 @@ func (s *running) launch() error {
 		return ErrArguments
 	}
 
-	command := statusCommand(s.options.Exporter, s.options.Account, s.options.SpoolDir)
-	if s.options.Vendor == vendorClaude && checkSettings(s.alias, command) != nil {
-		return errSettingsRefused
+	if s.options.Vendor == vendorClaude {
+		command := statusCommand(s.options.Exporter, s.options.Account, s.options.SpoolDir, "--source")
+		legacy := statusCommand(s.options.Exporter, s.options.Account, s.options.SpoolDir, "--account")
+
+		if checkSettings(s.alias, command, legacy) != nil {
+			return errSettingsRefused
+		}
 	}
 
 	args := []string{"--model", "claude-haiku-5-5", "/loop 5m " + s.options.Prompt}

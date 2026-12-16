@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -16,13 +17,13 @@ import (
 
 const argumentExit = 2
 
-func accountFlags(name string) (*flag.FlagSet, *session.Options) {
+func sourceSessionFlags(name string, logger *slog.Logger) (*flag.FlagSet, *session.Options) {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
 	options := new(session.Options)
 	flags.StringVar(&options.Vendor, "vendor", "", "vendor")
-	flags.StringVar(&options.Account, "account", "", "approved account alias")
+	sourceFlagVar(flags, &options.Account, "source", "", "approved capacity source alias", logger)
 	flags.StringVar(&options.AliasFile, "alias-file", "", "approved alias file")
 	flags.StringVar(&options.Root, "alias-root", "", "parent of alias directories")
 	flags.StringVar(&options.Binary, "binary", "", "vendor binary path")
@@ -30,8 +31,8 @@ func accountFlags(name string) (*flag.FlagSet, *session.Options) {
 	return flags, options
 }
 
-func sessionFlags(name string) (*flag.FlagSet, *session.Options) {
-	flags, options := accountFlags(name)
+func sessionFlags(name string, logger *slog.Logger) (*flag.FlagSet, *session.Options) {
+	flags, options := sourceSessionFlags(name, logger)
 	flags.StringVar(&options.Exporter, "exporter", "", "agent-capacity binary path for the status line")
 	flags.StringVar(&options.SpoolDir, "spool-dir", "", "snapshot directory")
 
@@ -47,7 +48,7 @@ func setPath(options *session.Options) bool {
 }
 
 func loginCommand(ctx context.Context, args []string, input *os.File, output, diagnostic io.Writer) int {
-	flags, options := accountFlags("login")
+	flags, options := sourceSessionFlags("login", slog.New(slog.NewJSONHandler(diagnostic, nil)))
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
 		fmt.Fprintln(diagnostic, "login refused")
 
@@ -63,8 +64,8 @@ func loginCommand(ctx context.Context, args []string, input *os.File, output, di
 	return session.Login(ctx, *options, input, output, diagnostic)
 }
 
-func renderSettings(args []string, output io.Writer) int {
-	flags, options := sessionFlags("render-settings")
+func renderSettings(args []string, output io.Writer, logger *slog.Logger) int {
+	flags, options := sessionFlags("render-settings", logger)
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
 		return argumentExit
 	}
@@ -82,20 +83,20 @@ func renderSettings(args []string, output io.Writer) int {
 	return 0
 }
 
-func sessionCommand(ctx context.Context, args []string, output io.Writer) int {
+func sessionCommand(ctx context.Context, args []string, output io.Writer, logger *slog.Logger) int {
 	if len(args) == 0 {
 		return argumentExit
 	}
 
 	if args[0] == "render-settings" {
-		return renderSettings(args[1:], output)
+		return renderSettings(args[1:], output, logger)
 	}
 
 	if args[0] != "run" {
 		return argumentExit
 	}
 
-	flags, options := sessionFlags("run")
+	flags, options := sessionFlags("run", logger)
 	instance := flags.String("instance", "", "vendor and approved alias")
 	flags.StringVar(&options.Prompt, "prompt", "ping", "one word scheduling prompt")
 
@@ -103,17 +104,17 @@ func sessionCommand(ctx context.Context, args []string, output io.Writer) int {
 		return argumentExit
 	}
 
-	vendor, account, ok := strings.Cut(*instance, "-")
+	vendor, source, ok := strings.Cut(*instance, "-")
 	if options.Vendor != "" || options.Account != "" ||
-		// gomutants:disable-next-line EXPRESSION_REMOVE reason="A missing separator leaves the account empty."
+		// gomutants:disable-next-line EXPRESSION_REMOVE reason="A missing separator leaves the source empty."
 		!ok {
 		return argumentExit
 	}
 
-	options.Vendor, options.Account = vendor, account
+	options.Vendor, options.Account = vendor, source
 	if !options.Valid() || !setPath(options) {
 		return argumentExit
 	}
 
-	return (session.Runner{Options: *options, Clock: nil}).Run(ctx)
+	return (session.Runner{Options: *options, Clock: nil}).Run(session.WithLogger(ctx, logger))
 }

@@ -87,13 +87,13 @@ def _query_mimir(
     return _mimir_rows(_mimir_get(base_url, query))
 
 
-def read_agy_usage(account: str) -> tuple[AgyWindow, ...]:
-    """Read Antigravity quota windows for ACCOUNT from Mimir."""
+def read_agy_usage(source: str) -> tuple[AgyWindow, ...]:
+    """Read Antigravity quota windows for the capacity source from Mimir."""
     base_url = os.environ.get("TBHB_MIMIR_URL", "").strip()
     if not base_url:
         message = "TBHB_MIMIR_URL is not set"
         raise OSError(message)
-    selector = f'agent_plan_vendor="google",agent_account="{account}"'
+    selector = f'agent_plan_vendor="google",agent_account="{source}"'
     util_rows = _query_mimir(
         base_url, f"agent_capacity_window_utilization_ratio{{{selector}}}"
     )
@@ -131,10 +131,10 @@ def _refused_reset(window: AgyWindow, now: float) -> float | None:
     return window.reset_time if window.utilization >= AGY_UTILIZATION_LIMIT else None
 
 
-def check_agy_usage(account: str) -> None:
-    """Refuse an agy launch while its account has a fresh gemini window >= 0.97."""
+def check_agy_usage(source: str) -> None:
+    """Refuse an agy launch at 97% of the capacity source's fresh Gemini quota."""
     try:
-        windows = read_agy_usage(account)
+        windows = read_agy_usage(source)
     except (OSError, ValueError) as exc:
         print(
             f"warning: agy usage source unreadable: {exc}; launching anyway",
@@ -147,7 +147,7 @@ def check_agy_usage(account: str) -> None:
         if reset_time is not None:
             reset = utc_z(datetime.fromtimestamp(reset_time, tz=UTC))
             message = (
-                f"agy account {account!r} {window.window} window at "
+                f"agy capacity source {source!r} {window.window} window at "
                 f"{window.utilization:.2f} (limit {AGY_UTILIZATION_LIMIT:.2f}); "
                 f"resets {reset}"
             )

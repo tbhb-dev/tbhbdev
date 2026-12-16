@@ -127,10 +127,15 @@ def test_agent_capacity_templates_render_otlp_endpoint() -> None:
 
 def test_agent_capacity_templates_render_explicit_source_overrides() -> None:
     service, plist = _render_templates(
+        agent_capacity_codex_account="work",
+        agent_capacity_claude_account="personal",
         agent_capacity_effective_codex_home="/var/lib/codex",
         agent_capacity_effective_claude_transcripts="/var/lib/claude/a,/var/lib/claude/b",
     )
     assert "Environment=CODEX_HOME=/var/lib/codex" in service
+    assert "--codex-source=work --claude-source=personal" in service
+    assert "<string>--codex-source=work</string>" in plist
+    assert "<string>--claude-source=personal</string>" in plist
     assert (
         "Environment=AGENT_CAPACITY_CLAUDE_TRANSCRIPTS=/var/lib/claude/a,/var/lib/claude/b"
         in service

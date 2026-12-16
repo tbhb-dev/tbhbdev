@@ -161,10 +161,10 @@ STEER_ERROR = "exec --steer requires a Codex build without --schema"
                 "claude",
                 "--reason",
                 "example",
-                "--claude-profile",
+                "--claude-source",
                 "Missing",
             ),
-            "profile 'Missing' isn't defined",
+            "capacity source 'Missing' isn't defined",
         ),
         (("--harness", "claude"), "reason is required"),
         (("--unsandboxed", "bad"), "request authorized_by must be"),
@@ -259,11 +259,12 @@ def test_exec_accepts_explicit_commit_policy(
     assert data["expect_commit"] is required
 
 
-@pytest.mark.parametrize("profile", [None, "Primary", "PRIMARY"])
+@pytest.mark.parametrize(
+    "options", [(), ("--claude-source", "Primary"), ("--claude-profile", "PRIMARY")]
+)
 def test_claude_case(
-    remote: Remote, profile: str | None, capsys: pytest.CaptureFixture[str]
+    remote: Remote, options: tuple[str, ...], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    options = () if profile is None else ("--claude-profile", profile)
     assert (
         launch(remote, "--harness", "claude", "--reason", "example-gap", *options) == 0
     )
@@ -272,7 +273,9 @@ def test_claude_case(
         == "primary"
     )
     assert command("send", "hello") == 1
-    assert "Claude delivery is not built" in capsys.readouterr().err
+    errors = capsys.readouterr().err
+    assert "Claude delivery is not built" in errors
+    assert ("is deprecated" in errors) == ("--claude-profile" in options)
 
 
 def test_agy_review_uses_the_review_timeout(remote: Remote) -> None:
