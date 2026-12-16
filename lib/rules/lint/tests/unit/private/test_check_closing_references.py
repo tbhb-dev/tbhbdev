@@ -34,10 +34,12 @@ if TYPE_CHECKING:
         "GH-123",
         "gh-123",
         "other-org/example_repo.v2#456",
+        "other_org/example_repo.v2#456",
         "https://github.com/owner/repo/issues/789",
         "http://github.com/owner/repo/issues/789",
         "https://www.github.com/owner/repo/issues/789",
         "http://www.github.com/owner/repo/issues/789",
+        "www.github.com/owner/repo/issues/789",
         "<https://github.com/owner/repo/issues/789>",
         "<http://github.com/owner/repo/issues/789>",
         "<https://www.github.com/owner/repo/issues/789>",
@@ -47,7 +49,47 @@ if TYPE_CHECKING:
     ],
 )
 def test_closing_keyword_with_issue_reference(keyword: str, reference: str) -> None:
-    assert checker.CLOSING_REFERENCE.search(f"This {keyword} {reference}.")
+    assert checker.has_closing_reference(f"This {keyword} {reference}.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "_Fixes #123_",
+        "__Fixes #123__",
+        "**Fixes** #123",
+        "**Fixes:** #123",
+        "**Fixes**: #123",
+        "*Fixes* #123",
+        "_Fixes_ #123",
+        "Fixes **#123**",
+        "Fixes *#123*",
+        "Fixes _#123_",
+        "Fixes _other-org/example_repo.v2#456_",
+        "~~Fixes~~ #123",
+        "Fixes [#123](https://github.com/owner/repo/issues/123)",
+        "Fixes [owner/repo#123](https://github.com/owner/repo/issues/123)",
+        "Fixes [issue](https://github.com/owner/repo/issues/123)",
+        "Fixes [issue](<https://github.com/owner/repo/issues/123#issue-1>)",
+        'Fixes [issue](https://github.com/owner/repo/issues/123 "title")',
+        "Fixes [issue][1]\n\n[1]: https://github.com/owner/repo/issues/123",
+        "Fixes [issue][]\n\n[issue]: <https://github.com/owner/repo/issues/123>",
+        'Fixes [issue]\n\n[issue]: https://github.com/owner/repo/issues/123 "title"',
+        "[Fixes #123](https://example.com)",
+        'Fixes <a href="https://github.com/owner/repo/issues/123">#123</a>',
+        "Fixes <a href='https://www.github.com/owner/repo/issues/123'>issue</a>",
+        "Fixes <a href=https://github.com/owner/repo/issues/123>issue</a>",
+        "<b>Fixes</b> #123",
+        "<strong>Fixes:</strong> <em>#123</em>",
+        "Fixes <!-- note --> #123",
+        "Fixes &#35;123",
+        "Fixes&colon; #123",
+        "> Fixes\n> #123",
+        "> > Closes\n> > owner/repo#123",
+    ],
+)
+def test_formatted_closing_references_are_rejected(text: str) -> None:
+    assert checker.has_closing_reference(text)
 
 
 @pytest.mark.parametrize(
@@ -56,27 +98,40 @@ def test_closing_keyword_with_issue_reference(keyword: str, reference: str) -> N
         "Supersedes #123",
         "Supersedes GH-123",
         "prefix #123",
+        "my_fix #123",
+        "my__fix #123",
         "Fix the test in #123",
         "Fix gh-pages",
         "Fix owner/repoGH-123",
         "Issue: owner/repo#123",
         "Closed #123abc",
+        "Closed #123_abc",
         "Closed GH-123abc",
         "Resolve https://example.com/owner/repo/issues/123",
         "Resolve http://example.com/owner/repo/issues/123",
         "Resolve https://www.github.com.example.com/owner/repo/issues/123",
+        "Resolve www.github.com.example.com/owner/repo/issues/123",
         "Resolve <https://example.com/owner/repo/issues/123>",
         "Resolve <https://github.com/owner/repo/issues/123abc>",
         "Resolve <https://github.com/owner/repo/issues/123",
         "Resolve <https://github.com/owner/repo/issues/123 foo>",
+        "Resolve <www.github.com/owner/repo/issues/123>",
+        "Fixes [section](#123)",
+        "Fixes [unlinked]",
+        "Resolve [issue](https://example.com/owner/repo/issues/123)",
+        "Resolve [issue](<https://github.com/owner/repo/issues/123abc>)",
+        "Resolve [issue][1]\n\n[1]: https://example.com/owner/repo/issues/123",
+        "See [fixes]\n\n[fixes]: https://github.com/owner/repo/issues/123",
+        'Fixes <a href="https://example.com/owner/repo/issues/123">issue</a>',
+        'Fixes <a href="#123">section</a>',
     ],
 )
 def test_other_text_is_allowed(text: str) -> None:
-    assert not checker.CLOSING_REFERENCE.search(text)
+    assert not checker.has_closing_reference(text)
 
 
 def test_keyword_with_colon_and_line_break() -> None:
-    assert checker.CLOSING_REFERENCE.search("FIXES:\r\n\t#123")
+    assert checker.has_closing_reference("FIXES:\r\n\t#123")
 
 
 @pytest.fixture
