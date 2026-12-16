@@ -329,17 +329,17 @@ def test_comment_resume_failed_finds_existing_marker(
 def test_comment_resume_failed_interrupted_persistence_recovers(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    seq = [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _PRIVATE, [], {"id": 115}]
-    _comment_api(mocker, seq)
+    _comment_api(
+        mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _PRIVATE, [], {"id": 115}]
+    )
     argv = _comment(15, "c-interrupt")
     assert issue.main(argv, _ISSUE) == 2
-    with (
-        mocker.patch.object(
-            IssueJournal, "_save_receipt", side_effect=KeyboardInterrupt
-        ),
-        pytest.raises(KeyboardInterrupt),
-    ):
+    p = mocker.patch.object(
+        IssueJournal, "_save_receipt", side_effect=KeyboardInterrupt
+    )
+    with pytest.raises(KeyboardInterrupt):
         issue.main(argv, _ISSUE)
+    mocker.stop(p)
     assert _receipt_state("c-interrupt") == ("failed", ("add_comment",), ())
     assert issue.main(_comment(15), _ISSUE) == 1
     assert issue.main(argv, _ISSUE) == 0
