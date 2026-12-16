@@ -130,6 +130,53 @@ def _send(
         api.rest(method, f"{plan.path}/sub_issue{suffix}", {"sub_issue_id": member_id})
 
 
+def _write(
+    api: Client,
+    plan: IssueRef,
+    change: PlanChange,
+    caller: str,
+    journaled: tuple[
+        tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
+        dict[str, int],
+    ],
+) -> list[int] | None:
+    """Run the pending steps; return the order verified at the last step."""
+    state, resolved = journaled
+
+    def run(step: str, github_id: int) -> None:
+        _send(api, plan, change, step, github_id)
+        audit(plan, step, caller=caller)
+
+    if state is None:
+        for step in _steps(change)[1:]:
+            run(step, resolved["github_id"])
+        return None
+    journal, receipt = state
+    if resolved:
+        receipt = journal.advance(
+            receipt, "resolve_member", plan.issue_id, data=resolved
+        )
+    pending = receipt.pending_steps
+    after: list[int] | None = None
+    for step in pending:
+        member_id = cast("int", receipt.data["github_id"])
+        run(step, member_id)
+        done: dict[str, str | int] | None = None
+        if step == pending[-1]:
+            # Verify before the last step completes the receipt, so a failed
+            # read-back leaves it pending and a retry writes again. The receipt
+            # keeps the verified order for replays.
+            after = _read_back(api, plan, change, member_id)
+            done = {"members": ",".join(map(str, after))}
+        receipt = journal.advance(receipt, step, plan.issue_id, data=done)
+    if not pending and "members" in receipt.data:
+        # A completed receipt replays its verified order, which a later edit
+        # may have changed in the live plan.
+        kept = str(receipt.data["members"])
+        after = [int(item) for item in kept.split(",") if item]
+    return after
+
+
 def write_members(
     plan: IssueRef,
     change: PlanChange,
@@ -171,10 +218,6 @@ def write_members(
             "revision": revision(validated),
         }
 
-    def run(step: str, member_id: int) -> None:
-        _send(api, plan, change, step, member_id)
-        audit(plan, step, caller=caller)
-
     member_id = cast("int", member_issue["id"])
     # The journal releases a rejected request while its first write is pending.
     first_write = (*steps[1:], steps[0])[0]
@@ -182,32 +225,7 @@ def write_members(
     with issue_journal.write_request(
         (plan, change.member), first_write, inputs, steps, validate
     ) as state:
-        after: list[int] | None = None
-        if state is None:
-            for step in steps[1:]:
-                run(step, resolved["github_id"])
-        else:
-            journal, receipt = state
-            if resolved:
-                receipt = journal.advance(
-                    receipt, "resolve_member", plan.issue_id, data=resolved
-                )
-            pending = receipt.pending_steps
-            for step in pending:
-                run(step, cast("int", receipt.data["github_id"]))
-                done: dict[str, str | int] | None = None
-                if step == pending[-1]:
-                    # Verify before the last step completes the receipt, so a
-                    # failed read-back leaves it pending and a retry writes
-                    # again. The receipt keeps the verified order for replays.
-                    after = _read_back(api, plan, change, member_id)
-                    done = {"members": ",".join(map(str, after))}
-                receipt = journal.advance(receipt, step, plan.issue_id, data=done)
-            if not pending and "members" in receipt.data:
-                # A completed receipt replays its verified order, which a later
-                # edit may have changed in the live plan.
-                kept = str(receipt.data["members"])
-                after = [int(item) for item in kept.split(",") if item]
+        after = _write(api, plan, change, caller, (state, resolved))
         # Verify under the lock, so a queued write cannot change the order first.
         if after is None:
             after = _read_back(api, plan, change, member_id)
