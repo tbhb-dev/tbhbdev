@@ -68,12 +68,8 @@ def _set_and_verify(
     api, ref, node_id = target
     try:
         native_status.apply_status(api, ref, node_id, plan, ctx)
-        project_status = native_status.read_project_status(api, node_id)
     except errors as exc:
         raise _failure(exc) from exc
-    if project_status != ctx[0]:
-        msg = "GitHub issue read-back failed for Work project Status"
-        raise _failure(msg)
 
 
 def set_verified(

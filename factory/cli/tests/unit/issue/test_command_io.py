@@ -165,16 +165,18 @@ def test_reopen_resumes_after_github_applies_the_patch(
     assert "request ID retry" in capsys.readouterr().err
     pending = IssueJournal().receipt("retry")
     assert pending is not None
-    assert pending.pending_steps == ("reopen_issue",)
+    assert pending.pending_steps == ("reopen_issue", "set_work_status")
 
-    updated = {"state": "open", "version": 2}
+    updated = {"state": "open", "version": 2, "node_id": "I1"}
+    github = TransitionGitHub("Backlog", "")
+    api.graphql.side_effect = github.graphql
     api.rest.reset_mock(side_effect=True)
     api.rest.return_value = updated
     assert cli.main(argv) == 0
     result = json.loads(capsys.readouterr().out)
     receipt = result["receipt"]
     assert (receipt["completed_steps"], receipt["pending_steps"]) == (
-        ["reopen_issue"],
+        ["reopen_issue", "set_work_status"],
         [],
     )
     assert (result["issue"], receipt["opaque_marker"]) == (
@@ -184,6 +186,23 @@ def test_reopen_resumes_after_github_applies_the_patch(
     assert cli.main(argv) == 0
     assert json.loads(capsys.readouterr().out) == result
     assert all(call.args[0] == "GET" for call in api.rest.call_args_list)
+    assert (github.stored_status, github.project_status) == ("Backlog", "Backlog")
+
+
+def _project_reply(current: str, target: str) -> dict[str, object]:
+    work = {
+        "id": "I-work",
+        "project": {
+            "id": "P-work",
+            "title": "Work",
+            "field": {
+                "id": "F-status",
+                "options": [{"id": f"opt-{target}", "name": target}],
+            },
+        },
+        "fieldValueByName": {"name": current},
+    }
+    return {"data": {"node": {"projectItems": {"nodes": [work]}}}}
 
 
 class TransitionGitHub:
@@ -191,7 +210,9 @@ class TransitionGitHub:
         self.status = status
         self.failure = failure
         self.stored_status = "Before"
+        self.project_status = "Before"
         self.writes = 0
+        self.project_writes = 0
 
     def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
         if "planningStatuses(" in query:
@@ -201,6 +222,20 @@ class TransitionGitHub:
             nodes = [{"selected": "Ready", "field": {"name": "Readiness"}}]
             issue = {"issueFieldValues": {"nodes": nodes}}
             return {"data": {"repository": {"issue": issue}}}
+        if "projectItems(" in query:
+            return _project_reply(self.project_status, self.status)
+        if "updateProjectV2ItemFieldValue(" in query:
+            assert variables == {
+                "project": "P-work",
+                "item": "I-work",
+                "field": "F-status",
+                "value": {"singleSelectOptionId": f"opt-{self.status}"},
+            }
+            self.project_status = self.status
+            self.project_writes += 1
+            if self.failure == "lost project reply":
+                raise TimeoutError(self.failure)
+            return {}
         if (reply := status_reply(query, self.stored_status)) is not None:
             return reply
         if "setIssueStatus(" not in query:
@@ -264,6 +299,7 @@ TRANSITION = [
         ("In review", ""),
         ("In review", "lost reply"),
         ("In review", "stale read-back"),
+        ("In review", "lost project reply"),
     ],
 )
 def test_transition_previews_and_returns_a_durable_receipt(
@@ -293,6 +329,7 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert cli.main(argv) == 0
     assert github.stored_status == status
     assert github.writes == (2 if failure == "stale read-back" else 1)
+    assert github.project_writes == 1
     result = json.loads(capsys.readouterr().out)
     receipt = result["receipt"]
     stored = IssueJournal().receipt("req")
@@ -310,9 +347,11 @@ def test_transition_previews_and_returns_a_durable_receipt(
     assert rest_methods == (["GET"] if status == "In progress" else [])
     ref = IssueRef("example", "demo", 2)
     assert native_status.read_status(api, ref) == status
+    project_status = native_status.read_project_status(api, "I1")
+    assert project_status == status
     exp, vault = {"Todo": "Ready"}.get(status, status), org_fields.read_vault_status
     if exp != "Backlog":
-        assert vault(ref, github.stored_status, client=api) == exp
+        assert vault(ref, project_status, client=api) == exp
 
 
 _CLOSE_REASON_TO_STATUS = {
@@ -334,6 +373,7 @@ class CloseGitHub:
         self.patches = 0
         self.status_writes = 0
         self.status = "In review"
+        self.project_status = self.status
 
     def rest(
         self, method: str, path: str, payload: dict[str, object] | None = None
@@ -348,6 +388,7 @@ class CloseGitHub:
             self.state_reason = gql_reason
             if self.auto_status:
                 self.status = status
+                self.project_status = status
             if self.failure == "lost reply" and self.patches == 1:
                 raise TimeoutError(self.failure)
         return {
@@ -361,6 +402,11 @@ class CloseGitHub:
         }
 
     def graphql(self, query: str, variables: dict[str, object]) -> dict[str, object]:
+        if "projectItems(" in query:
+            return _project_reply(self.project_status, self.status)
+        if "updateProjectV2ItemFieldValue(" in query:
+            self.project_status = self.status
+            return {}
         reason = (
             "COMPLETED"
             if self.failure == "wrong state_reason"
@@ -378,11 +424,15 @@ class CloseGitHub:
         if self.failure != "stale read-back" or self.status_writes == 2:
             self.status = target
             self.state_reason = _STATUS_TO_REASON[target]
+            if self.failure != "stale project":
+                self.project_status = target
         return {}
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-@pytest.mark.parametrize("failure", ["", "lost reply", "stale read-back"])
+@pytest.mark.parametrize(
+    "failure", ["", "lost reply", "stale read-back", "stale project"]
+)
 def test_close_sets_done_and_reads_back_org_and_project_status(
     failure: str, mocker: MockerFixture
 ) -> None:
@@ -399,7 +449,7 @@ def test_close_sets_done_and_reads_back_org_and_project_status(
         with journal.request("req"):
             close_issue(IssueRef("example", "demo", 2), "not-planned")
 
-    if failure:
+    if failure in {"lost reply", "stale read-back"}:
         with pytest.raises((TimeoutError, RuntimeError)) as caught:
             close()
         pending = journal.receipt("req")
@@ -415,6 +465,7 @@ def test_close_sets_done_and_reads_back_org_and_project_status(
         "NOT_PLANNED",
     )
     assert github.status_writes == (2 if failure == "stale read-back" else 1)
+    assert native_status.read_project_status(api, "I1") == "Not planned"
     assert github.patches == (2 if failure == "lost reply" else 1)
     stored = journal.receipt("req")
     assert stored is not None

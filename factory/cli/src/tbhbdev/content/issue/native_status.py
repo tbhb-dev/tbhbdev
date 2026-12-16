@@ -1,8 +1,9 @@
-"""Read and set GitHub's native issue status (the organization's planning statuses)."""
+"""Keep GitHub's native issue status and the Work project's Status in sync."""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.content.issue.journal import SET_FIELD
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
@@ -20,7 +21,9 @@ _ISSUE_STATUS_QUERY = (
 )
 _PROJECT_STATUS_QUERY = (
     "query($issue: ID!) { node(id: $issue) { ... on Issue { projectItems(first: 20) "
-    '{ nodes { project { title } fieldValueByName(name: "Status") { ... on '
+    '{ nodes { id project { id title field(name: "Status") { ... on '
+    "ProjectV2SingleSelectField { id options { id name } } } } "
+    'fieldValueByName(name: "Status") { ... on '
     "ProjectV2ItemFieldSingleSelectValue { name } } } } } } }"
 )
 _WORK_PROJECT = "Work"
@@ -80,20 +83,29 @@ def read_status(api: Client, ref: IssueRef) -> str | None:
 
 
 def set_status(api: Client, issue_node_id: str, status_id: str) -> None:
-    """Set the issue's native status; the Work project Status syncs from it."""
+    """Set the issue's native status."""
     api.graphql(_SET_STATUS_MUTATION, {"issue": issue_node_id, "status": status_id})
+
+
+def _work_item(api: Client, issue_node_id: str) -> Json:
+    resp = api.graphql(_PROJECT_STATUS_QUERY, {"issue": issue_node_id})
+    items = _nodes(resp, "node", "projectItems", "nodes")
+    for item in cast("list[Json]", items) if isinstance(items, list) else []:
+        project = item.get("project")
+        if isinstance(project, dict) and project.get("title") == _WORK_PROJECT:
+            return item
+    return {}
+
+
+def _project_status(item: Json) -> str | None:
+    value = item.get("fieldValueByName")
+    name = value.get("name") if isinstance(value, dict) else None
+    return name if isinstance(name, str) else None
 
 
 def read_project_status(api: Client, issue_node_id: str) -> str | None:
     """Return the Status the Work project holds for the issue, or None."""
-    resp = api.graphql(_PROJECT_STATUS_QUERY, {"issue": issue_node_id})
-    items = _nodes(resp, "node", "projectItems", "nodes")
-    for item in cast("list[Json]", items) if isinstance(items, list) else []:
-        project, value = item.get("project"), item.get("fieldValueByName")
-        if isinstance(project, dict) and project.get("title") == _WORK_PROJECT:
-            name = value.get("name") if isinstance(value, dict) else None
-            return name if isinstance(name, str) else None
-    return None
+    return _project_status(_work_item(api, issue_node_id))
 
 
 def apply_status(
@@ -103,7 +115,7 @@ def apply_status(
     plan: StatusWrite,
     ctx: tuple[str, str],
 ) -> None:
-    """Set the native status unless it holds, then fail if GitHub reads another."""
+    """Set and verify native status and Work project Status."""
     status, caller = ctx
     if plan.current != status:
         set_status(api, issue_node_id, plan.status_id)
@@ -117,4 +129,26 @@ def apply_status(
             "GitHub issue read-back failed for state_reason: "
             f"expected {plan.expected_reason}, got {actual_reason}"
         )
+        raise RuntimeError(msg)
+    item = _work_item(api, issue_node_id)
+    if _project_status(item) == status:
+        return
+    project = cast("Json", item.get("project") or {})
+    field = cast("Json", project.get("field") or {})
+    options = cast("list[Json]", field.get("options") or [])
+    option = next((entry for entry in options if entry["name"] == status), None)
+    if option is None:
+        msg = f"GitHub issue read-back failed for Work project Status: no {status!r} option"
+        raise RuntimeError(msg)
+    api.graphql(
+        SET_FIELD,
+        {
+            "project": project["id"],
+            "item": item["id"],
+            "field": field["id"],
+            "value": {"singleSelectOptionId": option["id"]},
+        },
+    )
+    if read_project_status(api, issue_node_id) != status:
+        msg = "GitHub issue read-back failed for Work project Status"
         raise RuntimeError(msg)

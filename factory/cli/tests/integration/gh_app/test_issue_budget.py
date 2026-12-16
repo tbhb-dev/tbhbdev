@@ -144,6 +144,23 @@ def _transition_calls() -> list[tuple[list[object], object]]:
         (["GET /repos/example/demo"], repo),
         (["POST graphql", "setIssueStatus("], {"data": {}}),
         (["POST graphql", "{ status {"], _native_status("In review")),
+        (
+            ["POST graphql", "projectItems("],
+            {
+                "data": {
+                    "node": {
+                        "projectItems": {
+                            "nodes": [
+                                {
+                                    "project": {"title": "Work"},
+                                    "fieldValueByName": {"name": "In review"},
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+        ),
         (["GET /repos/example/demo"], repo),
         ([f"POST {ISSUE.path}/comments"], {"id": 42}),
     ]
