@@ -154,15 +154,11 @@ def test_lint_draft_strips_trailing_receipt_markers_for_change(
 
 
 _FORBIDDEN = GHCommandError(
-    1,
-    ["gh", "api"],
-    "",
-    "gh: Resource not accessible by integration (HTTP 403)\n",
+    1, ["gh", "api"], "", "gh: Resource not accessible by integration (HTTP 403)\n"
 )
-_PRIVATE_REPO: dict[str, object] = {
-    "full_name": "example/demo",
-    "visibility": "private",
-}
+_HTTP_500 = GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n")
+_PRIVATE: dict[str, object] = {"full_name": "example/demo", "visibility": "private"}
+_ISSUE = "tbhbdev issue"
 
 
 def _comment(num: int, req: str = "", *extra: str) -> list[str]:
@@ -171,14 +167,17 @@ def _comment(num: int, req: str = "", *extra: str) -> list[str]:
 
 
 def _comment_api(mocker: MockerFixture, side_effect: object) -> None:
-    api = mocker.patch(
-        "tbhbdev.content.issues.GitHubClient", autospec=True
-    ).return_value
+    mod = "tbhbdev.content.issues"
+    api = mocker.patch(f"{mod}.GitHubClient", autospec=True).return_value
     api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
     api.rest.side_effect = side_effect
-    mocker.patch(
-        "tbhbdev.content.issues.check", autospec=True
-    ).return_value.refusals = ()
+    mocker.patch(f"{mod}.check", autospec=True).return_value.refusals = ()
+
+
+def _receipt_state(req: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    rec = IssueJournal().receipt(req)
+    assert rec is not None
+    return (rec.status, rec.failed_steps, rec.pending_steps)
 
 
 @pytest.mark.usefixtures("private_issue_scans")
@@ -193,7 +192,7 @@ def test_comment_retry_after_failed_write_posts_once(
     ) -> dict[str, object]:
         nonlocal failed_once
         if method == "GET" and path == "/repos/example/demo":
-            return _PRIVATE_REPO
+            return _PRIVATE
         assert (method, path) == ("POST", "/repos/example/demo/issues/7/comments")
         if not failed_once:
             failed_once = True
@@ -203,26 +202,18 @@ def test_comment_retry_after_failed_write_posts_once(
         return {"id": 101}
 
     _comment_api(mocker, rest)
-
-    argv = ["comment", "example/demo#7", "--body", "Read the report."]
-    assert issue.main([*argv, "--request-id", "c-fail"], "tbhbdev issue") == 2
+    assert issue.main(_comment(7, "c-fail"), _ISSUE) == 2
     err = capsys.readouterr().err
-    assert "gh: Resource not accessible by integration (HTTP 403)" in err
+    assert "HTTP 403" in err
     assert "c-fail" in err
-    failed = IssueJournal().receipt("c-fail")
-    assert failed is not None
-    assert (failed.status, failed.failed_steps, failed.pending_steps) == (
-        "failed",
-        ("add_comment",),
-        (),
-    )
+    assert _receipt_state("c-fail") == ("failed", ("add_comment",), ())
 
-    assert issue.main(argv, "tbhbdev issue") == 0
-    result = json.loads(capsys.readouterr().out)
-    assert (result["id"], result["receipt"]["status"]) == (101, "completed")
-    assert result["receipt"]["completed_steps"] == ["add_comment"]
-    assert result["receipt"]["failed_steps"] == []
-    assert result["receipt"]["pending_steps"] == []
+    assert issue.main(_comment(7), _ISSUE) == 0
+    rec = json.loads(capsys.readouterr().out)
+    r = rec["receipt"]
+    assert (rec["id"], r["status"]) == (101, "completed")
+    assert r["completed_steps"] == ["add_comment"]
+    assert (r["failed_steps"], r["pending_steps"]) == ([], [])
     assert len(posted) == 1
 
 
@@ -235,69 +226,49 @@ def test_comment_resume_when_marker_absent_stays_pending(
 
     def rest(
         method: str, path: str, payload: dict[str, object] | None = None
-    ) -> list[dict[str, object]] | dict[str, object]:
+    ) -> object:
         if method == "GET" and path == "/repos/example/demo":
-            return _PRIVATE_REPO
+            return _PRIVATE
         prefix = "/repos/example/demo/issues/7/comments"
         if path == f"{prefix}?per_page=100&page=1":
             return posted
-        if path == prefix:
-            assert method == "POST"
-            assert payload is not None
-            attempted.append(payload)
-            raise GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n")
-        return pytest.fail(f"unexpected call: {method} {path}")
+        assert (method, path) == ("POST", prefix)
+        assert payload is not None
+        attempted.append(payload)
+        raise _HTTP_500
 
     _comment_api(mocker, rest)
-
     argv7 = _comment(7, "c-resume")
-    assert issue.main(argv7, "tbhbdev issue") == 2
+    assert issue.main(argv7, _ISSUE) == 2
     assert "gh: HTTP 500" in capsys.readouterr().err
-    pending = IssueJournal().receipt("c-resume")
-    assert pending is not None
-    assert (pending.status, pending.pending_steps, pending.failed_steps) == (
-        "pending",
-        ("add_comment",),
-        (),
-    )
-    assert issue.main(_comment(7), "tbhbdev issue") == 1
+    assert _receipt_state("c-resume") == ("pending", (), ("add_comment",))
+    assert issue.main(_comment(7), _ISSUE) == 1
     assert "has pending steps from c-resume" in capsys.readouterr().err
 
-    assert issue.main(argv7, "tbhbdev issue") == 2
-    assert (
-        "work note outcome is uncertain because its marker was not found"
-        in capsys.readouterr().err
-    )
-    assert posted == []
-    still = IssueJournal().receipt("c-resume")
-    assert still is not None
-    assert still.status == "pending"
-    assert (still.pending_steps, still.failed_steps) == (("add_comment",), ())
+    assert issue.main(argv7, _ISSUE) == 2
+    assert "marker was not found" in capsys.readouterr().err
+    assert (posted, len(attempted)) == ([], 1)
+    assert _receipt_state("c-resume") == ("pending", (), ("add_comment",))
 
-    assert len(attempted) == 1
     posted.append({"id": 107, **attempted[0]})
-    assert issue.main(argv7, "tbhbdev issue") == 0
+    assert issue.main(argv7, _ISSUE) == 0
     done7 = json.loads(capsys.readouterr().out)
-    assert (done7["id"], done7["receipt"]["status"]) == (107, "completed")
-    assert done7["receipt"]["completed_steps"] == ["add_comment"]
-    assert done7["receipt"]["failed_steps"] == []
-    assert done7["receipt"]["pending_steps"] == []
-    assert done7["receipt"]["revisions"]["current"] == 1
-    assert len(posted) == 1
-
-    assert issue.main(argv7, "tbhbdev issue") == 0
-    assert json.loads(capsys.readouterr().out)["id"] == 107
-    assert len(posted) == 1
+    r = done7["receipt"]
+    assert (done7["id"], r["status"]) == (107, "completed")
+    assert r["completed_steps"] == ["add_comment"]
+    assert (r["failed_steps"], r["pending_steps"]) == ([], [])
+    assert r["revisions"]["current"] == 1
+    assert issue.main(argv7, _ISSUE) == 0
+    assert (json.loads(capsys.readouterr().out)["id"], len(posted)) == (107, 1)
 
 
 @pytest.mark.usefixtures("private_issue_scans")
 def test_comment_resume_failed_blocked_by_active_pending(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _comment_api(mocker, [_PRIVATE_REPO, _FORBIDDEN, _PRIVATE_REPO])
-
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE])
     argv = _comment(9, "c-blocked")
-    assert issue.main(argv, "tbhbdev issue") == 2
+    assert issue.main(argv, _ISSUE) == 2
     capsys.readouterr()
     journal = IssueJournal()
     with journal.request("other"):
@@ -305,7 +276,7 @@ def test_comment_resume_failed_blocked_by_active_pending(
     failed = journal.receipt("c-blocked")
     assert failed is not None
     journal.fail(failed, "add_comment", "example/demo#9")
-    assert issue.main(argv, "tbhbdev issue") == 1
+    assert issue.main(argv, _ISSUE) == 1
     assert "has pending steps from other" in capsys.readouterr().err
 
 
@@ -313,31 +284,13 @@ def test_comment_resume_failed_blocked_by_active_pending(
 def test_comment_resume_failed_then_uncertain_stays_pending(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _comment_api(
-        mocker,
-        [
-            _PRIVATE_REPO,
-            _FORBIDDEN,
-            _PRIVATE_REPO,
-            [],
-            GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n"),
-            _PRIVATE_REPO,
-        ],
-    )
-
-    argv = ["comment", "example/demo#10", "--body", "Read the report."]
-    assert issue.main([*argv, "--request-id", "c-reopen"], "tbhbdev issue") == 2
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _HTTP_500, _PRIVATE])
+    assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
     capsys.readouterr()
-    assert issue.main([*argv, "--request-id", "c-reopen"], "tbhbdev issue") == 2
+    assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
     capsys.readouterr()
-    reopened = IssueJournal().receipt("c-reopen")
-    assert reopened is not None
-    assert (reopened.status, reopened.pending_steps, reopened.failed_steps) == (
-        "pending",
-        ("add_comment",),
-        (),
-    )
-    assert issue.main(argv, "tbhbdev issue") == 1
+    assert _receipt_state("c-reopen") == ("pending", (), ("add_comment",))
+    assert issue.main(_comment(10), _ISSUE) == 1
     assert "has pending steps from c-reopen" in capsys.readouterr().err
 
 
@@ -350,10 +303,10 @@ def test_comment_resume_failed_rejects_stale_if_version(
 
     def rest(
         method: str, path: str, payload: dict[str, object] | None = None
-    ) -> list[dict[str, object]] | dict[str, object]:
+    ) -> object:
         nonlocal failed_once
         if method == "GET":
-            return _PRIVATE_REPO if path == "/repos/example/demo" else posted
+            return _PRIVATE if path == "/repos/example/demo" else posted
         assert (method, path) == ("POST", "/repos/example/demo/issues/11/comments")
         assert payload is not None
         if not failed_once and "Read the report." in str(payload.get("body", "")):
@@ -363,21 +316,18 @@ def test_comment_resume_failed_rejects_stale_if_version(
         return {"id": 111}
 
     _comment_api(mocker, rest)
-
     base = ["comment", "example/demo#11"]
-    assert issue.main([*base, "--body", "Initial write."], "tbhbdev issue") == 0
+    assert issue.main([*base, "--body", "Initial write."], _ISSUE) == 0
     capsys.readouterr()
-    stale_argv = _comment(11, "c-stale", "--if-version", "1")
-    assert issue.main(stale_argv, "tbhbdev issue") == 2
+    stale = _comment(11, "c-stale", "--if-version", "1")
+    assert issue.main(stale, _ISSUE) == 2
     capsys.readouterr()
-    assert issue.main([*base, "--body", "Other write."], "tbhbdev issue") == 0
+    assert issue.main([*base, "--body", "Other write."], _ISSUE) == 0
     capsys.readouterr()
-    assert issue.main(stale_argv, "tbhbdev issue") == 1
+    assert issue.main(stale, _ISSUE) == 1
     err = capsys.readouterr().err
     assert "revision conflict for example/demo#11: expected 1, got 2" in err
-    assert (
-        issue.main(_comment(11, "c-stale", "--if-version", "2"), "tbhbdev issue") == 0
-    )
+    assert issue.main(_comment(11, "c-stale", "--if-version", "2"), _ISSUE) == 0
     assert len(posted) == 3
 
 
@@ -386,40 +336,20 @@ def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     posted: list[dict[str, object]] = []
-    _comment_api(
-        mocker,
-        [
-            _PRIVATE_REPO,
-            _FORBIDDEN,
-            _PRIVATE_REPO,
-            GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n"),
-            _PRIVATE_REPO,
-            {"id": 111},
-            _PRIVATE_REPO,
-            posted,
-            {"id": 112},
-        ],
-    )
-
+    seq = [_PRIVATE, _FORBIDDEN, _PRIVATE, _HTTP_500, _PRIVATE, {"id": 111}]
+    _comment_api(mocker, [*seq, _PRIVATE, posted, {"id": 112}])
     argv = _comment(12, "c-lookup")
-    assert issue.main(argv, "tbhbdev issue") == 2
+    assert issue.main(argv, _ISSUE) == 2
     capsys.readouterr()
-    assert issue.main(argv, "tbhbdev issue") == 2
+    assert issue.main(argv, _ISSUE) == 2
     assert "gh: HTTP 500" in capsys.readouterr().err
-
-    still_failed = IssueJournal().receipt("c-lookup")
-    assert still_failed is not None
-    assert (
-        still_failed.status,
-        still_failed.failed_steps,
-        still_failed.pending_steps,
-    ) == ("failed", ("add_comment",), ())
+    assert _receipt_state("c-lookup") == ("failed", ("add_comment",), ())
 
     other = ["comment", "example/demo#12", "--body", "Other write."]
-    assert issue.main(other, "tbhbdev issue") == 0
+    assert issue.main(other, _ISSUE) == 0
     assert json.loads(capsys.readouterr().out)["id"] == 111
 
-    assert issue.main(argv, "tbhbdev issue") == 0
+    assert issue.main(argv, _ISSUE) == 0
     done = json.loads(capsys.readouterr().out)
     assert (done["id"], done["receipt"]["status"]) == (112, "completed")
     assert done["receipt"]["failed_steps"] == []
