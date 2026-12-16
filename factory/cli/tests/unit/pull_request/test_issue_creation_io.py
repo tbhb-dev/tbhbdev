@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Run `tbhbdev issue create` against the real Vale binary and repository rules."""
+"""Exercise issue creation argument and draft validation."""
 
+import argparse
 import shutil
+from typing import cast
 lazy from pathlib import Path
 
 import pytest
-lazy from pytest_mock import MockerFixture
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev.content import issue_client
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support import tools, vale
+from tbhbdev.testing.fixtures import issue_lifecycle
 lazy from tbhbdev.support.json import Json
+
+create_args = issue_lifecycle.create_args
 
 _REPO = "tbhb-dev/tbhbdev"
 _PROG = "tbhbdev issue"
@@ -73,9 +78,7 @@ def test_create_dry_run_runs_real_vale_from_the_installed_config(
         autospec=True,
         return_value=PublicRepository(),
     )
-    mocker.patch.object(
-        issue_creation, "_org_values", autospec=True, return_value=({}, "Backlog")
-    )
+    mocker.patch.object(issue_creation, "_org_values", autospec=True, return_value={})
     mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
     mocker.patch.object(issue_creation.close, "trailer", autospec=True)
     mocker.patch.object(issue_creation.close, "validate_issue", autospec=True)
@@ -102,3 +105,89 @@ def test_default_priority_is_an_offered_option(
 ) -> None:
     spec: Json = {"options": [{"name": name} for name in options]}
     assert issue_creation.default_priority({"Priority": spec}) == expected
+
+
+def test_create_refuses_a_markdown_body_with_an_empty_title(
+    tmp_path: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github = mocker.patch.object(issue_creation, "GitHubClient", autospec=True)
+    body = tmp_path / "body.md"
+    body.write_text("# \n", encoding="utf-8")
+    args = [f"--repo={_REPO}", "--type=Chore", "--title=Report", f"--body-file={body}"]
+    assert issue_creation.main(args, _PROG) == 1
+    assert (
+        "Markdown must start with a nonempty level-one ATX heading"
+        in capsys.readouterr().err
+    )
+    github.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("---\nrelates_to: []\n# Report\n", "unterminated frontmatter"),
+        ("---\n- one\n---\n# Report\n", "must be a mapping"),
+    ],
+)
+def test_create_dry_run_refuses_invalid_frontmatter(
+    create_args: list[str],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str],
+) -> None:
+    text, message = case
+    github = mocker.patch.object(issue_creation, "GitHubClient", autospec=True)
+    body = Path(create_args[create_args.index("--body-file") + 1])
+    body.write_text(text, encoding="utf-8")
+    assert issue_creation.main([*create_args, "--dry-run"], _PROG) == 1
+    assert message in capsys.readouterr().err
+    github.assert_not_called()
+
+
+def test_create_refuses_missing_work_project(
+    create_args: list[str],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = mocker.patch.object(
+        issue_creation, "GitHubClient", autospec=True
+    ).return_value
+    github.rest.return_value = {"full_name": _REPO, "visibility": "public"}
+    replies: list[Json] = [
+        {"data": {"organization": {"issueFields": {"nodes": []}}}},
+        {"data": {"organization": {"projectsV2": {"nodes": [{"title": "Other"}]}}}},
+    ]
+    github.graphql.side_effect = replies
+    assert issue_creation.main(create_args, _PROG) == 1
+    assert "no Work project" in capsys.readouterr().err
+    github.rest.assert_called_once_with("GET", f"/repos/{_REPO}")
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--repo", "example/demo", "--status", "Todo"], "require --repo"),
+        (["--field", "Priority"], "expected NAME=VALUE"),
+        (["--field", "Work status=Todo"], "use --status"),
+    ],
+)
+def test_create_refuses_invalid_options(
+    create_args: list[str],
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    message: str,
+) -> None:
+    with pytest.raises(SystemExit, match=r"^2$"):
+        issue_creation.main([*create_args, *flags], _PROG)
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("create_args")
+def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    args = argparse.Namespace(type="Request", parent=None, title="Pick a queue")
+    issue_creation.close.validate_issue(args, "# Pick a queue\n")
+    assert capsys.readouterr().err == "no schema check for type Request\n"
+    lint.assert_not_called()

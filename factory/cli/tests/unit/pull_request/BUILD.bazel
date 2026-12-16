@@ -617,6 +617,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/support:vale",
+        "//factory/cli/src/tbhbdev/testing/fixtures:issue_lifecycle",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",

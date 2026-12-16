@@ -13,6 +13,7 @@ from uuid import UUID, uuid7
 from tbhbdev import issue_check
 from tbhbdev.content import issues as content
 from tbhbdev.content import org_fields, task_parent
+from tbhbdev.content.issue import native_status, transitions
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, visibility
 from tbhbdev.content.issues import (
     _REQUESTS_APP_TYPES,
@@ -29,20 +30,12 @@ if TYPE_CHECKING:
 
 _PUBLIC_REPO = "tbhb-dev/tbhbdev"
 _SEPARATE_TYPES = _REQUESTS_APP_TYPES | {"Incident", "Problem"}
-_BACKLOG_READINESS = ("Draft", "Needs info", "Parked")
-_BACKLOG = "Backlog"
-_STARTED = ("Todo", "In progress", "In review")
 _RECOVERY_MARKER = re.compile(r"<!-- tbhbdev-issue:[0-9a-f]{32} -->")
 _WORK_QUERY = (
     "query($owner: String!) { organization(login: $owner) { projectsV2(first: 20, "
-    'query: "Work") { nodes { id title fields(first: 50) { nodes { ... on '
-    "ProjectV2SingleSelectField { id name options { id name } } } } } } } }"
+    'query: "Work") { nodes { id title } } } }'
 )
-_WORK_STATUS_QUERY = (
-    "query($issue: ID!) { node(id: $issue) { ... on Issue { projectItems(first: 20) "
-    '{ nodes { project { id } fieldValueByName(name: "Status") { ... on '
-    "ProjectV2ItemFieldSingleSelectValue { name } } } } } } }"
-)
+_NATIVE_STATUS_STEP = "set_native_status"
 
 
 def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
@@ -77,10 +70,8 @@ def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
         raise content.Refused(msg)
 
 
-def _work_target(
-    api: GitHubClient, repo: str, status: str
-) -> tuple[str, dict[str, Json]]:
-    """Find the Work project and its matching Status option."""
+def _work_project(api: GitHubClient, repo: str) -> str:
+    """Find the Work project for the new issue."""
     owner = repo.partition("/")[0]
     data = cast("Json", api.graphql(_WORK_QUERY, {"owner": owner})["data"])
     found = cast("Json", cast("Json", data["organization"])["projectsV2"])
@@ -90,42 +81,54 @@ def _work_target(
     if project is None:
         msg = f"{owner} has no Work project"
         raise content.Refused(msg)
-    for field in cast("list[Json]", cast("Json", project["fields"])["nodes"]):
-        if field.get("name") == "Status":
-            for option in cast("list[Json]", field.get("options") or []):
-                if option["name"] == status:
-                    value: Json = {"singleSelectOptionId": option["id"]}
-                    return cast("str", project["id"]), {cast("str", field["id"]): value}
-    msg = f"the Work project has no Status option {status}"
-    raise content.Refused(msg)
+    return cast("str", project["id"])
 
 
-def _verify_fields(
-    api: GitHubClient,
-    ref: IssueRef,
-    expected: dict[str, str],
-    work: tuple[str, object],
-    status: str,
+def _write_created_fields(
+    target: tuple[IssueRef, str],
+    values: dict[str, str],
+    selection: tuple[str, str] | None,
+    context: tuple[GitHubClient, str, issue_journal.IssueJournal],
+    receipt: Json,
 ) -> None:
+    ref, node_id = target
+    api, caller, journal = context
+    org_fields.set_org_fields(ref, values, client=api, caller=caller)
+    _finish(receipt, "set_fields")
     stored = org_fields.read_org_fields(ref, client=api)
-    project, issue = work
-    response = api.graphql(_WORK_STATUS_QUERY, {"issue": issue})
-    node = cast("Json", cast("Json", response["data"])["node"])
-    items = cast("list[Json]", cast("Json", node["projectItems"])["nodes"])
-    if not any(
-        cast("Json", item["project"])["id"] == project
-        and cast("Json", item.get("fieldValueByName") or {}).get("name") == status
-        for item in items
-    ):
-        msg = "GitHub issue read-back failed for Work project Status"
-        raise content.Refused(msg)
     if mismatch := ", ".join(
         key
-        for key, value in expected.items()
+        for key, value in values.items()
         if stored.get(key) != org_fields.OrgFieldValue(value)
     ):
         msg = f"GitHub issue read-back failed for {mismatch}"
         raise content.Refused(msg)
+    _finish(receipt, "read_back")
+    if selection is None:
+        return
+    status, status_id = selection
+    key = f"{receipt['request_id']}:native-status"
+    with journal.request(key), journal.lock_ids([f"request:{key}", ref.issue_id]):
+        resuming = journal.receipt(key) is not None
+        saved = journal.reserve(
+            issue_journal.request_digest(
+                _NATIVE_STATUS_STEP, {"issue": ref.issue_id, "status": status}
+            ),
+            (_NATIVE_STATUS_STEP,),
+            ref.issue_id,
+        )
+        if saved.pending_steps:
+            current = native_status.read_status(api, ref) if resuming else None
+            if current != status:
+                native_status.apply_status(
+                    api,
+                    ref,
+                    node_id,
+                    native_status.StatusWrite(status_id, current),
+                    (status, caller),
+                )
+            journal.advance(saved, _NATIVE_STATUS_STEP, ref.issue_id)
+    _finish(receipt, _NATIVE_STATUS_STEP)
 
 
 def _finish(receipt: Json | None, step: str) -> None:
@@ -145,21 +148,14 @@ def default_priority(specs: dict[str, Json]) -> str:
 
 def _org_values(
     api: GitHubClient, args: argparse.Namespace, request_id: str
-) -> tuple[dict[str, str], str]:
-    status = args.status or _BACKLOG
-    work_status = _BACKLOG if status in _BACKLOG_READINESS else status
-    # A started Work status is a Ready row; GitHub refuses it with other Readiness.
-    readiness = status if status in _BACKLOG_READINESS else "Draft"
+) -> dict[str, str]:
     specs = org_fields.org_field_specs(api, args.repo.partition("/")[0])
-    values = {
-        "Readiness": "Ready" if status in _STARTED else readiness,
+    return {
+        "Readiness": "Ready" if args.status not in (None, "Backlog") else "Draft",
         "Priority": default_priority(specs),
         **dict(args.field),
         "ID": request_id,
     }
-    if "Work status" in specs:
-        values.setdefault("Work status", work_status)
-    return values, values.get("Work status", work_status)
 
 
 def _payload(args: argparse.Namespace, marker: str | None) -> Json:
@@ -202,21 +198,22 @@ def _preview(
     payload: Json,
     parent: IssueRef | None,
     values: dict[str, str],
-    work: tuple[str | None, Mapping[str, Json] | None, str],
+    destination: tuple[str | None, str | None],
     receipt: Json | None,
 ) -> None:
-    project, fields, status = work
+    project, status = destination
     plan = dict(payload)
     if parent is not None:
         plan["parent"] = parent.issue_id
     if project is not None:
         plan.update(
             org_fields=values,
-            status=status,
             work=issue_journal.project_preview(
-                project, "<created-issue-node-id>", fields
+                project, "<created-issue-node-id>", None
             ),
         )
+    if status is not None:
+        plan["status"] = status
     if receipt is None:
         print(json.dumps(plan))
     else:
@@ -248,7 +245,7 @@ def _verify_and_print(
 
 def _check_payload(
     api: GitHubClient, args: argparse.Namespace, payload: Json, request_id: str | None
-) -> tuple[IssueRef | None, dict[str, str], str]:
+) -> tuple[IssueRef | None, dict[str, str], tuple[str, str] | None]:
     repo = args.repo
     visibility_name = visibility(api, repo)
     for text, what in (
@@ -261,12 +258,19 @@ def _check_payload(
     parent = relationship.issue_ref(args.parent, repo) if args.parent else None
     if parent is not None and args.type == "Task":
         task_parent.check_task_parent(parent, client=api)
-    values, status = (
-        _org_values(api, args, request_id) if request_id is not None else ({}, _BACKLOG)
-    )
+    values = _org_values(api, args, request_id) if request_id is not None else {}
     for text in values.values():
         content.check_text(api, text, "issue field", visibility_name, repo=repo)
-    return parent, values, status
+    status: str | None = args.status
+    selection = None
+    if status is not None:
+        if status != "Backlog":
+            transitions.check_entry_gates(values, args.type, status)
+        selection = (
+            status,
+            native_status.status_option_id(api, repo.partition("/")[0], status),
+        )
+    return parent, values, selection
 
 
 def _link_blockers(
@@ -309,33 +313,34 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     repo = args.repo
     app = "requests" if args.type in _REQUESTS_APP_TYPES else "issues"
     api.configure(repo, projects=receipt is not None, app=app)
-    parent, values, status = _check_payload(api, args, payload, request_id)
-    project, work_fields = _work_target(api, repo, status) if values else (None, None)
+    parent, values, selection = _check_payload(api, args, payload, request_id)
+    project = _work_project(api, repo) if values else None
     if args.dry_run:
         _preview(
             payload,
             parent,
             values,
-            (project, work_fields, status),
+            (project, args.status),
             receipt if args.json else None,
         )
         return
 
     journal = issue_journal.IssueJournal() if request_id is not None else None
     with journal.request(cast("str", request_id)) if journal else nullcontext():
-        ref = issue_create.create_issue(
-            (api, repo, payload, caller), (project, work_fields)
-        )
+        ref = issue_create.create_issue((api, repo, payload, caller), (project, None))
     current = _verify_and_print(api, ref, payload, receipt, as_json=args.json)
     link_context = (api, caller, journal)
     if parent is not None:
         _link_created_issue((parent, ref), "parent", link_context, receipt)
         _finish(receipt, "link_parent")
-    if project is not None:
-        org_fields.set_org_fields(ref, values, client=api, caller=caller)
-        _finish(receipt, "set_fields")
-        _verify_fields(api, ref, values, (project, current["node_id"]), status)
-        _finish(receipt, "read_back")
+    if journal is not None and receipt is not None:
+        _write_created_fields(
+            (ref, cast("str", current["node_id"])),
+            values,
+            selection,
+            (api, caller, journal),
+            receipt,
+        )
     _link_blockers(ref, args, link_context, receipt)
 
 
@@ -343,6 +348,9 @@ def _field(raw: str) -> tuple[str, str]:
     name, sep, text = raw.partition("=")
     if not sep or not name.strip():
         msg = f"expected NAME=VALUE, got {raw!r}"
+        raise argparse.ArgumentTypeError(msg)
+    if name.strip().casefold() == "work status":
+        msg = "use --status to set the native issue status"
         raise argparse.ArgumentTypeError(msg)
     return name, text
 
@@ -352,6 +360,8 @@ def _new_receipt(args: argparse.Namespace, request_id: UUID) -> Json:
     if args.parent is not None:
         pending.append("link_parent")
     pending.extend(("set_fields", "read_back"))
+    if args.status is not None:
+        pending.append(_NATIVE_STATUS_STEP)
     if args.blocked_by:
         pending.append("link_blocker")
     return {
@@ -374,7 +384,8 @@ def main(argv: list[str], prog: str, *, env: Mapping[str, str] | None = None) ->
     parser.add_argument(
         "--status",
         type=close.non_blank,
-        help="Work project Status (default: Backlog) and Work status where available.",
+        choices=transitions.OPEN_WORK_STATUSES,
+        help="Native GitHub issue status to set and verify.",
     )
     parser.add_argument(
         "--field",
