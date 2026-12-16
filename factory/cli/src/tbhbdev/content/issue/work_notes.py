@@ -13,7 +13,6 @@ from tbhbdev.content.issue_client import (
     CheckText,
     Client,
     IssueRef,
-    rejected,
 )
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
@@ -106,13 +105,6 @@ def post_marked_comment(
     return cast("int", created["id"])
 
 
-def _lookup_marker(api: Client, ref: IssueRef, marked_body: object) -> Json:
-    if (result := find_comment_by_marker(api, ref, marked_body)) is not None:
-        return result
-    message = "work note outcome is uncertain because its marker was not found"
-    raise RuntimeError(message)
-
-
 def _resume_failed_work_note(
     api: Client,
     ref: IssueRef,
@@ -141,9 +133,8 @@ def _send_work_note(
     if result is None:
         try:
             result = api.rest("POST", f"{ref.path}/comments", outgoing)
-        except (CalledProcessError, Refused) as exc:
-            if isinstance(exc, Refused) or rejected(exc):
-                journal.fail(receipt, step, ref.issue_id)
+        except CalledProcessError, Refused:
+            journal.fail(receipt, step, ref.issue_id)
             raise
     number = result.get("id")
     if type(number) is not int or number <= 0:
@@ -200,7 +191,7 @@ def add_work_note(
                     receipt.opaque_marker, check_correction=existing is None
                 )
             result = (
-                _lookup_marker(api, ref, outgoing["body"])
+                find_comment_by_marker(api, ref, outgoing["body"])
                 if existing is not None and existing.status == "pending"
                 else None
             )
