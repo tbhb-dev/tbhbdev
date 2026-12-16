@@ -181,12 +181,22 @@ def _receipt_state(req: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
 
 
 @pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (_FORBIDDEN, "HTTP 403"),
+        (GHCommandError(1, ["gh", "api"], "", ""), "gh failed (exit 1)"),
+    ],
+)
 def test_comment_retry_after_failed_write_posts_once(
-    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    error: GHCommandError,
+    message: str,
 ) -> None:
-    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, {"id": 101}])
+    _comment_api(mocker, [_PRIVATE, error, _PRIVATE, {"id": 101}])
     assert issue.main(_comment(7, "c-fail"), _ISSUE) == 2
-    assert "HTTP 403" in (err := capsys.readouterr().err)
+    assert message in (err := capsys.readouterr().err)
     assert "c-fail" in err
     assert _receipt_state("c-fail") == ("failed", ("add_comment",), ())
 
@@ -198,7 +208,7 @@ def test_comment_retry_after_failed_write_posts_once(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-def test_comment_resume_when_marker_absent_stays_pending(
+def test_comment_resume_when_marker_absent_posts_once(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     posted: list[dict[str, object]] = []
@@ -208,26 +218,28 @@ def test_comment_resume_when_marker_absent_stays_pending(
         if m == "GET":
             return _PRIVATE if p == "/repos/example/demo" else posted
         assert (m, p) == ("POST", "/repos/example/demo/issues/7/comments")
-        attempted.append(body or {})
-        raise _HTTP_500
+        assert body is not None
+        attempted.append(body)
+        if len(attempted) == 1:
+            message = "comment write interrupted"
+            raise OSError(message)
+        posted.append({"id": 107, **body})
+        return posted[-1]
 
     _comment_api(mocker, rest)
     assert issue.main((argv7 := _comment(7, "c-resume")), _ISSUE) == 2
-    assert "gh: HTTP 500" in capsys.readouterr().err
+    assert "comment write interrupted" in capsys.readouterr().err
     assert _receipt_state("c-resume") == ("pending", (), ("add_comment",))
     assert issue.main(_comment(7), _ISSUE) == 1
     assert "has pending steps from c-resume" in capsys.readouterr().err
 
-    assert issue.main(argv7, _ISSUE) == 2
-    assert "marker was not found" in capsys.readouterr().err
-    assert (posted, len(attempted)) == ([], 1)
-
-    posted.append({"id": 107, **attempted[0]})
     assert issue.main(argv7, _ISSUE) == 0
     r = (d7 := json.loads(capsys.readouterr().out))["receipt"]
     assert (d7["id"], r["status"], r["revisions"]["current"]) == (107, "completed", 1)
     assert r["completed_steps"] == ["add_comment"]
     assert (r["failed_steps"], r["pending_steps"]) == ([], [])
+    first_attempt, retry_attempt = attempted
+    assert first_attempt == retry_attempt
     assert issue.main(argv7, _ISSUE) == 0
     assert (json.loads(capsys.readouterr().out)["id"], len(posted)) == (107, 1)
 
@@ -249,7 +261,8 @@ def test_comment_resume_failed_blocked_by_active_pending(
 def test_comment_resume_failed_then_uncertain_stays_pending(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _HTTP_500, _PRIVATE])
+    interrupted = OSError("comment write interrupted")
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], interrupted, _PRIVATE])
     assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
     assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
     assert _receipt_state("c-reopen") == ("pending", (), ("add_comment",))
