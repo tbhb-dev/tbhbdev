@@ -110,10 +110,8 @@ def _place(api: Client, plan: IssueRef, member_id: int, rank: int) -> None:
     if listed.index(member_id) + 1 == rank:
         return
     others = [i for i in listed if i != member_id]
-    anchor: Json = (
-        {"before_id": others[0]} if rank == 1 else {"after_id": others[rank - 2]}
-    )
-    payload: Json = {"sub_issue_id": member_id, **anchor}
+    key, at = ("before_id", 0) if rank == 1 else ("after_id", rank - 2)
+    payload: Json = {"sub_issue_id": member_id, key: others[at]}
     api.rest("PATCH", f"{plan.path}/sub_issues/priority", payload)
 
 
@@ -211,12 +209,7 @@ def write_members(
     out: Json = {"plan": plan.issue_id, "member": change.member.issue_id}
     if dry_run:
         validate(steps)
-        return {
-            **out,
-            "dry_run": True,
-            "steps": list(steps),
-            "revision": revision(validated),
-        }
+        return dict(out, dry_run=True, steps=list(steps), revision=revision(validated))
 
     member_id = cast("int", member_issue["id"])
     # The journal releases a rejected request while its first write is pending.
