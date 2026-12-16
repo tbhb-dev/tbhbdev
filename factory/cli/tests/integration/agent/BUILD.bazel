@@ -164,7 +164,6 @@ cli_py_test(
     path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:push",

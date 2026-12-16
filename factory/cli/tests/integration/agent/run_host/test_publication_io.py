@@ -506,9 +506,10 @@ def test_execute_rejects_a_stale_head_when_requiring_a_commit(
     run = make_run(tmp_path, expect_commit=True)
     _, clone = repository(tmp_path / "repo")
     git(clone, "switch", "-c", "agent/example")
+    prepared = preparation(run)
     prepared = dataclasses.replace(
-        preparation(run),
-        paths=dataclasses.replace(preparation(run).paths, worktree=str(clone)),
+        prepared,
+        paths=dataclasses.replace(prepared.paths, worktree=str(clone)),
         auth_before="example-before",
     )
     run_harness = host_harness.run_harness

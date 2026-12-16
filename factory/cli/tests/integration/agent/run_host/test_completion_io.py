@@ -28,7 +28,7 @@ from tbhbdev.agent import (
     rescue,
     runfiles,
 )
-from tbhbdev.agent.model import Invalid, Profile, RunPaths
+from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import completion as host_completion
@@ -41,6 +41,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     constant,
     git,
     make_run,
+    preparation,
     repository,
 )
 from tbhbdev.testing.fakes.host_runtime import Child
@@ -57,20 +58,12 @@ PUSH_RUN = push.run
 pytestmark = pytest.mark.usefixtures("host_run")
 
 
-def _prep(run: state.Run) -> state.Prepared:
-    priv = runfiles.private_dir
-    wt = str(priv(run.home / "worktree"))
-    cx = str(priv(run.tmpdir.parent / "codex"))
-    paths = RunPaths(str(run.home), wt, str(run.tmpdir), cx, str(run.tmpdir / "audit"))
-    return state.Prepared(paths, credentials.Delivery({}, None, None), None)
-
-
 @pytest.mark.parametrize("code", [0, 7], ids=["finished", "failed"])
 def test_finished_run_writes_host_audit_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
 ) -> None:
     run = make_run(tmp_path)
-    prepared = _prep(run)
+    prepared = preparation(run)
     _, workspace = repository(tmp_path / "repository")
 
     def harness(*_args: object) -> int:
@@ -136,7 +129,7 @@ def test_cleanup_failures_cannot_skip_rc(
 ) -> None:
     run = make_run(tmp_path)
     prepared = dataclasses.replace(
-        _prep(run),
+        preparation(run),
         delivery=credentials.Delivery({}, "key", claude_profile=None),
     )
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
@@ -248,7 +241,7 @@ def test_finish_rescues_without_opening_a_draft_pr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job_kind: str
 ) -> None:
     run = make_run(tmp_path, job_kind=job_kind)
-    prepared = _prep(run)
+    prepared = preparation(run)
     workspace = Path(prepared.paths.worktree)
 
     def publish(target: state.Run, *_args: object) -> None:
@@ -277,7 +270,7 @@ def end_row(run: state.Run) -> dict[str, object]:
 
 def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -> None:
     run = make_run(tmp_path)
-    prepared = _prep(run)
+    prepared = preparation(run)
     run.files.write("log", CODEX_LOG)
     run.files.write("branch", "agent/example")
     run.files.write("pr", "example-org/example-repo#12")
@@ -378,7 +371,7 @@ def test_finish_rescues_before_it_writes_the_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
-    prepared = _prep(run)
+    prepared = preparation(run)
     seen: list[bool] = []
 
     def on_fault(*_args: object) -> None:
@@ -426,7 +419,7 @@ def build_workspace(
     """Point the run at a real checkout and skip the setup that needs a host."""
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
-    prepared = _prep(run)
+    prepared = preparation(run)
     paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
     prepared = dataclasses.replace(prepared, paths=paths)
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
@@ -555,7 +548,7 @@ def test_publication_seconds_run_from_the_end_of_the_wait(
     monkeypatch.setattr(host_execution, "time", SimpleNamespace(monotonic=lambda: 14.5))
     mocker.patch.object(push, "run", autospec=True, return_value=0)
     monkeypatch.setattr(host_publication, "require_commit", constant(0))
-    assert host_execution.run_and_check(run, _prep(run), ExitStack()) == 0
+    assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
     assert run.publication_seconds == 4.5
 
 
@@ -570,7 +563,7 @@ def test_a_read_run_ends_with_exit_code_0_and_posts_no_review(
     monkeypatch.setattr(
         host_publication, "post_review", Mock(side_effect=AssertionError)
     )
-    assert host_execution.run_and_check(run, _prep(run), ExitStack()) == 0
+    assert host_execution.run_and_check(run, preparation(run), ExitStack()) == 0
 
 
 def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:
@@ -661,7 +654,7 @@ def test_build_end_reason_survives_rescue(
     run = make_run(tmp_path, expect_commit=True)
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
-    prepared = _prep(run)
+    prepared = preparation(run)
     paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
     prepared = dataclasses.replace(prepared, paths=paths)
 
@@ -733,7 +726,7 @@ def _run_split(
     run = make_run(tmp_path, timeout=lim, plan_model=_P[1], model=_B[1], **_SP)
     run.deadline = run.deadline if dl is None else dl
     len(extra) > 3 and run.files.write("schema.json", extra[3])
-    prep, rec = _prep(run), tmp_path / "inv.jsonl"
+    prep, rec = preparation(run), tmp_path / "inv.jsonl"
     if hasattr(host_harness.gh_refresh.serve, "assert_called"):
         dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
         prep = dataclasses.replace(prep, delivery=dlv)
