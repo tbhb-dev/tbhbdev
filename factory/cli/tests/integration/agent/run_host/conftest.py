@@ -44,7 +44,6 @@ __all__ = [
     "fake_host_bin",
     "fake_secrets",
     "host_run",
-    "make_base",
     "preparation",
     "shipped_bundle",
 ]
@@ -226,17 +225,13 @@ def _preparation(run: Run) -> Prepared:
     )
 
 
-def _bazel_run(tmp_path: Path) -> tuple[Run, Prepared]:
+def _bazel_run(tmp_path: Path, *, create_base: bool = False) -> tuple[Run, Prepared]:
     run = make_run(tmp_path)
     prepared = _preparation(run)
     bases = host_bazel_cache.bazel_bases(run.home, prepared.paths.worktree)
+    if create_base:
+        bases[0].mkdir(parents=True)
     return run, dataclasses.replace(prepared, bases=bases)
-
-
-def _make_base(prepared: Prepared) -> Path:
-    base = prepared.bases[0]
-    base.mkdir(parents=True)
-    return base
 
 
 def _bazel_base(run: Run, worktree: Path) -> Path:
@@ -266,15 +261,9 @@ def preparation() -> Callable[[Run], Prepared]:
 
 
 @pytest.fixture
-def bazel_run() -> Callable[[Path], tuple[Run, Prepared]]:
+def bazel_run() -> Callable[..., tuple[Run, Prepared]]:
     """Create a run and prepared state with host Bazel output bases."""
     return _bazel_run
-
-
-@pytest.fixture
-def make_base() -> Callable[[Prepared], Path]:
-    """Create and return the first Bazel output base directory."""
-    return _make_base
 
 
 @pytest.fixture

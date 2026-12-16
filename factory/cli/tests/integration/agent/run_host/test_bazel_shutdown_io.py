@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.run_host import state
 
+    type _BazelRun = Callable[..., tuple[state.Run, state.Prepared]]
+    type _BazelBase = Callable[[state.Run, Path], Path]
+
 __all__ = ["pytestmark"]
 
 pytestmark = pytest.mark.usefixtures("host_run")
@@ -47,8 +50,8 @@ def test_shutdown_bazel_discovers_and_stops_only_the_runs_servers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
-    bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
-    bazel_base: Callable[[state.Run, Path], Path],
+    bazel_run: _BazelRun,
+    bazel_base: _BazelBase,
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     worktree = Path(prepared.paths.worktree).resolve()
@@ -113,11 +116,10 @@ def test_shutdown_bazel_uses_recorded_bases_without_listed_servers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     available: bool,
-    bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
-    make_base: Callable[[state.Prepared], Path],
+    bazel_run: _BazelRun,
 ) -> None:
-    run, prepared = bazel_run(tmp_path)
-    base = make_base(prepared)
+    run, prepared = bazel_run(tmp_path, create_base=True)
+    base = prepared.bases[0]
 
     def listing(command: list[str], **options: object) -> str:
         assert Path(command[0]).name == "ps"
@@ -141,7 +143,7 @@ def test_timed_out_run_kills_bazel_and_removes_its_output_base(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
-    bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
+    bazel_run: _BazelRun,
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]
@@ -304,9 +306,7 @@ def start_server(
 
 
 def test_shutdown_ends_the_processes_the_server_started(
-    tmp_path: Path,
-    mocker: MockerFixture,
-    bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
+    tmp_path: Path, mocker: MockerFixture, bazel_run: _BazelRun
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]

@@ -58,6 +58,10 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
+    type _Prep = Callable[[state.Run], state.Prepared]
+    type _BazelRun = Callable[..., tuple[state.Run, state.Prepared]]
+    type _ShippedBundle = Callable[[Path, MockerFixture], Path]
+
 __all__ = ["pytestmark"]
 
 pytestmark = pytest.mark.usefixtures("host_run")
@@ -67,8 +71,8 @@ pytestmark = pytest.mark.usefixtures("host_run")
 def test_claude_settings_name_the_stop_hook_program(
     tmp_path: Path,
     mocker: MockerFixture,
-    preparation: Callable[[state.Run], state.Prepared],
-    shipped_bundle: Callable[[Path, MockerFixture], Path],
+    preparation: _Prep,
+    shipped_bundle: _ShippedBundle,
     *,
     shipped: bool,
 ) -> None:
@@ -108,9 +112,7 @@ def test_claude_settings_name_the_stop_hook_program(
 
 
 def test_hook_tools_checks_the_exact_run_directory(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
@@ -132,7 +134,7 @@ def test_launch_uses_the_policy_and_marks_only_after_spawn(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     harness: Harness,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(
         tmp_path,
@@ -226,7 +228,7 @@ def test_harness_deadlines(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     expired: bool,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path, timeout=1)
     run = dataclasses.replace(run, deadline=1000 if expired else 1001)
@@ -265,7 +267,7 @@ def test_run_is_recorded_before_starting_harness(
     monkeypatch: pytest.MonkeyPatch,
     preflight_only: bool,
     profile: str,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path, profile=profile, commit={"review": "a" * 40}.get(profile))
     prepared = preparation(run)
@@ -309,7 +311,7 @@ def test_run_is_recorded_before_starting_harness(
 
 
 def test_review_without_git_store_is_invalid(
-    tmp_path: Path, preparation: Callable[[state.Run], state.Prepared]
+    tmp_path: Path, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path, profile=Profile.REVIEW.value, commit="a" * 40)
     prepared = preparation(run)
@@ -319,9 +321,7 @@ def test_review_without_git_store_is_invalid(
 
 
 def test_harness_measures_setup_and_model_seconds(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path, timeout=1)
     run.begun, run.deadline = 1000.0, 2000.0
@@ -470,9 +470,7 @@ def test_tmux_server_and_parent_markers_do_not_reach_a_harness(
 
 
 def test_signal_at_launch_handoff_records_and_stops_child(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
@@ -510,10 +508,7 @@ def test_signal_at_launch_handoff_records_and_stops_child(
 
 @pytest.mark.parametrize("steer", [False, True])
 def test_final_answer_is_copied_only_after_child_stops(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    steer: bool,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, steer: bool, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     run.steer = steer
@@ -560,7 +555,7 @@ def test_only_headless_codex_can_supply_final_output(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     harness: Harness,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(
         tmp_path,
@@ -593,7 +588,7 @@ def test_codex_argv_is_logged_without_environment_values(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     harness: Harness,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(
         tmp_path,
@@ -666,7 +661,7 @@ def test_driver_schema_file_reaches_harness(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     harness: Harness,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(
         tmp_path,
@@ -713,10 +708,7 @@ def test_driver_schema_file_reaches_harness(
 
 @pytest.mark.parametrize("failure", ["exited", "stopped", "wait-os", "wait-subprocess"])
 def test_harness_cleanup_errors_keep_the_observed_exit_status(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    failure: str,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path, timeout=60)
     prepared = preparation(run)
@@ -767,9 +759,7 @@ def test_harness_cleanup_errors_keep_the_observed_exit_status(
 
 
 def test_stop_harness_shuts_servers_down_after_stopping_the_group(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bazel_run: _BazelRun
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     worktree = Path(prepared.paths.worktree)
@@ -815,7 +805,7 @@ def test_agy_launch_uses_run_timeout_and_survives_export_failure(  # noqa: PLR09
     timeout: int,
     max_run_minutes: int | None,
     expected: int,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
     run.settings = dataclasses.replace(
@@ -889,9 +879,7 @@ def check_launch_contract(
 
 
 def test_run_harness_serves_gh_refresh_while_running(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run, child = make_run(tmp_path), Child(code=0)
     seen: list[bool] = []

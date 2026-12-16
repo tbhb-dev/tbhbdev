@@ -60,6 +60,9 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
+    type _Prep = Callable[[state.Run], state.Prepared]
+    type _BazelRun = Callable[..., tuple[state.Run, state.Prepared]]
+
 __all__ = ["pytestmark"]
 
 pytestmark = pytest.mark.usefixtures("host_run")
@@ -96,7 +99,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     hook_tools: str,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path)
     (run.home / ".bazel_env" / "bin").mkdir(parents=True)
@@ -189,7 +192,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     phase: str,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path)
     _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")
@@ -333,9 +336,7 @@ def test_claude_review_reaches_preparation(
 
 
 def test_failed_launch_still_records_completion(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     run.files.receive(run.request)
@@ -407,7 +408,7 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
     monkeypatch: pytest.MonkeyPatch,
     outcome: str,
     rc: int,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path, timeout=1)
     other_tree = tmp_path / "pytest-of-another-run"
@@ -487,19 +488,18 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
         (False, False, 7),
     ],
 )
-def test_run_builds_required_shims_before_harness(  # noqa: PLR0913, PLR0917
+def test_run_builds_required_shims_before_harness(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     case: tuple[bool, bool, int],
-    bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
-    make_base: Callable[[state.Prepared], Path],
+    bazel_run: _BazelRun,
 ) -> None:
     hook_reference, enabled, expected = case
-    run, prepared = bazel_run(tmp_path)
+    run, prepared = bazel_run(tmp_path, create_base=True)
     run.host = dataclasses.replace(run.host, build_shims=enabled)
     prepared = dataclasses.replace(prepared, auth_before="example-before")
-    base = make_base(prepared)
+    base = prepared.bases[0]
     workspace = Path(prepared.paths.worktree)
     if hook_reference:
         (workspace / "prek.toml").write_text(".bazel_env/bin/cog")
@@ -559,9 +559,7 @@ def test_run_builds_required_shims_before_harness(  # noqa: PLR0913, PLR0917
 
 
 def test_preflight_skips_build_shims(
-    tmp_path: Path,
-    mocker: MockerFixture,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, mocker: MockerFixture, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
@@ -591,9 +589,7 @@ def test_preflight_skips_build_shims(
 
 
 def test_codex_preflight_without_github_reference(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     creds = tuple(dataclasses.replace(c, gh=None) for c in run.settings.credentials)
@@ -772,7 +768,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(  # noqa: PLR0913,
     mocker: MockerFixture,
     failure: str | None,
     code: int,
-    preparation: Callable[[state.Run], state.Prepared],
+    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path)
     prepared = dataclasses.replace(
@@ -833,9 +829,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(  # noqa: PLR0913,
 
 
 def test_bazel_shims_use_the_configured_tool_path(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    bazel_run: Callable[[Path], tuple[state.Run, state.Prepared]],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bazel_run: _BazelRun
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     which = Mock(side_effect=[None, "/bin/bazel"])
@@ -850,9 +844,7 @@ def test_bazel_shims_use_the_configured_tool_path(
 
 
 def test_auth_skip_reason_is_logged_with_failure_status(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
@@ -867,9 +859,7 @@ def test_auth_skip_reason_is_logged_with_failure_status(
 
 
 def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: Callable[[state.Run], state.Prepared],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
