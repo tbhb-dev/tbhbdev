@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/mcp:__subpackages__"])
+
+go_library(
+    name = "tbhbdev-mcp_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/tbhb-dev/tbhbdev/factory/mcp/cmd/tbhbdev-mcp",
+    visibility = ["//factory/mcp:__pkg__"],
+    deps = ["//factory/mcp/internal/cli"],
+)
+
+go_binary(
+    name = "tbhbdev-mcp",
+    embed = [":tbhbdev-mcp_lib"],
+    pure = "on",
+    static = "on",
+    visibility = ["//factory/mcp:__subpackages__"],
+)
