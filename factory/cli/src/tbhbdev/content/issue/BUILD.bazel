@@ -50,6 +50,20 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "plan_members",
+    srcs = ["plan_members.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/support:gh_command",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
     name = "relations",
     srcs = ["relations.py"],
     imports = ["../../.."],

@@ -27,7 +27,6 @@ exports_files([
     "test_content_decision_record.py",
     "test_plugins.py",
     "test_run_log.py",
-    "test_runner.py",
     "test_telemetry.py",
     "test_testing.py",
     "test_userconfig.py",
@@ -41,6 +40,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:command",
         "//factory/cli/src/tbhbdev:command_modules",
+        "//factory/cli/src/tbhbdev:runner",
         "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -54,17 +54,6 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:command_table",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_runner",
-    srcs = ["test_runner.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:runner",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
