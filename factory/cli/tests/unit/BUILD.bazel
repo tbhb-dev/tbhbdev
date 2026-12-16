@@ -23,7 +23,6 @@ exports_files([
     "test_secrets.py",
     "test_secrets_token.py",
     "test_command.py",
-    "test_command_table.py",
     "test_content_decision_record.py",
     "test_plugins.py",
     "test_run_log.py",
@@ -41,22 +40,11 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:command",
         "//factory/cli/src/tbhbdev:command_modules",
+        "//factory/cli/src/tbhbdev:command_table",
         "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
-    name = "test_command_table",
-    srcs = ["test_command_table.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev:command_table"],
-    imports = [".."],
-    pyi_deps = ["//factory/cli/src/tbhbdev:command_table"],
-    deps = [
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
 
