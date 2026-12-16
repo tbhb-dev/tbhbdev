@@ -920,7 +920,7 @@ def test_plan_members_append_reorder_and_drop_read_the_order_back() -> None:
     assert project.writes == [("POST", "sub_issues")]
     inserted = plan_write(project, "append", 5, 1)
     assert project.order == [5, 2, 3, 4]
-    plan_write(project, "reorder", 4, 2, guard=inserted["revision"])
+    plan_write(project, "reorder", 4, 2, guard=cast("str", inserted["revision"]))
     assert project.order == [5, 4, 2, 3]
     dropped = plan_write(project, "drop", 2)
     assert dropped["revision"] == pm.revision([105, 104, 103])
