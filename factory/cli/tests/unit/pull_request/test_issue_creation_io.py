@@ -145,11 +145,12 @@ def test_retry_of_completed_legacy_create_checks_the_saved_digest(
         None if lookup == "missing field" else {"id": "F_STATUS", "options": options}
     )
     node = None if lookup == "missing project" else {"title": "Work", "field": field}
-    api.graphql.side_effect = [
+    replies: list[Json] = [
         {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}},
         {},
         {"data": {"node": node}},
     ]
+    api.graphql.side_effect = replies
     journal = issue_creation.issue_journal.IssueJournal()
     key = issue_lifecycle.REQUEST
     payload: Json = {"body": "Report"}
