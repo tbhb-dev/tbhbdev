@@ -106,14 +106,7 @@ def post_marked_comment(
     return cast("int", created["id"])
 
 
-def _pending_work_note(
-    api: Client,
-    ref: IssueRef,
-    existing: issue_journal.IssueReceipt | None,
-    marked_body: object,
-) -> Json | None:
-    if existing is None or existing.status != "pending":
-        return None
+def _lookup_marker(api: Client, ref: IssueRef, marked_body: object) -> Json:
     if (result := find_comment_by_marker(api, ref, marked_body)) is not None:
         return result
     message = "work note outcome is uncertain because its marker was not found"
@@ -206,7 +199,11 @@ def add_work_note(
                 outgoing = payload(
                     receipt.opaque_marker, check_correction=existing is None
                 )
-            result = _pending_work_note(api, ref, existing, outgoing["body"])
+            result = (
+                _lookup_marker(api, ref, outgoing["body"])
+                if existing is not None and existing.status == "pending"
+                else None
+            )
         number = _send_work_note(
             api, ref, outgoing, (journal, receipt, step), result=result
         )

@@ -206,13 +206,11 @@ def test_comment_resume_when_marker_absent_stays_pending(
     posted: list[dict[str, object]] = []
     attempted: list[dict[str, object]] = []
 
-    def rest(
-        method: str, path: str, payload: dict[str, object] | None = None
-    ) -> object:
-        if method == "GET":
-            return _PRIVATE if path == "/repos/example/demo" else posted
-        assert (method, path) == ("POST", "/repos/example/demo/issues/7/comments")
-        attempted.append(payload or {})
+    def rest(m: str, p: str, body: dict[str, object] | None = None) -> object:
+        if m == "GET":
+            return _PRIVATE if p == "/repos/example/demo" else posted
+        assert (m, p) == ("POST", "/repos/example/demo/issues/7/comments")
+        attempted.append(body or {})
         raise _HTTP_500
 
     _comment_api(mocker, rest)
@@ -276,17 +274,15 @@ def test_comment_resume_failed_rejects_stale_if_version(
     posted: list[dict[str, object]] = []
     failed_once = False
 
-    def rest(
-        method: str, path: str, payload: dict[str, object] | None = None
-    ) -> object:
+    def rest(m: str, p: str, body: dict[str, object] | None = None) -> object:
         nonlocal failed_once
-        if method == "GET":
-            return _PRIVATE if path == "/repos/example/demo" else posted
-        assert (method, path) == ("POST", "/repos/example/demo/issues/11/comments")
-        if not failed_once and "Read the report." in str(payload):
+        if m == "GET":
+            return _PRIVATE if p == "/repos/example/demo" else posted
+        assert (m, p) == ("POST", "/repos/example/demo/issues/11/comments")
+        if not failed_once and "Read the report." in str(body):
             failed_once = True
             raise _FORBIDDEN
-        posted.append(payload or {})
+        posted.append(body or {})
         return {"id": 111}
 
     _comment_api(mocker, rest)
@@ -297,8 +293,7 @@ def test_comment_resume_failed_rejects_stale_if_version(
     assert issue.main([*base, "--body", "Other write."], _ISSUE) == 0
     capsys.readouterr()
     assert issue.main(stale, _ISSUE) == 1
-    err = capsys.readouterr().err
-    assert "revision conflict for example/demo#11: expected 1, got 2" in err
+    assert "expected 1, got 2" in capsys.readouterr().err
     assert issue.main(_comment(11, "c-stale", "--if-version", "2"), _ISSUE) == 0
     assert len(posted) == 3
 
