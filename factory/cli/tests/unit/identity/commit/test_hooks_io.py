@@ -10,7 +10,31 @@ lazy from pathlib import Path
 
 import pytest
 import yaml
-from unit.identity.identity_fixtures import (
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.identity import dispatcher, records, sessions, storage
+from tbhbdev.identity import trailers as identity_trailers
+from tbhbdev.identity.claude import ancestry as claude_ancestry
+from tbhbdev.identity.commit import grammar as commit_grammar
+from tbhbdev.identity.commit import hooks as commit_hooks
+from tbhbdev.identity.commit import policy as commit_policy
+from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    ASSIST_OTHER,
+    CHILD,
+    EARLY,
+    GOOD,
+    LAUNCH,
+    OPUS,
+    OTHER,
+    SESSION_HASH,
+    SONNET,
+    line_of,
+    make_ident,
+    make_receipt,
+    patch_call,
+)
+from tbhbdev.testing.fixtures.identity import (
     CHILD_THREAD,
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
@@ -47,32 +71,13 @@ from unit.identity.identity_fixtures import (
     write_transcript,
 )
 
-from tbhbdev.identity import dispatcher, records, sessions, storage
-from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.identity.claude import ancestry as claude_ancestry
-from tbhbdev.identity.commit import grammar as commit_grammar
-from tbhbdev.identity.commit import hooks as commit_hooks
-from tbhbdev.identity.commit import policy as commit_policy
-from tbhbdev.support import git as git_repo
-from tbhbdev.testing.builders.identity import (
-    ASSIST_OTHER,
-    CHILD,
-    EARLY,
-    GOOD,
-    LAUNCH,
-    OPUS,
-    OTHER,
-    SESSION_HASH,
-    SONNET,
-    line_of,
-    make_ident,
-    make_receipt,
-    patch_call,
-)
-
 
 def test_foreign_root_session_supplies_the_commit_trailer_model(
-    repo: Path, plain_checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path,
+    plain_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     seed_claude(plain_checkout)
     foreign = init_repo(tmp_path / "foreign")
@@ -81,7 +86,7 @@ def test_foreign_root_session_supplies_the_commit_trailer_model(
         tmp_path / "session.jsonl", reply(OPUS, None), reply(SONNET, None)
     )
     feed(
-        monkeypatch,
+        mocker,
         {
             "session_id": "session-raw",
             "cwd": str(foreign),
@@ -657,14 +662,12 @@ def test_run_trailer_preserves_a_hook_failure(
 
 
 def test_trailers_mix_hooked_edits_and_a_rollout_only_thread(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     home = tmp_path / "codex"
     root, child = hook_rollouts(home, repo)
     (repo / "root.txt").write_text("root\n", encoding="utf-8")
-    run_hook(
-        monkeypatch, hook_data("codex-hook-posttooluse-apply-patch.json", repo, root)
-    )
+    run_hook(mocker, hook_data("codex-hook-posttooluse-apply-patch.json", repo, root))
     # The child never fired a hook (untrusted, say): only its rollout shows it.
     (repo / "sub.txt").write_text("sub\n", encoding="utf-8")
     with child.open("a", encoding="utf-8") as handle:

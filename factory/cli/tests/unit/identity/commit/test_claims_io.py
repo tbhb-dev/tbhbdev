@@ -8,7 +8,20 @@ from typing import cast
 
 import pytest
 import yaml
-from unit.identity.identity_fixtures import (
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.identity import records, storage
+from tbhbdev.identity.commit import claims as commit_claims
+from tbhbdev.identity.commit import hooks as commit_hooks
+from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    CHILD,
+    OTHER,
+    ROOT,
+    make_ident,
+    make_receipt,
+)
+from tbhbdev.testing.fixtures.identity import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
     SUB_E2E,
@@ -27,18 +40,6 @@ from unit.identity.identity_fixtures import (
     returning,
     run_git,
     stage,
-)
-
-from tbhbdev.identity import records, storage
-from tbhbdev.identity.commit import claims as commit_claims
-from tbhbdev.identity.commit import hooks as commit_hooks
-from tbhbdev.support import git as git_repo
-from tbhbdev.testing.builders.identity import (
-    CHILD,
-    OTHER,
-    ROOT,
-    make_ident,
-    make_receipt,
 )
 
 
@@ -264,10 +265,10 @@ def test_e2e_an_edit_after_staging_is_credited_to_the_commit_that_has_it(
 
 
 def test_cmd_consume_asks_git_exact_questions(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     stage(repo, "a.txt")
     commit(repo)
-    calls = observe_git(monkeypatch)
+    calls = observe_git(mocker)
     assert commit_claims.cmd_consume() == 0
     assert calls[-1] == (("rev-parse", "HEAD^{tree}"), repo)

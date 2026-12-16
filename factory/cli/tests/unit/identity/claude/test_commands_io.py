@@ -11,19 +11,6 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_fixtures import (
-    AGENT,
-    CLAUDE_COMMIT_ENV,
-    ROOT_THREAD,
-    init_repo,
-    loaded,
-    meta,
-    msg_file,
-    pending,
-    seed_claude,
-    stage,
-    write_rollout,
-)
 
 from tbhbdev.identity import (
     attribution,
@@ -46,6 +33,19 @@ from tbhbdev.testing.builders.identity import (
     H,
     make_ident,
     patch_call,
+)
+from tbhbdev.testing.fixtures.identity import (
+    AGENT,
+    CLAUDE_COMMIT_ENV,
+    ROOT_THREAD,
+    init_repo,
+    loaded,
+    meta,
+    msg_file,
+    pending,
+    seed_claude,
+    stage,
+    write_rollout,
 )
 lazy from tbhbdev.support.json import JSON
 

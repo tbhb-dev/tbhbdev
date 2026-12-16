@@ -10,22 +10,6 @@ lazy from pathlib import Path
 
 import jsonschema
 import yaml
-from unit.identity.identity_fixtures import (
-    AGENT,
-    CLAUDE_COMMIT_ENV,
-    DATA,
-    ROOT_THREAD,
-    edit_by,
-    loaded,
-    meta,
-    receipts_of,
-    reply,
-    stage_doc,
-    staged_text,
-    turn,
-    write_rollout,
-    write_transcript,
-)
 lazy import pytest
 
 from tbhbdev.identity import models, records, sessions, storage, trailers
@@ -41,6 +25,22 @@ from tbhbdev.testing.builders.identity import (
     document,
     make_receipt,
     patch_call,
+)
+from tbhbdev.testing.fixtures.identity import (
+    AGENT,
+    CLAUDE_COMMIT_ENV,
+    DATA,
+    ROOT_THREAD,
+    edit_by,
+    loaded,
+    meta,
+    receipts_of,
+    reply,
+    stage_doc,
+    staged_text,
+    turn,
+    write_rollout,
+    write_transcript,
 )
 lazy from tbhbdev.identity.documents.frontmatter import Entry
 lazy from tbhbdev.support.json import JSON

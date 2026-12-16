@@ -7,14 +7,6 @@ import dataclasses
 import subprocess
 lazy from pathlib import Path
 
-from unit.identity.identity_fixtures import (
-    edit_by,
-    hook_env,
-    receipts_of,
-    returning,
-    run_git,
-    spy_dirs,
-)
 lazy import pytest
 
 from tbhbdev.identity import models, receipts, records, sessions, storage
@@ -27,6 +19,13 @@ from tbhbdev.testing.builders.identity import (
     ROOT,
     make_ident,
     make_receipt,
+)
+from tbhbdev.testing.fixtures.identity import (
+    edit_by,
+    hook_env,
+    receipts_of,
+    returning,
+    run_git,
 )
 lazy from tbhbdev.support.json import JSON
 
@@ -135,6 +134,24 @@ def test_load_edits_skips_consumed_and_unreadable(repo: Path) -> None:
     got = receipts.load_edits(store, ROOT)
     assert [(p.name, r["path"]) for p, r in got] == [("keep.json", "keep")]
     assert receipts.load_edits(store, OTHER) == []
+
+
+def spy_dirs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """Record every directory that is globbed or listed."""
+    seen: list[Path] = []
+    real_glob, real_iterdir = Path.glob, Path.iterdir
+
+    def glob(self: Path, pattern: str) -> object:
+        seen.append(self)
+        return real_glob(self, pattern)
+
+    def iterdir(self: Path) -> object:
+        seen.append(self)
+        return real_iterdir(self)
+
+    monkeypatch.setattr(Path, "glob", glob)
+    monkeypatch.setattr(Path, "iterdir", iterdir)
+    return seen
 
 
 def test_store_is_read_from_the_same_names(

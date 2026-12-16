@@ -4,7 +4,8 @@
 """Isolate identity tests that exercise Git, hooks and harness state."""
 
 import pytest
-from unit.identity.identity_fixtures import (
+
+from tbhbdev.testing.fixtures.identity_env import (
     fake_bin,
     isolated,
     launch_file,

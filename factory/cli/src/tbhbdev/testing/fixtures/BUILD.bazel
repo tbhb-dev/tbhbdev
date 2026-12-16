@@ -142,3 +142,48 @@ cli_py_library(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_library(
+    name = "identity",
+    srcs = ["identity.py"],
+    data = [
+        "//factory/cli/src/tbhbdev:module_entrypoint",
+        "//factory/cli/tests/unit/identity:testdata",
+    ],
+    extra_deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/install:command",
+    ],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":fake_tool",
+        "//factory/cli/src/tbhbdev/identity:dispatcher",
+        "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:receipts",
+        "//factory/cli/src/tbhbdev/identity:records",
+        "//factory/cli/src/tbhbdev/identity:sessions",
+        "//factory/cli/src/tbhbdev/identity:storage",
+        "//factory/cli/src/tbhbdev/identity/codex:rollout",
+        "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_library(
+    name = "identity_env",
+    srcs = ["identity_env.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":fake_tool",
+        ":identity",
+        "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)

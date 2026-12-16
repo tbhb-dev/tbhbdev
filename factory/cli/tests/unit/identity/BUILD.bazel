@@ -10,7 +10,10 @@ repo_files(visibility = ["//factory/cli:__subpackages__"])
 filegroup(
     name = "testdata",
     srcs = glob(["testdata/**"]),
-    visibility = ["//factory/cli/tests/unit/guard/gh_pr:__pkg__"],
+    visibility = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
+        "//factory/cli/tests/unit/guard/gh_pr:__pkg__",
+    ],
 )
 
 cli_py_test(
@@ -39,50 +42,18 @@ filegroup(
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 
-cli_py_library(
-    name = "identity_fixtures",
-    testonly = True,
-    srcs = ["identity_fixtures.py"],
-    data = [
-        ":testdata",
-        "//factory/cli/src/tbhbdev:module_entrypoint",
-    ],
-    extra_deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/install:command",
-    ],
-    imports = ["../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/identity:dispatcher",
-        "//factory/cli/src/tbhbdev/identity:models",
-        "//factory/cli/src/tbhbdev/identity:receipts",
-        "//factory/cli/src/tbhbdev/identity:records",
-        "//factory/cli/src/tbhbdev/identity:sessions",
-        "//factory/cli/src/tbhbdev/identity:storage",
-        "//factory/cli/src/tbhbdev/identity/codex:rollout",
-        "//factory/cli/src/tbhbdev/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/support:git",
-        "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/src/tbhbdev/testing/builders:identity",
-        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
-        "@cli_pip//pytest",
-        "@cli_pip//pyyaml",
-    ],
-)
-
 cli_py_test(
     name = "test_attribution_io",
     srcs = ["test_attribution_io.py"],
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":identity_fixtures",
         "//factory/cli/src/tbhbdev/identity:attribution",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/claude:hooks",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -105,7 +76,6 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":identity_fixtures",
         "//factory/cli/src/tbhbdev/identity:dispatcher",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
@@ -114,8 +84,10 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/commit:hooks",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -149,7 +121,6 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":identity_fixtures",
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:receipts",
         "//factory/cli/src/tbhbdev/identity:records",
@@ -159,6 +130,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -183,13 +155,13 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":identity_fixtures",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/claude:hooks",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -201,7 +173,6 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":identity_fixtures",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:storage",
@@ -209,6 +180,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/codex:rollout",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//hypothesis",
         "@cli_pip//pytest",
@@ -229,7 +201,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":identity_fixtures",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity_env",
         "@cli_pip//pytest",
     ],
 )
