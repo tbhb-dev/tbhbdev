@@ -41,7 +41,9 @@ func TestCodexWeeklyWindow(t *testing.T) {
 	t.Parallel()
 
 	// A weekly window is exactly 604,800 seconds.
-	assert.Equal(t, time.Duration(604_800_000_000_000), capacity.CodexWeeklyWindow)
+	const want time.Duration = 604_800_000_000_000
+
+	assert.Equal(t, want, capacity.CodexWeeklyWindow)
 }
 
 func reading() capacity.Reading {
