@@ -142,3 +142,64 @@ def test_receipt_preserves_a_measured_zero_charge() -> None:
             "run-6", "acct", json.dumps(receipt | fields)
         ) == (UNMEASURED,)
     assert usage_slices.from_receipt("run-6", "acct", "{") == (UNMEASURED,)
+
+
+def test_crossing_two_resets_splits_and_reconciles() -> None:
+    third = Window(start=2 * DAY, end=3 * DAY, allowance=2000)
+    slices = usage_slices.collect(
+        "run-7",
+        "acct",
+        (DAY - 100.0, 2 * DAY + 100.0),
+        charged=100,
+        windows=(FIRST, SECOND, third),
+    )
+
+    assert len(slices) == 3
+    assert [s.allowance for s in slices] == [1000, 1500, 2000]
+    assert [s.reset_start for s in slices] == [0.0, DAY, 2 * DAY]
+    assert [s.reset_end for s in slices] == [DAY, 2 * DAY, 3 * DAY]
+    assert [s.basis for s in slices] == ["modeled", "modeled", "modeled"]
+    assert sum(s.units or 0 for s in slices) == 100
+    assert usage_slices.measured_units(slices) == 0
+
+
+def test_invalid_inputs_and_outside_overlap_leave_run_unmeasured() -> None:
+    overlap_outside = (FIRST, Window(start=DAY / 2, end=2 * DAY, allowance=1500))
+    empty_sibling = (FIRST, Window(start=DAY, end=DAY, allowance=1000))
+    bad_cases: list[tuple[tuple[float, float], object, tuple[Window, ...]]] = [
+        ((200.0, 100.0), 10, (FIRST,)),
+        ((10.0, 20.0), -5, (FIRST,)),
+        ((10.0, 20.0), True, (FIRST,)),
+        ((10.0, 20.0), 10, (Window(start=0.0, end=DAY, allowance=0),)),
+        ((10.0, 20.0), 10, (Window(start=0.0, end=DAY, allowance=-10),)),
+        ((float("inf"), 20.0), 10, (FIRST,)),
+        ((10.0, float("nan")), 10, (FIRST,)),
+        ((10.0, 20.0), 10, (Window(start=0.0, end=float("inf"), allowance=1000),)),
+        ((10.0, 40.0), 10, overlap_outside),
+        ((10.0, 20.0), 10, empty_sibling),
+    ]
+    for span, charged, windows in bad_cases:
+        assert usage_slices.collect(
+            "run-6",
+            "acct",
+            span,
+            charged=charged,  # type: ignore[arg-type]
+            windows=windows,
+        ) == (UNMEASURED,)
+
+
+def test_fractional_second_split_reconciles_without_float_drift() -> None:
+    reset = 1_800_000_000.0
+    before, after = usage_slices.collect(
+        "run-8",
+        "acct",
+        (reset - 0.25, reset + 0.75),
+        charged=4,
+        windows=(
+            Window(start=reset - 10.0, end=reset, allowance=100),
+            Window(start=reset, end=reset + 10.0, allowance=200),
+        ),
+    )
+
+    assert (before.units, after.units) == (1, 3)
+    assert (before.basis, after.basis) == ("modeled", "modeled")

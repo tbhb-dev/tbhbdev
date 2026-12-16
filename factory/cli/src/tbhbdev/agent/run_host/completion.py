@@ -1,6 +1,5 @@
 """Write the final outcome after bounded host cleanup."""
 
-import dataclasses
 import hashlib
 import json
 import os
@@ -22,7 +21,6 @@ from tbhbdev.agent.run_host import (
     record_export,
     run_usage,
     trace,
-    usage_slices,
 )
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.agent.run_host.paths import planned_paths
@@ -106,10 +104,11 @@ def finish(
 
 
 def write_terminal(files: runfiles.RunFiles, rc: int, cause: str) -> None:
+    text = cause.strip() or _RC_REASONS.get(rc, f"exit {rc}")
     payload = {
         "ended_at": datetime.now(UTC).isoformat(),
         "outcome": "success" if rc == 0 else "failure",
-        "cause": cause,
+        "cause": text[:_ERROR_TAIL_LINE_CHARS],
         "exit_code": rc,
     }
     with suppress(OSError):
@@ -236,7 +235,9 @@ def run_outcome(run: Run, rc: int) -> JSON:
         bazel, first_bazel = build_events.run_summary(lines)
     outcome: JSON = {
         "usage": usage,
-        "usage_slices": _usage_slices(run),
+        "usage_slices": record_export.read_usage_slices(
+            run.files.root, run.files.name, run.request.account
+        ),
         "bazel": bazel,
         "first_bazel": first_bazel,
         "phase_seconds": phases,
@@ -251,17 +252,6 @@ def run_outcome(run: Run, rc: int) -> JSON:
     if run.sub_runs:
         outcome["runs"] = run.sub_runs
     return outcome
-
-
-def _usage_slices(run: Run) -> list[JSON]:
-    """Export the provider charge and allowances from the run's usage receipt."""
-    receipt = ""
-    with suppress(OSError, Invalid, UnicodeError):
-        receipt = runfiles.read_owned(
-            run.files.path("provider-usage.json"), 1024 * 1024, "provider usage receipt"
-        )
-    slices = usage_slices.from_receipt(run.files.name, run.request.account, receipt)
-    return [dict(dataclasses.asdict(item)) for item in slices]
 
 
 def _end_reason(
