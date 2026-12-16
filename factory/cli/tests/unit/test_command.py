@@ -160,17 +160,13 @@ def test_pr_create_keeps_exit_1_on_a_missing_module(
 
 
 class ExitsWithAMessage(argparse.ArgumentParser):
-    """A parser whose exit raises SystemExit with the message as its code."""
-
     @override
     def exit(self, status: int = 0, message: str | None = None) -> NoReturn:
         raise SystemExit(message)
 
 
 @pytest.mark.usefixtures("plain")
-def test_a_usage_error_without_a_status_exits_2(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_a_usage_error_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
     parser = ExitsWithAMessage(prog="tool")
     parser.add_argument("name")
     assert runner.main(parser, [], ValueError) == 2

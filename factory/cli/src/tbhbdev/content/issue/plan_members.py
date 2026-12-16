@@ -1,9 +1,4 @@
-"""Append, drop and reorder the members of a Plan issue.
-
-A Plan's members are its sub-issues, in the order GitHub lists them. Each
-write checks the plan, the member and the rank before it sends anything, then
-reads the order back.
-"""
+"""Append, drop and reorder a Plan's sub-issues, then read the order back."""
 
 import hashlib
 from dataclasses import dataclass
@@ -98,12 +93,9 @@ def _check_rank(change: PlanChange, current: Sequence[int]) -> None:
 def _steps(change: PlanChange) -> tuple[str, ...]:
     # The order can change before validation holds the lock, so a ranked change
     # always lists its placement; the step skips itself when the rank is held.
-    return (
-        "resolve_member",
-        *(["link_sub_issue"] if change.operation == "append" else []),
-        *(["unlink_sub_issue"] if change.operation == "drop" else []),
-        *(["reorder_sub_issue"] if change.rank is not None else []),
-    )
+    ops = {"append": ("link_sub_issue",), "drop": ("unlink_sub_issue",)}
+    ranked = ("reorder_sub_issue",) if change.rank is not None else ()
+    return ("resolve_member", *ops.get(change.operation, ()), *ranked)
 
 
 def _place(api: Client, plan: IssueRef, member_id: int, rank: int) -> None:
@@ -185,9 +177,6 @@ def write_members(
     dry_run: bool = False,
 ) -> Json:
     """Check a membership change, write it, and read the order back.
-
-    A revision names the order the caller read. A request that crashed
-    resumes at its first unfinished step.
 
     Raises:
         Refused: The plan, member, rank or revision is wrong; nothing is written.
