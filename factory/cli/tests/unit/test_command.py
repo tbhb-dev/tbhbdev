@@ -1,14 +1,16 @@
 """Tests for the command registry and dispatch."""
 
+import argparse
 import json
 import re
 import shlex
 from importlib import import_module
+from typing import NoReturn, override
 
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import command, command_modules
+from tbhbdev import command, command_modules, runner
 from tbhbdev.install import hooks
 
 
@@ -155,3 +157,21 @@ def test_pr_create_keeps_exit_1_on_a_missing_module(
     monkeypatch.setitem(command.COMMAND_MODULES, "pr", ("missing_module", "main"))
     assert dispatch(["pr", "create"], "p") == 1
     assert capsys.readouterr() == ("", "p pr: cannot load module 'missing_module'\n")
+
+
+class ExitsWithAMessage(argparse.ArgumentParser):
+    """A parser whose exit raises SystemExit with the message as its code."""
+
+    @override
+    def exit(self, status: int = 0, message: str | None = None) -> NoReturn:
+        raise SystemExit(message)
+
+
+@pytest.mark.usefixtures("plain")
+def test_a_usage_error_without_a_status_exits_2(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    parser = ExitsWithAMessage(prog="tool")
+    parser.add_argument("name")
+    assert runner.main(parser, [], ValueError) == 2
+    assert capsys.readouterr().err == "usage: tool [-h] name\n"
