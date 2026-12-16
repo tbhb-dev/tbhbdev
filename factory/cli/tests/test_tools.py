@@ -107,7 +107,7 @@ def test_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
         ("agent", agent, ["status", "sample"], "direct"),
         ("brief", brief, ["new", "demo"], "direct"),
         ("build-ledger", ledger, ["join"], "direct"),
-        ("cutover-report", cutover, ["missing.jsonl"], "direct"),
+        ("cutover-report", cutover, ["extract.json", "events.jsonl"], "direct"),
         ("gh-app", gh_app_command, ["--help"], "positional"),
         ("guard-agent-model", guard_agent_model, [], "hook"),
         ("guard-gh-config-dir", guard_gh_config_dir, [], "hook"),
