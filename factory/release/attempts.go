@@ -125,12 +125,26 @@ func (store Store) ClaimReceipt(cutID, receipt string) error {
 	return addOnce(store, cutID, func(rec *Record) *[]string { return &rec.Receipts }, receipt, !blank(receipt))
 }
 
-// Withdraw records a kind withdrawn from the cut.
+// Withdraw records a kind of the cut withdrawn from it; a kind outside the cut is invalid.
 func (store Store) Withdraw(cutID string, withdrawal Withdrawal) error {
 	withdrawal.Time = normalize(withdrawal.Time)
+	if blank(withdrawal.Kind, withdrawal.Reason) || withdrawal.Time.IsZero() {
+		return fmt.Errorf("%w: invalid withdrawal", ErrInvalidInput)
+	}
 
-	return addOnce(store, cutID, func(rec *Record) *[]Withdrawal { return &rec.Withdrawals }, withdrawal,
-		!blank(withdrawal.Kind, withdrawal.Reason) && !withdrawal.Time.IsZero())
+	return store.update(cutID, func(rec *Record) (bool, error) {
+		if !slices.Contains(rec.Cut.Kinds, withdrawal.Kind) {
+			return false, fmt.Errorf("%w: kind %q is not in cut %s", ErrInvalidInput, withdrawal.Kind, cutID)
+		}
+
+		if slices.Contains(rec.Withdrawals, withdrawal) {
+			return false, nil
+		}
+
+		rec.Withdrawals = append(rec.Withdrawals, withdrawal)
+
+		return true, nil
+	})
 }
 
 // DecideDefect records the decision on a defect reported outside the release.

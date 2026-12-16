@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -193,5 +194,29 @@ func TestVerifyKeepsFindingsWhenFetchFails(t *testing.T) {
 
 	if !errors.Is(err, errBoom) || !slices.Equal(report.Mismatches, want) {
 		t.Fatalf("Verify() = (%+v, %v), want mismatches %+v and error %v", report.Mismatches, err, want, errBoom)
+	}
+}
+
+func TestVerifyCleanReportEncodesEmptyMismatches(t *testing.T) {
+	t.Parallel()
+
+	dests := make(map[release.Kind]release.Destination)
+	dests[release.KindBinary] = &fakeDest{invErr: nil, fetchErr: nil, items: nil, calls: 0}
+
+	report, err := release.NewVerifier(dests).Verify(t.Context(), release.VerifyRequest{
+		Now: time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC), Kinds: []release.Kind{release.KindBinary},
+		Receipts: nil, Prior: nil,
+	})
+	if err != nil {
+		t.Fatalf("Verify() error = %v", err)
+	}
+
+	encoded, marshalErr := json.Marshal(report)
+	if marshalErr != nil {
+		t.Fatalf("Marshal() error = %v", marshalErr)
+	}
+
+	if !strings.Contains(string(encoded), `"mismatches":[]`) {
+		t.Fatalf("report = %s, want empty mismatches list", encoded)
 	}
 }

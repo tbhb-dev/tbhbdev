@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue.native_status import StatusWrite
+from tbhbdev.content.issue_client import CalledProcessError
 from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
@@ -58,6 +59,30 @@ def _failure(
     return error(f"{message}{retry}")
 
 
+def _set_and_verify(
+    target: tuple[Client, IssueRef, str],
+    plan: StatusWrite,
+    ctx: tuple[str, str],
+    errors: tuple[type[Exception], ...],
+) -> None:
+    api, ref, node_id = target
+    try:
+        native_status.apply_status(api, ref, node_id, plan, ctx)
+        project_status = native_status.read_project_status(api, node_id)
+    except errors as exc:
+        raise _failure(exc) from exc
+    if project_status != ctx[0]:
+        msg = "GitHub issue read-back failed for Work project Status"
+        raise _failure(msg)
+
+
+def set_verified(
+    api: Client, ref: IssueRef, node_id: str, plan: StatusWrite, ctx: tuple[str, str]
+) -> None:
+    """Set the status, then read back the native status and the Work project Status."""
+    _set_and_verify((api, ref, node_id), plan, ctx, (CalledProcessError, RuntimeError))
+
+
 def set_done(
     api: Client,
     ref: IssueRef,
@@ -77,13 +102,7 @@ def set_done(
         )
         raise _failure(msg, error=Refused)
     current = native_status.StatusWrite(plan.status_id, current_status, expected_reason)
-    try:
-        native_status.apply_status(api, ref, node_id, current, (status, caller))
-    except RuntimeError as exc:
-        raise _failure(exc) from exc
-    if native_status.read_project_status(api, node_id) != status:
-        msg = "GitHub issue read-back failed for Work project Status"
-        raise _failure(msg)
+    _set_and_verify((api, ref, node_id), current, (status, caller), (RuntimeError,))
 
 
 def set_closed_done(

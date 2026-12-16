@@ -149,6 +149,7 @@ cli_py_library(
     srcs = ["usage_slices.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(

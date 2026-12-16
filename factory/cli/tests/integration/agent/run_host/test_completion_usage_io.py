@@ -1,95 +1,139 @@
-"""Provider rollout and transcript usage slice tests for host completion."""
+"""Provider usage receipts in the completed run export."""
 
 import json
 import time
-from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from tbhbdev.agent import credentials, runfiles
-from tbhbdev.agent.run_host import completion as host_completion
-from tbhbdev.agent.run_host import state, usage_slices
-from tbhbdev.agent.run_host.paths import planned_paths
+from tbhbdev.agent import runfiles
+from tbhbdev.agent.run_host import completion
 from tbhbdev.testing.builders.agent_host_example import make_run
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 __all__ = ["pytestmark"]
 pytestmark = pytest.mark.usefixtures("host_run")
 
-
-def _codex_ev(resets_at: int) -> str:
-    lim = {"primary": {"window_minutes": 300, "resets_at": resets_at}}
-    return json.dumps(
-        {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": lim}}
-    )
-
-
-def _prepare(run: state.Run) -> state.Prepared:
-    d = credentials.Delivery({}, None, claude_profile=None)
-    return state.Prepared(planned_paths(run), d, None)
+RESET = 1_800_000_000
+WINDOWS = [
+    {"reset_start": RESET - 18000, "reset_end": RESET, "allowance": 1000},
+    {"reset_start": RESET, "reset_end": RESET + 18000, "allowance": 1500},
+]
 
 
-def _finish_codex(
-    tmp_path: Path, offset: float, *resets: int, log: str = "tokens used\n54,534\n"
-) -> tuple[state.Run, list[dict[str, object]]]:
+def _finish(tmp_path: Path, **evidence: object) -> dict[str, object]:
     run = make_run(tmp_path)
-    run.started = time.time() - offset
-    prepared = _prepare(run)
-    run.files.write("log", log)
-    sessions = Path(prepared.paths.codex_home) / "sessions"
-    sessions.mkdir(parents=True)
-    if resets:
-        (sessions / "rollout-1.jsonl").write_text(
-            "\n".join(_codex_ev(v) for v in resets) + "\n"
-        )
-    if len(resets) == 1:
-        (tmp_path / "out.jsonl").write_text(_codex_ev(resets[0] + 99999) + "\n")
-        sub = f"tbhbdev/sessions/kept/{run.files.name}/codex"
-        kept = runfiles.state_home(run.home) / sub
-        kept.mkdir(parents=True)
-        (kept / "rollout-link.jsonl").symlink_to(tmp_path / "out.jsonl")
-    assert host_completion.finish(run, prepared, None, 0) == 0
-    row = runfiles.latest(run.files.root)[run.files.name]
-    return run, cast("list[dict[str, object]]", row["usage_slices"])
+    run.files.write("log", "tokens used\n54,534\n")
+    receipt = {
+        "run_id": run.files.name,
+        "account": run.request.account,
+        "started_at": RESET - 300,
+        "ended_at": RESET - 100,
+        "charged_units": 101,
+        "windows": WINDOWS,
+    } | evidence
+    run.files.write("provider-usage.json", json.dumps(receipt))
+    assert completion.finish(run, None, None, 0) == 0
+    return runfiles.latest(run.files.root)[run.files.name]
 
 
-def test_codex_rollout_windows_measure_and_split_run_slices(tmp_path: Path) -> None:
-    resets_at = int(time.time()) + 3600
-    run, (sl,) = _finish_codex(tmp_path / "one", 10.0, resets_at)
-    assert (sl["run_id"], sl["account"]) == (run.files.name, run.request.account)
-    assert (sl["units"], sl["allowance"], sl["basis"]) == (54534, None, "measured")
-    assert [sl["reset_start"], sl["reset_end"]] == [resets_at - 18000.0, resets_at]
+def test_provider_receipt_exports_the_charge_and_its_account_allowance(
+    tmp_path: Path,
+) -> None:
+    row = _finish(tmp_path)
+    (sl,) = cast("list[dict[str, object]]", row["usage_slices"])
+    assert sl == {
+        "run_id": row["run"],
+        "account": row["account"],
+        "units": 101,
+        "allowance": 1000,
+        "reset_start": RESET - 18000,
+        "reset_end": RESET,
+        "basis": "measured",
+    }
 
-    boundary = int(time.time() - 100.0)
-    _, crossing = _finish_codex(tmp_path / "two", 400.0, boundary, boundary + 18000)
-    before, after = crossing
+
+def test_crossing_provider_receipt_exports_reconciled_modeled_bins(
+    tmp_path: Path,
+) -> None:
+    row = _finish(tmp_path, ended_at=RESET + 100)
+    before, after = cast("list[dict[str, object]]", row["usage_slices"])
+    assert (before["reset_end"], after["reset_start"]) == (RESET, RESET)
+    assert (before["allowance"], after["allowance"]) == (1000, 1500)
+    assert (before["units"], after["units"]) == (76, 25)
+    assert cast("int", before["units"]) + cast("int", after["units"]) == 101
     assert (before["basis"], after["basis"]) == ("modeled", "modeled")
-    assert (before["reset_end"], after["reset_start"]) == (float(boundary),) * 2
-    assert cast("int", before["units"]) + cast("int", after["units"]) == 54534
-    modeled = [usage_slices.Slice(**item) for item in crossing]  # type: ignore[arg-type]
-    assert usage_slices.measured_units(modeled) == 0
 
 
 @pytest.mark.parametrize(
-    ("reset_delta", "log"),
+    "evidence",
     [
-        (None, "tokens used\n54,534\n"),
-        (-10, "tokens used\n54,534\n"),
-        (3600, ""),
+        {"run_id": "some-other-run"},
+        {"account": "some-other-account"},
+        {"charged_units": None},
+        {"started_at": float("inf")},
+        {"windows": [{**WINDOWS[0], "allowance": None}]},
+        {"ended_at": RESET + 100, "windows": WINDOWS[:1]},
     ],
-    ids=["missing_rollout", "incomplete_coverage", "reset_without_tokens"],
+    ids=[
+        "wrong_run",
+        "wrong_account",
+        "missing_charge",
+        "invalid_timestamp",
+        "missing_allowance",
+        "incomplete_coverage",
+    ],
 )
-def test_codex_missing_or_incomplete_evidence_exports_unmeasured_slice(
-    tmp_path: Path, reset_delta: int | None, log: str
+def test_incomplete_provider_receipt_is_unmeasured(
+    tmp_path: Path, evidence: dict[str, object]
 ) -> None:
-    resets = () if reset_delta is None else (int(time.time()) + reset_delta,)
-    run, (sl,) = _finish_codex(tmp_path, 10.0, *resets, log=log)
+    row = _finish(tmp_path, **evidence)
+    (sl,) = cast("list[dict[str, object]]", row["usage_slices"])
     assert sl == {
-        "run_id": run.files.name,
-        "account": run.request.account,
+        "run_id": row["run"],
+        "account": row["account"],
         "units": None,
         "allowance": None,
         "reset_start": None,
         "reset_end": None,
         "basis": "unmeasured",
     }
+
+
+def test_codex_log_and_rollout_without_an_allowance_are_unmeasured(
+    tmp_path: Path,
+) -> None:
+    run = make_run(tmp_path)
+    run.started = time.time() - 100
+    run.files.write("log", "tokens used\n54,534\n")
+    kept = (
+        runfiles.state_home(run.home)
+        / "tbhbdev/sessions/kept"
+        / run.files.name
+        / "codex"
+    )
+    kept.mkdir(parents=True)
+    (kept / "rollout-test.jsonl").write_text(
+        json.dumps(
+            {
+                "type": "event_msg",
+                "payload": {
+                    "type": "token_count",
+                    "rate_limits": {
+                        "primary": {
+                            "window_minutes": 300,
+                            "resets_at": int(time.time()) + 100,
+                            "used_percent": 20,
+                        },
+                    },
+                },
+            }
+        )
+        + "\n"
+    )
+    assert completion.finish(run, None, None, 0) == 0
+    row = runfiles.latest(run.files.root)[run.files.name]
+    (sl,) = cast("list[dict[str, object]]", row["usage_slices"])
+    assert (sl["basis"], sl["units"], sl["allowance"]) == ("unmeasured", None, None)

@@ -144,7 +144,7 @@ func (verifier *Verifier) Verify(ctx context.Context, req VerifyRequest) (Report
 
 	kinds := slices.Compact(slices.Sorted(slices.Values(req.Kinds)))
 	now := req.Now.UTC()
-	mismatches := slices.Clone(req.Prior)
+	mismatches := append([]Mismatch{}, req.Prior...)
 
 	var failures []error
 

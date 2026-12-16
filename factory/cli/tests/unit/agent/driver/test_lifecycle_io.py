@@ -657,7 +657,7 @@ def test_collect_persists_and_deduplicates(
     capsys.readouterr()
     run = metadata.load(CONFIG, "sample")
     end = (datetime.fromisoformat(run.started) + timedelta(seconds=30)).isoformat()
-    remote.configure(session=False)
+    remote.configure(session=False, tmux_error="unrelated failure")
     remote.file(".exit_code", "0\n")
     row = {"ended_at": end, "outcome": "success", "cause": "ok", "exit_code": 0}
     remote.file(".terminal.json", json.dumps(row))
@@ -709,14 +709,14 @@ def test_collect_persists_a_failure_receipt(
     capsys.readouterr()
     run = metadata.load(CONFIG, "sample")
     end = (datetime.fromisoformat(run.started) + timedelta(seconds=45)).isoformat()
-    remote.configure(session=False)
-    remote.file(".exit_code", "7\n")
+    # The terminal receipt is published before the separate exit-code file.
+    remote.configure(tmux_error="unrelated failure")
     row = {"ended_at": end, "outcome": "failure", "cause": "exit 7", "exit_code": 7}
     remote.file(".terminal.json", json.dumps(row))
     assert command("collect") == 0
     got = json.loads(capsys.readouterr().out)
-    want = ("failure", "exit 7", 45.0)
-    assert (got["outcome"], got["cause"], got["elapsed_seconds"]) == want
+    assert {key: got[key] for key in row} == row
+    assert got["elapsed_seconds"] == 45.0
     saved = metadata.load(CONFIG, "sample")
     assert (saved.terminal_outcome, saved.elapsed) == (
         Outcome.FAILURE,
@@ -739,6 +739,9 @@ def test_collect_lost_running_unreachable_and_legacy(
     assert command("collect") == 0
     assert json.loads(capsys.readouterr().out)["exit_code"] is None
 
+    remote.configure(tmux_error="unrelated failure")
+    assert command("collect") == 1
+    assert json.loads(capsys.readouterr().out)["outcome"] == "unknown"
     remote.file(".exit_code", "137\n")
     assert command("collect") == 0
     lost = json.loads(capsys.readouterr().out)

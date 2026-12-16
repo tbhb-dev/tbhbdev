@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -24,6 +25,8 @@ const (
 	evalFileMode os.FileMode = 0o600
 	evalTwoArgs              = 2
 )
+
+var _ error = syscall.Errno(0)
 
 type freezePlan struct {
 	FrozenAt     time.Time               `json:"frozenAt"`
@@ -74,27 +77,36 @@ func evalLeaf(
 func runEvalFreeze(cmd *cobra.Command, args []string) error {
 	var plan freezePlan
 
-	err := decodeEvalJSON(cmd.InOrStdin(), &plan)
-	if err != nil {
-		return err
+	decodeErr := decodeEvalJSON(cmd.InOrStdin(), &plan)
+	if decodeErr != nil {
+		return decodeErr
 	}
 
-	state, err := loadEvalState(args[0])
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	path := filepath.Clean(args[0])
+
+	mkdirErr := os.MkdirAll(filepath.Dir(path), evalDirMode)
+	if mkdirErr != nil {
+		return fmt.Errorf("create evaluation folder: %w", mkdirErr)
 	}
 
-	frozenAt := plan.FrozenAt
-	if frozenAt.IsZero() {
-		frozenAt = time.Now().UTC()
-	}
+	return writeEvalUpdate(cmd.OutOrStdout(), path, func() (any, error) {
+		state, err := loadEvalState(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
 
-	err = state.Freeze(plan.SuiteID, plan.SuiteVersion, plan.Calibration, plan.Assignments, frozenAt)
-	if err != nil {
-		return fmt.Errorf("freeze evaluation plan: %w", err)
-	}
+		frozenAt := plan.FrozenAt
+		if frozenAt.IsZero() {
+			frozenAt = time.Now().UTC()
+		}
 
-	return persistAndWrite(cmd.OutOrStdout(), args[0], state, state.Frozen)
+		err = state.Freeze(plan.SuiteID, plan.SuiteVersion, plan.Calibration, plan.Assignments, frozenAt)
+		if err != nil {
+			return nil, fmt.Errorf("freeze evaluation plan: %w", err)
+		}
+
+		return state.Frozen, saveEvalState(path, state)
+	})
 }
 
 func runEvalRecordRun(cmd *cobra.Command, args []string) error {
@@ -181,21 +193,42 @@ func runEvalRerun(cmd *cobra.Command, args []string) error {
 }
 
 func mutateEvalState(out io.Writer, path string, mutate func(*evaluation.State) (any, error)) error {
-	state, err := loadEvalState(path)
-	if err != nil {
-		return err
-	}
+	return writeEvalUpdate(out, path, func() (any, error) {
+		state, err := loadEvalState(path)
+		if err != nil {
+			return nil, err
+		}
 
-	result, err := mutate(&state)
-	if err != nil {
-		return fmt.Errorf("update evaluation state: %w", err)
-	}
+		result, err := mutate(&state)
+		if err != nil {
+			return nil, fmt.Errorf("update evaluation state: %w", err)
+		}
 
-	return persistAndWrite(out, path, state, result)
+		return result, saveEvalState(path, state)
+	})
 }
 
-func persistAndWrite(out io.Writer, path string, state evaluation.State, result any) error {
-	err := saveEvalState(path, state)
+func writeEvalUpdate(out io.Writer, path string, update func() (any, error)) error {
+	// The directory inode stays in place across state-file replacements.
+	dir, err := os.Open(filepath.Dir(filepath.Clean(path)))
+	if err != nil {
+		return fmt.Errorf("open evaluation folder: %w", err)
+	}
+
+	for {
+		err = syscall.Flock(int(dir.Fd()), syscall.LOCK_EX)
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+
+	if err != nil {
+		return errors.Join(fmt.Errorf("lock evaluation folder: %w", err), dir.Close())
+	}
+
+	result, updateErr := update()
+
+	err = errors.Join(updateErr, dir.Close())
 	if err != nil {
 		return err
 	}
@@ -227,11 +260,6 @@ func saveEvalState(path string, state evaluation.State) error {
 
 	clean := filepath.Clean(path)
 	dir := filepath.Dir(clean)
-
-	err = os.MkdirAll(dir, evalDirMode)
-	if err != nil {
-		return fmt.Errorf("create evaluation folder: %w", err)
-	}
 
 	temp, err := os.CreateTemp(dir, ".evaluation-*.tmp")
 	if err != nil {

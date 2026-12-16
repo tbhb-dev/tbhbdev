@@ -14,6 +14,7 @@ from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.model import Refused
 from tbhbdev.pull_request import relationship
+from tbhbdev.testing.fakes.native_status import duplicate_reply, status_reply
 lazy from tbhbdev.support.json import Json
 
 
@@ -322,18 +323,35 @@ def test_link_writes_every_repeated_blocker(
     assert [json.loads(line)["target"] for line in lines] == blockers
 
 
+def _set_dup_api(
+    link_api: Mock,
+    status: str,
+    state: str,
+    fail: tuple[str, Exception] | None = None,
+) -> None:
+    pending = [fail] if fail is not None else []
+
+    def graphql(query: str, _variables: Json) -> Json:
+        if pending and pending[0][0] in query:
+            raise pending.pop()[1]
+        if (reply := status_reply(query, status)) is not None:
+            return reply
+        if "timelineItems(" in query:
+            return duplicate_reply(state, "CANONICAL")
+        return {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": state}}}}
+
+    link_api.graphql.side_effect = graphql
+
+
 @pytest.mark.parametrize("remove", [False, True])
 def test_link_duplicate_reports_the_written_edge(
     remove: bool, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    link_api.graphql.return_value = {
-        "data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "OPEN"}}}
-    }
-    argv = ["issue", "link", "example/demo#7", "--duplicate-of", "example/other#9"]
-    assert cli.main([*argv, *(["--remove"] if remove else [])]) == 0
-    query, variables = cast(
-        "tuple[str, dict[str, dict[str, str]]]", link_api.graphql.call_args.args
-    )
+    _set_dup_api(link_api, "Backlog" if remove else "Done", "OPEN")
+    assert cli.main([*_DUP_ARGV, *(["--remove"] if remove else [])]) == 0
+    [(query, variables)] = [
+        c.args for c in link_api.graphql.call_args_list if "input" in c.args[1]
+    ]
     if remove:
         assert "unmarkIssueAsDuplicate" in query
         assert variables == {
@@ -365,7 +383,8 @@ _RATE = subprocess.CalledProcessError(1, ["gh"], stderr="(HTTP 429)")
 def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
     link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    link_api.graphql.side_effect = [TimeoutError("lost reply"), {}]
+    fail = ("closeIssue(", TimeoutError("lost reply"))
+    _set_dup_api(link_api, "Done", "CLOSED", fail)
     argv = [*_DUP_ARGV, "--request-id", "dup-1"]
     assert cli.main(argv) == 1
     assert "request ID dup-1" in capsys.readouterr().err
@@ -383,8 +402,7 @@ def test_link_duplicate_returns_receipt_and_resumes_with_request_id(
 def test_unlink_duplicate_journals_reopen_separately_on_retry(
     err: Exception, link_api: Mock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    unmark = {"data": {"unmarkIssueAsDuplicate": {"duplicate": {"state": "CLOSED"}}}}
-    link_api.graphql.side_effect = [unmark, err, {}]
+    _set_dup_api(link_api, "Backlog", "CLOSED", ("reopenIssue(", err))
     argv = [*_DUP_ARGV, "--remove", "--request-id", "unlink-1"]
     assert cli.main(argv) == 1
     assert "request ID unlink-1" in capsys.readouterr().err
@@ -398,8 +416,9 @@ def test_unlink_duplicate_journals_reopen_separately_on_retry(
     r = json.loads(capsys.readouterr().out)["receipt"]
     assert (r["status"], r["completed_steps"]) == ("completed", [*done, *reop])
     link_api.rest.assert_not_called()
-    assert link_api.graphql.call_count == 1
-    assert "reopenIssue" in link_api.graphql.call_args.args[0]
+    queries = [c.args[0] for c in link_api.graphql.call_args_list]
+    assert sum("reopenIssue(" in query for query in queries) == 1
+    assert not any("unmarkIssueAsDuplicate(" in query for query in queries)
 
 
 def test_issue_unblock_accepts_githubs_empty_delete_response(

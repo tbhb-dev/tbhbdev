@@ -31,6 +31,8 @@ func openWithIntent(t *testing.T) (release.Store, string, string) {
 	return store, dir, cut.CutID
 }
 
+const reasonBadDigest = "bad digest"
+
 func sampleAttempt(stage, cause, outcome string, when time.Time) release.Attempt {
 	return release.Attempt{
 		Time:      when,
@@ -101,7 +103,7 @@ func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *test
 
 	store, dir, cutID := openWithIntent(t)
 	stamp := time.Date(2026, 12, 13, 20, 0, 0, 0, time.FixedZone("EST", -5*3600))
-	withdrawal := release.Withdrawal{Kind: kindImage, Reason: "bad digest", Time: stamp}
+	withdrawal := release.Withdrawal{Kind: kindImage, Reason: reasonBadDigest, Time: stamp}
 	decision := release.Decision{Defect: "defect-7", Verdict: "accepted", Time: stamp}
 
 	const defect, repair = "defect-7", "cut-2026-12-14-01"
@@ -218,4 +220,32 @@ func TestAllStagesRecordIndependentOrdinalsAndKeepOrdinalOnLookup(t *testing.T) 
 	recordAttemptWant(t, store, cutID, secondReplay, rerunOrdinal, rerunAt)
 
 	checkAttemptCount(t, store, cutID, wantCount)
+}
+
+func TestWithdrawalNamesCutKindAndKeepsEachReason(t *testing.T) {
+	t.Parallel()
+
+	store, _, cutID := openWithIntent(t)
+	stamp := time.Date(2026, 12, 13, 21, 0, 0, 0, time.UTC)
+	first := release.Withdrawal{Kind: kindImage, Reason: reasonBadDigest, Time: stamp}
+
+	checkErr(t, store.Withdraw(cutID, release.Withdrawal{Kind: "docs", Reason: reasonBadDigest, Time: stamp}),
+		release.ErrInvalidInput)
+
+	for range 2 {
+		err := store.Withdraw(cutID, first)
+		if err != nil {
+			t.Fatalf("Withdraw() error = %v", err)
+		}
+	}
+
+	err := store.Withdraw(cutID, release.Withdrawal{Kind: kindImage, Reason: "signer revoked", Time: stamp})
+	if err != nil {
+		t.Fatalf("Withdraw() second reason error = %v", err)
+	}
+
+	rec, err := store.Load(cutID)
+	if err != nil || len(rec.Withdrawals) != 2 || rec.Withdrawals[0] != first {
+		t.Fatalf("Load() withdrawals = %+v, err = %v", rec.Withdrawals, err)
+	}
 }

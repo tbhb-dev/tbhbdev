@@ -14,26 +14,31 @@ def session(name: str, command: str, sockets_dir: str) -> str:
     return owned(name) + socket_root(sockets_dir) + f"tmux_state {command} ag-{name}\n"
 
 
-def _header(name: str, sockets_dir: str) -> str:
-    return (
-        owned(name)
-        + socket_root(sockets_dir)
-        + f"tmux_state has-session ag-{name}\n"
-        + _exit_code_path(name)
-        + f"""field "$d/{name}{files.PHASE}" 756e6b6e6f776e
+def _header(name: str) -> str:
+    return f"""field "$d/{name}{files.PHASE}" 756e6b6e6f776e
 field "$exit_code_path" -
 safe_file "$d/{name}{files.LAUNCHED}"
 if test -f "$d/{name}{files.LAUNCHED}"; then printf '1\\n'; else printf '0\\n'; fi
 printf '%s\\n' "$present"
 """
-    )
 
 
 def terminal(name: str, sockets_dir: str) -> str:
     receipt = f'"$d/{name}{files.TERMINAL}"'
+    # Only probe for a live session when neither terminal file is available.
     return (
-        _header(name, sockets_dir)
-        + f"safe_file {receipt}\n"
+        owned(name)
+        + FILE_HELPERS
+        + _exit_code_path(name)
+        + f"""safe_file {receipt}
+present=0
+if test ! -s {receipt} && test ! -f "$exit_code_path"; then
+"""
+        + socket_root(sockets_dir)
+        + f"tmux_state has-session ag-{name}\n"
+        + _exit_code_path(name)
+        + "fi\n"
+        + _header(name)
         + f"if test -f {receipt}; then head -c 4096 {receipt}; fi\n"
     )
 
@@ -46,7 +51,11 @@ def read(
     reason: bool = False,
     end_fields: bool = False,
 ) -> str:
-    header = _header(name, sockets_dir)
+    header = (
+        session(name, "has-session", sockets_dir)
+        + _exit_code_path(name)
+        + _header(name)
+    )
     log = f'"$d/{name}{files.LOG}"'
     if end_fields:
         # A missing file reads as "-", the hex of nothing the run could write.

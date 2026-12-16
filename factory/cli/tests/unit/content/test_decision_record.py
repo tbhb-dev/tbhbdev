@@ -1,7 +1,8 @@
 from dataclasses import dataclass, field, replace
 from datetime import date
-from typing import cast
+from typing import cast, override
 lazy from collections.abc import Callable
+lazy from pathlib import Path
 
 import pytest
 lazy from pytest_mock import MockerFixture
@@ -18,7 +19,10 @@ from tbhbdev.content.decision_record import (
     serialize_records,
     write_decision_record,
 )
+from tbhbdev.content.issue import link_edges
+from tbhbdev.content.issue.journal import IssueJournal, request_digest
 from tbhbdev.content.model import render_issue_body
+from tbhbdev.testing.fakes import native_status as ns
 lazy from tbhbdev.support.json import Json
 
 RECORD = """\
@@ -414,6 +418,7 @@ class DecisionClient:
     comments: list[Json] = field(default_factory=list)
     writes: list[tuple[str, str]] = field(default_factory=list)
     fail_on: int | None = None
+    native: ns.NativeStatusClient = field(default_factory=ns.NativeStatusClient)
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         repo = path.split("/")[3]
@@ -422,19 +427,22 @@ class DecisionClient:
         if method == "GET" and "/comments" in path:
             return cast("Json", cast("object", list(self.comments)))
         if method == "GET":
-            return self.issues[path]
+            num = int(path.rsplit("/", 1)[1])
+            return {"id": num, "node_id": f"N:{path}", **self.issues[path]}
         self.writes.append((method, path))
         if method == "POST":
             self.comments.append({"id": len(self.comments) + 1, **(payload or {})})
         else:
             self.issues[path] |= payload or {}
+            if isinstance(payload, dict) and "state_reason" in payload:
+                self.native.state_reason = str(payload["state_reason"]).upper()
         if self.fail_on == len(self.writes) - 1:
             msg = "interrupted"
             raise OSError(msg)
         return self.comments[-1] if method == "POST" else {}
 
     def graphql(self, query: str, variables: Json) -> Json:
-        raise AssertionError(query, variables)
+        return self.native.graphql(query, variables)
 
 
 def values(api: DecisionClient, ref: cw.IssueRef) -> Json:
@@ -558,6 +566,9 @@ def test_amend_keeps_the_ruling_active_and_ends_keep_the_reason(
     assert (old["status"], api.issues[DECIDED.path]["state"]) == (status, state)
     assert ("ended" in old) is (verb != "amend")
     assert "Effective 2026-12-01. Reason: clearer" in str(api.comments[0]["body"])
+    want = {"amend": "In review", "supersede": "Done"}.get(verb, "Not planned")
+    assert api.native.status == want
+    assert bool(api.native.status_writes) == (state == "closed")
 
 
 @pytest.mark.usefixtures("private_issue_scans")
@@ -570,8 +581,12 @@ def test_decision_changes_write_with_the_requests_app(mocker: MockerFixture) -> 
     ) -> Json:
         return api.rest(method, path, payload)
 
+    def graphql(_self: object, query: str, variables: Json) -> Json:
+        return api.graphql(query, variables)
+
     configure = mocker.patch.object(cw.GitHubClient, "configure", autospec=True)
     mocker.patch.object(cw.GitHubClient, "rest", autospec=True, side_effect=rest)
+    mocker.patch.object(cw.GitHubClient, "graphql", autospec=True, side_effect=graphql)
     mocker.patch.object(cw.secret_scan, "scan", autospec=True)
     cw.change_decision(change(successor=ELSEWHERE))
     assert [(c.args[1], c.kwargs) for c in configure.call_args_list] == [
@@ -626,3 +641,136 @@ def test_an_ended_ruling_from_another_request_is_still_refused(
     with pytest.raises(cw.Refused, match="not an active"):
         cw.change_decision(change(verb), client=api)
     assert api.writes == []
+
+
+_CANONICAL = f"N:{LATER.path}"
+type _Fault = tuple[object, str] | None
+
+
+class _FaultClient(DecisionClient):
+    def __init__(
+        self, state: str = "OPEN", *, remove: bool = False, fault: _Fault = None
+    ) -> None:
+        super().__init__({DECIDED.path: record(), LATER.path: record()})
+        self.native.status = self.old = "Done" if remove else "In review"
+        self.state, self.canon = state, _CANONICAL if remove else None
+        self.unmarked, self.applied, self.fault = False, 0, fault
+
+    def _write(self, apply: Callable[[], Json]) -> Json:
+        index = self.applied
+        if self.fault == (index, "before"):
+            raise OSError(index)
+        reply = apply()
+        self.applied += 1
+        if self.fault == (index, "lost"):
+            raise OSError(index)
+        return reply
+
+    @override
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        rest = super().rest
+        if method == "GET":
+            return rest(method, path, payload)
+        return self._write(lambda: rest(method, path, payload))
+
+    def _duplicate_write(self, query: str) -> Json:
+        if "closeIssue(" in query:
+            self.state, self.canon = "CLOSED", _CANONICAL
+        elif "reopenIssue(" in query:
+            self.state = "OPEN"
+        else:
+            self.unmarked = True
+        dup = {"duplicate": {"state": self.state}}
+        return {"data": {"unmarkIssueAsDuplicate": dup}}
+
+    @override
+    def graphql(self, query: str, variables: Json) -> Json:
+        if "timelineItems(" in query:
+            return ns.duplicate_reply(self.state, self.canon, unmarked=self.unmarked)
+        if "input" in variables:
+            return self._write(lambda: self._duplicate_write(query))
+        if "setIssueStatus(" in query:
+            return self._write(lambda: self.native.graphql(query, variables))
+        read = "projectItems(" if "projectItems(" in query else "issue(number"
+        if self.native.status_writes and self.fault and self.fault[0] == read:
+            if self.fault[1] == "error":
+                raise RuntimeError(read)
+            return cast("Json", ns.status_reply(query, self.old))
+        return self.native.graphql(query, variables)
+
+
+def _assert_finished(api: _FaultClient) -> None:
+    assert getattr(IssueJournal().receipt("req-1"), "pending_steps", None) == ()
+    assert "pending_steps" not in values(api, DECIDED) | values(api, LATER)
+
+
+_CASES = [
+    ("withdraw", False, "OPEN", 5),
+    ("supersede", False, "OPEN", 7),
+    ("", False, "OPEN", 2),
+    ("", True, "CLOSED", 3),
+    ("", True, "OPEN", 2),
+]
+_READS = [(r, m) for r in ("issue(number", "projectItems(") for m in ("stale", "error")]
+_SCENARIOS = [
+    (c, f)
+    for c in _CASES
+    for f in [*((i, m) for i in range(c[3]) for m in ("before", "lost")), *_READS]
+]
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(("case", "fault"), _SCENARIOS)
+def test_fault_injection_preserves_markers_and_resumes(
+    case: tuple[str, bool, str, int],
+    fault: _Fault,
+    tmp_path: Path,
+) -> None:
+    verb, remove, state, writes = case
+    api = _FaultClient(state, remove=remove, fault=fault)
+
+    def run() -> None:
+        if verb:
+            cw.change_decision(change(verb), client=api)
+        else:
+            link_edges.write_duplicate(api, DECIDED, LATER, remove=remove)
+
+    with pytest.raises((OSError, RuntimeError)):
+        run()
+    journal = tmp_path / "journal"
+    if not verb:
+        assert list(journal.glob("*.pending"))
+    else:
+        assert getattr(IssueJournal().receipt("req-1"), "pending_steps", ())
+        refs = (LATER, DECIDED) if verb == "supersede" else (DECIDED,)
+        marked = refs[: api.applied] if api.applied <= writes - len(refs) else ()
+        assert all(values(api, r)["pending_steps"] == ["req-1"] for r in marked)
+    api.fault = None
+    run()
+    want = "Backlog" if remove else ("Not planned" if verb == "withdraw" else "Done")
+    assert (api.native.status, api.applied) == (want, writes)
+    assert not list(journal.glob("*.pending"))
+    if verb:
+        _assert_finished(api)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_legacy_decision_receipt_closes_and_verifies_done() -> None:
+    asked, journal, ruling = change(), IssueJournal(), DECIDED.issue_id
+    inputs: Json = {"issue": ruling, "input": {"change": repr(asked)}, "origin": None}
+    linked = ("link_successor", "link_ruling", "note")
+    old = (*linked, "finish_successor", "finish_ruling")
+    with journal.request("req-1"):
+        receipt = journal.reserve(request_digest(asked.verb, inputs), old, ruling)
+    for step in linked:
+        receipt = journal.advance(receipt, step, ruling)
+    api = _FaultClient(fault=("projectItems(", "stale"))
+    api.issues[DECIDED.path] = _mid_change("supersede", "superseded", ["req-1"])
+    api.issues[LATER.path] = record(pending_steps=["req-1"])
+    with pytest.raises(RuntimeError, match="Work project Status"):
+        cw.change_decision(asked, client=api)
+    assert all(values(api, r)["pending_steps"] == ["req-1"] for r in (DECIDED, LATER))
+    api.fault = None
+    cw.change_decision(asked, client=api)
+    _assert_finished(api)
+    assert (api.native.status, api.applied) == ("Done", 4)

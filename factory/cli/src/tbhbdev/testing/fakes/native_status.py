@@ -39,6 +39,15 @@ def status_reply(query: str, status: str, state_reason: object = _UNSET) -> Json
     return None
 
 
+def duplicate_reply(
+    state: str, canonical: str | None, *, unmarked: bool = False
+) -> Json:
+    """Answer an issue duplicate timeline read."""
+    kind = "UnmarkedAsDuplicateEvent" if unmarked else "MarkedAsDuplicateEvent"
+    nodes = [{"__typename": kind, "canonical": {"id": canonical}}] if canonical else []
+    return {"data": {"node": {"state": state, "timelineItems": {"nodes": nodes}}}}
+
+
 @dataclass
 class NativeStatusClient:
     """Serve native status reads, record status writes, and pass the rest on."""
