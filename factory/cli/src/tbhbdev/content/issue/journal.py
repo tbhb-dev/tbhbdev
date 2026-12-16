@@ -172,7 +172,7 @@ class IssueJournal:
         _check_digest(spec, existing, digest)
         key = self._key("issue", issue_id) if issue_id is not None else None
         state = (self._load(key) if key is not None else None) or {}
-        _check_pending_conflict(issue_id, state)
+        _check_pending_conflict(issue_id, state, allow_request_id=existing.request_id)
         current = cast("int", state.get("revision", 0))
         _check_revision(issue_id, spec.expected_revision, current)
         return current
@@ -340,14 +340,17 @@ def _check_digest(spec: _ActiveRequest, existing: IssueReceipt, digest: str) -> 
         raise JournalConflict(message)
 
 
-def _check_pending_conflict(issue_id: str | None, state: Json) -> None:
+def _check_pending_conflict(
+    issue_id: str | None, state: Json, *, allow_request_id: str | None = None
+) -> None:
+    active_id = state.get("active_request_id")
     if (
         issue_id is not None
-        and state.get("active_request_id")
+        and active_id
+        and active_id != allow_request_id
         and state.get("pending_steps")
     ):
         pending = ", ".join(cast("list[str]", state["pending_steps"]))
-        active_id = state["active_request_id"]
         message = f"issue {issue_id} has pending steps from {active_id}: {pending}"
         raise JournalConflict(message)
 

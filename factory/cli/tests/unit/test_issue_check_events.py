@@ -9,7 +9,7 @@ import pytest
 
 from tbhbdev import issue_check
 from tbhbdev.content import vet
-from tbhbdev.content.issue.journal import IssueJournal
+from tbhbdev.content.issue.journal import IssueJournal, IssueReceipt
 from tbhbdev.issue import command as issue
 from tbhbdev.support.gh_command import GHCommandError
 
@@ -337,6 +337,41 @@ def test_comment_resume_failed_finds_existing_marker(
     assert issue.main(_comment(14, "c-found"), _ISSUE) == 2
     assert issue.main(_comment(14, "c-found"), _ISSUE) == 0
     assert json.loads(capsys.readouterr().out)["id"] == 114
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_interrupted_persistence_recovers(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _comment_api(
+        mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _PRIVATE, [], {"id": 115}]
+    )
+    argv = _comment(15, "c-interrupt")
+    assert issue.main(argv, _ISSUE) == 2
+    capsys.readouterr()
+
+    orig_save = IssueJournal._save_receipt  # noqa: SLF001
+    interrupted = False
+
+    def interrupt_once(self: IssueJournal, receipt: IssueReceipt) -> None:
+        nonlocal interrupted
+        if not interrupted:
+            interrupted = True
+            raise KeyboardInterrupt
+        orig_save(self, receipt)
+
+    mocker.patch.object(
+        IssueJournal, "_save_receipt", autospec=True, side_effect=interrupt_once
+    )
+    with pytest.raises(KeyboardInterrupt):
+        issue.main(argv, _ISSUE)
+    assert _receipt_state("c-interrupt") == ("failed", ("add_comment",), ())
+    assert issue.main(_comment(15), _ISSUE) == 1
+    assert "has pending steps from c-interrupt" in capsys.readouterr().err
+
+    assert issue.main(argv, _ISSUE) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 115
+    assert _receipt_state("c-interrupt") == ("completed", (), ())
 
 
 def test_run_accepts_published_titled_change_issue(
