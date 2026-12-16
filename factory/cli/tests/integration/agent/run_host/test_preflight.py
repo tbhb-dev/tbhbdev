@@ -11,6 +11,7 @@ import httpx2
 import pytest
 
 from tbhbdev.agent import review_post
+from tbhbdev.agent.bundle import home
 from tbhbdev.agent.model import (
     Harness,
     Invalid,
@@ -95,17 +96,19 @@ def test_preflight_announces_access(
     ("harness", "profile"), [("codex", None), ("claude", "primary")]
 )
 @pytest.mark.parametrize("shipped", [False, True])
-def test_preflight_run_path(  # noqa: PLR0913
+def test_preflight_run_path(
     tmp_path: Path,
     mocker: MockerFixture,
     harness: str,
     profile: str | None,
     *,
     shipped: bool,
-    shipped_bundle: Callable[[Path, MockerFixture], Path],
 ) -> None:
     run = make_run(tmp_path, harness=harness, claude_profile=profile, reason="example")
-    bundle = shipped_bundle(tmp_path, mocker) if shipped else None
+    bundle = tmp_path / "state with spaces/agent-runs/n.cli" if shipped else None
+    if bundle is not None:
+        target = str(bundle / "lib/tbhbdev/__init__.py")
+        mocker.patch.object(home, "module_file", autospec=True, return_value=target)
     inherited = str(tmp_path / "inherited")
     mocker.patch.dict(os.environ, {"PATH": inherited})
     account_path = (

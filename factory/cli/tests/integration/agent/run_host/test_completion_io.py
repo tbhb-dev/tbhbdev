@@ -58,15 +58,11 @@ pytestmark = pytest.mark.usefixtures("host_run")
 
 
 def _prep(run: state.Run) -> state.Prepared:
-    paths = RunPaths(
-        str(run.home),
-        str(runfiles.private_dir(run.home / "worktree")),
-        str(run.tmpdir),
-        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
-        str(run.tmpdir / "audit"),
-    )
-    dlv = credentials.Delivery({}, None, claude_profile=None)
-    return state.Prepared(paths, dlv, None)
+    priv = runfiles.private_dir
+    wt = str(priv(run.home / "worktree"))
+    cx = str(priv(run.tmpdir.parent / "codex"))
+    paths = RunPaths(str(run.home), wt, str(run.tmpdir), cx, str(run.tmpdir / "audit"))
+    return state.Prepared(paths, credentials.Delivery({}, None, None), None)
 
 
 @pytest.mark.parametrize("code", [0, 7], ids=["finished", "failed"])

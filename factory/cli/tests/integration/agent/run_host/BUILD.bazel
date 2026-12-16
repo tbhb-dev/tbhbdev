@@ -475,6 +475,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:review_post",
+        "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/agent/run_host:paths",
         "//factory/cli/src/tbhbdev/agent/run_host:preflight",
