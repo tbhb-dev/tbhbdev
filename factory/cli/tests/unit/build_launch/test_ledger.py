@@ -1,14 +1,19 @@
 """Test build arm assignment and GitHub pull request outcome fetching."""
 
+import json
+import stat
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.build_launch import arm, ledger
+from tbhbdev.build_launch import arm, ledger, outcome
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Sequence
 
+DATA = Path(__file__).with_name("testdata")
 REPO = "tbhb-dev/tbhbdev"
 OTHER_REPO = "tbhb-dev/other"
 
@@ -32,15 +37,38 @@ def _commit_node(entry: str | tuple[str, int]) -> dict[str, object]:
     return {"commit": {"messageBody": body, "parents": {"totalCount": parents}}}
 
 
+type _ReviewEntry = tuple[str, str] | tuple[str, str, str]
+
+
+@dataclass(frozen=True)
+class _GhResult:
+    returncode: int
+    stdout: str
+    stderr: str = ""
+
+
 def _pr_node(
     state: str,
     commits: list[str | tuple[str, int]],
-    reviews: list[tuple[str, str]],
+    reviews: list[_ReviewEntry],
+    *,
+    author: str = "tbhb-agent",
 ) -> dict[str, object]:
+    review_nodes = [
+        {
+            "state": entry[0],
+            "body": entry[1],
+            "author": {
+                "login": entry[2] if len(entry) == 3 else "tbhb-dev-agent-reviews"
+            },
+        }
+        for entry in reviews
+    ]
     return {
         "state": state,
+        "author": {"login": author},
         "commits": {"nodes": [_commit_node(entry) for entry in commits]},
-        "reviews": {"nodes": [{"state": st, "body": body} for st, body in reviews]},
+        "reviews": {"nodes": review_nodes},
     }
 
 
@@ -198,6 +226,89 @@ def test_fetch_pulls_parses_submitted_reviews_and_block_findings() -> None:
     ]
 
 
+def test_fetch_pulls_skips_empty_approvals_and_pr_author_reviews() -> None:
+    self_reply = "## Findings\n\n- F1: P1 correctness Self reply."
+    transport = _FakeTransport(
+        [
+            {
+                "data": {
+                    "repository": {
+                        "b0": {
+                            "nodes": [
+                                _pr_node(
+                                    "MERGED",
+                                    [],
+                                    [
+                                        ("APPROVED", "", "tbhb-dev-auto-reviews"),
+                                        ("APPROVED", "  \n", "tbhb-dev-auto-reviews"),
+                                        ("COMMENTED", self_reply, "TBHB-Agent"),
+                                        (
+                                            "CHANGES_REQUESTED",
+                                            "## Findings\n\n- F1: P1 correctness Bug.",
+                                        ),
+                                    ],
+                                    author="tbhb-agent",
+                                )
+                            ]
+                        },
+                    }
+                }
+            }
+        ]
+    )
+    pulls = ledger.fetch_pulls(transport, [_build("agent/a-self-empty")])
+    assert [r.severities for r in pulls[(REPO, "agent/a-self-empty")].reviews] == [
+        ("BLOCK",)
+    ]
+    _, _, payload = transport.calls[0]
+    query = payload["query"] if isinstance(payload, dict) else ""
+    assert "author { login }" in query
+    assert "reviews(first: 100) { nodes { state body author { login } } }" in query
+
+
+def test_fetch_pulls_parses_recorded_github_graphql_response_over_gh() -> None:
+    payload = (DATA / "github_pulls.json").read_text(encoding="utf-8")
+    calls: list[list[str]] = []
+
+    def gh_stub(argv: Sequence[str]) -> _GhResult:
+        calls.append(list(argv))
+        return _GhResult(0, payload)
+
+    branches = [
+        "agent/tbhbdev-gh2791tb-b71b",
+        "agent/tbhbdev-3154-not-planned-bc32",
+        "agent/tbhbdev-gh2665tb-ad42",
+    ]
+    builds = [_build(branch, run=f"run-{i}") for i, branch in enumerate(branches)]
+    pulls = ledger.fetch_pulls(gh_stub, builds)
+    rows = {row.run: row for row in outcome.join(builds, pulls, ())}
+    assert len(calls) == 1
+    assert calls[0][:2] == ["api", "graphql"]
+    owner, name = REPO.split("/", maxsplit=1)
+    for flag in (
+        f"owner={owner}",
+        f"repo={name}",
+        "b0=agent/tbhbdev-3154-not-planned-bc32",
+        "b1=agent/tbhbdev-gh2665tb-ad42",
+        "b2=agent/tbhbdev-gh2791tb-b71b",
+    ):
+        assert flag in calls[0]
+    got = {
+        builds[i].branch: (
+            rows[f"run-{i}"].pr_state,
+            rows[f"run-{i}"].fix_rounds,
+            rows[f"run-{i}"].review_rounds,
+            rows[f"run-{i}"].block_findings,
+        )
+        for i in range(len(builds))
+    }
+    assert got == {
+        "agent/tbhbdev-3154-not-planned-bc32": ("merged", 4, 5, 3),
+        "agent/tbhbdev-gh2665tb-ad42": ("merged", 0, 1, 0),
+        "agent/tbhbdev-gh2791tb-b71b": ("merged", 1, 2, 1),
+    }
+
+
 def test_fetch_pulls_splits_more_than_25_branches_across_batches() -> None:
     first = {f"b{i}": {"nodes": [_pr_node("OPEN", [], [])]} for i in range(25)}
     second = {"b0": {"nodes": [_pr_node("MERGED", [], [])]}}
@@ -250,3 +361,201 @@ def test_start_appends_to_empty_builds_file(tmp_path: Path) -> None:
     builds.write_text("", encoding="utf-8")
     assert _run_start(builds, "k#1", "r1", "agent/b1") == 0
     assert [b.run for b in ledger.read_builds(builds)] == ["r1"]
+
+
+def test_start_records_the_build_and_prints_its_arm(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    builds = tmp_path / "builds.jsonl"
+    argv = ["start", "k#1", "r1", "--branch", "b1", "--repo", REPO]
+    assert ledger.main([*argv, "--builds", str(builds)], "build-ledger") == 0
+    assert ledger.main([*argv, "--builds", str(builds), "--ran", "codex"], "p") == 0
+    first, second = ledger.read_builds(builds)
+    assert capsys.readouterr().out.split() == [first.ran_arm, "codex"]
+    assert first.assigned_arm == first.ran_arm == arm.assign("k#1")
+    assert (second.assigned_arm, second.ran_arm) == (first.assigned_arm, "codex")
+
+
+def test_join_writes_one_ledger_row_per_build_and_updates_it_the_next_night(
+    tmp_path: Path,
+) -> None:
+    builds = tmp_path / "builds.jsonl"
+    builds.write_text(_build("b1", run="r1").to_json() + "\n")
+    pulls = tmp_path / "pulls.json"
+    ledger_file = tmp_path / "ledger.jsonl"
+    argv = ["join", "--builds", str(builds), "--ledger", str(ledger_file)]
+    pulls.write_text("[]")
+    assert ledger.main([*argv, "--pulls", str(pulls)], "build-ledger") == 0
+    (row,) = ledger.read_ledger(ledger_file)
+    assert row.pr_state == "none"
+    pull = {"repo": REPO, "branch": "b1", "state": "merged", "fix_rounds": 1}
+    pulls.write_text(json.dumps([{**pull, "reviews": [["BLOCK", "NIT"]]}]))
+    assert ledger.main([*argv, "--pulls", str(pulls)], "build-ledger") == 0
+    (row,) = ledger.read_ledger(ledger_file)
+    assert (row.pr_state, row.fix_rounds, row.block_findings) == ("merged", 1, 1)
+
+
+def test_join_before_the_first_build_writes_an_empty_ledger(tmp_path: Path) -> None:
+    ledger_file = tmp_path / "ledger.jsonl"
+    argv = ["join", "--builds", str(tmp_path / "builds.jsonl")]
+    argv += ["--ledger", str(ledger_file)]
+    assert ledger.main(argv, "build-ledger") == 0
+    assert ledger.read_builds(tmp_path / "builds.jsonl") == []
+    assert ledger.read_ledger(ledger_file) == []
+
+
+def test_start_and_join_create_parent_dirs_mode_0600_and_sibling_locks(
+    tmp_path: Path,
+) -> None:
+    builds = tmp_path / "state" / "builds.jsonl"
+    ledger_file = tmp_path / "out" / "ledger.jsonl"
+    pulls = tmp_path / "pulls.json"
+    pulls.write_text("[]")
+    assert (
+        ledger.main(
+            [
+                "start",
+                "k#1",
+                "r1",
+                "--branch",
+                "b1",
+                "--repo",
+                REPO,
+                "--builds",
+                str(builds),
+            ],
+            "build-ledger",
+        )
+        == 0
+    )
+    assert (
+        ledger.main(
+            [
+                "join",
+                "--builds",
+                str(builds),
+                "--pulls",
+                str(pulls),
+                "--ledger",
+                str(ledger_file),
+            ],
+            "build-ledger",
+        )
+        == 0
+    )
+    assert stat.S_IMODE(builds.stat().st_mode) == 0o600
+    assert stat.S_IMODE(ledger_file.stat().st_mode) == 0o600
+    assert stat.S_IMODE((builds.parent / ".builds.jsonl.lock").stat().st_mode) == 0o600
+    assert (
+        stat.S_IMODE((ledger_file.parent / ".ledger.jsonl.lock").stat().st_mode)
+        == 0o600
+    )
+    assert json.loads(builds.read_text().splitlines()[0])["version"] == arm.VERSION
+    assert (
+        json.loads(ledger_file.read_text().splitlines()[0])["version"]
+        == outcome.VERSION
+    )
+
+
+def test_readers_accept_unversioned_and_ignore_unknown_fields(tmp_path: Path) -> None:
+    builds = tmp_path / "builds.jsonl"
+    builds.write_text(
+        json.dumps(
+            {
+                "issue_key": "k#1",
+                "run": "r1",
+                "branch": "b1",
+                "repo": REPO,
+                "assigned_arm": "sonnet",
+                "ran_arm": "sonnet",
+                "extra": "ignored",
+            }
+        )
+        + "\n"
+    )
+    ledger_file = tmp_path / "ledger.jsonl"
+    ledger_file.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "run": "r1",
+                "issue_key": "k#1",
+                "assigned_arm": "sonnet",
+                "ran_arm": "sonnet",
+                "pr_state": "merged",
+                "fix_rounds": 1,
+                "review_rounds": 2,
+                "block_findings": 0,
+                "score": 0.5,
+            }
+        )
+        + "\n"
+    )
+    assert ledger.read_builds(builds) == [_build("b1", run="r1")]
+    assert ledger.read_ledger(ledger_file) == [
+        outcome.Outcome("r1", "k#1", "sonnet", "sonnet", "merged", 1, 2, 0)
+    ]
+
+
+@pytest.mark.parametrize("bad", [2, 0, True, "1"])
+def test_readers_reject_unsupported_versions(tmp_path: Path, bad: object) -> None:
+    builds = tmp_path / "builds.jsonl"
+    builds.write_text(
+        json.dumps(
+            {
+                "version": bad,
+                "issue_key": "k#1",
+                "run": "r1",
+                "branch": "b1",
+                "repo": REPO,
+                "assigned_arm": "sonnet",
+                "ran_arm": "sonnet",
+            }
+        )
+        + "\n"
+    )
+    with pytest.raises(ValueError, match=f"{bad!r}.*1|{bad}.*1"):
+        ledger.read_builds(builds)
+    ledger_file = tmp_path / "ledger.jsonl"
+    ledger_file.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "run": "r1",
+                "issue_key": "k#1",
+                "assigned_arm": "sonnet",
+                "ran_arm": "sonnet",
+                "pr_state": "none",
+                "fix_rounds": 0,
+                "review_rounds": 0,
+                "block_findings": 0,
+            }
+        )
+        + "\n"
+    )
+    with pytest.raises(ValueError, match=r"2.*1"):
+        ledger.read_ledger(ledger_file)
+
+
+def test_readers_skip_malformed_final_line_and_reject_earlier_corruption(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first_build = _build("b1", run="r1")
+    builds = tmp_path / "builds.jsonl"
+    builds.write_text(first_build.to_json() + '\n{"issue_key": "k#2\n')
+    assert ledger.read_builds(builds) == [first_build]
+    assert str(builds) in capsys.readouterr().err
+
+    builds.write_text('{"issue_key": "bad\n' + first_build.to_json() + "\n")
+    with pytest.raises(ValueError, match="Unterminated"):
+        ledger.read_builds(builds)
+
+    builds.write_text("[]\n")
+    with pytest.raises(TypeError, match="object"):
+        ledger.read_builds(builds)
+
+    first_row = outcome.Outcome("r1", "k#1", "sonnet", "sonnet", "none", 0, 0, 0)
+    ledger_file = tmp_path / "ledger.jsonl"
+    ledger_file.write_text(outcome.lines([first_row]) + '{"run": "r2\n')
+    assert ledger.read_ledger(ledger_file) == [first_row]
+    assert str(ledger_file) in capsys.readouterr().err

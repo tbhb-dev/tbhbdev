@@ -726,12 +726,13 @@ def _run_split(
     tmp_path: Path,
     mocker: MockerFixture,
     plan: tuple[int, int] = (0, 1),
-    extra: tuple[str, str, str] = ("", "", ""),
+    extra: tuple[str, ...] = ("", "", ""),
     timeout: int | tuple[int | None, float] | None = None,
 ) -> tuple[int, state.Run, list[dict[str, object]]]:
     lim, dl = timeout if isinstance(timeout, tuple) else (timeout, None)
     run = make_run(tmp_path, timeout=lim, plan_model=_P[1], model=_B[1], **_SP)
     run.deadline = run.deadline if dl is None else dl
+    len(extra) > 3 and run.files.write("schema.json", extra[3])
     prep, rec = _prep(run), tmp_path / "inv.jsonl"
     if hasattr(host_harness.gh_refresh.serve, "assert_called"):
         dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
@@ -774,30 +775,29 @@ def _run_split(
 
 
 def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
-    at = host_preflight.agent_host_tools
-    pins = mocker.patch.object(at, "install_pins", autospec=True)
+    p_obj = mocker.patch.object
+    pins = p_obj(host_preflight.agent_host_tools, "install_pins", autospec=True)
     (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
-    setup_times: list[float | None] = []
-    active_run: list[state.Run] = []
+    t_s, active_run = cast("list[float | None]", []), cast("list[state.Run]", [])
     orig_write, orig_exec = runfiles.RunFiles.write, host_execution.execute
 
     def _wrap_write(self: runfiles.RunFiles, suffix: str, text: str) -> None:
         if suffix == "launched" and active_run:
-            setup_times.append(active_run[0].setup_seconds)
+            t_s.append(active_run[0].setup_seconds)
         orig_write(self, suffix, text)
 
     def _capture(run_obj: state.Run, text: str, **kw: object) -> int:
         active_run.append(run_obj)
         return orig_exec(run_obj, text, **kw)  # type: ignore[arg-type]
 
-    mocker.patch.object(
-        runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write
-    )
-    mocker.patch.object(host_execution, "execute", autospec=True, side_effect=_capture)
-    rc, run, inv = _run_split(tmp_path, mocker)
+    p_obj(runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write)
+    p_obj(host_execution, "execute", autospec=True, side_effect=_capture)
+    u = json.dumps({"usage": {"input_tokens": 10, "output_tokens": 5}})
+    pad = f'"x"*64+" "*({host_completion.OUTPUT_LIMIT}-{len(u)})+{u!r}'
+    ex = f' print({pad} if "--output-format" in a else "plain")\n'
+    rc, run, inv = _run_split(tmp_path, mocker, extra=(ex, "", "", '{"type":"object"}'))
     assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
-    assert (len(setup_times), setup_times[0] is not None) == (2, True)
-    assert setup_times[0] == setup_times[1]
+    assert (t_s[0] is not None, t_s) == (True, [t_s[0]] * 2)
     pdir, (p, b) = run.files.path("plans"), inv
     assert (pdir / "plan-0.md").is_file()
     assert [(c["mode"], c["model"]) for c in inv] == [_P, ("bypassPermissions", _B[1])]
@@ -814,9 +814,9 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     assert f"Carry out the plan in {plan_path}." in build_brief
     assert "Keep the plan path out of commits and pull request text." in build_brief
     assert "Open the draft pull request" in build_brief
-    row = end_row(run)
-    idx = cast("list[dict[str, str]]", row["runs"])
+    idx = cast("list[dict[str, object]]", (row := end_row(run))["runs"])
     assert (row["plan_model"], idx[0]["plan_file"]) == (_P[1], plan_path)
+    assert cast("dict[str, object]", idx[0]["usage"])["total_tokens"] == 15
     assert [(r["phase"], r["model"]) for r in idx] == [_P, _B]
 
 

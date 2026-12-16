@@ -166,6 +166,25 @@ sh_test(
     }),
 )
 
+# The rules release workflow tags the live main tip with GITHUB_TOKEN so
+# workflow changes never trigger a missing workflows-permission rejection.
+sh_test(
+    name = "release_rules_test",
+    srcs = ["release_rules_test.sh"],
+    data = [
+        "@@//:.github/workflows/release-rules.yml",
+        "@tbhb_rules_git//:git",
+    ],
+    env = {
+        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+        "WORKFLOW_RLOCATIONPATH": "$(rlocationpath @@//:.github/workflows/release-rules.yml)",
+    },
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 # setup-bazel-ci's CPU quota script, against fake cgroup files. The cases
 # that expect a count need a host with more than 2 CPUs.
 sh_test(

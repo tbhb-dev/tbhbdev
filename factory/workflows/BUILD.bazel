@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words wftest
 
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
@@ -60,12 +61,16 @@ GO_TARGETS = [
     "//factory/workflows/internal/mode:mode_test",
     "//factory/workflows/internal/machine",
     "//factory/workflows/internal/machine:machine_test",
+    "//factory/workflows/issue/machine",
+    "//factory/workflows/issue/machine:machine_test",
     "//factory/workflows/pr/machine",
     "//factory/workflows/pr/machine:machine_test",
     "//factory/workflows/internal/ownership",
     "//factory/workflows/internal/ownership:ownership_test",
     "//factory/workflows/internal/policy/engine",
     "//factory/workflows/internal/policy/engine:engine_test",
+    "//factory/workflows/internal/wftest",
+    "//factory/workflows/internal/wftest:wftest_test",
 ]
 
 ADMISSION_POLICY_FILES = [

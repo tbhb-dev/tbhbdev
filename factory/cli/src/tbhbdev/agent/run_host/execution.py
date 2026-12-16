@@ -173,7 +173,7 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
 
 def _sub_run(run: Run, p: str, m: str, rc: int, t0: float) -> dict[str, object]:
     out = run.files.path("plan.out" if p == "plan" else "out")
-    text = out.read_text(errors="replace") if out.is_file() else ""
+    text = completion.read_tail(out, completion.OUTPUT_LIMIT)
     return {
         "phase": p,
         "model": m,
