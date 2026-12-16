@@ -391,6 +391,8 @@ func kindFlag(flags *flag.FlagSet, name string) *string {
 }
 
 func parseServe(args []string, logger *slog.Logger) (serveOptions, error) {
+	const claudeKindName = "claude-source-kind"
+
 	if len(args) == 0 || args[0] != "serve" {
 		return serveOptions{}, errArguments
 	}
@@ -408,7 +410,7 @@ func parseServe(args []string, logger *slog.Logger) (serveOptions, error) {
 		"Claude capacity source alias or an absolute path to a file holding it",
 		logger,
 	)
-	claudeKind := kindFlag(flags, "claude-source-kind")
+	claudeKind := kindFlag(flags, claudeKindName)
 	flags.String(flagSpoolDir, "", "snapshot directory")
 	interval := flags.Duration("interval", time.Minute, "source read interval")
 
@@ -428,6 +430,14 @@ func parseServe(args []string, logger *slog.Logger) (serveOptions, error) {
 		return serveOptions{}, errArguments
 	}
 
+	var claudeKindOverride capacity.Kind
+
+	flags.Visit(func(set *flag.Flag) {
+		if set.Name == claudeKindName {
+			claudeKindOverride = capacity.Kind(*claudeKind)
+		}
+	})
+
 	return serveOptions{
 		interval:          *interval,
 		spoolDir:          values.spoolDir,
@@ -436,7 +446,7 @@ func parseServe(args []string, logger *slog.Logger) (serveOptions, error) {
 		codexKind:         capacity.Kind(*codexKind),
 		claudeTranscripts: values.claudeTranscripts,
 		claudeSource:      *claudeSource,
-		claudeKind:        capacity.Kind(*claudeKind),
+		claudeKind:        claudeKindOverride,
 	}, nil
 }
 

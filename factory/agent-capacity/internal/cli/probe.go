@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"strconv"
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/support/files"
@@ -290,17 +291,23 @@ func (r Runtime) probeClaude(ctx context.Context, opts probeOptions, now time.Ti
 
 	var events []byte
 
+	kindField := `,"capacity_source_kind":` + strconv.Quote(string(opts.kind.WithDefault())) + "}\n"
+
 	for line := range bytes.SplitSeq(output, []byte("\n")) {
 		var event map[string]json.RawMessage
 		if json.Unmarshal(line, &event) != nil {
 			continue
 		}
 
-		var kind string
-		if json.Unmarshal(event["type"], &kind) == nil && kind == "rate_limit_event" {
-			events = append(events, line...)
-			events = append(events, '\n')
+		var eventType string
+		if json.Unmarshal(event["type"], &eventType) != nil || eventType != "rate_limit_event" {
+			continue
 		}
+
+		// The event parsed as a JSON object. Add the kind before its closing brace.
+		object := bytes.TrimSpace(line)
+		events = append(events, object[:len(object)-1]...)
+		events = append(events, kindField...)
 	}
 
 	if len(events) == 0 {
@@ -317,7 +324,6 @@ func (r Runtime) probeClaude(ctx context.Context, opts probeOptions, now time.Ti
 		return nil, fmt.Errorf("register transcripts: %w", err)
 	}
 
-	registry.SetKind(opts.kind)
 	readings, _ := registry.Read(ctx, now)
 
 	return readings, nil
