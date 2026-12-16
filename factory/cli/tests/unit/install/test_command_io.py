@@ -201,7 +201,7 @@ def test_hooks_only_installs_harnesses_without_running_git(
     assert (world.home / ".claude" / "settings.json").is_file()
     assert (world.home / ".codex" / "hooks.json").is_file()
     assert world.prek_calls() == []
-    assert not gh_shim.bin_dir().exists()
+    assert [path.name for path in gh_shim.bin_dir().iterdir()] == ["tbhbdev-next"]
 
 
 def test_main_hook_installs_only_the_payloads_git_hooks(

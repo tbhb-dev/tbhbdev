@@ -1,14 +1,28 @@
 """Print the read-only cutover comparison by running the Go `report` command."""
 
 import argparse
+import os
 import shutil
 import sys
 from pathlib import Path
 
 from tbhbdev.support import process
+from tbhbdev.support.base_dirs import load_base_dirs
 
 GO_BINARY = "tbhbdev-next"
 TIMEOUT = 300
+
+
+def find_binary() -> str | None:
+    """The Go binary that `tbhbdev install` wrote, else the first on PATH.
+
+    The installer writes it to the agent-bin directory, which only agent
+    sessions have on PATH, so an operator's shell needs the direct lookup.
+    """
+    installed = load_base_dirs().data_home / "tbhbdev" / "agent-bin" / GO_BINARY
+    if installed.is_file() and os.access(installed, os.X_OK):
+        return str(installed)
+    return shutil.which(GO_BINARY)
 
 
 def main(argv: list[str], prog: str) -> int:
@@ -22,9 +36,9 @@ def main(argv: list[str], prog: str) -> int:
     parser.add_argument("extract", type=Path, help="JSON extract")
     parser.add_argument("events", type=Path, help="skeleton pr_ended events")
     args = parser.parse_args(argv)
-    binary = shutil.which(GO_BINARY)
+    binary = find_binary()
     if binary is None:
-        sys.stderr.write(f"{prog}: {GO_BINARY} is not on the path\n")
+        sys.stderr.write(f"{prog}: {GO_BINARY} is not installed; run tbhbdev install\n")
         return 2
     done = process.run(
         [binary, "report", str(args.extract), str(args.events)], timeout=TIMEOUT

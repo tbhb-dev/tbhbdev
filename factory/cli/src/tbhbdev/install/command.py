@@ -60,7 +60,11 @@ def main(argv: list[str], prog: str) -> int:
     if args.hook:
         return session_start(env)
     if args.hooks_only:
-        return install_harness_hooks(dry_run=False, refresh=True)
+        # `install cli` runs this from the new build, so it also moves the Go
+        # binary to the release that build pins.
+        return install_next_shim(dry_run=False) | install_harness_hooks(
+            dry_run=False, refresh=True
+        )
     status = install_check_tools(dry_run=args.dry_run)
     status |= install_git_hooks(None, dry_run=args.dry_run)
     status |= install_gh_shim(dry_run=args.dry_run)

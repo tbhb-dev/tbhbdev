@@ -1,5 +1,6 @@
 """Exercise the cutover report, which runs the Go `report` command."""
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.cutover import command
@@ -12,6 +13,9 @@ if TYPE_CHECKING:
 
 def found(mocker: MockerFixture, path: str | None) -> None:
     mocker.patch.object(command.shutil, "which", autospec=True, return_value=path)
+    mocker.patch.object(
+        command, "load_base_dirs", autospec=True
+    ).return_value.data_home = Path("/nonexistent-data")
 
 
 def running(mocker: MockerFixture, result: process.Result) -> MockType:
@@ -59,7 +63,7 @@ def test_a_missing_go_binary_is_refused(
 ) -> None:
     found(mocker, None)
     assert command.main(["e.json", "v.jsonl"], "cutover-report") == 2
-    assert "tbhbdev-next is not on the path" in capsys.readouterr().err
+    assert "tbhbdev-next is not installed" in capsys.readouterr().err
 
 
 def test_a_missing_program_at_run_time_is_refused(
@@ -70,3 +74,17 @@ def test_a_missing_program_at_run_time_is_refused(
     running(mocker, done)
     assert command.main(["e.json", "v.jsonl"], "cutover-report") == 2
     assert "did not finish" in capsys.readouterr().err
+
+
+def test_the_installed_binary_is_used_when_the_path_lacks_it(
+    mocker: MockerFixture, tmp_path: Path
+) -> None:
+    binary = tmp_path / "tbhbdev" / "agent-bin" / command.GO_BINARY
+    binary.parent.mkdir(parents=True)
+    binary.touch()
+    binary.chmod(0o755)
+    mocker.patch.object(command.shutil, "which", autospec=True, return_value=None)
+    mocker.patch.object(
+        command, "load_base_dirs", autospec=True
+    ).return_value.data_home = tmp_path
+    assert command.find_binary() == str(binary)
