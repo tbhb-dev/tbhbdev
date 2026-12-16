@@ -4,7 +4,9 @@
 """Exercise issue creation argument and draft validation."""
 
 import argparse
+import json
 import shutil
+import subprocess
 from typing import cast
 lazy from pathlib import Path
 
@@ -223,3 +225,184 @@ def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
     issue_creation.close.validate_issue(args, "# Pick a queue\n")
     assert capsys.readouterr().err == "no schema check for type Request\n"
     lint.assert_not_called()
+
+
+def _graphql_stub(payload: Json, values: dict[str, str]) -> Json:
+    query, variables = cast("str", payload["query"]), cast("Json", payload["variables"])
+    fields: dict[str, tuple[str, str, list[str]]] = {
+        "ID": ("F_ID", "TEXT", []),
+        "Readiness": ("F_READY", "SINGLE_SELECT", ["Draft"]),
+        "Priority": ("F_PRIO", "SINGLE_SELECT", ["Low"]),
+    }
+    if "issueFields(" in query:
+        nodes = [
+            {
+                "id": fid,
+                "name": name,
+                "dataType": kind,
+                "visibility": "ALL",
+                "options": [{"id": f"O_{o}", "name": o} for o in opts],
+            }
+            for name, (fid, kind, opts) in fields.items()
+        ]
+        return {"data": {"organization": {"issueFields": {"nodes": nodes}}}}
+    if "projectsV2" in query:
+        proj = [{"id": "PVT_work", "title": "Work"}]
+        return {"data": {"organization": {"projectsV2": {"nodes": proj}}}}
+    if "addProjectV2ItemById" in query:
+        return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
+    if "setIssueFieldValue" in query:
+        names = {spec[0]: name for name, spec in fields.items()}
+        for sent in cast("list[Json]", variables["fields"]):
+            val = sent.get("textValue") or sent.get("singleSelectOptionId")
+            key = names[cast("str", sent["fieldId"])]
+            values[key] = cast("str", val).removeprefix("O_")
+        return {"updated": True}
+    nodes = [
+        {"text" if n == "ID" else "selected": v, "field": {"name": n}}
+        for n, v in values.items()
+    ]
+    return {"data": {"repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}}}
+
+
+def _dispatch_gh(
+    argv: list[str],
+    payload: Json | None,
+    state: tuple[Json, dict[str, str], dict[str, Json]],
+    fail_link: list[bool],
+) -> subprocess.CompletedProcess[str]:
+    method, path = argv[3], argv[4]
+    stored_issue, stored_values, routes = state
+    if path == "/repos/tbhb-dev/tbhbdev/issues/2645/sub_issues":
+        if fail_link[0]:
+            err = "gh: Resource not accessible by integration (HTTP 403)\n"
+            return subprocess.CompletedProcess(argv, 1, "", err)
+        assert payload == {"sub_issue_id": 70}
+        return subprocess.CompletedProcess(argv, 0, "{}", "")
+    if path == "/repos/tbhb-dev/work-private/issues" and method == "POST":
+        assert payload is not None
+        stored_issue.update(payload)
+        stored_issue["number"], stored_issue["id"] = 7, 70
+        stored_issue["node_id"] = "I_7"
+        stored_issue["type"] = {"name": payload["type"]}
+        stored_issue["labels"] = [
+            {"name": n} for n in cast("list[str]", payload["labels"])
+        ]
+        return subprocess.CompletedProcess(argv, 0, '{"number": 7}', "")
+    if path == "/repos/tbhb-dev/work-private/issues/7":
+        return subprocess.CompletedProcess(argv, 0, json.dumps(stored_issue), "")
+    if path == "graphql":
+        assert payload is not None
+        return subprocess.CompletedProcess(
+            argv, 0, json.dumps(_graphql_stub(payload, stored_values)), ""
+        )
+    return subprocess.CompletedProcess(argv, 0, json.dumps(routes[path]), "")
+
+
+def _stub_cross_repo_gh(
+    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, *, fail_link: list[bool]
+) -> tuple[list[tuple[str, bool, tuple[str, ...]]], list[tuple[str, str, str | None]]]:
+    token_requests: list[tuple[str, bool, tuple[str, ...]]] = []
+    sent_writes: list[tuple[str, str, str | None]] = []
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("GH_TOKEN", "caller-read")
+
+    def fake_write_token(
+        repo: str, *, projects: bool = False, extra_repositories: tuple[str, ...] = ()
+    ) -> str:
+        token_requests.append((repo, projects, tuple(extra_repositories)))
+        return "cross-repo-token" if extra_repositories else f"token:{repo}"
+
+    mocker.patch(
+        "tbhbdev.agent.credentials.issues_write_token",
+        autospec=True,
+        side_effect=fake_write_token,
+    )
+    priv, pub = "tbhb-dev/work-private", "tbhb-dev/tbhbdev"
+    routes: dict[str, Json] = {
+        f"/repos/{priv}": {"full_name": priv, "visibility": "private"},
+        f"/repos/{pub}": {"full_name": pub, "visibility": "public"},
+        f"/repos/{pub}/issues/2645": {
+            "id": 26450,
+            "state": "open",
+            "type": {"name": "Epic"},
+        },
+    }
+    state: tuple[Json, dict[str, str], dict[str, Json]] = ({}, {}, routes)
+
+    def run(
+        argv: list[str], *, env: dict[str, str] | None = None, **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        raw = cast("str", kwargs.get("input", ""))
+        payload = cast("Json | None", json.loads(raw)) if raw else None
+        gql_read = (
+            argv[4] == "graphql"
+            and payload is not None
+            and "mutation" not in cast("str", payload["query"])
+        )
+        if argv[3] != "GET" and not gql_read:
+            sent_writes.append((argv[3], argv[4], (env or {}).get("GH_TOKEN")))
+        return _dispatch_gh(argv, payload, state, fail_link)
+
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=run)
+    return token_requests, sent_writes
+
+
+def test_private_create_links_public_parent_with_both_repo_tokens(
+    create_args: list[str],
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    reqs, writes = _stub_cross_repo_gh(mocker, monkeypatch, fail_link=[False])
+    args = [
+        "--repo=tbhb-dev/work-private",
+        *create_args[1:],
+        "--parent=tbhb-dev/tbhbdev#2645",
+    ]
+    assert issue_creation.main(args, _PROG) == 0
+    receipt = cast("Json", json.loads(capsys.readouterr().out))
+    assert (receipt["status"], receipt["pending_steps"]) == ("completed", [])
+    assert reqs == [
+        ("tbhb-dev/work-private", True, ()),
+        ("tbhb-dev/tbhbdev", False, ("tbhb-dev/work-private",)),
+    ]
+    assert writes == [
+        ("POST", "/repos/tbhb-dev/work-private/issues", "token:tbhb-dev/work-private"),
+        ("POST", "graphql", "token:tbhb-dev/work-private"),
+        ("POST", "/repos/tbhb-dev/tbhbdev/issues/2645/sub_issues", "cross-repo-token"),
+        ("POST", "graphql", "token:tbhb-dev/work-private"),
+    ]
+
+
+def test_failed_link_parent_403_releases_parent_for_later_link_sub(
+    create_args: list[str],
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fail_link = [True]
+    _stub_cross_repo_gh(mocker, monkeypatch, fail_link=fail_link)
+    args = [
+        "--repo=tbhb-dev/work-private",
+        *create_args[1:],
+        "--parent=tbhb-dev/tbhbdev#2645",
+    ]
+    assert issue_creation.main(args, _PROG) == 1
+    receipt = cast("Json", json.loads(capsys.readouterr().out))
+    assert "link_parent" in cast("list[str]", receipt["pending_steps"])
+    journal = issue_creation.issue_journal.IssueJournal()
+    assert (
+        journal.receipt(f"{issue_lifecycle.REQUEST}:parent:tbhb-dev/work-private#7")
+        is None
+    )
+    states = [json.loads(p.read_text()) for p in journal.root.glob("issue-*.json")]
+    assert all(
+        not s.get("pending_steps") and s.get("active_request_id") is None
+        for s in states
+    )
+
+    fail_link[0] = False
+    cmd = ["issue", "link-sub", "tbhb-dev/tbhbdev#2645", "tbhb-dev/work-private#7"]
+    assert issue_creation.close.main(cmd, "tbhbdev") == 0

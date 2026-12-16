@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from html import unescape
 from http import HTTPStatus
 from pathlib import Path
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 from urllib.parse import unquote
 
 from tbhbdev.agent import credentials as agent_credentials
@@ -20,6 +20,9 @@ from tbhbdev.support.model import Invalid
 from tbhbdev.support.vale import ValeError
 from tbhbdev.support.vale import errors as vale_errors
 lazy from tbhbdev.support.json import Json, JSONValue
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
 
 CalledProcessError = subprocess.CalledProcessError
 SubprocessError = subprocess.SubprocessError
@@ -99,6 +102,29 @@ def _repo_from_path(path: str) -> str | None:
             return None
 
 
+def relationship_client(
+    client: Client | None,
+    first: IssueRef,
+    second: IssueRef,
+    factory: object,
+) -> Client:
+    """Return client, or configure a new GitHubClient for a cross-repo write."""
+    extra = (
+        (f"{second.owner}/{second.repo}",)
+        if first.owner == second.owner and first.repo != second.repo
+        else ()
+    )
+    gh_type = isinstance(factory, type) and issubclass(factory, GitHubClient)
+    if client is not None and not (
+        gh_type and isinstance(client, GitHubClient) and extra
+    ):
+        return client
+    api = cast("Callable[[], Client]", factory)()
+    if gh_type and isinstance(api, GitHubClient):
+        api.configure(f"{first.owner}/{first.repo}", extra_repositories=extra)
+    return api
+
+
 _ISSUE_MUTATIONS = (
     "closeIssue(",
     "reopenIssue(",
@@ -118,15 +144,22 @@ class GitHubClient:
         self._app = "issues"
         self._repo: str | None = None
         self._projects = False
-        self._tokens: dict[tuple[str, bool], str] = {}
+        self._extra_repos: tuple[str, ...] = ()
+        self._tokens: dict[tuple[str, bool, tuple[str, ...]], str] = {}
 
     def configure(
-        self, repository: str, *, projects: bool = False, app: str = "issues"
+        self,
+        repository: str,
+        *,
+        projects: bool = False,
+        app: str = "issues",
+        extra_repositories: Sequence[str] = (),
     ) -> None:
         """Record the target repository, Projects access and the writing App."""
         self._repo = repository
         self._app = app
         self._projects = self._projects or projects
+        self._extra_repos = tuple(extra_repositories)
 
     def _job_token(self) -> str | None:
         """Return the token an Actions job passes in place of the vault."""
@@ -134,24 +167,42 @@ class GitHubClient:
             return None
         return os.environ.get("GH_TOKEN") or None
 
-    def _write_env(self, repository: str | None, *, projects: bool) -> dict[str, str]:
+    def _write_env(
+        self,
+        repository: str | None,
+        *,
+        projects: bool,
+        extra_repositories: tuple[str, ...] = (),
+    ) -> dict[str, str]:
         if repository is None:
             message = "cannot determine repository for the App token"
             raise Refused(message)
-        key = (repository, projects)
+        key = (repository, projects, extra_repositories)
         token = (
             self._job_token()
             or self._tokens.get(key)
-            or (self._tokens.get((repository, True)) if not projects else None)
+            or (
+                self._tokens.get((repository, True, extra_repositories))
+                if not projects
+                else None
+            )
         )
         if token is None:
             try:
-                mint = (
-                    agent_credentials.requests_write_token
-                    if self._app == "requests"
-                    else agent_credentials.issues_write_token
-                )
-                token = mint(repository, projects=projects)
+                if self._app == "requests":
+                    token = agent_credentials.requests_write_token(
+                        repository, projects=projects
+                    )
+                elif extra_repositories:
+                    token = agent_credentials.issues_write_token(
+                        repository,
+                        projects=projects,
+                        extra_repositories=extra_repositories,
+                    )
+                else:
+                    token = agent_credentials.issues_write_token(
+                        repository, projects=projects
+                    )
             except Invalid as exc:
                 raise Refused(str(exc)) from None
             self._tokens[key] = token
@@ -178,9 +229,15 @@ class GitHubClient:
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         if method.upper() == "GET":
             return self._run(method, path, payload)
-        repo = self._repo or _repo_from_path(path)
+        repo = _repo_from_path(path) or self._repo
+        same_repo = repo == self._repo
+        projects = self._projects if same_repo else False
+        extra = self._extra_repos if same_repo else ()
         return self._run(
-            method, path, payload, env=self._write_env(repo, projects=self._projects)
+            method,
+            path,
+            payload,
+            env=self._write_env(repo, projects=projects, extra_repositories=extra),
         )
 
     def graphql(self, query: str, variables: Json) -> Json:

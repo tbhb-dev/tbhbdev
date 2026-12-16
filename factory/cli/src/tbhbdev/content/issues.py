@@ -27,6 +27,7 @@ from tbhbdev.content.issue_client import (
     GitHubClient,
     IssueRef,
     check_private_and_prose,
+    relationship_client,
 )
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
@@ -344,7 +345,7 @@ def link_sub_issue(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate sub-issue linking to issue_relationships using issues.GitHubClient."""
-    api = _client(client, f"{parent.owner}/{parent.repo}")
+    api = relationship_client(client, parent, child, GitHubClient)
     return issue_relationships.link_sub_issue(
         parent, child, client=api, caller=caller, dry_run=dry_run
     )
@@ -359,7 +360,7 @@ def unlink_sub_issue(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate sub-issue unlinking to issue_relationships using issues.GitHubClient."""
-    api = _client(client, f"{parent.owner}/{parent.repo}")
+    api = relationship_client(client, parent, child, GitHubClient)
     return issue_relationships.unlink_sub_issue(
         parent, child, client=api, caller=caller, dry_run=dry_run
     )
@@ -374,7 +375,7 @@ def link_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate dependency linking to issue_relationships using issues.GitHubClient."""
-    api = _client(client, f"{blocked.owner}/{blocked.repo}")
+    api = relationship_client(client, blocked, blocker, GitHubClient)
     return issue_relationships.link_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )
@@ -389,7 +390,7 @@ def unlink_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate dependency unlinking to issue_relationships via issues.GitHubClient."""
-    api = _client(client, f"{blocked.owner}/{blocked.repo}")
+    api = relationship_client(client, blocked, blocker, GitHubClient)
     return issue_relationships.unlink_dependency(
         blocked, blocker, client=api, caller=caller, dry_run=dry_run
     )

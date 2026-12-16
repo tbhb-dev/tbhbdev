@@ -190,7 +190,7 @@ def _link_created_issue(
     # of stranding its steps.
     if legacy_candidate and journal is not None and journal.receipt(legacy) is not None:
         key = legacy
-    with journal.request(key) if journal else nullcontext():
+    with journal.request(key, release_rejected=True) if journal else nullcontext():
         link(*refs, client=api if journal else None, caller=caller)
 
 

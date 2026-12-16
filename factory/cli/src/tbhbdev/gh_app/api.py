@@ -14,7 +14,7 @@ from tbhbdev.support.github import rest as github_rest
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from tbhbdev.gh_app.runtime import Env
 
@@ -59,8 +59,16 @@ def token_body(
     *,
     all_repos: bool,
     permissions: Mapping[str, str] | tuple[tuple[str, str], ...] = (),
+    extra_repositories: Sequence[str] = (),
 ) -> JSON:
-    body: JSON = {} if all_repos else {"repositories": [repo.partition("/")[2]]}
+    owner, _, name = repo.partition("/")
+    names = [name] + [
+        extra_name
+        for other in extra_repositories
+        for extra_owner, sep, extra_name in (other.partition("/"),)
+        if sep and extra_owner == owner and extra_name
+    ]
+    body: JSON = {} if all_repos else {"repositories": list(dict.fromkeys(names))}
     if permissions:
         body["permissions"] = dict(permissions)
     return body
@@ -188,6 +196,7 @@ def mint_token(  # noqa: PLR0913  # Explicit credentials and installation cache.
     permissions: Mapping[str, str],
     known_installation: int | None = None,
     installation_found: Callable[[int], None] | None = None,
+    extra_repositories: Sequence[str] = (),
 ) -> Minted:
     """Mint a token with explicit scope, keeping the key and token in memory.
 
@@ -203,7 +212,10 @@ def mint_token(  # noqa: PLR0913  # Explicit credentials and installation cache.
         raise GitHubAppError(message)
     jwt = sign_in_memory(env, app_id, pem)
     body = token_body(
-        repository, all_repos="/" not in repository, permissions=permissions
+        repository,
+        all_repos="/" not in repository,
+        permissions=permissions,
+        extra_repositories=extra_repositories,
     )
     try:
         return exchange_token(
