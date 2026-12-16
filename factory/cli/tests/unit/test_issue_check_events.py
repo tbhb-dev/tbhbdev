@@ -338,15 +338,18 @@ def test_comment_resume_failed_rejects_stale_if_version(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     posted: list[dict[str, object]] = []
+    failed_once = False
 
     def rest(
         method: str, path: str, payload: dict[str, object] | None = None
-    ) -> dict[str, object]:
-        if method == "GET" and path == "/repos/example/demo":
-            return _PRIVATE_REPO
+    ) -> list[dict[str, object]] | dict[str, object]:
+        nonlocal failed_once
+        if method == "GET":
+            return _PRIVATE_REPO if path == "/repos/example/demo" else posted
         assert (method, path) == ("POST", "/repos/example/demo/issues/11/comments")
         assert payload is not None
-        if "Read the report." in str(payload.get("body", "")):
+        if not failed_once and "Read the report." in str(payload.get("body", "")):
+            failed_once = True
             raise _FORBIDDEN
         posted.append(payload)
         return {"id": 111}
@@ -364,7 +367,10 @@ def test_comment_resume_failed_rejects_stale_if_version(
     assert issue.main(stale_argv, "tbhbdev issue") == 1
     err = capsys.readouterr().err
     assert "revision conflict for example/demo#11: expected 1, got 2" in err
-    assert len(posted) == 2
+    assert (
+        issue.main(_comment(11, "c-stale", "--if-version", "2"), "tbhbdev issue") == 0
+    )
+    assert len(posted) == 3
 
 
 def test_run_accepts_published_titled_change_issue(
