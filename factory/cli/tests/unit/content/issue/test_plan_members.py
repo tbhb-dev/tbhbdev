@@ -132,6 +132,45 @@ def test_missing_member_and_non_plan_and_stale_revision_write_nothing() -> None:
     assert project.writes == []
 
 
+@dataclass
+class IgnoringProject(FakeProject):
+    """A project that accepts membership writes without applying them."""
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if method != "GET" and not path.endswith("/priority"):
+            return {}
+        return super().rest(method, path, payload)
+
+
+@pytest.mark.parametrize(("op", "number"), [("append", 4), ("drop", 2)])
+def test_read_back_that_misses_the_change_fails(op: str, number: int) -> None:
+    project = IgnoringProject(order=[2, 3])
+    with pytest.raises(RuntimeError, match=f"does not show the {op}"):
+        _write(project, op, number)
+
+
+@dataclass
+class RacingProject(FakeProject):
+    """A project where another member is added after the first order read."""
+
+    reads: int = 0
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        found = super().rest(method, path, payload)
+        if method == "GET" and path.partition("?")[0].endswith("/sub_issues"):
+            self.reads += 1
+            if self.reads == 1:
+                self.order.append(7)
+        return found
+
+
+def test_ranked_append_places_the_member_after_a_concurrent_addition() -> None:
+    project = RacingProject(order=[2, 3])
+    result = _write(project, "append", 4, 3)
+    assert project.order == [2, 3, 4, 7]
+    assert result["members"] == [102, 103, 104, 107]
+
+
 def test_dry_run_checks_and_names_the_steps() -> None:
     project = FakeProject(order=[2])
     change = pm.PlanChange("append", _ref(3), 1)

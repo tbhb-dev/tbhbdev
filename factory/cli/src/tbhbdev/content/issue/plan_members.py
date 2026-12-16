@@ -87,10 +87,10 @@ def _check(
         raise Refused(msg)
 
 
-def _steps(change: PlanChange, size: int) -> tuple[str, ...]:
-    placed = change.rank is not None and (
-        change.operation == "reorder" or change.rank <= size
-    )
+def _steps(change: PlanChange) -> tuple[str, ...]:
+    # The order can change before validation holds the lock, so a ranked change
+    # always lists its placement; the step skips itself when the rank is held.
+    placed = change.rank is not None
     return (
         "resolve_member",
         *(["link_sub_issue"] if change.operation == "append" else []),
@@ -100,14 +100,15 @@ def _steps(change: PlanChange, size: int) -> tuple[str, ...]:
 
 
 def _place(api: Client, plan: IssueRef, member_id: int, rank: int) -> None:
-    others = [i for i in _ids(_members(api, plan)) if i != member_id]
-    if rank == 1:
-        anchor: Json = {"before_id": others[0]} if others else {}
-    else:
-        anchor = {"after_id": others[rank - 2]}
-    if anchor:
-        payload: Json = {"sub_issue_id": member_id, **anchor}
-        api.rest("PATCH", f"{plan.path}/sub_issues/priority", payload)
+    listed = _ids(_members(api, plan))
+    if listed.index(member_id) + 1 == rank:
+        return
+    others = [i for i in listed if i != member_id]
+    anchor: Json = (
+        {"before_id": others[0]} if rank == 1 else {"after_id": others[rank - 2]}
+    )
+    payload: Json = {"sub_issue_id": member_id, **anchor}
+    api.rest("PATCH", f"{plan.path}/sub_issues/priority", payload)
 
 
 def _send(
@@ -146,7 +147,7 @@ def write_members(
     plan_issue = api.rest("GET", plan.path)
     member_issue = api.rest("GET", change.member.path)
     before = _ids(_members(api, plan))
-    steps = _steps(change, len(before))
+    steps = _steps(change)
     resolved: dict[str, int] = {}
 
     def validate(pending: Sequence[str]) -> None:
