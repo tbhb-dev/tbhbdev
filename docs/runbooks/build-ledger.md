@@ -13,7 +13,13 @@ tbhbdev build-ledger assign "$issue_key"
 When the build starts, call `start` with the same key. It appends one record to the builds file and prints the arm that runs. Pass `--ran` when the assigned arm was out of capacity and the build runs on another arm. The record keeps both arms.
 
 ```sh
-tbhbdev build-ledger start "$issue_key" "$run" --branch "$branch" --repo "$owner/$repo" --builds "$builds" [--ran "$arm"]
+tbhbdev build-ledger start "$issue_key" "$run" --branch "$branch" --repo "$owner/$repo" --builds "$builds"
+```
+
+When the build runs on another arm, add `--ran`:
+
+```sh
+tbhbdev build-ledger start "$issue_key" "$run" --branch "$branch" --repo "$owner/$repo" --builds "$builds" --ran "$arm"
 ```
 
 ## Join outcomes nightly
