@@ -46,13 +46,17 @@ Comment on the tracking epic with the run name, the UTC range, and a list of the
 
 Grafana returned HTTP 404 for the deployed dashboard. A local copy from `3cf3a4b96` used live Loki and Tempo data. Loki stores run IDs as structured metadata, which the Run picker's label-values query misses. Supplying the run ID let the panel review proceed.
 
-| Panel | Difference from the source |
-| --- | --- |
-| Seconds to first push | The setup bar showed 390.35 seconds, the sum across five runs that pushed. The mean was 78.07 seconds. The model and publication bars also showed sums. |
-| Lost runs by reason | The panel counted 46 clean exits under `ok`. Loki had no lost runs in the review window. |
-| Bazel cache hit share | The daily range query returned HTTP 502. The selected run's invocation rows alone contained 8,334 hits and 2,603 misses. |
-| Codex turns and tool spans | The panel showed six spans across two traces. The same TraceQL search returned 131 spans after raising the spans-per-set limit. |
+| Panel | Difference from the source | How to reproduce |
+| --- | --- | --- |
+| Seconds to first push | The setup bar showed 390.35 seconds, the sum across five runs that pushed. The mean was 78.07 seconds. The model and publication bars also showed sums. | Filter the Loki end records in the run window to entries with a published branch. Average each phase across those entries and compare the result with its bar. |
+| Lost runs by reason | The panel counted 46 clean exits under `ok`. Loki had no lost runs in the review window. | Open the chart for the run window and compare the reason counts with the fleet's Loki end records. Expect an empty chart when every run ended cleanly. |
+| Bazel cache hit share | The daily range query returned HTTP 502. The selected run's invocation rows alone contained 8,334 hits and 2,603 misses. | Use the two daily fleet windows and inspect the query response. For each day, sum hits and misses across all Bazel invocation records and divide the hits by that day's total lookups. |
+| Codex turns and tool spans | The panel showed six spans across two traces. The same TraceQL search returned 131 spans after raising the spans-per-set limit. | Copy the panel's TraceQL query to Explore. Keep the run and time range fixed, then repeat the search with a higher span limit per span set. |
 
 The end, phase, push and PR, exit code, Bazel invocation, Bazel cache totals, and Bazel wide command panels matched their sources. Tool calls, both Claude panels, and Refusals by rule had no matching events for this run.
 
-The epic comment and Defect issues are pending. The issue tool lacked credentials to post the comment, and GitHub denied access to the organization fields needed to create the Defects. [Tracking epic](https://github.com/tbhb-dev/tbhbdev/issues/934)
+### Publish the findings
+
+GitHub denied access to the organization issue fields needed to create the Defects. The issue tool also reported a pending comment write on the epic. Once those writes are available, file one Defect from each row and add its link next to the corresponding panel in this comment. [Tracking epic](https://github.com/tbhb-dev/tbhbdev/issues/934)
+
+> Reviewed `tbhbdev-2722-ci-fc04` from `2026-12-13T04:35Z` through `2026-12-13T05:15Z`. **Seconds to first push** and **Lost runs by reason** disagreed with Loki. **Bazel cache hit share** failed. **Codex turns and tool spans** omitted spans. Grafana returned HTTP 404 for the deployed dashboard, and the Run picker omitted the run.
