@@ -150,11 +150,14 @@ sh_test(
     data = [
         "apps/postgres/Dockerfile",
         "apps/postgres/backup/postgres-dump.sh",
+        "apps/postgres/backup/postgres-pgbackrest.sh",
         "apps/postgres/backup/restore-drill.sh",
         "apps/postgres/build.sh",
         "apps/postgres/compose.yaml",
+        "apps/postgres/pgbackrest.conf",
         "apps/postgres/provision.sh",
         "apps/postgres/provision.sql",
+        "apps/postgres/tests/pgbackrest-smoke.sh",
         "apps/postgres/tests/restore-drill-smoke.sh",
     ] + POSTGRES_TEST_AGE,
     env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"} | select({

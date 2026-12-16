@@ -36,6 +36,7 @@ pgdata=$(jq -er '.services.postgres.environment.PGDATA' <<<"${config}")
 # Start the server with the preload list Compose runs, so the test reads it
 # from compose.yaml and a missing preload entry fails below.
 preload=$(jq -er '[.services.postgres.command[] | select(startswith("shared_preload_libraries="))] | first' <<<"${config}")
+archive_command=$(jq -er '[.services.postgres.command[] | select(startswith("archive_command="))] | first' <<<"${config}")
 scratch=$(mktemp -d)
 
 cleanup() {
@@ -92,7 +93,7 @@ fail() {
 }
 
 bash "${build_script%/*}/tests/restore-drill-smoke.sh" "${container_name}" "${image_tag}" "${scratch}/restore"
-psql_run -c 'DROP DATABASE restore_sample'
+psql_run -c 'DROP DATABASE restore_sample' -c 'DROP ROLE restore_owner'
 
 extensions=$(psql_run <<'SQL'
 CREATE DATABASE scratch;
@@ -169,6 +170,7 @@ if [[ "${last}" != '"a"|"b"' || "${rows}" != 1 ]]; then
 fi
 
 docker exec "${container_name}" pgbackrest version
+bash "${build_script%/*}/tests/pgbackrest-smoke.sh" "${image_tag}" "${pgdata}" "${preload}" "${archive_command}" "${scratch}/pgbackrest"
 
 # Verify provisioning twice on the image, then connect as an app through PgBouncer.
 snapshot_state() {
