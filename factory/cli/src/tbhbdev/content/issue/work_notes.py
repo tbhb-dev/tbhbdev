@@ -131,12 +131,10 @@ def _resume_failed_work_note(
     journal, existing, step = state
     journal.check_failed(existing, digest, ref.issue_id)
     outgoing = payload(existing.opaque_marker, check_correction=False)
-    result = find_comment_by_marker(api, ref, outgoing["body"])
-    if result is not None:
-        return existing, outgoing, result
+    if (found := find_comment_by_marker(api, ref, outgoing["body"])) is not None:
+        return existing, outgoing, found
     with journal.reservation(digest, (step,), ref.issue_id) as receipt:
-        pass
-    return receipt, outgoing, None
+        return receipt, outgoing, None
 
 
 def _send_work_note(
@@ -211,11 +209,7 @@ def add_work_note(
                 )
             result = _pending_work_note(api, ref, existing, outgoing["body"])
         number = _send_work_note(
-            api,
-            ref,
-            outgoing,
-            (journal, receipt, step),
-            result=result,
+            api, ref, outgoing, (journal, receipt, step), result=result
         )
         _audit(ref, step, "pass", caller=caller)
         journal.advance(receipt, step, ref.issue_id, data={"comment_id": number})

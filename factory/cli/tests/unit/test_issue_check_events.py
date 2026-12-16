@@ -184,24 +184,7 @@ def _receipt_state(req: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
 def test_comment_retry_after_failed_write_posts_once(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    posted: list[dict[str, object]] = []
-    failed_once = False
-
-    def rest(
-        method: str, path: str, payload: dict[str, object] | None = None
-    ) -> dict[str, object]:
-        nonlocal failed_once
-        if method == "GET" and path == "/repos/example/demo":
-            return _PRIVATE
-        assert (method, path) == ("POST", "/repos/example/demo/issues/7/comments")
-        if not failed_once:
-            failed_once = True
-            raise _FORBIDDEN
-        assert payload is not None
-        posted.append(payload)
-        return {"id": 101}
-
-    _comment_api(mocker, rest)
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, {"id": 101}])
     assert issue.main(_comment(7, "c-fail"), _ISSUE) == 2
     err = capsys.readouterr().err
     assert "HTTP 403" in err
@@ -214,7 +197,6 @@ def test_comment_retry_after_failed_write_posts_once(
     assert (rec["id"], r["status"]) == (101, "completed")
     assert r["completed_steps"] == ["add_comment"]
     assert (r["failed_steps"], r["pending_steps"]) == ([], [])
-    assert len(posted) == 1
 
 
 @pytest.mark.usefixtures("private_issue_scans")
@@ -331,18 +313,23 @@ def test_comment_resume_failed_rejects_stale_if_version(
     assert len(posted) == 3
 
 
+@pytest.mark.parametrize("err", [_HTTP_500, KeyboardInterrupt()])
 @pytest.mark.usefixtures("private_issue_scans")
 def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
-    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str], err: BaseException
 ) -> None:
     posted: list[dict[str, object]] = []
-    seq = [_PRIVATE, _FORBIDDEN, _PRIVATE, _HTTP_500, _PRIVATE, {"id": 111}]
+    seq = [_PRIVATE, _FORBIDDEN, _PRIVATE, err, _PRIVATE, {"id": 111}]
     _comment_api(mocker, [*seq, _PRIVATE, posted, {"id": 112}])
     argv = _comment(12, "c-lookup")
     assert issue.main(argv, _ISSUE) == 2
     capsys.readouterr()
-    assert issue.main(argv, _ISSUE) == 2
-    assert "gh: HTTP 500" in capsys.readouterr().err
+    if isinstance(err, KeyboardInterrupt):
+        with pytest.raises(KeyboardInterrupt):
+            issue.main(argv, _ISSUE)
+    else:
+        assert issue.main(argv, _ISSUE) == 2
+        assert "gh: HTTP 500" in capsys.readouterr().err
     assert _receipt_state("c-lookup") == ("failed", ("add_comment",), ())
 
     other = ["comment", "example/demo#12", "--body", "Other write."]
@@ -353,26 +340,6 @@ def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
     done = json.loads(capsys.readouterr().out)
     assert (done["id"], done["receipt"]["status"]) == (112, "completed")
     assert done["receipt"]["failed_steps"] == []
-
-
-@pytest.mark.usefixtures("private_issue_scans")
-def test_comment_resume_failed_lookup_cancel_stays_failed_and_unlocked(
-    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _comment_api(
-        mocker,
-        [_PRIVATE, _FORBIDDEN, _PRIVATE, KeyboardInterrupt(), _PRIVATE, {"id": 113}],
-    )
-    argv = _comment(13, "c-cancel")
-    assert issue.main(argv, _ISSUE) == 2
-    capsys.readouterr()
-    with pytest.raises(KeyboardInterrupt):
-        issue.main(argv, _ISSUE)
-    assert _receipt_state("c-cancel") == ("failed", ("add_comment",), ())
-
-    other = ["comment", "example/demo#13", "--body", "Other write."]
-    assert issue.main(other, _ISSUE) == 0
-    assert json.loads(capsys.readouterr().out)["id"] == 113
 
 
 def test_run_accepts_published_titled_change_issue(

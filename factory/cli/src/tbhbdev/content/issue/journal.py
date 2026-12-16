@@ -169,12 +169,13 @@ class IssueJournal:
     ) -> int:
         """Verify a failed receipt can be resumed without changing journal state."""
         spec = current_request.get()
-        if spec is None:
-            message = "no active journal request"
-            raise JournalConflict(message)
-        if existing.request_digest != digest:
-            message = f"request_id {spec.request_id!r} reused with different input"
-            raise JournalConflict(message)
+        if spec is None or existing.request_digest != digest:
+            msg = (
+                "no active journal request"
+                if spec is None
+                else f"request_id {spec.request_id!r} reused with different input"
+            )
+            raise JournalConflict(msg)
         key = self._key("issue", issue_id) if issue_id is not None else None
         state = (self._load(key) if key is not None else None) or {}
         _check_pending_conflict(issue_id, state)
