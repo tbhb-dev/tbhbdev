@@ -16,7 +16,7 @@ The Go Agent Client Protocol (ACP) Software Development Kit (SDK), `github.com/c
 
 Closed egress on Linux (`network.allowedDomains` set with `/usr/bin/socat` 1.8.0.0) also passes AC1 and AC2.
 
-**macOS: not run.** This run executed on Linux, so macOS behavior remains open for a macOS peer run.
+On macOS, the same operations passed inside `srt` with a loopback Responses API fixture.
 
 ## Setup
 
@@ -238,6 +238,36 @@ Remote show reloaded-closed.txt: cedar-osprey-73
 After: auth.json bytes=4455 sha256=670fb75c31b3feb30203b58351e0fa37d2b994c5959cbcfe80be1219a26a1b2e match=true err=<nil>
 ```
 
+## macOS verification with a local Responses API fixture
+
+On macOS 27.2 arm64, `codex-acp` 2.15.0 launched `codex-cli` 0.177.4 inside `srt` 0.0.83. The fixture listened on loopback. The policy set `network.allowedDomains: []` and `network.allowLocalBinding: true`, allowed writes to the scratch repository, bare remote, temporary directory, and `CODEX_HOME`, and denied writes to a protected file, `.git/config`, and `.git/hooks`. Reads from a private fixture directory failed.
+
+Startup first failed with `listen EINVAL` on the proxy's Unix socket. The worktree's long `TMPDIR` path exceeded the socket path limit. Short temporary paths worked.
+
+Idle `_session/steering` started a turn and pushed a second commit. On the next turn, the driver waited for `active.txt` and sent `SIGKILL` to Sandbox 1's process group while the shell command was still running. Sandbox 2 shared the workspace and `CODEX_HOME`. It found the original session and replayed the marker. After restoring `agent-full-access`, the driver prompted again without the marker, which the fixture found in the saved conversation sent to its endpoint and used in the tool call that pushed the third commit.
+
+Live model recall and authenticated provider access on macOS remain unverified.
+
+```text
+confinement: read of the private fixture and write to the protected fixture both returned Operation not permitted
+sandbox 1 initialize: protocol=1 load=True steering=True
+session/new: 01a27c26-8619-7900-b0e4-02d85328d7d2
+fixture tool (create): printf 'steering fixture\n' > steering.txt
+session/prompt: stopReason=end_turn; git status: ?? steering.txt; bare remote commits: 1
+_session/steering: {"outcome":"startedNewTurn"}
+fixture tool (push): git add -- steering.txt && git commit -m 'Record steering fixture' && git push origin agent/probe
+bare remote log: 181e072 Record steering fixture; bare remote file: steering fixture
+fixture tool (interrupt): printf 'active\n' > active.txt && sleep 30
+SIGKILL during active turn: exit=-9; ACP stdout closed before the response
+sandbox 2 initialize: protocol=1 load=True steering=True
+session/list: original session 01a27c26-8619-7900-b0e4-02d85328d7d2 found
+session/load: 12 replayed updates; currentModeId=agent; pre-stop marker replayed
+fixture received the pre-stop user marker in the reloaded turn history
+fixture tool (recall): printf 'maple-heron-47\n' > reloaded.txt && git add -- reloaded.txt && git commit -m 'Record reload fixture' && git push origin agent/probe
+fixture received the pre-stop user marker in the reloaded turn history
+session/prompt: stopReason=end_turn; bare remote log: aa72ec6 Record reload fixture; bare remote file: maple-heron-47
+```
+
 ## AC3: methods the SDK lacks
 
 Inspecting `github.com/coder/acp-go-sdk` v0.20.0 (schema 1.32.0), `@agentclientprotocol/sdk` 2.14.0, and `@agentclientprotocol/codex-acp` 2.14.1 shows four categories of method gaps:
@@ -280,4 +310,4 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 
 ## Left open
 
-- A macOS peer run of the AC1 and AC2 steps inside `srt`.
+- A macOS run of AC1 and AC2 inside `srt` with an authenticated provider and a live model.
