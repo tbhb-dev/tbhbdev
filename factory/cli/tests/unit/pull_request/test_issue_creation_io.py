@@ -152,7 +152,8 @@ def test_retry_of_completed_legacy_create_checks_the_saved_digest(
     ]
     journal = issue_creation.issue_journal.IssueJournal()
     key = issue_lifecycle.REQUEST
-    request = (api, _REPO, {"body": "Report"}, _PROG)
+    payload: Json = {"body": "Report"}
+    request = (api, _REPO, payload, _PROG)
     fields: dict[str, Json] = {"F_STATUS": {"singleSelectOptionId": "BACKLOG"}}
     create = issue_creation.issue_create.create_issue
     with journal.request(key):
