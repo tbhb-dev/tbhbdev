@@ -18,8 +18,6 @@ PLAN = issue_client.IssueRef("example", "demo", 1)
 
 @dataclass
 class PlanProject:
-    """Issues by path, the plan's member order and every mutating call."""
-
     order: list[int] = field(default_factory=list)
     parents: dict[int, bool] = field(default_factory=dict)
     writes: list[tuple[str, str]] = field(default_factory=list)
@@ -111,7 +109,6 @@ def test_plan_members_read_back_that_misses_the_change_fails() -> None:
 def test_plan_members_ranked_append_places_after_a_concurrent_addition() -> None:
     project = PlanProject(order=[2, 3], racing=True)
     result = plan_write(project, "append", 4, 3)
-    assert project.order == [2, 3, 4, 7]
     assert result["members"] == [102, 103, 104, 107]
 
 

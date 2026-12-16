@@ -131,7 +131,7 @@ def _write(
         dict[str, int],
     ],
 ) -> list[int] | None:
-    """Run the pending steps; return the order verified at the last step."""
+    # Run the pending steps; return the order verified at the last step.
     state, resolved = journaled
 
     def run(step: str, github_id: int) -> None:
@@ -176,12 +176,7 @@ def write_members(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json:
-    """Check a membership change, write it, and read the order back.
-
-    Raises:
-        Refused: The plan, member, rank or revision is wrong; nothing is written.
-        RuntimeError: The read-back fails or does not show the requested change.
-    """
+    """Check a change, write it and read the order back; Refused writes nothing."""
     api = client if client is not None else GitHubClient()
     plan_issue = api.rest("GET", plan.path)
     member_issue = api.rest("GET", change.member.path)
