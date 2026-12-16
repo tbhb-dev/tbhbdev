@@ -5,6 +5,8 @@ A pull request prerequisite is satisfied only by a merge.
 """
 
 import hashlib
+import os
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
@@ -14,13 +16,18 @@ from tbhbdev.content.issue import close_status, native_status
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content.model import Refused
+from tbhbdev.support import locks
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Generator, Sequence
     from pathlib import Path
 
     from tbhbdev.content.issue_client import Client, IssueRef
+
+
+class DuplicateRemovalInProgressError(Refused):
+    """Another duplicate removal already holds the pending marker."""
 
 
 class Kind(StrEnum):
@@ -103,6 +110,22 @@ def _persist(marker: Path) -> None:
     marker.touch(mode=0o600)
 
 
+@contextmanager
+def _claim_marker(marker: Path) -> Generator[None]:
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.parent.chmod(0o700)
+    descriptor = os.open(marker.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        try:
+            locks.acquire(descriptor, blocking=False)
+        except BlockingIOError:
+            msg = "duplicate removal is already in progress"
+            raise DuplicateRemovalInProgressError(msg) from None
+        yield
+    finally:
+        os.close(descriptor)
+
+
 type _State = tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]
 
 
@@ -166,22 +189,25 @@ def _unmark_duplicate(
 ) -> None:
     dup_id, canon_id = ids
     marker = _intent("unmark", dup_id, canon_id)
-    plan = _plan_status(api, issue, _REOPEN_STATUS)
-    current = _duplicate_state(api, dup_id)
-    receipt = state[1] if state else None
-    if receipt is None or "unlink_duplicate" in receipt.pending_steps:
-        unlinked = _unlink(api, ids, marker, current)
-        data = {"duplicate_state": unlinked}
-        state = _advance(state, "unlink_duplicate", issue.issue_id, data)
-    else:
-        unlinked = receipt.data.get("duplicate_state")
-    if unlinked:
-        _persist(marker)
-        if unlinked == "CLOSED" and current[0] == "CLOSED":
-            api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
-        close_status.set_verified(api, issue, dup_id, plan, (_REOPEN_STATUS, "tbhbdev"))
-    marker.unlink(missing_ok=True)
-    _advance(state, "reopen_duplicate", issue.issue_id)
+    with _claim_marker(marker):
+        plan = _plan_status(api, issue, _REOPEN_STATUS)
+        current = _duplicate_state(api, dup_id)
+        receipt = state[1] if state else None
+        if receipt is None or "unlink_duplicate" in receipt.pending_steps:
+            unlinked = _unlink(api, ids, marker, current)
+            data = {"duplicate_state": unlinked}
+            state = _advance(state, "unlink_duplicate", issue.issue_id, data)
+        else:
+            unlinked = receipt.data.get("duplicate_state")
+        if unlinked:
+            _persist(marker)
+            if unlinked == "CLOSED" and current[0] == "CLOSED":
+                api.graphql(_REOPEN, {"input": {"issueId": dup_id}})
+            close_status.set_verified(
+                api, issue, dup_id, plan, (_REOPEN_STATUS, "tbhbdev")
+            )
+        marker.unlink(missing_ok=True)
+        _advance(state, "reopen_duplicate", issue.issue_id)
 
 
 def write_duplicate(
