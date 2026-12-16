@@ -168,14 +168,8 @@ class IssueJournal:
         self, existing: IssueReceipt, digest: str, issue_id: str | None
     ) -> int:
         """Verify a failed receipt can be resumed without changing journal state."""
-        spec = current_request.get()
-        if spec is None or existing.request_digest != digest:
-            msg = (
-                "no active journal request"
-                if spec is None
-                else f"request_id {spec.request_id!r} reused with different input"
-            )
-            raise JournalConflict(msg)
+        spec = _require_request()
+        _check_digest(spec, existing, digest)
         key = self._key("issue", issue_id) if issue_id is not None else None
         state = (self._load(key) if key is not None else None) or {}
         _check_pending_conflict(issue_id, state)
@@ -188,10 +182,7 @@ class IssueJournal:
         self, digest: str, steps: Sequence[str], issue_id: str | None
     ) -> Generator[IssueReceipt]:
         """Check conflicts before validation and persist after it succeeds."""
-        spec = current_request.get()
-        if spec is None:
-            message = "no active journal request"
-            raise JournalConflict(message)
+        spec = _require_request()
         key = self._key("issue", issue_id) if issue_id is not None else None
         state = (self._load(key) if key is not None else None) or {}
         existing = self.receipt(spec.request_id)
@@ -215,9 +206,7 @@ class IssueJournal:
                 yield reopened
                 self.update_receipt(existing, reopened)
                 return
-            if existing.request_digest != digest:
-                message = f"request_id {spec.request_id!r} reused with different input"
-                raise JournalConflict(message)
+            _check_digest(spec, existing, digest)
             _check_revision(issue_id, expected, existing.revisions["base"])
             yield existing
             return
@@ -336,6 +325,20 @@ def _receipt_from(raw: Json) -> IssueReceipt:
         cast("dict[str, str | int]", raw.get("data", {})),
         tuple(cast("list[str]", raw.get("failed_steps", ()))),
     )
+
+
+def _require_request() -> _ActiveRequest:
+    spec = current_request.get()
+    if spec is None:
+        message = "no active journal request"
+        raise JournalConflict(message)
+    return spec
+
+
+def _check_digest(spec: _ActiveRequest, existing: IssueReceipt, digest: str) -> None:
+    if existing.request_digest != digest:
+        message = f"request_id {spec.request_id!r} reused with different input"
+        raise JournalConflict(message)
 
 
 def _check_pending_conflict(issue_id: str | None, state: Json) -> None:

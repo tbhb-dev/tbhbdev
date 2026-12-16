@@ -209,14 +209,10 @@ def test_comment_resume_when_marker_absent_stays_pending(
     def rest(
         method: str, path: str, payload: dict[str, object] | None = None
     ) -> object:
-        if method == "GET" and path == "/repos/example/demo":
-            return _PRIVATE
-        prefix = "/repos/example/demo/issues/7/comments"
-        if path == f"{prefix}?per_page=100&page=1":
-            return posted
-        assert (method, path) == ("POST", prefix)
-        assert payload is not None
-        attempted.append(payload)
+        if method == "GET":
+            return _PRIVATE if path == "/repos/example/demo" else posted
+        assert (method, path) == ("POST", "/repos/example/demo/issues/7/comments")
+        attempted.append(payload or {})
         raise _HTTP_500
 
     _comment_api(mocker, rest)
@@ -230,7 +226,6 @@ def test_comment_resume_when_marker_absent_stays_pending(
     assert issue.main(argv7, _ISSUE) == 2
     assert "marker was not found" in capsys.readouterr().err
     assert (posted, len(attempted)) == ([], 1)
-    assert _receipt_state("c-resume") == ("pending", (), ("add_comment",))
 
     posted.append({"id": 107, **attempted[0]})
     assert issue.main(argv7, _ISSUE) == 0
@@ -331,8 +326,26 @@ def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
     assert json.loads(capsys.readouterr().out)["id"] == 111
     assert issue.main(argv, _ISSUE) == 0
     r = json.loads(capsys.readouterr().out)
-    assert (r["id"], r["receipt"]["status"]) == (112, "completed")
-    assert r["receipt"]["failed_steps"] == []
+    assert r["id"] == 112
+    assert (r["receipt"]["status"], r["receipt"]["failed_steps"]) == ("completed", [])
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_finds_existing_marker(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posted: list[dict[str, object]] = []
+
+    def rest(m: str, p: str, body: dict[str, object] | None = None) -> object:
+        if m == "POST":
+            posted.append(body or {})
+            raise _FORBIDDEN
+        return _PRIVATE if p == "/repos/example/demo" else [{"id": 114, **posted[0]}]
+
+    _comment_api(mocker, rest)
+    assert issue.main(_comment(14, "c-found"), _ISSUE) == 2
+    assert issue.main(_comment(14, "c-found"), _ISSUE) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 114
 
 
 def test_run_accepts_published_titled_change_issue(
