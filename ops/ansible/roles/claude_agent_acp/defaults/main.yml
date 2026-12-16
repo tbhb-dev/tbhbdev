@@ -5,10 +5,10 @@
 # is true. Never delete an old version here; point the link back at it to roll back.
 claude_agent_acp_account: agent
 claude_agent_acp_package: "@agentclientprotocol/claude-agent-acp"
-claude_agent_acp_version: 0.117.1
+claude_agent_acp_version: 0.118.0
 # npm registry dist.integrity for claude_agent_acp_version (refreshed with the version pin).
 claude_agent_acp_integrity: >-
-  sha512-Rop5/GkKlJxsEolZKiWgXafiEWv5zFV4EjiMekAGYJAhGGZRoHuAZ6iIptRIuxfeswGKc7QCwOymkSzbpFUOXw==
+  sha512-DCwsLkDU8hkl3uBw1rBtUOht0P1VcySlaC7+quGwYFQF4lwFmraqqLorVMXr917uX2myGLfiBcH2xK9iKf1WrA==
 claude_agent_acp_activate: true
 claude_agent_acp_tarball_url: >-
   https://registry.npmjs.org/{{ claude_agent_acp_package }}/-/claude-agent-acp-{{ claude_agent_acp_version }}.tgz
