@@ -271,9 +271,9 @@ func compareState(rec Receipt, obs State, now time.Time) []Mismatch {
 		diff(FieldModuleTag, rec.State.ModuleTag, obs.ModuleTag)
 		diff(FieldProxyVersion, rec.State.ProxyVersion, obs.ProxyVersion)
 
-		if obs.ModuleTag != "" && obs.ProxyVersion != "" {
+		if obs.ModuleTag != "" || obs.ProxyVersion != "" {
 			tagVer := obs.ModuleTag
-			if _, cut, ok := strings.CutLast(tagVer, "/"); ok {
+			if _, cut, ok := strings.CutLast(tagVer, "/"); ok && cut != "" {
 				tagVer = cut
 			}
 

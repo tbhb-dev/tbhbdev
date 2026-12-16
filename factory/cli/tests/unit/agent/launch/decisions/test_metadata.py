@@ -164,8 +164,10 @@ def test_unknown_and_invalid_receipts() -> None:
     ) == R("r1", None, Outcome.UNKNOWN, "lost")
     for bad in (
         {"run_id": "", "outcome": "success", "ended_at": END_S},
+        {"run_id": "   ", "outcome": "success", "ended_at": END_S, "cause": "ok"},
         {"run_id": "r1", "outcome": "success", "ended_at": None, "cause": "ok"},
         {"run_id": "r1", "outcome": "failure", "ended_at": END_S, "cause": None},
+        {"run_id": "r1", "outcome": "failure", "ended_at": END_S, "cause": "   "},
         {
             "run_id": "r1",
             "outcome": "success",
@@ -213,7 +215,15 @@ def test_receipt_from_host_cases() -> None:
             "exit_code": 1,
         }
     )
-    for bad_raw in ("{bad", "[]", naive):
+    blank_cause = json.dumps(
+        {
+            "ended_at": END_S,
+            "outcome": "failure",
+            "cause": "   ",
+            "exit_code": 1,
+        }
+    )
+    for bad_raw in ("{bad", "[]", naive, blank_cause):
         assert receipt_from_host("r1", bad_raw, exit_code=1, session=False) == unk
     assert receipt_from_host("r1", "", exit_code=None, session=True) is None
     lost = R("r1", None, Outcome.UNKNOWN, "lost", 137)

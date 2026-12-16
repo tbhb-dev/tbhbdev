@@ -129,6 +129,7 @@ func TestCutIntentRejectsMutationsAndInvalidInputs(t *testing.T) {
 		{CutID: cut.CutID, Route: " \t ", GreenTime: cut.GreenTime, Kinds: cut.Kinds},
 		{CutID: cut.CutID, Route: "m", GreenTime: cut.GreenTime, Kinds: nil},
 		{CutID: cut.CutID, Route: "m", GreenTime: cut.GreenTime, Kinds: []string{kindImage, " "}},
+		{CutID: cut.CutID, Route: "m", GreenTime: cut.GreenTime, Kinds: []string{kindImage, kindImage}},
 		{CutID: cut.CutID, Route: "m", GreenTime: time.Time{}, Kinds: cut.Kinds},
 	} {
 		_, invErr := store.RecordIntent(invalid)

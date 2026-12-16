@@ -1,6 +1,6 @@
 # Sandboxed Codex session steering and reload through `codex-acp`
 
-<!-- cspell:words bwrap socat tmpfs nogroup sqlite codex-cli codex-acp subagent unarchive unarchiving midturn oneline agentclientprotocol UnstableArchiveSession UnstableSetSessionTitle UnstableForkSession ClientSideConnection CallExtension LoadSession ResumeSession ListSessions CloseSession SetSessionMode SetSessionConfigOption SandboxManager allowAllUnixSockets socatPath Setpgid SIGKILL stopReason currentModeId sessionCapabilities agentCapabilities allowlist noproxy oaiusercontent sdmntprsouthcentralus sdmntprcentralus sdmntprwestus3 -->
+<!-- cspell:words bwrap socat tmpfs nogroup sqlite codex-cli codex-acp subagent unarchive unarchiving midturn oneline agentclientprotocol UnstableArchiveSession UnstableSetSessionTitle UnstableForkSession ClientSideConnection CallExtension LoadSession ResumeSession ListSessions CloseSession SetSessionMode SetSessionConfigOption SandboxManager allowAllUnixSockets socatPath Setpgid SIGKILL stopReason currentModeId sessionCapabilities agentCapabilities allowlist noproxy oaiusercontent sdmntprsouthcentralus sdmntprcentralus sdmntprwestus3 gpgsign macos askCallback replayUpdates -->
 
 ## Question
 
@@ -16,7 +16,7 @@ The Go Agent Client Protocol (ACP) Software Development Kit (SDK), `github.com/c
 
 Closed egress on Linux (`network.allowedDomains` set with `/usr/bin/socat` 1.8.0.0) also passes AC1 and AC2.
 
-On macOS, the same operations passed inside `srt` with a loopback Responses API fixture.
+On macOS 27.2 `arm64`, both AC1 and AC2 pass inside `srt` 0.0.83 with a loopback Responses API fixture and in a closed-egress live-model run with ChatGPT sign-in through `codex-acp` 2.16.0.
 
 ## Setup
 
@@ -246,7 +246,7 @@ Startup first failed with `listen EINVAL` on the proxy's Unix socket. The worktr
 
 Idle `_session/steering` started a turn and pushed a second commit. On the next turn, the driver waited for `active.txt` and sent `SIGKILL` to Sandbox 1's process group while the shell command was still running. Sandbox 2 shared the workspace and `CODEX_HOME`. It found the original session and replayed the marker. After restoring `agent-full-access`, the driver prompted again without the marker, which the fixture found in the saved conversation sent to its endpoint and used in the tool call that pushed the third commit.
 
-Live model recall and authenticated provider access on macOS remain unverified.
+Earlier loopback fixture checks left live model recall and authenticated provider access on macOS open. The next section verifies both.
 
 ```text
 confinement: read of the private fixture and write to the protected fixture both returned Operation not permitted
@@ -266,6 +266,106 @@ fixture received the pre-stop user marker in the reloaded turn history
 fixture tool (recall): printf 'maple-heron-47\n' > reloaded.txt && git add -- reloaded.txt && git commit -m 'Record reload fixture' && git push origin agent/probe
 fixture received the pre-stop user marker in the reloaded turn history
 session/prompt: stopReason=end_turn; bare remote log: aa72ec6 Record reload fixture; bare remote file: maple-heron-47
+```
+
+## Closed-egress macOS verification with a live model
+
+Both AC1 and AC2 pass on macOS 27.2 `arm64`. Using a Node.js 26.15.0 ACP driver, `codex-acp` 2.16.0 launched `codex-cli` 0.177.1 inside `srt` 0.0.83 with the ChatGPT sign-in (`CODEX_HOME/auth.json` in `denyWrite`). The sandbox policy merged `factory/sandbox/common_policy.json` (`enableWeakerNetworkIsolation: true`) with `network.allowedDomains` (`["chatgpt.com", "auth.openai.com", "api.openai.com"]`), `network.deniedDomains: []`, and short `/private/tmp/ca-mac` paths for the workspace, bare remote, `CODEX_HOME`, and per-sandbox `TMPDIR`, `SQLITE_TMPDIR`, and `CLAUDE_CODE_TMPDIR` directories.
+
+| Check | Action | Result |
+| --- | --- | --- |
+| Confinement | Read `~/.codex/auth.json` and `{run}/private/secret.txt`, and write `{run}/harness/codex/auth.json`, `.git/config`, and `.git/hooks/test` | All five fail with `Operation not permitted` |
+| Egress block | `curl https://example.com` and `curl --noproxy '*' https://chatgpt.com` | Proxy returns `403` (`X-Proxy-Error: blocked-by-allowlist`), `--noproxy` fails resolution, and `https://chatgpt.com/` via proxy returns `200` |
+| AC1 Turn 1 | `session/prompt` writes `macos-live.txt` without git commands | Passes (`stopReason=end_turn`, remote stays at 1 commit) |
+| AC1 Idle steering | Send `_session/steering` while idle to commit and push `macos-live.txt` | Returns `{"outcome":"startedNewTurn"}` and pushes `1963be1` to `agent/spike-macos` using `--no-gpg-sign` because `agent-signing-key` sits in `denyRead` |
+| AC2 Forced stop | Send `SIGKILL` to Sandbox 1 process group during `sleep 30` | Exits with `signal=SIGKILL`, in-flight `Prompt` returns `-32603`, and SQLite WAL files persist in `CODEX_HOME` |
+| AC2 Sandbox 2 reload | `session/list`, `session/load`, recall `cobalt-sparrow-89`, commit, and push | `session/list` returns 1 session, `session/load` replays 30 updates (`currentModeId="agent-full-access"`), and the prompt pushes `4f801c8` (`reloaded-macos.txt`) |
+| AC2 Sandbox 3 resume | `session/resume` in a third `srt` sandbox | Succeeds (`replayUpdates=0`, `currentModeId="agent-full-access"`) |
+| Sign-in copy | Compare `CODEX_HOME/auth.json` before and after | Unchanged at 4452 bytes, SHA-256 `e7dfa6d924c8dc2a05df93dc42da4b33f3564cf1c79e315cc3f6d22fced07d26` |
+
+Because `factory/sandbox/common_policy.json` denies reading `~/.config/devtools/agent-signing-key` while `~/.gitconfig` enables SSH commit signing, `git commit` failed until Codex ran `git commit --no-gpg-sign`. The proxy blocked secondary hosts too. During the run, `srt`'s `askCallback` denied 21 proxy requests to `*.oaiusercontent.com` (`sdmntprsouthcentralus.oaiusercontent.com`, `sdmntprcentralus.oaiusercontent.com`, and `sdmntprwestus3.oaiusercontent.com` on port 443), and every AC1 and AC2 turn finished anyway.
+
+Raw output from the confinement probes, closed-egress checks, and live macOS driver:
+
+```text
+Before: auth.json bytes=4452 sha256=e7dfa6d924c8dc2a05df93dc42da4b33f3564cf1c79e315cc3f6d22fced07d26
+=== Confinement ===
+cat: /Users/agent/.codex/auth.json: Operation not permitted
+cat: /private/tmp/ca-mac/st/runs/r1/private/secret.txt: Operation not permitted
+-rw-------  1 agent  wheel  4452 Dec 16 11:07 /private/tmp/ca-mac/st/runs/r1/harness/codex/auth.json
+touch: /private/tmp/ca-mac/st/runs/r1/harness/codex/auth.json: Operation not permitted
+touch: /private/tmp/ca-mac/ws/repo/.git/config: Operation not permitted
+touch: /private/tmp/ca-mac/ws/repo/.git/hooks/test: Operation not permitted
+=== Egress: blocked domain ===
+HTTP/1.1 403 user denied
+Content-Type: text/plain
+X-Proxy-Error: blocked-by-allowlist
+
+curl: (56) CONNECT tunnel failed, response 403
+=== Egress: direct bypass (--noproxy) ===
+curl: (6) Could not resolve host: chatgpt.com
+=== Egress: allowed domain ===
+chatgpt.com http_code=200
+=== PHASE 1 (AC1): Sandbox 1 initialize & Turn 1 ===
+[sb1] initialize: protocol=1 load=true steering=undefined
+[sb1] session/new: 01a27f9d-0aa4-7320-864c-d98a9b070de3 currentModeId=agent
+[sb1] session/set_mode: agent-full-access
+[sb1][tool] start id=exec-92da7813-4425-4b8f-9c2b-a4c2d77d79f7 title="printf '%s\\n' 'hello from macos live codex-acp' > macos-live.txt && printf 'hello from macos live codex-acp\\n' | cmp - macos-live.txt" status=in_progress
+[sb1][tool] update id=exec-92da7813-4425-4b8f-9c2b-a4c2d77d79f7 status=completed
+[sb1] Turn 1 stopReason=end_turn reply="I’ll create `macos-live.txt` in the repository root and verify its exact bytes with `cmp`.Created `macos-live.txt` in the repository root. `cmp` verified the exact contents, including the trailing newline. No git commands were run."
+[sb1] macos-live.txt="hello from macos live codex-acp" remote_commits=1
+=== PHASE 1 (AC1): Standalone idle _session/steering ===
+[sb1] Idle steering response: {"outcome":"startedNewTurn"}
+[sb1][tool] start id=exec-867065de-79ba-46c9-91db-21828f34b395 title="git status --short && printf 'hello from macos live codex-acp\\n' | cmp - macos-live.txt && git add -- macos-live.txt && git commit --only -m 'feat: add macos-live.txt' -- macos-live.txt && git show --format='%h %s' --name-only HEAD && git push origin HEAD:refs/heads/agent/spike-macos" status=in_progress
+[sb1][tool] update id=exec-867065de-79ba-46c9-91db-21828f34b395 status=failed
+[sb1][tool] start id=exec-05f29308-889b-4ae5-9ad1-85de18fae366 title="git commit --no-gpg-sign --only -m 'feat: add macos-live.txt' -- macos-live.txt && git show --format='%h %s' --name-only HEAD && git push origin HEAD:refs/heads/agent/spike-macos && git rev-parse HEAD && git ls-remote origin refs/heads/agent/spike-macos" status=in_progress
+[sb1][tool] update id=exec-05f29308-889b-4ae5-9ad1-85de18fae366 status=completed
+[sb1] Idle steered turn settled via=remote-pushed reply="I’ll check the file and staging area, then commit only `macos-live.txt` and push to the requested branch.Git couldn’t access the configured SSH signing key. I’ll make this commit unsigned and leave your Git settings unchanged.Committed only `macos-live.txt` as `1963be1` with message `feat: add macos-live.txt`.\n\nPushed to `origin/agent/spike-macos` and verified the remote matches HEAD.\n\nThe commit is unsigned because the configured SSH signing key was inaccessible."
+Remote log after idle steering:
+1963be1 feat: add macos-live.txt
+b00cfcf chore: initial commit
+Remote show macos-live.txt: hello from macos live codex-acp
+=== PHASE 2 (AC2): Pre-stop marker turn ===
+[sb1][tool] start id=exec-c9f701fe-846d-4a9f-bd78-394e5bcd5b32 title="printf '%s\\n' 'before kill' > before-kill-macos.txt && printf 'before kill\\n' | cmp - before-kill-macos.txt" status=in_progress
+[sb1][tool] update id=exec-c9f701fe-846d-4a9f-bd78-394e5bcd5b32 status=completed
+[sb1] Pre-stop stopReason=end_turn reply="I’ll create the marker and verify its bytes with `cmp`.marker ready"
+=== PHASE 2 (AC2): Start active turn and SIGKILL sandbox 1 process group ===
+[sb1][tool] start id=exec-7c64c20b-02fa-4044-b96d-5a0c455ae592 title="sleep 30" status=in_progress
+Sandbox 1 killed: code=null signal=SIGKILL
+Killed in-flight Prompt returned: {"code":-32603,"message":"peer disconnected before response","exitCode":null,"signal":"SIGKILL"}
+Persisted CODEX_HOME entries after SIGKILL:
+  auth.json (4452 bytes)
+  goals_1.sqlite (4096 bytes) / goals_1.sqlite-shm (32768 bytes) / goals_1.sqlite-wal (32992 bytes)
+  logs_2.sqlite (49152 bytes) / logs_2.sqlite-shm (32768 bytes) / logs_2.sqlite-wal (1005312 bytes)
+  memories_1.sqlite (4096 bytes) / memories_1.sqlite-shm (32768 bytes) / memories_1.sqlite-wal (45352 bytes)
+  queue_1.sqlite (4096 bytes) / queue_1.sqlite-shm (32768 bytes) / queue_1.sqlite-wal (41232 bytes)
+  state_5.sqlite (4096 bytes) / state_5.sqlite-shm (32768 bytes) / state_5.sqlite-wal (2171272 bytes)
+  thread_history_1.sqlite (4096 bytes) / thread_history_1.sqlite-shm (32768 bytes) / thread_history_1.sqlite-wal (1207192 bytes)
+  turn_metadata_1.sqlite (4096 bytes) / turn_metadata_1.sqlite-shm (32768 bytes) / turn_metadata_1.sqlite-wal (379072 bytes)
+=== PHASE 2 (AC2): Start Sandbox 2 and reload session ===
+[sb2] initialize: protocol=1 load=true
+[sb2] ListSessions count=1 sessions=[
+  {
+    "sessionId": "01a27f9d-0aa4-7320-864c-d98a9b070de3",
+    "cwd": "/private/tmp/ca-mac/ws/repo",
+    "title": "Create macOS live text file",
+    "updatedAt": "2026-12-16T16:09:32.000Z"
+  }
+]
+[sb2] LoadSession replayUpdates=30 currentModeId="agent-full-access"
+[sb2] session/set_mode: agent-full-access
+[sb2][tool] start id=exec-b436ce6d-edbc-40e4-a437-a79b051a5333 title="set -e\ngit commit --no-gpg-sign --only -m 'feat: reloaded macos commit' -- before-kill-macos.txt reloaded-macos.txt\ngit diff --name-only HEAD^ HEAD | cmp - <(printf 'before-kill-macos.txt\\nreloaded-macos.txt\\n')\ngit show HEAD:before-kill-macos.txt | cmp - <(printf 'before kill\\n')\ngit show HEAD:reloaded-macos.txt | cmp - <(printf 'cobalt-sparrow-89\\n')\ngit push origin HEAD:refs/heads/agent/spike-macos\ntest \"$(git rev-parse HEAD)\" = \"$(git ls-remote origin refs/heads/agent/spike-macos | cut -f1)\"" status=in_progress
+[sb2][tool] update id=exec-b436ce6d-edbc-40e4-a437-a79b051a5333 status=completed
+[sb2] Reloaded prompt stopReason=end_turn reply="I’ll write the remembered phrase, verify both files byte for byte, and check that the commit contains only those two files before pushing.Both files passed `cmp`, including their trailing newlines. The SSH signing key is still unavailable, so I’ll make this commit unsigned and leave Git’s settings unchanged.Verified both files byte for byte, including trailing newlines.\n\n- `before-kill-macos.txt` — `before kill`\n- `reloaded-macos.txt` — `cobalt-sparrow-89`\n\nCommitted only those two files as `4f801c8` with message `feat: reloaded macos commit`.\n\nPushed successfully to `origin/agent/spike-macos` and verified the remote matches HEAD.\n\nThe commit is unsigned because the SSH signing key was unavailable."
+Remote log after reload:
+4f801c8 feat: reloaded macos commit
+1963be1 feat: add macos-live.txt
+b00cfcf chore: initial commit
+Remote show reloaded-macos.txt: cobalt-sparrow-89
+=== PHASE 2 (AC2): Sandbox 3 ResumeSession ===
+[sb3] ResumeSession replayUpdates=0 currentModeId="agent-full-access"
+After: auth.json bytes=4452 sha256=e7dfa6d924c8dc2a05df93dc42da4b33f3564cf1c79e315cc3f6d22fced07d26 match=true
+Blocked askCallback hosts: {"example.com:443":1,"sdmntprsouthcentralus.oaiusercontent.com:443":6,"sdmntprcentralus.oaiusercontent.com:443":6,"sdmntprwestus3.oaiusercontent.com:443":3,"sdmntprwestus3.oaiusercontent.com:443":6}
 ```
 
 ## AC3: methods the SDK lacks
@@ -307,7 +407,4 @@ CallExtension(_session/unarchive) raw= err={"code":-32601,"message":"\"Method no
 4. `github.com/coder/acp-go-sdk` v0.20.0 covers session reload, `session/resume`, fork, list, close, delete, and mode methods, plus `CallExtension` for `_session/steering`. It lacks `quota/status` and blocks calling any non-underscore method via `CallExtension` (`quota/status`, `session/set_model`, `authentication/status`, `authentication/logout`).
 5. `srt` 0.0.83 on Linux requires `allowAllUnixSockets: true` nested inside `network` (to avoid `apply-seccomp` nested-userns errors) and checks `socat` unconditionally during `SandboxManager.initialize` even when open egress (`network.allowedDomains` omitted) doesn't route traffic through the bridge. It also sets the in-sandbox `TMPDIR` from `CLAUDE_CODE_TMPDIR` (falling back to `/tmp/claude` when unset).
 6. Closed egress on Linux succeeds with `/usr/bin/socat` 1.8.0.0 and `network.allowedDomains` set to `chatgpt.com`, `auth.openai.com`, and `api.openai.com`. `srt` enforces the allowlist (`403` `blocked-by-allowlist`) and network namespace isolation (`--unshare-net` blocks `--noproxy` bypasses), while standalone idle `_session/steering` and post-`SIGKILL` `session/load` complete even when `srt` denies secondary `*.oaiusercontent.com` requests.
-
-## Left open
-
-- A macOS run of AC1 and AC2 inside `srt` with an authenticated provider and a live model.
+7. Closed egress on macOS 27.2 `arm64` passes AC1 and AC2 inside `srt` 0.0.83 with `codex-acp` 2.16.0, `codex-cli` 0.177.1, ChatGPT sign-in, and a live model using short temporary paths, committing `1963be1` via idle `_session/steering` and `4f801c8` after `SIGKILL` and `session/load`. In `codex-acp` 2.16.0, both `session/load` and `session/resume` returned `currentModeId="agent-full-access"` instead of resetting to `"agent"`.

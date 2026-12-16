@@ -134,7 +134,7 @@ def _record_failure(files: runfiles.RunFiles, exc: Exception) -> None:
         reason = (
             "interrupted during load"
             if isinstance(exc, RunInterruptedError)
-            else str(exc)
+            else str(exc).strip() or type(exc).__name__
         )
         rc = _failure_rc(exc)
         try:

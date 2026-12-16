@@ -199,7 +199,7 @@ def receipt_fields(r: TerminalReceipt) -> JSON:
 
 def receipt_from_dict(data: JSON) -> TerminalReceipt:
     raw_id = data.get("run_id")
-    if not isinstance(raw_id, str) or not raw_id:
+    if not isinstance(raw_id, str) or not raw_id.strip():
         msg = "terminal receipt requires run_id"
         raise ValueError(msg)
     outcome = Outcome(str(data["outcome"]))
@@ -216,7 +216,7 @@ def receipt_from_dict(data: JSON) -> TerminalReceipt:
         end = end.astimezone(UTC)
     cause = _maybe_text(data.get("cause"))
     code = None if raw_code is None else _whole(raw_code)
-    if outcome is not Outcome.UNKNOWN and (end is None or not cause):
+    if outcome is not Outcome.UNKNOWN and (end is None or not (cause or "").strip()):
         msg = "terminal receipt requires ended_at and cause"
         raise ValueError(msg)
     return TerminalReceipt(raw_id, end, outcome, cause, code)
