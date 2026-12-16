@@ -37,11 +37,7 @@ PRIVATE_REPO = "tbhb-dev/tbhbdev-testing-private"
 OWNER, REPO = PRIVATE_REPO.split("/")
 ISSUE_PLACEMENT = """query($issue: ID!) { node(id: $issue) { ... on Issue {
   repository { nameWithOwner visibility }
-  projectItems(first: 100) { nodes { project { title }
-    fieldValueByName(name: "Status") {
-      ... on ProjectV2ItemFieldSingleSelectValue { name }
-    }
-  } }
+  projectItems(first: 100) { nodes { project { title } } }
 } } }"""
 
 REQUIRED_SETTINGS = (
@@ -180,7 +176,6 @@ def _check_issue_placement(
     assert projects == expected_projects
     fields = org_fields.read_org_fields(ref, client=api)
     if "Work" in expected_projects:
-        assert items[0]["fieldValueByName"] == {"name": "Backlog"}
         priority = org_fields.org_field_specs(api, OWNER)["Priority"]
         offered = [option["name"] for option in cast("list[Json]", priority["options"])]
         # The default Priority comes from the options the Issues App can set.

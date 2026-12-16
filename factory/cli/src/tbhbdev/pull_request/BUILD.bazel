@@ -277,6 +277,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
         "//factory/cli/src/tbhbdev/content:task_parent",
+        "//factory/cli/src/tbhbdev/content/issue:native_status",
+        "//factory/cli/src/tbhbdev/content/issue:transitions",
         "//factory/cli/src/tbhbdev/support:gh_command",
         "//factory/cli/src/tbhbdev/support:json",
     ],

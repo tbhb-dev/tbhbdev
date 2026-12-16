@@ -27,8 +27,9 @@ A link refusal leaves the created issue open and exits with an error.
 Supply the type, title, and parent as command options.
 Write the body with the [issue template](../../issue-templates.md) for its type.
 The command preserves the Markdown when it posts the issue.
-New work issues in tbhb-dev repositories start with project Status Backlog, Readiness Draft, and Priority Low, or the last Priority option when the organization has no Low.
-Use `--status Todo` to set the Work project's Status and the organization's Work status field when available.
+New work issues in tbhb-dev repositories join the Work project and default to Readiness Draft and Priority Low, or the last Priority option when the organization has no Low.
+Use `--status Todo` to set and verify GitHub's native issue status.
+GitHub supplies the default native status when `--status` is omitted.
 Repeat `--field NAME=VALUE` to set organization fields such as Priority and Readiness.
 The shared content scans apply to every type.
 With `--dry-run`, the command previews the creation payload, requested parent, and planned field values as JSON.
