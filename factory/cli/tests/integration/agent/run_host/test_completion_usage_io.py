@@ -2,6 +2,7 @@
 
 import json
 import time
+from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -137,3 +138,31 @@ def test_codex_log_and_rollout_without_an_allowance_are_unmeasured(
     row = runfiles.latest(run.files.root)[run.files.name]
     (sl,) = cast("list[dict[str, object]]", row["usage_slices"])
     assert (sl["basis"], sl["units"], sl["allowance"]) == ("unmeasured", None, None)
+
+
+def test_read_tail_bounds_output_and_survives_oserror(tmp_path: Path) -> None:
+    sample = tmp_path / "plan.out"
+    sample.write_text("x")
+    sample.chmod(0o000)
+    try:
+        assert completion.read_tail(sample, 64) == ""
+    finally:
+        sample.chmod(0o600)
+    sample.write_bytes(b"A" * 100 + b"tail")
+    assert completion.read_tail(sample, 10) == "AAAAAAtail"
+
+
+def test_write_terminal_normalizes_blank_and_long_causes(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    completion.write_terminal(run.files, 7, "   ")
+    blank = json.loads(run.files.path("terminal.json").read_text())
+    assert datetime.fromisoformat(blank.pop("ended_at")).tzinfo is not None
+    assert blank == {"outcome": "failure", "cause": "exit 7", "exit_code": 7}
+
+    completion.write_terminal(run.files, 1, "x" * 5000)
+    raw = run.files.path("terminal.json").read_bytes()
+    assert len(raw) < 4096
+    bounded = json.loads(raw)
+    assert bounded["outcome"] == "failure"
+    assert bounded["cause"] == "x" * 300
+    assert bounded["exit_code"] == 1

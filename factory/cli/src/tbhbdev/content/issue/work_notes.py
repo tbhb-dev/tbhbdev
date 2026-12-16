@@ -97,8 +97,7 @@ def post_marked_comment(
         return cast("int", found["id"])
     created = api.rest("POST", f"{ref.path}/comments", {"body": marked})
     _audit(ref, "add_comment", "pass", caller=caller)
-    num = created.get("id")
-    return num if isinstance(num, int) else 0
+    return cast("int", created["id"])
 
 
 def _recover_work_note(api: Client, ref: IssueRef, marked_body: object) -> Json:

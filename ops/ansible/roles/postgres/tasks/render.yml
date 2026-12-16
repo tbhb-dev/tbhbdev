@@ -7,6 +7,14 @@
     group: root
     mode: '0700'
 
+- name: render | Create the pgBackRest configuration directory
+  ansible.builtin.file:
+    path: "{{ postgres_root }}/.secrets/pgbackrest"
+    state: directory
+    owner: root
+    group: '999'
+    mode: '0750'
+
 # pipe executes on the controller. Never retain copy results in registered vars.
 - name: render | Deliver the Postgres superuser password file
   ansible.builtin.copy:

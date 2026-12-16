@@ -136,6 +136,13 @@
   changed_when: true
   when: (postgres_archive_mode | default('off')) == 'on'
 
+- name: up | Verify pgBackRest archiving for the stanza
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, postgres, pgbackrest, --stanza=main, check]
+    chdir: "{{ postgres_root }}"
+  changed_when: false
+  when: (postgres_archive_mode | default('off')) == 'on'
+
 - name: up | Enable and start the pgBackRest backup timer
   ansible.builtin.systemd_service:
     name: postgres-pgbackrest.timer

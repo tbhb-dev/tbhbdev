@@ -35,6 +35,7 @@ go_library(
         "@com_github_golang_migrate_migrate_v4//database/postgres",
         "@com_github_golang_migrate_migrate_v4//source",
         "@com_github_golang_migrate_migrate_v4//source/iofs",
+        "@com_github_lib_pq//:pq",
     ],
 )
 
@@ -42,7 +43,10 @@ go_test(
     name = "schema_test",
     size = "large",
     timeout = "long",
-    srcs = ["schema_test.go"],
+    srcs = [
+        "grants_test.go",
+        "schema_test.go",
+    ],
     data = [
         "testdata/schema_version.txtar",
         ":migrations",

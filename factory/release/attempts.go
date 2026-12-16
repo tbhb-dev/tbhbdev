@@ -93,8 +93,11 @@ func (store Store) RecordAttempt(cutID string, attempt Attempt) (Attempt, error)
 
 		return true, nil
 	})
+	if err != nil {
+		return Attempt{}, err
+	}
 
-	return stored, err
+	return stored, nil
 }
 
 // SetReleaseTime records when the cut was released; an identical replay is a no-op.

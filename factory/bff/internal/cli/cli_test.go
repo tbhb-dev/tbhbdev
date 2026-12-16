@@ -82,12 +82,21 @@ func TestRunIOSRejectsBadAPIURL(t *testing.T) {
 }
 
 func TestRunMacOSRejectsBadAPIURL(t *testing.T) {
-	var stderr bytes.Buffer
-	code := RunMacOS(t.Context(), func(string) string { return "" }, &stderr)
-	if code != 1 {
-		t.Fatalf("exit code = %d, want 1", code)
-	}
-	if !strings.Contains(stderr.String(), "API_URL") {
-		t.Errorf("stderr = %q, want API_URL error", stderr.String())
+	for _, raw := range []string{"", "/v1/version", "ftp://api:8080", "http://"} {
+		t.Run(raw, func(t *testing.T) {
+			var stderr bytes.Buffer
+			code := RunMacOS(t.Context(), func(name string) string {
+				if name == "API_URL" {
+					return raw
+				}
+				return ""
+			}, &stderr)
+			if code != 1 {
+				t.Fatalf("exit code = %d, want 1", code)
+			}
+			if !strings.Contains(stderr.String(), "API_URL") {
+				t.Errorf("stderr = %q, want API_URL error", stderr.String())
+			}
+		})
 	}
 }
