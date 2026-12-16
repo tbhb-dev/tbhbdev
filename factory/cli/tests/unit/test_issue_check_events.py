@@ -186,8 +186,7 @@ def test_comment_retry_after_failed_write_posts_once(
 ) -> None:
     _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, {"id": 101}])
     assert issue.main(_comment(7, "c-fail"), _ISSUE) == 2
-    err = capsys.readouterr().err
-    assert "HTTP 403" in err
+    assert "HTTP 403" in (err := capsys.readouterr().err)
     assert "c-fail" in err
     assert _receipt_state("c-fail") == ("failed", ("add_comment",), ())
 
@@ -213,8 +212,7 @@ def test_comment_resume_when_marker_absent_stays_pending(
         raise _HTTP_500
 
     _comment_api(mocker, rest)
-    argv7 = _comment(7, "c-resume")
-    assert issue.main(argv7, _ISSUE) == 2
+    assert issue.main((argv7 := _comment(7, "c-resume")), _ISSUE) == 2
     assert "gh: HTTP 500" in capsys.readouterr().err
     assert _receipt_state("c-resume") == ("pending", (), ("add_comment",))
     assert issue.main(_comment(7), _ISSUE) == 1
@@ -323,20 +321,15 @@ def test_comment_resume_failed_finds_existing_marker(
 def test_comment_resume_failed_interrupted_persistence_recovers(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    seq: list[object] = [_PRIVATE, _FORBIDDEN, _PRIVATE, [], {"id": 115}]
-    _comment_api(mocker, seq)
-    orig_save = IssueJournal.__dict__["_save"]
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], {"id": 115}])
+    orig = IssueJournal.__dict__["_save"]
 
-    def interrupt_clear(
-        self: IssueJournal, name: str, payload: dict[str, object]
-    ) -> None:
-        if name.startswith("issue-") and "active_request_id" not in payload:
+    def _save(self: IssueJournal, name: str, data: dict[str, object]) -> None:
+        if name.startswith("issue-") and "active_request_id" not in data:
             raise KeyboardInterrupt
-        orig_save(self, name, payload)
+        orig(self, name, data)
 
-    p = mocker.patch.object(
-        IssueJournal, "_save", autospec=True, side_effect=interrupt_clear
-    )
+    p = mocker.patch.object(IssueJournal, "_save", autospec=True, side_effect=_save)
     argv = _comment(15, "c-interrupt")
     with pytest.raises(KeyboardInterrupt):
         issue.main(argv, _ISSUE)
