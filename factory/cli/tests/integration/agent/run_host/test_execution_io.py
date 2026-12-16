@@ -32,7 +32,7 @@ from tbhbdev.agent import (
     worktree_checkout,
     worktree_hooks,
 )
-from tbhbdev.agent.model import Harness, Invalid, Policy
+from tbhbdev.agent.model import Harness, Invalid, Policy, RunPaths
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import environment as host_environment
@@ -60,12 +60,23 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
-    type _Prep = Callable[[state.Run], state.Prepared]
     type _BazelRun = Callable[..., tuple[state.Run, state.Prepared]]
 
 __all__ = ["pytestmark"]
 
 pytestmark = pytest.mark.usefixtures("host_run")
+
+
+def preparation(run: state.Run) -> state.Prepared:
+    paths = RunPaths(
+        str(run.home),
+        str(runfiles.private_dir(run.home / "worktree")),
+        str(run.tmpdir),
+        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
+        str(run.tmpdir / "audit"),
+    )
+    dlv = credentials.Delivery({}, None, claude_profile=None)
+    return state.Prepared(paths, dlv, None)
 
 
 @pytest.mark.parametrize(
@@ -99,7 +110,6 @@ def test_preflight_prepares_and_stops_signing_without_launch(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     hook_tools: str,
-    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path)
     (run.home / ".bazel_env" / "bin").mkdir(parents=True)
@@ -188,11 +198,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
 
 @pytest.mark.parametrize("phase", ["fetch", "secret"])
 def test_startup_deadline_stops_the_recorded_setup_group(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    phase: str,
-    preparation: _Prep,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, phase: str
 ) -> None:
     run = make_run(tmp_path)
     _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")
@@ -336,7 +342,7 @@ def test_claude_review_reaches_preparation(
 
 
 def test_failed_launch_still_records_completion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
     run.files.receive(run.request)
@@ -404,11 +410,7 @@ def test_execute_preserves_path_for_unsandboxed_runs(
     ],
 )
 def test_exec_removes_its_pytest_tree_after_each_outcome(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    outcome: str,
-    rc: int,
-    preparation: _Prep,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str, rc: int
 ) -> None:
     run = make_run(tmp_path, timeout=1)
     other_tree = tmp_path / "pytest-of-another-run"
@@ -558,9 +560,7 @@ def test_run_builds_required_shims_before_harness(
             assert runtime.phases == ["check", "workspace", "brief", "ended"]
 
 
-def test_preflight_skips_build_shims(
-    tmp_path: Path, mocker: MockerFixture, preparation: _Prep
-) -> None:
+def test_preflight_skips_build_shims(tmp_path: Path, mocker: MockerFixture) -> None:
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
     run_harness = host_harness.run_harness
@@ -589,7 +589,7 @@ def test_preflight_skips_build_shims(
 
 
 def test_codex_preflight_without_github_reference(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
     creds = tuple(dataclasses.replace(c, gh=None) for c in run.settings.credentials)
@@ -762,13 +762,12 @@ def test_go_evaluation_brief(
         ("auth", 1),
     ],
 )
-def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(  # noqa: PLR0913, PLR0917
+def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     failure: str | None,
     code: int,
-    preparation: _Prep,
 ) -> None:
     run = make_run(tmp_path)
     prepared = dataclasses.replace(
@@ -844,7 +843,7 @@ def test_bazel_shims_use_the_configured_tool_path(
 
 
 def test_auth_skip_reason_is_logged_with_failure_status(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
@@ -859,7 +858,7 @@ def test_auth_skip_reason_is_logged_with_failure_status(
 
 
 def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
