@@ -1,0 +1,176 @@
+"""Verify Plan membership writes against a fake GitHub project."""
+
+import subprocess  # nosec B404
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, cast
+
+import pytest
+
+from tbhbdev.content.issue import plan_members as pm
+from tbhbdev.content.issue.journal import IssueJournal
+from tbhbdev.content.issue_client import IssueRef
+from tbhbdev.content.model import Refused
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tbhbdev.support.json import Json
+
+PLAN = IssueRef("example", "demo", 1)
+
+
+def _ref(number: int) -> IssueRef:
+    return IssueRef("example", "demo", number)
+
+
+@dataclass
+class FakeProject:
+    """Issues by path, the plan's member order and every mutating call."""
+
+    order: list[int] = field(default_factory=list)
+    parents: dict[int, bool] = field(default_factory=dict)
+    writes: list[tuple[str, str]] = field(default_factory=list)
+    issue_type: str = "Plan"
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        _, _, number = path.partition("/issues/")
+        number, _, tail = number.partition("/")
+        tail = tail.partition("?")[0]
+        if method != "GET":
+            self.writes.append((method, tail))
+        if method == "GET" and tail == "sub_issues":
+            return cast("Json", cast("object", [{"id": 100 + n} for n in self.order]))
+        if method == "GET":
+            if not 1 <= int(number) <= 9:
+                raise subprocess.CalledProcessError(1, "gh", output='{"status":404}')
+            kind = {"type": {"name": self.issue_type}}
+            parent = {"parent_issue_url": "x"} if self.parents.get(int(number)) else {}
+            return {"id": 100 + int(number), **(kind if number == "1" else parent)}
+        member = cast("int", (payload or {})["sub_issue_id"]) - 100
+        if tail == "sub_issues":
+            self.order.append(member)
+        elif tail == "sub_issue":
+            self.order.remove(member)
+        else:
+            self.order.remove(member)
+            assert payload is not None
+            if "before_id" in payload:
+                self.order.insert(
+                    self.order.index(cast("int", payload["before_id"]) - 100), member
+                )
+            else:
+                self.order.insert(
+                    self.order.index(cast("int", payload["after_id"]) - 100) + 1, member
+                )
+        return {}
+
+    def graphql(self, query: str, variables: Json) -> Json:
+        raise AssertionError((query, variables))
+
+
+def _write(
+    project: FakeProject, op: str, number: int, rank: int | None = None, **kw: object
+) -> Json:
+    change = pm.PlanChange(op, _ref(number), rank, cast("str | None", kw.get("guard")))
+    return pm.write_members(PLAN, change, client=project)
+
+
+def test_append_reorder_and_drop_read_the_order_back() -> None:
+    project = FakeProject(order=[2, 3])
+
+    appended = _write(project, "append", 4)
+    assert project.order == [2, 3, 4]
+    assert appended["members"] == [102, 103, 104]
+
+    inserted = _write(project, "append", 5, 1)
+    assert project.order == [5, 2, 3, 4]
+    assert inserted["members"] == [105, 102, 103, 104]
+
+    moved = _write(project, "reorder", 4, 2, guard=inserted["revision"])
+    assert project.order == [5, 4, 2, 3]
+
+    dropped = _write(project, "drop", 2)
+    assert project.order == [5, 4, 3]
+    assert dropped["revision"] == pm.revision([105, 104, 103])
+    assert moved["revision"] != dropped["revision"]
+
+
+@pytest.mark.parametrize(
+    ("op", "number", "rank", "message"),
+    [
+        ("append", 2, None, "already a member"),
+        ("append", 3, 0, "rank 0 is outside 1..3"),
+        ("append", 3, 4, "rank 4 is outside 1..3"),
+        ("append", 1, None, "its own member"),
+        ("append", 8, None, "already has a parent"),
+        ("reorder", 2, 3, "rank 3 is outside 1..2"),
+        ("reorder", 2, None, "needs a rank"),
+        ("reorder", 5, 1, "is not a member"),
+        ("drop", 5, None, "is not a member"),
+        ("append", 2, 1, "already a member"),
+    ],
+)
+def test_bad_changes_are_refused_without_writing(
+    op: str, number: int, rank: int | None, message: str
+) -> None:
+    project = FakeProject(order=[2, 6], parents={8: True})
+    with pytest.raises(Refused, match=message):
+        _write(project, op, number, rank)
+    assert project.writes == []
+    assert project.order == [2, 6]
+
+
+def test_missing_member_and_non_plan_and_stale_revision_write_nothing() -> None:
+    project = FakeProject(order=[2])
+    with pytest.raises(subprocess.CalledProcessError):
+        _write(project, "append", 42)
+    with pytest.raises(Refused, match="stale membership"):
+        _write(project, "drop", 2, guard="000000000000")
+    project.issue_type = "Task"
+    with pytest.raises(Refused, match="must be a Plan"):
+        _write(project, "append", 3)
+    assert project.writes == []
+
+
+def test_dry_run_checks_and_names_the_steps() -> None:
+    project = FakeProject(order=[2])
+    change = pm.PlanChange("append", _ref(3), 1)
+    result = pm.write_members(PLAN, change, client=project, dry_run=True)
+    assert result["steps"] == ["resolve_member", "link_sub_issue", "reorder_sub_issue"]
+    assert project.writes == []
+
+
+def test_crashed_write_resumes_at_its_first_unfinished_step(tmp_path: Path) -> None:
+    project = FakeProject(order=[2, 3])
+    journal = IssueJournal(root=tmp_path / "journal")
+    advance = journal.advance
+
+    def crash(receipt: object, step: str, *args: object, **kw: object) -> object:
+        updated = advance(receipt, step, *args, **kw)  # type: ignore[arg-type]
+        if step == "link_sub_issue":
+            message = "crashed after recording the link"
+            raise RuntimeError(message)
+        return updated
+
+    journal.advance = crash  # type: ignore[method-assign]
+    with journal.request("r1"), pytest.raises(RuntimeError, match="crashed"):
+        _write(project, "append", 4, 1)
+    assert project.order == [2, 3, 4]
+    assert journal.receipt("r1").pending_steps == ("reorder_sub_issue",)  # type: ignore[union-attr]
+
+    resumed = IssueJournal(root=journal.root)
+    with resumed.request("r1"):
+        done = _write(project, "append", 4, 1)
+    assert project.order == [4, 2, 3]
+    assert done["members"] == [104, 102, 103]
+    assert [w for w in project.writes if w[1] == "sub_issues"] == [
+        ("POST", "sub_issues")
+    ]
+    receipt = resumed.receipt("r1")
+    assert receipt is not None
+    assert receipt.status == "completed"
+    assert receipt.completed_steps == (
+        "resolve_member",
+        "link_sub_issue",
+        "reorder_sub_issue",
+    )

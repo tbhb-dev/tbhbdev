@@ -1,0 +1,198 @@
+"""Append, drop and reorder the members of a Plan issue.
+
+A Plan's members are its sub-issues, in the order GitHub lists them. Each
+write checks the plan, the member and the rank before it sends anything, then
+reads the order back.
+"""
+
+import hashlib
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
+
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef, audit
+from tbhbdev.content.model import Refused
+lazy from tbhbdev.support.json import Json
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+__all__ = ["PlanChange", "revision", "write_members"]
+
+_PER_PAGE = 100
+_OPERATIONS = ("append", "drop", "reorder")
+
+
+@dataclass(frozen=True)
+class PlanChange:
+    """One membership change: the member, its one-based rank and the guard."""
+
+    operation: str
+    member: IssueRef
+    rank: int | None = None
+    expected_revision: str | None = None
+
+
+def revision(member_ids: Sequence[int]) -> str:
+    """Name an ordered membership, so a changed order changes the name."""
+    digest = hashlib.sha256(",".join(map(str, member_ids)).encode()).hexdigest()
+    return digest[:12]
+
+
+def _members(api: Client, plan: IssueRef) -> list[Json]:
+    found = api.rest("GET", f"{plan.path}/sub_issues?per_page={_PER_PAGE}")
+    return cast("list[Json]", cast("object", found))
+
+
+def _ids(members: Sequence[Json]) -> list[int]:
+    return [cast("int", item["id"]) for item in members]
+
+
+def _check(
+    change: PlanChange, plan_issue: Json, member_issue: Json, current: Sequence[int]
+) -> None:
+    plan_type = plan_issue.get("type")
+    if not isinstance(plan_type, dict) or plan_type.get("name") != "Plan":
+        msg = "the target of a membership change must be a Plan issue"
+        raise Refused(msg)
+    if change.expected_revision not in (None, revision(current)):
+        msg = (
+            f"stale membership: expected {change.expected_revision}, "
+            f"got {revision(current)}"
+        )
+        raise issue_journal.JournalConflict(msg)
+    member_id = member_issue["id"]
+    present = member_id in current
+    if change.operation == "append":
+        if member_id == plan_issue["id"]:
+            msg = "a Plan cannot be its own member"
+            raise Refused(msg)
+        if present:
+            msg = f"{change.member.issue_id} is already a member"
+            raise Refused(msg)
+        if member_issue.get("parent_issue_url"):
+            msg = f"{change.member.issue_id} already has a parent"
+            raise Refused(msg)
+    elif not present:
+        msg = f"{change.member.issue_id} is not a member"
+        raise Refused(msg)
+    if change.rank is None:
+        if change.operation == "reorder":
+            msg = "reorder needs a rank"
+            raise Refused(msg)
+        return
+    size = len(current) + (change.operation == "append") - (change.operation == "drop")
+    if change.operation == "drop" or not 1 <= change.rank <= size:
+        msg = f"rank {change.rank} is outside 1..{size}"
+        raise Refused(msg)
+
+
+def _steps(change: PlanChange, size: int) -> tuple[str, ...]:
+    placed = change.rank is not None and (
+        change.operation == "reorder" or change.rank <= size
+    )
+    return (
+        "resolve_member",
+        *(["link_sub_issue"] if change.operation == "append" else []),
+        *(["unlink_sub_issue"] if change.operation == "drop" else []),
+        *(["reorder_sub_issue"] if placed else []),
+    )
+
+
+def _place(api: Client, plan: IssueRef, member_id: int, rank: int) -> None:
+    others = [i for i in _ids(_members(api, plan)) if i != member_id]
+    if rank == 1:
+        anchor: Json = {"before_id": others[0]} if others else {}
+    else:
+        anchor = {"after_id": others[rank - 2]}
+    if anchor:
+        payload: Json = {"sub_issue_id": member_id, **anchor}
+        api.rest("PATCH", f"{plan.path}/sub_issues/priority", payload)
+
+
+def _send(
+    api: Client, plan: IssueRef, change: PlanChange, step: str, member_id: int
+) -> None:
+    listed = _ids(_members(api, plan))
+    if step == "link_sub_issue" and member_id not in listed:
+        api.rest("POST", f"{plan.path}/sub_issues", {"sub_issue_id": member_id})
+    elif step == "unlink_sub_issue" and member_id in listed:
+        api.rest("DELETE", f"{plan.path}/sub_issue", {"sub_issue_id": member_id})
+    elif step == "reorder_sub_issue":
+        _place(api, plan, member_id, cast("int", change.rank))
+
+
+def write_members(
+    plan: IssueRef,
+    change: PlanChange,
+    *,
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+) -> Json:
+    """Check a membership change, write it, and read the order back.
+
+    A revision names the order the caller read. A request that crashed
+    resumes at its first unfinished step.
+
+    Raises:
+        Refused: The plan, member, rank or revision is wrong; nothing is written.
+        RuntimeError: The read-back does not show the requested change.
+    """
+    if change.operation not in _OPERATIONS:
+        msg = f"unknown membership operation: {change.operation!r}"
+        raise Refused(msg)
+    api = client if client is not None else GitHubClient()
+    plan_issue = api.rest("GET", plan.path)
+    member_issue = api.rest("GET", change.member.path)
+    before = _ids(_members(api, plan))
+    steps = _steps(change, len(before))
+    resolved: dict[str, int] = {}
+
+    def validate(pending: Sequence[str]) -> None:
+        if "resolve_member" in pending:
+            _check(change, plan_issue, member_issue, _ids(_members(api, plan)))
+            resolved["github_id"] = cast("int", member_issue["id"])
+
+    out: Json = {"plan": plan.issue_id, "member": change.member.issue_id}
+    if dry_run:
+        validate(steps)
+        return {
+            **out,
+            "dry_run": True,
+            "steps": list(steps),
+            "revision": revision(before),
+        }
+    inputs = {"member": change.member.issue_id, "rank": change.rank}
+    with issue_journal.write_request(
+        (plan, change.member), f"plan_{change.operation}", inputs, steps, validate
+    ) as state:
+        journal, receipt = state or (None, None)
+        if receipt is None or receipt.pending_steps:
+            if journal is not None and receipt is not None and resolved:
+                receipt = journal.advance(
+                    receipt, "resolve_member", plan.issue_id, data=resolved
+                )
+            data = receipt.data if receipt is not None else resolved
+            member_id = cast("int", data["github_id"])
+            for step in receipt.pending_steps if receipt is not None else steps[1:]:
+                _send(api, plan, change, step, member_id)
+                audit(plan, step, caller=caller)
+                if journal is not None and receipt is not None:
+                    receipt = journal.advance(receipt, step, plan.issue_id)
+    after = _read_back(api, plan, change, cast("int", member_issue["id"]))
+    return {**out, "dry_run": False, "revision": revision(after), "members": after}
+
+
+def _read_back(
+    api: Client, plan: IssueRef, change: PlanChange, member_id: int
+) -> list[int]:
+    after = _ids(_members(api, plan))
+    position = after.index(member_id) + 1 if member_id in after else None
+    want = None if change.operation == "drop" else change.rank
+    if (change.operation == "drop") != (position is None) or (
+        want is not None and position != want
+    ):
+        msg = f"read-back of {plan.issue_id} does not show the {change.operation}"
+        raise RuntimeError(msg)
+    return after
