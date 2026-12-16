@@ -348,28 +348,21 @@ def test_end_record_sums_the_bazel_counts_of_every_invocation(tmp_path: Path) ->
         + "\n",
     )
     assert host_completion.finish(run, None, None, 0) == 0
-    assert end_row(run)["bazel"] == {
-        "remote_hits": 6,
-        "disk_hits": 1,
-        "executed": 4,
-        "cacheable": 11,
-    }
-    assert end_row(run)["first_bazel"] == {
+    want = {"remote_hits": 6, "disk_hits": 1, "executed": 4, "cacheable": 11}
+    assert end_row(run)["bazel"] == want
+    first = {
         "wall_seconds": 4.0,
         "server_start_seconds": 1.25,
         "analysis_seconds": 0.25,
     }
+    assert end_row(run)["first_bazel"] == first
 
 
 def test_end_record_of_a_run_without_bazel_counts_has_zeros(tmp_path: Path) -> None:
     run = make_run(tmp_path)
     assert host_completion.finish(run, None, None, 0) == 0
-    assert end_row(run)["bazel"] == {
-        "remote_hits": 0,
-        "disk_hits": 0,
-        "executed": 0,
-        "cacheable": 0,
-    }
+    zeros = dict.fromkeys(("remote_hits", "disk_hits", "executed", "cacheable"), 0)
+    assert end_row(run)["bazel"] == zeros
 
 
 def test_finish_rescues_before_it_writes_the_end(
@@ -499,11 +492,7 @@ def test_run_without_branch_or_pr_files_published_nothing(tmp_path: Path) -> Non
     run = make_run(tmp_path)
     run.files.write("pr", "garbage")
     assert host_completion.finish(run, None, None, 0) == 0
-    assert end_row(run)["published"] == {
-        "branch": None,
-        "pr": None,
-        "publication": None,
-    }
+    assert end_row(run)["published"] == dict.fromkeys(("branch", "pr", "publication"))
 
 
 def test_run_that_raised_before_launch_has_no_model_or_publication_phase(
@@ -519,8 +508,7 @@ def test_run_that_raised_before_launch_has_no_model_or_publication_phase(
     assert host_execution.execute(run, "example") == host_execution.INVALID_EXIT
     row = end_row(run)
     phases = cast("dict[str, float | None]", row["phase_seconds"])
-    assert phases["model"] is None
-    assert phases["publication"] is None
+    assert (phases["model"], phases["publication"]) == (None, None)
     assert set(row["usage"].values()) == {NOT_REPORTED}  # type: ignore[union-attr]
 
 
@@ -540,8 +528,7 @@ def test_unreadable_log_keeps_the_rc_and_the_row(
     assert host_completion.finish(run, None, None, 7) == 7
     assert run.files.path("exit_code").read_text() == "7\n"
     row = end_row(run)
-    assert row["exit_code"] == 7
-    assert row["usage"]["total_tokens"] == NOT_REPORTED  # type: ignore[index]
+    assert (row["exit_code"], row["usage"]["total_tokens"]) == (7, NOT_REPORTED)  # type: ignore[index]
     assert "error_tail" not in row
 
 
@@ -572,24 +559,19 @@ def test_a_read_run_ends_with_exit_code_0_and_posts_no_review(
 
 
 def test_claude_limit_line_records_ended_for_in_index(tmp_path: Path) -> None:
-    run = make_run(
-        tmp_path, harness="claude", claude_profile="primary", reason="example"
-    )
+    run = make_run(tmp_path, **_SP)
     run.files.write("out", "You've hit your weekly limit \xb7 resets 3am (UTC)\n")
     assert host_completion.finish(run, None, None, 1) == 1
     row = end_row(run)
-    assert row["ended_for"] == {"limit": "weekly", "resets": "3am (UTC)"}
-    assert row["end_reason"] == "limit: weekly"
+    assert (row["ended_for"], row["end_reason"]) == (
+        {"limit": "weekly", "resets": "3am (UTC)"},
+        "limit: weekly",
+    )
 
 
 def test_claude_normal_result_omits_ended_for_in_index(tmp_path: Path) -> None:
-    run = make_run(
-        tmp_path, harness="claude", claude_profile="primary", reason="example"
-    )
-    result = {
-        "type": "result",
-        "usage": {"input_tokens": 10, "output_tokens": 5},
-    }
+    run = make_run(tmp_path, **_SP)
+    result = {"type": "result", "usage": {"input_tokens": 10, "output_tokens": 5}}
     run.files.write("out", json.dumps(result) + "\n")
     assert host_completion.finish(run, None, None, 0) == 0
     row = end_row(run)
@@ -600,11 +582,8 @@ def test_claude_normal_result_omits_ended_for_in_index(tmp_path: Path) -> None:
 def test_failed_run_records_last_20_non_bazel_log_lines(tmp_path: Path) -> None:
     run = make_run(tmp_path)
     harness_lines = [f"harness line {i}" for i in range(1, 31)]
-    log_lines = [
-        *harness_lines[:25],
-        "",
-        "   ",
-        *harness_lines[25:],
+    log_lines = [*harness_lines[:25], "", "   ", *harness_lines[25:]]
+    log_lines += [
         "bazel shutdown: '/example/base' (exit_code=0)",
         "bazel cleanup: freed {'bytes': 1, 'inodes': 1, 'bases': 1}",
     ]
@@ -636,9 +615,11 @@ def test_quota_error_at_the_end_of_the_log_ends_the_run_for_quota(
     run.files.write("log", QUOTA_LOG)
     assert host_completion.finish(run, None, None, 3) == 3
     row = end_row(run)
-    assert row["exit_code"] == 3
-    assert row["end_reason"] == "quota"
-    assert row["ended_for"] == {"limit": "individual", "resets": "in 15m"}
+    assert (row["exit_code"], row["end_reason"], row["ended_for"]) == (
+        3,
+        "quota",
+        {"limit": "individual", "resets": "in 15m"},
+    )
 
 
 @pytest.mark.parametrize(
@@ -790,10 +771,13 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
 
     p_obj(runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write)
     p_obj(host_execution, "execute", autospec=True, side_effect=_capture)
-    u = json.dumps({"usage": {"input_tokens": 10, "output_tokens": 5}})
+    u = '{"usage":{"input_tokens":10,"output_tokens":5},"total_cost_usd":0.5}'
+    bu = '{"usage":{"input_tokens":20,"output_tokens":10},"total_cost_usd":0.25}'
     pad = f'"x"*64+" "*({host_completion.OUTPUT_LIMIT}-{len(u)})+{u!r}'
-    ex = f' print({pad} if "--output-format" in a else "plain")\n'
-    rc, run, inv = _run_split(tmp_path, mocker, extra=(ex, "", "", '{"type":"object"}'))
+    ex = f' print({pad} if m=="plan" and "--output-format" in a else "plain")\n'
+    b_ex = f'if m!="plan": print({bu!r})\n'
+    extra = (ex, b_ex, "", '{"type":"object"}')
+    rc, run, inv = _run_split(tmp_path, mocker, extra=extra)
     assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
     assert (t_s[0] is not None, t_s) == (True, [t_s[0]] * 2)
     pdir, (p, b) = run.files.path("plans"), inv
@@ -814,27 +798,40 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     assert "Open the draft pull request" in build_brief
     idx = cast("list[dict[str, object]]", (row := end_row(run))["runs"])
     assert (row["plan_model"], idx[0]["plan_file"]) == (_P[1], plan_path)
-    assert cast("dict[str, object]", idx[0]["usage"])["total_tokens"] == 15
+    want_u = {"input_tokens": 30, "output_tokens": 15, "total_tokens": 45}
+    assert row["usage"] == want_u | {"cost_usd": 0.75, "source": "claude result"}
+    assert (
+        cast("dict[str, object]", idx[0]["usage"])["total_tokens"],
+        cast("dict[str, object]", idx[1]["usage"])["total_tokens"],
+    ) == (15, 30)
     assert [(r["phase"], r["model"]) for r in idx] == [_P, _B]
 
 
 @pytest.mark.parametrize(
     "case",
     [
-        ((0, 0), 1, "0 plan"),
-        ((0, 2), 1, "2 plan"),
-        ((0, -1), 1, "empty plan"),
-        ((7, 0), 7, "exited 7"),
+        ((0, 0), 1, "0 plan", None, False),
+        ((0, 2), 1, "2 plan", None, False),
+        ((0, -1), 1, "empty plan", "empty plan file", False),
+        ((7, 0), 7, "exited 7", None, False),
+        ((0, 1), 1, "stop unproven", "plan group stop unproven", True),
     ],
 )
 def test_split_plan_failure(
-    tmp_path: Path, mocker: MockerFixture, case: tuple[tuple[int, int], int, str]
+    tmp_path: Path,
+    mocker: MockerFixture,
+    case: tuple[tuple[int, int], int, str, str | None, bool],
 ) -> None:
+    if case[4]:
+        patch = mocker.patch.object
+        patch(process_group, "stop_started", autospec=True, return_value=False)
     rc, run, inv = _run_split(tmp_path, mocker, plan=case[0])
     assert (rc, [c["mode"] for c in inv]) == (case[1], ["plan"])
     assert case[2] in run.files.path("log").read_text().lower()
-    if case[0][1] < 0:
-        assert end_row(run)["end_reason"] == "empty plan file"
+    if case[3] is not None:
+        assert end_row(run)["end_reason"] == case[3]
+    if case[4]:
+        assert run.files.path("phase").read_text() == "unknown"
 
 
 def test_split_plan_limit_notice(tmp_path: Path, mocker: MockerFixture) -> None:

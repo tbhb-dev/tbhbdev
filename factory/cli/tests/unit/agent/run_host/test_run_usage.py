@@ -156,3 +156,43 @@ def test_limit_notice_reads_reset_from_agy_quota_log() -> None:
         "limit": "individual",
         "resets": None,
     }
+
+
+def test_combine_sums_reported_usage_and_preserves_missing_fields() -> None:
+    assert run_usage.combine([]) == NOTHING
+    plan = {
+        "input_tokens": 120,
+        "output_tokens": 45,
+        "total_tokens": 165,
+        "cost_usd": 0.5,
+        "source": "claude result",
+    }
+    build = {
+        "input_tokens": 80,
+        "output_tokens": 25,
+        "total_tokens": 105,
+        "cost_usd": 0.25,
+        "source": "claude result",
+    }
+    assert run_usage.combine([plan]) == plan
+    assert run_usage.combine([plan, build]) == {
+        "input_tokens": 200,
+        "output_tokens": 70,
+        "total_tokens": 270,
+        "cost_usd": 0.75,
+        "source": "claude result",
+    }
+    no_cost = {**build, "cost_usd": NOT_REPORTED}
+    assert run_usage.combine([plan, no_cost]) == {
+        "input_tokens": 200,
+        "output_tokens": 70,
+        "total_tokens": 270,
+        "cost_usd": NOT_REPORTED,
+        "source": "claude result",
+    }
+    assert run_usage.combine([plan, NOTHING]) == NOTHING
+    codex = {**NOTHING, "total_tokens": 50, "source": "codex log"}
+    assert run_usage.combine([plan, codex]) == {
+        **NOTHING,
+        "total_tokens": 215,
+    }

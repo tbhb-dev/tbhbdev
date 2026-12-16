@@ -8,7 +8,7 @@ import time
 from contextlib import ExitStack, suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import subprocess  # nosec B404
 
 from tbhbdev.agent import process_group, rescue, runfiles
@@ -29,6 +29,8 @@ from tbhbdev.bazel import build_events
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 OUTPUT_LIMIT = 4 * 1024 * 1024
@@ -207,7 +209,14 @@ def run_outcome(run: Run, rc: int) -> JSON:
             _ERROR_TAIL_BYTES if want_tail else run_usage.LOG_TAIL_BYTES,
         )
         usage = dict(
-            run_usage.parse(
+            run_usage.combine(
+                [
+                    cast("Mapping[str, run_usage.Value]", item["usage"])
+                    for item in run.sub_runs
+                ]
+            )
+            if run.sub_runs
+            else run_usage.parse(
                 harness,
                 log[-run_usage.LOG_TAIL_BYTES :],
                 out,
