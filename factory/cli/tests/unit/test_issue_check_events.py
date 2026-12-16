@@ -4,7 +4,7 @@
 import json
 import re
 import subprocess  # nosec B404
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -339,3 +339,180 @@ def test_verify_journal_recovery_and_replay() -> None:
     with journal.request("v3", release_rejected=True), pytest.raises(GHCommandError):
         _verify(c3)
     assert journal.receipt("v3") is None
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_retry_after_failed_write_posts_once(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posted: list[dict[str, object]] = []
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+
+    def rest(
+        method: str, path: str, payload: dict[str, object] | None = None
+    ) -> dict[str, object]:
+        if method == "GET" and path == "/repos/example/demo":
+            return {"full_name": "example/demo", "visibility": "private"}
+        assert (method, path) == ("POST", "/repos/example/demo/issues/7/comments")
+        if not posted and len(api.rest.call_args_list) == 2:
+            raise GHCommandError(
+                1,
+                ["gh", "api"],
+                "",
+                "gh: Resource not accessible by integration (HTTP 403)\n",
+            )
+        assert payload is not None
+        posted.append(payload)
+        return {"id": 101}
+
+    api.rest.side_effect = rest
+    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
+    check.return_value.refusals = ()
+
+    argv = ["comment", "example/demo#7", "--body", "Read the report."]
+    assert issue.main([*argv, "--request-id", "c-fail"], "tbhbdev issue") == 2
+    err = capsys.readouterr().err
+    assert "gh: Resource not accessible by integration (HTTP 403)" in err
+    assert "c-fail" in err
+    failed = IssueJournal().receipt("c-fail")
+    assert failed is not None
+    assert (failed.status, failed.failed_steps, failed.pending_steps) == (
+        "failed",
+        ("add_comment",),
+        (),
+    )
+
+    assert issue.main(argv, "tbhbdev issue") == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["id"], result["receipt"]["status"]) == (101, "completed")
+    assert result["receipt"]["completed_steps"] == ["add_comment"]
+    assert result["receipt"]["failed_steps"] == []
+    assert result["receipt"]["pending_steps"] == []
+    assert len(posted) == 1
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_when_marker_absent_posts_once(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posted: dict[int, list[dict[str, object]]] = {7: [], 8: []}
+    should_fail = True
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+
+    def rest(
+        method: str, path: str, payload: dict[str, object] | None = None
+    ) -> list[dict[str, object]] | dict[str, object]:
+        if method == "GET" and path == "/repos/example/demo":
+            return {"full_name": "example/demo", "visibility": "private"}
+        for issue_num in (7, 8):
+            prefix = f"/repos/example/demo/issues/{issue_num}/comments"
+            if path == f"{prefix}?per_page=100&page=1":
+                return posted[issue_num]
+            if path == prefix:
+                assert method == "POST"
+                if should_fail:
+                    raise GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n")
+                assert payload is not None
+                comment = {"id": 100 + issue_num, **payload}
+                posted[issue_num].append(comment)
+                return comment
+        return pytest.fail(f"unexpected call: {method} {path}")
+
+    api.rest.side_effect = rest
+    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
+    check.return_value.refusals = ()
+
+    argv7 = [
+        "comment",
+        "example/demo#7",
+        "--body",
+        "Read the report.",
+        "--request-id",
+        "c-resume",
+    ]
+    assert issue.main(argv7, "tbhbdev issue") == 2
+    assert "gh: HTTP 500" in capsys.readouterr().err
+    failed = IssueJournal().receipt("c-resume")
+    assert failed is not None
+    assert (failed.status, failed.failed_steps) == ("failed", ("add_comment",))
+
+    should_fail = False
+    assert issue.main(argv7, "tbhbdev issue") == 0
+    done7 = json.loads(capsys.readouterr().out)
+    assert (done7["id"], done7["receipt"]["status"]) == (107, "completed")
+    assert done7["receipt"]["completed_steps"] == ["add_comment"]
+    assert done7["receipt"]["failed_steps"] == []
+    assert done7["receipt"]["pending_steps"] == []
+    assert done7["receipt"]["revisions"]["current"] == 1
+    assert len(posted[7]) == 1
+
+    assert issue.main(argv7, "tbhbdev issue") == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 107
+    assert len(posted[7]) == 1
+
+    should_fail = True
+    argv8 = [
+        "comment",
+        "example/demo#8",
+        "--body",
+        "Read the report.",
+        "--request-id",
+        "c-pend",
+    ]
+    assert issue.main(argv8, "tbhbdev issue") == 2
+    capsys.readouterr()
+    journal = IssueJournal()
+    failed8 = journal.receipt("c-pend")
+    assert failed8 is not None
+    journal.update_receipt(
+        failed8,
+        replace(
+            failed8, status="pending", pending_steps=("add_comment",), failed_steps=()
+        ),
+    )
+
+    should_fail = False
+    assert issue.main(argv8, "tbhbdev issue") == 0
+    done8 = json.loads(capsys.readouterr().out)
+    assert (done8["id"], done8["receipt"]["status"]) == (108, "completed")
+    assert done8["receipt"]["pending_steps"] == []
+    assert len(posted[8]) == 1
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_blocked_by_active_pending(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+    api.rest.side_effect = [
+        {"full_name": "example/demo", "visibility": "private"},
+        GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n"),
+        {"full_name": "example/demo", "visibility": "private"},
+    ]
+    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
+    check.return_value.refusals = ()
+
+    argv = [
+        "comment",
+        "example/demo#9",
+        "--body",
+        "Read the report.",
+        "--request-id",
+        "c-blocked",
+    ]
+    assert issue.main(argv, "tbhbdev issue") == 2
+    capsys.readouterr()
+    journal = IssueJournal()
+    with journal.request("other"):
+        journal.reserve("other-digest", ("update_issue",), "example/demo#9")
+    assert issue.main(argv, "tbhbdev issue") == 1
+    assert "has pending steps from other" in capsys.readouterr().err

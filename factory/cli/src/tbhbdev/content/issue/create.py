@@ -4,6 +4,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import projects as issue_projects
 from tbhbdev.content.issue_client import (
     CalledProcessError,
     IssueRef,
@@ -262,7 +263,7 @@ def _create_with_receipt(
                 raise issue_journal.JournalConflict(message)
             ref = IssueRef(owner, name, int(number))
         if project is not None and receipt.pending_steps:
-            issue_journal.write_project(
+            issue_projects.write_project(
                 ref, project, fields, (api, caller, audit), (journal, receipt)
             )
         return ref
@@ -286,5 +287,5 @@ def create_issue(
     ref = IssueRef(owner, name, cast("int", result["number"]))
     audit(ref, "create_issue", "pass", caller=caller)
     if project is not None:
-        issue_journal.write_project(ref, project, fields, (api, caller, audit))
+        issue_projects.write_project(ref, project, fields, (api, caller, audit))
     return ref
