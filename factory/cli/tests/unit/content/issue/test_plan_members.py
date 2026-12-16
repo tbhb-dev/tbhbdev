@@ -174,11 +174,27 @@ def test_ranked_append_at_the_requested_rank_skips_the_reorder_call() -> None:
     assert project.writes == [("POST", "sub_issues")]
 
 
-def test_link_of_a_member_that_is_already_linked_sends_nothing() -> None:
+def test_link_of_a_member_that_is_already_linked_sends_nothing(tmp_path: Path) -> None:
     project = FakeProject(order=[2])
-    change = pm.PlanChange("append", _ref(2))
-    pm._send(project, PLAN, change, "link_sub_issue", 102)  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
-    assert project.writes == []
+    journal = IssueJournal(root=tmp_path / "journal")
+    advance = journal.advance
+
+    def lose(receipt: object, step: str, *args: object, **kw: object) -> object:
+        if step == "link_sub_issue":
+            message = "crashed before recording the link"
+            raise RuntimeError(message)
+        return advance(receipt, step, *args, **kw)  # type: ignore[arg-type]
+
+    journal.advance = lose  # type: ignore[method-assign]
+    with journal.request("r1"), pytest.raises(RuntimeError, match="crashed"):
+        _write(project, "append", 4)
+    assert project.writes == [("POST", "sub_issues")]
+
+    resumed = IssueJournal(root=journal.root)
+    with resumed.request("r1"):
+        _write(project, "append", 4)
+    assert project.writes == [("POST", "sub_issues")]
+    assert project.order == [2, 4]
 
 
 def test_dry_run_names_the_steps_and_the_order_that_validation_read() -> None:
