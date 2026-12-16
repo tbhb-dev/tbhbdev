@@ -299,6 +299,25 @@ def test_load_interrupt_is_recorded_before_handlers_restore(
     assert signal.getsignal(signal.SIGHUP) == previous
 
 
+def test_empty_refusal_message_writes_valid_terminal_receipt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def load(_args: object, _tmpdir: Path) -> None:
+        raise ValueError
+
+    monkeypatch.setattr(host_intake, "load", load)
+    assert host_dispatcher.main(["example"], "example") == 1
+    root = Path(os.environ["XDG_STATE_HOME"]) / "tbhbdev" / "agent-runs"
+    assert (root / "example.log").read_text() == "run refused: ValueError\n"
+    receipt = json.loads((root / "example.terminal.json").read_text())
+    assert datetime.fromisoformat(receipt.pop("ended_at")).tzinfo is not None
+    assert receipt == {
+        "outcome": "failure",
+        "cause": "ValueError",
+        "exit_code": 1,
+    }
+
+
 def test_missing_name_exits_one_without_rc(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
