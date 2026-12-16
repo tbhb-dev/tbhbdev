@@ -1,6 +1,7 @@
 """Verify Plan membership writes against a fake GitHub project."""
 
 import subprocess  # nosec B404
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast, override
 
@@ -12,6 +13,7 @@ from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
+    from collections.abc import Generator, Sequence
     from pathlib import Path
 
     from tbhbdev.support.json import Json
@@ -253,3 +255,31 @@ def test_crashed_write_resumes_at_its_first_unfinished_step(tmp_path: Path) -> N
         "link_sub_issue",
         "reorder_sub_issue",
     )
+
+
+def test_read_back_runs_while_the_journal_lock_is_held(tmp_path: Path) -> None:
+    journal = IssueJournal(root=tmp_path / "journal")
+    held: list[int] = []
+    depth = [0]
+    lock_ids = journal.lock_ids
+
+    @contextmanager
+    def counting(ids: Sequence[str]) -> Generator[None]:
+        depth[0] += 1
+        try:
+            with lock_ids(ids):
+                yield
+        finally:
+            depth[0] -= 1
+
+    class Watching(FakeProject):
+        @override
+        def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+            if method == "GET" and path.endswith("/sub_issues?per_page=100"):
+                held.append(depth[0])
+            return super().rest(method, path, payload)
+
+    journal.lock_ids = counting  # type: ignore[method-assign]
+    with journal.request("r1"):
+        _write(Watching(order=[2]), "append", 4)
+    assert held[-1] > 0

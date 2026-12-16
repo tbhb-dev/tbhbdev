@@ -170,8 +170,9 @@ def write_members(
             "steps": list(steps),
             "revision": revision(validated),
         }
-    _Run(api, plan, change, caller).write(steps, validate, resolved)
-    after = _read_back(api, plan, change, cast("int", member_issue["id"]))
+    after = _Run(api, plan, change, caller).write(
+        steps, validate, resolved, cast("int", member_issue["id"])
+    )
     return {**out, "dry_run": False, "revision": revision(after), "members": after}
 
 
@@ -187,7 +188,8 @@ class _Run:
         steps: Sequence[str],
         validate: Callable[[Sequence[str]], None],
         resolved: dict[str, int],
-    ) -> None:
+        member_id: int,
+    ) -> list[int]:
         plan, change = self.plan, self.change
         # The journal releases a rejected request while its first write is pending.
         first_write = (*steps[1:], steps[0])[0]
@@ -196,6 +198,8 @@ class _Run:
             (plan, change.member), first_write, inputs, steps, validate
         ) as state:
             self._apply(state, steps, resolved)
+            # Verify under the lock, so a queued write cannot change the order first.
+            return _read_back(self.api, plan, change, member_id)
 
     def _apply(
         self,
