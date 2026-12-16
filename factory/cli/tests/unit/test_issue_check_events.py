@@ -192,8 +192,7 @@ def test_comment_retry_after_failed_write_posts_once(
     assert _receipt_state("c-fail") == ("failed", ("add_comment",), ())
 
     assert issue.main(_comment(7), _ISSUE) == 0
-    rec = json.loads(capsys.readouterr().out)
-    r = rec["receipt"]
+    r = (rec := json.loads(capsys.readouterr().out))["receipt"]
     assert (rec["id"], r["status"]) == (101, "completed")
     assert r["completed_steps"] == ["add_comment"]
     assert (r["failed_steps"], r["pending_steps"]) == ([], [])
@@ -227,8 +226,7 @@ def test_comment_resume_when_marker_absent_stays_pending(
 
     posted.append({"id": 107, **attempted[0]})
     assert issue.main(argv7, _ISSUE) == 0
-    d7 = json.loads(capsys.readouterr().out)
-    r = d7["receipt"]
+    r = (d7 := json.loads(capsys.readouterr().out))["receipt"]
     assert (d7["id"], r["status"], r["revisions"]["current"]) == (107, "completed", 1)
     assert r["completed_steps"] == ["add_comment"]
     assert (r["failed_steps"], r["pending_steps"]) == ([], [])
@@ -243,9 +241,7 @@ def test_comment_resume_failed_blocked_by_active_pending(
     _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE])
     argv = _comment(9, "c-blocked")
     assert issue.main(argv, _ISSUE) == 2
-    capsys.readouterr()
-    journal = IssueJournal()
-    with journal.request("other"):
+    with (journal := IssueJournal()).request("other"):
         journal.reserve("other-digest", ("update_issue",), "example/demo#9")
     assert issue.main(argv, _ISSUE) == 1
     assert "has pending steps from other" in capsys.readouterr().err
@@ -258,7 +254,6 @@ def test_comment_resume_failed_then_uncertain_stays_pending(
     _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _HTTP_500, _PRIVATE])
     assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
     assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
-    capsys.readouterr()
     assert _receipt_state("c-reopen") == ("pending", (), ("add_comment",))
     assert issue.main(_comment(10), _ISSUE) == 1
     assert "has pending steps from c-reopen" in capsys.readouterr().err
@@ -274,7 +269,6 @@ def test_comment_resume_failed_rejects_stale_if_version(
     stale = _comment(11, "c-stale", "--if-version", "1")
     assert issue.main(stale, _ISSUE) == 2
     assert issue.main(_comment(11), _ISSUE) == 0
-    capsys.readouterr()
     assert issue.main(stale, _ISSUE) == 1
     assert "expected 1, got 2" in capsys.readouterr().err
     assert issue.main(_comment(11, "c-stale", "--if-version", "2"), _ISSUE) == 0
@@ -329,9 +323,8 @@ def test_comment_resume_failed_finds_existing_marker(
 def test_comment_resume_failed_interrupted_persistence_recovers(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _comment_api(
-        mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _PRIVATE, [], {"id": 115}]
-    )
+    seq: list[object] = [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _PRIVATE, [], {"id": 115}]
+    _comment_api(mocker, seq)
     argv = _comment(15, "c-interrupt")
     assert issue.main(argv, _ISSUE) == 2
     p = mocker.patch.object(
