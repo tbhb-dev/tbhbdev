@@ -314,6 +314,9 @@ def test_comment_resume_failed_blocked_by_active_pending(
     journal = IssueJournal()
     with journal.request("other"):
         journal.reserve("other-digest", ("update_issue",), "example/demo#9")
+    failed = journal.receipt("c-blocked")
+    assert failed is not None
+    journal.fail(failed, "add_comment", "example/demo#9")
     assert issue.main(argv, "tbhbdev issue") == 1
     assert "has pending steps from other" in capsys.readouterr().err
 
