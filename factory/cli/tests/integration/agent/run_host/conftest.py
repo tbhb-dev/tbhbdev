@@ -27,6 +27,7 @@ from tbhbdev.agent.run_host.auth import finish_auth
 from tbhbdev.agent.run_host.state import Prepared
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import isolate_host_git, make_run
+from tbhbdev.testing.builders.agent_host_example import preparation as _preparation
 from tbhbdev.testing.builders.credential_values import VALUES
 
 if TYPE_CHECKING:
@@ -210,17 +211,6 @@ def agent_suffix_case(mocker: MockerFixture) -> None:
         return original(files, suffix)
 
     mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
-
-
-def _preparation(run: Run) -> Prepared:
-    priv = runfiles.private_dir
-    wt, cx = str(priv(run.home / "worktree")), str(priv(run.tmpdir.parent / "codex"))
-    paths = RunPaths(str(run.home), wt, str(run.tmpdir), cx, str(run.tmpdir / "audit"))
-    return Prepared(
-        paths,
-        credentials.Delivery({}, None, claude_profile=None),
-        None,
-    )
 
 
 def _bazel_run(tmp_path: Path, *, create_base: bool = False) -> tuple[Run, Prepared]:

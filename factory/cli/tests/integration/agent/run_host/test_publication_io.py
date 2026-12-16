@@ -29,6 +29,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     constant,
     git,
     make_run,
+    preparation,
     repository,
 )
 from tbhbdev.testing.fakes.host_runtime import HostRuntime
@@ -39,7 +40,6 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     type _HostRuntime = Callable[[HostRuntime], HostRuntime]
-    type _Preparation = Callable[[state.Run], state.Prepared]
 
 __all__ = ["pytestmark"]
 
@@ -64,7 +64,6 @@ def with_worktree(prepared: state.Prepared, worktree: Path) -> state.Prepared:
 def test_review_posts_the_identity_recorded_at_session_start(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
     configuration: tuple[Harness, str, str],
     *,
     from_launch: bool,
@@ -171,7 +170,6 @@ def test_review_posts_the_identity_recorded_at_session_start(
 def test_execute_posts_only_after_a_successful_review(  # noqa: PLR0913
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
     profile: Profile,
     rc: int,
     *,
@@ -235,7 +233,6 @@ def test_execute_posts_only_after_a_successful_review(  # noqa: PLR0913
 def test_review_post_failure_sets_the_completion_status(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
     case: tuple[Exception | None, int, str | None],
 ) -> None:
     failure, rc, log = case
@@ -303,7 +300,6 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
-    preparation: _Preparation,
     host_runtime: _HostRuntime,
     expect_commit: bool,
     harness_result: tuple[int, str | None],
@@ -400,7 +396,6 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
 def test_execute_reports_pull_request_verification_failure(
     tmp_path: Path,
     mocker: MockerFixture,
-    preparation: _Preparation,
     host_runtime: _HostRuntime,
     case: tuple[int | Exception, str | Exception | None, bool, str],
 ) -> None:
@@ -506,10 +501,7 @@ def test_origin_tip_reads_the_run_branch_over_https(
 
 
 def test_execute_rejects_a_stale_head_when_requiring_a_commit(
-    tmp_path: Path,
-    mocker: MockerFixture,
-    preparation: _Preparation,
-    host_runtime: _HostRuntime,
+    tmp_path: Path, mocker: MockerFixture, host_runtime: _HostRuntime
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     _, clone = repository(tmp_path / "repo")
@@ -564,7 +556,7 @@ def test_origin_contains_recorded_commit(
 
 
 def test_a_scratch_run_that_commits_nothing_ends_with_exit_code_zero(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path, profile="scratch", repo="")
     set_attr = monkeypatch.setattr
@@ -574,7 +566,7 @@ def test_a_scratch_run_that_commits_nothing_ends_with_exit_code_zero(
 
 
 def test_a_no_expect_commit_run_with_an_unpushed_commit_ends_nonzero(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path, expect_commit=False)
     run.files.write("head", "a" * 40)
@@ -625,7 +617,6 @@ def test_a_no_expect_commit_run_with_an_unpushed_commit_ends_nonzero(
 def test_require_commit_allows_only_clean_ci_fix_with_stated_reason(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
     case: tuple[str | None, str | None, str | None, str | None, int],
 ) -> None:
     role, suffix, content, edited_file, expected = case
@@ -645,7 +636,7 @@ def test_require_commit_allows_only_clean_ci_fix_with_stated_reason(
 
 
 def test_require_commit_rejects_ci_fix_when_worktree_head_is_missing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path, role="ci_fix", expect_commit=True)
     _, clone = repository(tmp_path / "repo")
@@ -670,7 +661,6 @@ def test_require_commit_rejects_ci_fix_when_worktree_head_is_missing(
 def test_require_commit_reports_the_failed_push(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
     hook_status: int | None,
     expected: str,
 ) -> None:
@@ -700,11 +690,7 @@ def test_require_commit_reports_the_failed_push(
 
 @pytest.mark.parametrize("rc", [0, 124])
 def test_execute_reports_a_timed_out_affected_tests_stage(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    preparation: _Preparation,
-    rc: int,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, rc: int
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     run.files.write("head", "a" * 40)
@@ -721,10 +707,7 @@ def test_execute_reports_a_timed_out_affected_tests_stage(
 
 @pytest.mark.parametrize("landed", [True, False])
 def test_require_commit_checks_the_commit_the_run_pushed(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
-    landed: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     _, clone = repository(tmp_path / "repo")
@@ -752,10 +735,7 @@ def test_require_commit_checks_the_commit_the_run_pushed(
 
 @pytest.mark.parametrize("landed", [True, False, None])
 def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
-    landed: bool | None,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool | None
 ) -> None:
     run = make_run(
         tmp_path,
