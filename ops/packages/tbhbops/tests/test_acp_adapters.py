@@ -114,3 +114,15 @@ def test_molecule_and_renovate_cover_adapter(
     assert re.search(
         rf"(?m)^{role_name}_version:[ \t]*{re.escape(version)}$", defaults_text
     )
+
+
+@pytest.mark.parametrize("role_name,package,binary", ADAPTERS)
+def test_argument_spec_leaves_the_pinned_version_to_defaults(
+    role_name: str, package: str, binary: str
+) -> None:
+    spec = ANSIBLE / "roles" / role_name / "meta/argument_specs.yml"
+    options = yaml.safe_load(spec.read_text("utf-8"))["argument_specs"]["main"][
+        "options"
+    ]
+    assert "default" not in options[f"{role_name}_version"]
+    assert options[f"{role_name}_package"]["default"] == package
