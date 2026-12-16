@@ -181,6 +181,27 @@ def _has_parent(current: Json, parent: IssueRef) -> bool:
     )
 
 
+def _complete_parent_link(
+    parent: IssueRef,
+    ref: IssueRef,
+    journal: issue_journal.IssueJournal,
+    receipt: Json,
+) -> None:
+    request_id = receipt["request_id"]
+    legacy = f"{request_id}:parent"
+    key = (
+        legacy
+        if journal.receipt(legacy) is not None
+        else f"{request_id}:parent:{ref.issue_id}"
+    )
+    with journal.lock_ids([f"request:{key}", parent.issue_id, ref.issue_id]):
+        existing = journal.receipt(key)
+        if existing is None or not existing.pending_steps:
+            return
+        for step in existing.pending_steps:
+            existing = journal.advance(existing, step, parent.issue_id)
+
+
 def _link_created_issue(
     refs: tuple[IssueRef, IssueRef],
     kind: Literal["parent", "blocker"],
@@ -335,7 +356,10 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     current = _verify_and_print(api, ref, payload, receipt, as_json=args.json)
     link_context = (api, caller, journal)
     if parent is not None:
-        if not _has_parent(current, parent):
+        if _has_parent(current, parent):
+            if journal is not None and receipt is not None:
+                _complete_parent_link(parent, ref, journal, receipt)
+        else:
             _link_created_issue((parent, ref), "parent", link_context, receipt)
         _finish(receipt, "link_parent")
     if journal is not None and receipt is not None:

@@ -414,3 +414,45 @@ def test_failed_link_parent_403_releases_parent_for_later_link_sub(
     assert issue_creation.main(args, _PROG) == 0
     replayed = cast("Json", json.loads(capsys.readouterr().out))
     assert (replayed["status"], replayed["pending_steps"]) == ("completed", [])
+
+
+def test_replay_with_restored_parent_clears_pending_parent_reservation(
+    create_args: list[str],
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fail_link = [True]
+    _stub_cross_repo_gh(mocker, monkeypatch, fail_link=fail_link)
+    args = [
+        "--repo=tbhb-dev/work-private",
+        *create_args[1:],
+        "--parent=tbhb-dev/tbhbdev#2645",
+    ]
+    assert issue_creation.main(args, _PROG) == 1
+    capsys.readouterr()
+
+    journal = issue_creation.issue_journal.IssueJournal()
+    parent_req = f"{issue_lifecycle.REQUEST}:parent:tbhb-dev/work-private#7"
+    with journal.request(parent_req):
+        journal.reserve("digest", ["link_sub_issue"], "tbhb-dev/tbhbdev#2645")
+
+    fail_link[0] = False
+    issue_creation.content.link_sub_issue(
+        issue_creation.IssueRef("tbhb-dev", "tbhbdev", 2645),
+        issue_creation.IssueRef("tbhb-dev", "work-private", 7),
+    )
+
+    assert issue_creation.main(args, _PROG) == 0
+    replayed = cast("Json", json.loads(capsys.readouterr().out))
+    assert (replayed["status"], replayed["pending_steps"]) == ("completed", [])
+    parent_receipt = journal.receipt(parent_req)
+    assert parent_receipt is not None
+    assert (parent_receipt.status, parent_receipt.pending_steps) == ("completed", ())
+    states = [json.loads(p.read_text()) for p in journal.root.glob("issue-*.json")]
+    assert all(
+        not s.get("pending_steps") and s.get("active_request_id") is None
+        for s in states
+    )
+    with journal.request("other-request"):
+        journal.reserve("other-digest", ["step"], "tbhb-dev/tbhbdev#2645")
