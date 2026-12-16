@@ -107,41 +107,72 @@ def test_default_priority_is_an_offered_option(
     assert issue_creation.default_priority({"Priority": spec}) == expected
 
 
-def test_create_refuses_a_markdown_body_with_an_empty_title(
-    tmp_path: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
-) -> None:
-    github = mocker.patch.object(issue_creation, "GitHubClient", autospec=True)
-    body = tmp_path / "body.md"
-    body.write_text("# \n", encoding="utf-8")
-    args = [f"--repo={_REPO}", "--type=Chore", "--title=Report", f"--body-file={body}"]
-    assert issue_creation.main(args, _PROG) == 1
-    assert (
-        "Markdown must start with a nonempty level-one ATX heading"
-        in capsys.readouterr().err
-    )
-    github.assert_not_called()
-
-
 @pytest.mark.parametrize(
     "case",
     [
-        ("---\nrelates_to: []\n# Report\n", "unterminated frontmatter"),
-        ("---\n- one\n---\n# Report\n", "must be a mapping"),
+        ("# \n", "Markdown must start with a nonempty level-one ATX heading", []),
+        ("---\nrelates_to: []\n# Report\n", "unterminated frontmatter", ["--dry-run"]),
+        ("---\n- one\n---\n# Report\n", "must be a mapping", ["--dry-run"]),
     ],
 )
-def test_create_dry_run_refuses_invalid_frontmatter(
-    create_args: list[str],
+def test_create_refuses_invalid_markdown_before_contacting_github(
+    tmp_path: Path,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
-    case: tuple[str, str],
+    case: tuple[str, str, list[str]],
 ) -> None:
-    text, message = case
+    text, message, flags = case
     github = mocker.patch.object(issue_creation, "GitHubClient", autospec=True)
-    body = Path(create_args[create_args.index("--body-file") + 1])
+    body = tmp_path / "body.md"
     body.write_text(text, encoding="utf-8")
-    assert issue_creation.main([*create_args, "--dry-run"], _PROG) == 1
+    args = [f"--repo={_REPO}", "--type=Chore", "--title=Report", f"--body-file={body}"]
+    assert issue_creation.main([*args, *flags], _PROG) == 1
     assert message in capsys.readouterr().err
     github.assert_not_called()
+
+
+@pytest.mark.usefixtures("create_args")
+@pytest.mark.parametrize(
+    "lookup", ["match", "missing project", "missing field", "different option"]
+)
+def test_retry_of_completed_legacy_create_checks_the_saved_digest(
+    mocker: MockerFixture, lookup: str
+) -> None:
+    api = mocker.create_autospec(issue_client.GitHubClient, instance=True)
+    api.rest.side_effect = [{"number": 7}, {"node_id": "I_7"}]
+    options = [{"id": "OLD" if lookup == "different option" else "BACKLOG"}]
+    field = (
+        None if lookup == "missing field" else {"id": "F_STATUS", "options": options}
+    )
+    node = None if lookup == "missing project" else {"title": "Work", "field": field}
+    api.graphql.side_effect = [
+        {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}},
+        {},
+        {"data": {"node": node}},
+    ]
+    journal = issue_creation.issue_journal.IssueJournal()
+    key = issue_lifecycle.REQUEST
+    request = (api, _REPO, {"body": "Report"}, _PROG)
+    fields: dict[str, Json] = {"F_STATUS": {"singleSelectOptionId": "BACKLOG"}}
+    create = issue_creation.issue_create.create_issue
+    with journal.request(key):
+        issue = create(request, ("PVT_work", fields))
+        previous = journal.receipt(key)
+        assert previous is not None
+        if lookup == "match":
+            assert create(request, ("PVT_work", None)) == issue
+            resumed = journal.receipt(key)
+            assert resumed is not None
+            assert resumed.completed_steps == ("create_issue", "add_to_project")
+            assert resumed.revisions == previous.revisions
+        else:
+            with pytest.raises(
+                issue_creation.issue_journal.JournalConflict,
+                match="reused with different input",
+            ):
+                create(request, ("PVT_work", None))
+            assert journal.receipt(key) == previous
+    assert api.rest.call_count == 2
 
 
 def test_create_refuses_missing_work_project(

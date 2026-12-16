@@ -511,6 +511,8 @@ def test_resumed_create_reads_back_the_status_without_writing_again(
     github.stale_status = None
     assert issue_creation.main(args, _PROG) == 0
     assert _receipt(capsys)["pending_steps"] == []
+    assert issue_creation.main(args, _PROG) == 0
+    assert _receipt(capsys)["pending_steps"] == []
     assert github.calls.count("POST /issues") == 1
     assert github.calls.count("write native status") == 1
     assert github.calls.count("read native status") == 2
@@ -618,6 +620,7 @@ def test_resumed_create_binds_the_old_blocker_key_to_the_last_blocker(
     "case",
     [
         (["--dry-run"], None, "Draft"),
+        (["--dry-run", "--status", "Backlog"], "Backlog", "Draft"),
         (["--dry-run", "--json", "--status", "Todo"], "Todo", "Ready"),
     ],
 )

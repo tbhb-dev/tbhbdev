@@ -172,26 +172,21 @@ def _retire_project_status(
 ) -> None:
     """Drop a legacy Work Status step after matching the original create input."""
     response = api.graphql(_LEGACY_STATUS_FIELD, {"project": inputs["project"]})
-    project = cast("Json | None", cast("Json", response["data"])["node"])
-    if project is None or project.get("title") != "Work":
-        return
+    project = cast("Json", cast("Json", response["data"])["node"] or {})
     field = cast("Json | None", project.get("field"))
-    if field is None:
+    if project.get("title") != "Work" or field is None:
         return
     field_id = cast("str", field["id"])
-    retired = f"set_project_field:{field_id}"
-    if retired not in (*receipt.completed_steps, *receipt.pending_steps):
-        return
-    options = cast("list[Json]", field["options"])
     if not any(
         issue_journal.request_digest(
             "create_issue",
             inputs | {"fields": {field_id: {"singleSelectOptionId": option["id"]}}},
         )
         == receipt.request_digest
-        for option in options
+        for option in cast("list[Json]", field["options"])
     ):
         return
+    retired = f"set_project_field:{field_id}"
     pending = tuple(step for step in receipt.pending_steps if step != retired)
     completed = tuple(step for step in receipt.completed_steps if step != retired)
     journal.update_receipt(

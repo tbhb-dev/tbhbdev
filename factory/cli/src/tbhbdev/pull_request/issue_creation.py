@@ -206,11 +206,9 @@ def _preview(
     if parent is not None:
         plan["parent"] = parent.issue_id
     if project is not None:
-        plan.update(
-            org_fields=values,
-            work=issue_journal.project_preview(
-                project, "<created-issue-node-id>", None
-            ),
+        plan["org_fields"] = values
+        plan["work"] = issue_journal.project_preview(
+            project, "<created-issue-node-id>", None
         )
     if status is not None:
         plan["status"] = status
@@ -262,15 +260,12 @@ def _check_payload(
     for text in values.values():
         content.check_text(api, text, "issue field", visibility_name, repo=repo)
     status: str | None = args.status
-    selection = None
-    if status is not None:
-        if status != "Backlog":
-            transitions.check_entry_gates(values, args.type, status)
-        selection = (
-            status,
-            native_status.status_option_id(api, repo.partition("/")[0], status),
-        )
-    return parent, values, selection
+    if status is None:
+        return parent, values, None
+    if status != "Backlog":
+        transitions.check_entry_gates(values, args.type, status)
+    owner = repo.partition("/")[0]
+    return parent, values, (status, native_status.status_option_id(api, owner, status))
 
 
 def _link_blockers(
