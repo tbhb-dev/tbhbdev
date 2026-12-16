@@ -253,10 +253,9 @@ class IssueJournal:
         )
         key = self._key("issue", issue_id)
         state = self._load(key) or {}
-        if state.get("active_request_id") == receipt.request_id:
-            state.pop("active_request_id", None)
-            state.pop("pending_steps", None)
-            self._save(key, state)
+        state.pop("active_request_id", None)
+        state.pop("pending_steps", None)
+        self._save(key, state)
         self._save_receipt(upd)
         return upd
 
