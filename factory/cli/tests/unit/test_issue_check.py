@@ -824,12 +824,12 @@ def test_unconfirmed_write_recovers_or_posts_on_resume(
     argv = [*COMMENT, "--request-id", "unconfirmed"]
     assert _run_comment(argv) == 2
     assert "GitHub returned no comment ID" in capsys.readouterr().err
-    failed = issues.issue_journal.IssueJournal().receipt("unconfirmed")
-    assert failed is not None
-    assert (failed.status, failed.failed_steps, failed.pending_steps) == (
-        "failed",
-        ("add_comment",),
+    pending = issues.issue_journal.IssueJournal().receipt("unconfirmed")
+    assert pending is not None
+    assert (pending.status, pending.failed_steps, pending.pending_steps) == (
+        "pending",
         (),
+        ("add_comment",),
     )
     assert _run_comment(argv) == 2
     assert "work note recovery could not read issue comments" in capsys.readouterr().err

@@ -3,7 +3,6 @@
 
 import json
 import subprocess  # nosec B404
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -251,9 +250,20 @@ def test_comment_resume_when_marker_absent_posts_once(
     ]
     assert issue.main(argv7, "tbhbdev issue") == 2
     assert "gh: HTTP 500" in capsys.readouterr().err
-    failed = IssueJournal().receipt("c-resume")
-    assert failed is not None
-    assert (failed.status, failed.failed_steps) == ("failed", ("add_comment",))
+    pending = IssueJournal().receipt("c-resume")
+    assert pending is not None
+    assert (pending.status, pending.pending_steps, pending.failed_steps) == (
+        "pending",
+        ("add_comment",),
+        (),
+    )
+    assert (
+        issue.main(
+            ["comment", "example/demo#7", "--body", "Read the report."], "tbhbdev issue"
+        )
+        == 1
+    )
+    assert "has pending steps from c-resume" in capsys.readouterr().err
 
     should_fail = False
     assert issue.main(argv7, "tbhbdev issue") == 0
@@ -269,34 +279,6 @@ def test_comment_resume_when_marker_absent_posts_once(
     assert json.loads(capsys.readouterr().out)["id"] == 107
     assert len(posted[7]) == 1
 
-    should_fail = True
-    argv8 = [
-        "comment",
-        "example/demo#8",
-        "--body",
-        "Read the report.",
-        "--request-id",
-        "c-pend",
-    ]
-    assert issue.main(argv8, "tbhbdev issue") == 2
-    capsys.readouterr()
-    journal = IssueJournal()
-    failed8 = journal.receipt("c-pend")
-    assert failed8 is not None
-    journal.update_receipt(
-        failed8,
-        replace(
-            failed8, status="pending", pending_steps=("add_comment",), failed_steps=()
-        ),
-    )
-
-    should_fail = False
-    assert issue.main(argv8, "tbhbdev issue") == 0
-    done8 = json.loads(capsys.readouterr().out)
-    assert (done8["id"], done8["receipt"]["status"]) == (108, "completed")
-    assert done8["receipt"]["pending_steps"] == []
-    assert len(posted[8]) == 1
-
 
 @pytest.mark.usefixtures("private_issue_scans")
 def test_comment_resume_failed_blocked_by_active_pending(
@@ -308,7 +290,12 @@ def test_comment_resume_failed_blocked_by_active_pending(
     api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
     api.rest.side_effect = [
         {"full_name": "example/demo", "visibility": "private"},
-        GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n"),
+        GHCommandError(
+            1,
+            ["gh", "api"],
+            "",
+            "gh: Resource not accessible by integration (HTTP 403)\n",
+        ),
         {"full_name": "example/demo", "visibility": "private"},
     ]
     check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
@@ -329,6 +316,47 @@ def test_comment_resume_failed_blocked_by_active_pending(
         journal.reserve("other-digest", ("update_issue",), "example/demo#9")
     assert issue.main(argv, "tbhbdev issue") == 1
     assert "has pending steps from other" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_then_uncertain_stays_pending(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+    responses: list[object] = [
+        {"full_name": "example/demo", "visibility": "private"},
+        GHCommandError(
+            1,
+            ["gh", "api"],
+            "",
+            "gh: Resource not accessible by integration (HTTP 403)\n",
+        ),
+        {"full_name": "example/demo", "visibility": "private"},
+        [],
+        GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n"),
+        {"full_name": "example/demo", "visibility": "private"},
+    ]
+    api.rest.side_effect = responses
+    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
+    check.return_value.refusals = ()
+
+    argv = ["comment", "example/demo#10", "--body", "Read the report."]
+    assert issue.main([*argv, "--request-id", "c-reopen"], "tbhbdev issue") == 2
+    capsys.readouterr()
+    assert issue.main([*argv, "--request-id", "c-reopen"], "tbhbdev issue") == 2
+    capsys.readouterr()
+    reopened = IssueJournal().receipt("c-reopen")
+    assert reopened is not None
+    assert (reopened.status, reopened.pending_steps, reopened.failed_steps) == (
+        "pending",
+        ("add_comment",),
+        (),
+    )
+    assert issue.main(argv, "tbhbdev issue") == 1
+    assert "has pending steps from c-reopen" in capsys.readouterr().err
 
 
 def test_run_accepts_published_titled_change_issue(

@@ -185,6 +185,18 @@ class IssueJournal:
             _check_revision(
                 issue_id, spec.expected_revision, existing.revisions["base"]
             )
+            if existing.status == "failed":
+                reopened = replace(
+                    existing,
+                    pending_steps=tuple(steps),
+                    failed_steps=tuple(
+                        s for s in existing.failed_steps if s not in steps
+                    ),
+                    status="pending" if steps else "completed",
+                )
+                yield reopened
+                self.update_receipt(existing, reopened)
+                return
             yield existing
             return
         current = cast("int", state.get("revision", 0))

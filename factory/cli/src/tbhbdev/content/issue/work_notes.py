@@ -8,7 +8,13 @@ from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 from tbhbdev.content.issue import journal as issue_journal
-from tbhbdev.content.issue_client import CheckText, Client, IssueRef
+from tbhbdev.content.issue_client import (
+    CalledProcessError,
+    CheckText,
+    Client,
+    IssueRef,
+    rejected,
+)
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.model import Refused, normalize
@@ -100,6 +106,30 @@ def post_marked_comment(
     return cast("int", created["id"])
 
 
+def _send_work_note(
+    api: Client,
+    ref: IssueRef,
+    outgoing: Json,
+    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt, str],
+    *,
+    existing: bool,
+) -> int:
+    journal, receipt, step = state
+    result = find_comment_by_marker(api, ref, outgoing["body"]) if existing else None
+    if result is None:
+        try:
+            result = api.rest("POST", f"{ref.path}/comments", outgoing)
+        except (CalledProcessError, Refused) as exc:
+            if isinstance(exc, Refused) or rejected(exc):
+                journal.fail(receipt, step, ref.issue_id)
+            raise
+    number = result.get("id")
+    if type(number) is not int or number <= 0:
+        message = "work note outcome is uncertain: GitHub returned no comment ID"
+        raise ValueError(message)
+    return number
+
+
 def add_work_note(
     ref: IssueRef,
     note: WorkNote,
@@ -140,22 +170,9 @@ def add_work_note(
             if receipt.status == "completed":
                 return {"id": receipt.data["comment_id"]}
             outgoing = payload(receipt.opaque_marker, check_correction=existing is None)
-        try:
-            result = (
-                find_comment_by_marker(api, ref, outgoing["body"])
-                if existing is not None
-                else None
-            )
-            if result is None:
-                result = api.rest("POST", f"{ref.path}/comments", outgoing)
-        except Exception:
-            journal.fail(receipt, step, ref.issue_id)
-            raise
-        number = result.get("id")
-        if type(number) is not int or number <= 0:
-            journal.fail(receipt, step, ref.issue_id)
-            message = "work note outcome is uncertain: GitHub returned no comment ID"
-            raise ValueError(message)
+        number = _send_work_note(
+            api, ref, outgoing, (journal, receipt, step), existing=existing is not None
+        )
         _audit(ref, step, "pass", caller=caller)
         journal.advance(receipt, step, ref.issue_id, data={"comment_id": number})
         return {"id": number}
