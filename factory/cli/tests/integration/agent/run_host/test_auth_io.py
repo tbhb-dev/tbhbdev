@@ -17,7 +17,6 @@ from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.agent.run_host import workspace as host_workspace
 from tbhbdev.testing.builders.agent_host_example import make_run
 from tbhbdev.testing.fakes.host_runtime import Child
-from tbhbdev.testing.fixtures.run_host import preparation
 
 __all__ = ["pytestmark"]
 
@@ -45,7 +44,9 @@ def test_agent_cleanup_stops_and_reaps_the_child(mocker: MockerFixture) -> None:
     assert child.waits == [None]
 
 
-def test_refused_auth_is_moved_whole_to_private_recovery(tmp_path: Path) -> None:
+def test_refused_auth_is_moved_whole_to_private_recovery(
+    tmp_path: Path, preparation: Callable[[Run], Prepared]
+) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
     source = runfiles.private_dir(run.home / ".codex") / "auth.json"
@@ -149,7 +150,9 @@ def test_finish_keeps_the_rollout_before_removing_codex_home(
 
 
 def test_finish_skips_symlinked_sessions_directory(
-    tmp_path: Path, mocker: MockerFixture
+    tmp_path: Path,
+    mocker: MockerFixture,
+    preparation: Callable[[Run], Prepared],
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)

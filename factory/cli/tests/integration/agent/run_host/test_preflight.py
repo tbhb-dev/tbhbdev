@@ -21,12 +21,15 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.bazel import bazel_launchers
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import make_run
-from tbhbdev.testing.fixtures.run_host import preparation, shipped_bundle
 
 __all__ = ["pytestmark"]
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_mock import MockerFixture, MockType
+
+    from tbhbdev.agent.run_host import state
 
 RESOLVE = host_tools.resolve
 pytestmark = pytest.mark.usefixtures("host_run")
@@ -92,13 +95,14 @@ def test_preflight_announces_access(
     ("harness", "profile"), [("codex", None), ("claude", "primary")]
 )
 @pytest.mark.parametrize("shipped", [False, True])
-def test_preflight_run_path(
+def test_preflight_run_path(  # noqa: PLR0913
     tmp_path: Path,
     mocker: MockerFixture,
     harness: str,
     profile: str | None,
     *,
     shipped: bool,
+    shipped_bundle: Callable[[Path, MockerFixture], Path],
 ) -> None:
     run = make_run(tmp_path, harness=harness, claude_profile=profile, reason="example")
     bundle = shipped_bundle(tmp_path, mocker) if shipped else None
@@ -326,7 +330,10 @@ def fake_mise(directory: Path, *, fail: bool = False) -> Path:
 
 @pytest.mark.parametrize("profile", ["build", "review"])
 def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(
         tmp_path, profile=profile, commit="0" * 40 if profile == "review" else None
@@ -343,7 +350,9 @@ def test_every_profile_installs_the_checkouts_pins_before_its_harness_starts(
 
 
 def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path, profile="review", commit="0" * 40)
     paths = preparation(run).paths
@@ -359,7 +368,9 @@ def test_a_failed_pin_install_refuses_the_run_with_the_install_error(
 
 
 def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> None:
     run = make_run(tmp_path)
     paths = preparation(run).paths
@@ -378,7 +389,9 @@ def test_build_harness_prefers_the_tools_pinned_by_its_checkout(
     assert shutil.which("ruff", path=value.env["PATH"]) == str(pinned)
 
 
-def test_full_access_is_available_behind_the_existing_gate(tmp_path: Path) -> None:
+def test_full_access_is_available_behind_the_existing_gate(
+    tmp_path: Path, preparation: Callable[[state.Run], state.Prepared]
+) -> None:
     run = make_run(
         tmp_path,
         unsandboxed=True,

@@ -15,8 +15,8 @@ lazy from pathlib import Path
 import httpx2
 import pytest
 
-from tbhbdev.agent import process_group, push, rescue, runfiles
-from tbhbdev.agent.model import Profile
+from tbhbdev.agent import credentials, process_group, push, rescue, runfiles
+from tbhbdev.agent.model import Profile, RunPaths
 from tbhbdev.agent.run_host import completion, harness, state
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.support import host_tools
@@ -29,7 +29,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
     run_request,
 )
-from tbhbdev.testing.fixtures.run_host import preparation
 
 # A stand-in for the host's private gitleaks config: it extends the committed
 # config and defines the canary rule that marks it as the private one, a
@@ -516,7 +515,18 @@ def launched_run(
         fetch_refs=[start_ref] if start_ref else [],
     )
     run.bazel_shutdown = {}
-    ready = preparation(run)
+    paths = RunPaths(
+        str(run.home),
+        str(runfiles.private_dir(run.home / "worktree")),
+        str(run.tmpdir),
+        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
+        str(run.tmpdir / "audit"),
+    )
+    ready = state.Prepared(
+        paths,
+        credentials.Delivery({}, None, claude_profile=None),
+        None,
+    )
     ready = replace(ready, paths=replace(ready.paths, worktree=str(workspace)))
     run.files.write("launched", "\n")
     run.files.write("base", base)

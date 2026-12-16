@@ -18,9 +18,10 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
-from tbhbdev.testing.fixtures.run_host import preparation
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_mock import MockerFixture
 
     from tbhbdev.agent.run_host import state
@@ -92,7 +93,10 @@ def build_repo(tmp_path: Path, case: str) -> tuple[Path, Path, Path, str, str, s
 
 @pytest.fixture
 def scene(
-    tmp_path: Path, mocker: MockerFixture, case: str
+    tmp_path: Path,
+    mocker: MockerFixture,
+    case: str,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> tuple[state.Run, Path, str, str, list[str]]:
     private = tmp_path / "private.toml"
     private.write_text(POLICY)

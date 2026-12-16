@@ -1,6 +1,8 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
+import getpass
+import hashlib
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,12 +18,14 @@ from tbhbdev.agent import (
     push,
     runfiles,
 )
-from tbhbdev.agent.model import Harness
+from tbhbdev.agent.bundle import home
+from tbhbdev.agent.model import Harness, RunPaths
+from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
 from tbhbdev.agent.run_host import sweep_first
 from tbhbdev.agent.run_host.auth import finish_auth
 from tbhbdev.agent.run_host.state import Prepared
 from tbhbdev.support import host_tools
-from tbhbdev.testing.builders.agent_host_example import isolate_host_git
+from tbhbdev.testing.builders.agent_host_example import isolate_host_git, make_run
 from tbhbdev.testing.builders.credential_values import VALUES
 
 if TYPE_CHECKING:
@@ -30,15 +34,19 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
-    from tbhbdev.agent.model import RunPaths
     from tbhbdev.agent.run_host.state import Run
 
 __all__ = [
     "agent_suffix_case",
+    "bazel_base",
+    "bazel_run",
     "codex_auth",
     "fake_host_bin",
     "fake_secrets",
     "host_run",
+    "make_base",
+    "preparation",
+    "shipped_bundle",
 ]
 
 
@@ -201,3 +209,75 @@ def agent_suffix_case(mocker: MockerFixture) -> None:
         return original(files, suffix)
 
     mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
+
+
+def _preparation(run: Run) -> Prepared:
+    paths = RunPaths(
+        str(run.home),
+        str(runfiles.private_dir(run.home / "worktree")),
+        str(run.tmpdir),
+        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
+        str(run.tmpdir / "audit"),
+    )
+    return Prepared(
+        paths,
+        credentials.Delivery({}, None, claude_profile=None),
+        None,
+    )
+
+
+def _bazel_run(tmp_path: Path) -> tuple[Run, Prepared]:
+    run = make_run(tmp_path)
+    prepared = _preparation(run)
+    bases = host_bazel_cache.bazel_bases(run.home, prepared.paths.worktree)
+    return run, dataclasses.replace(prepared, bases=bases)
+
+
+def _make_base(prepared: Prepared) -> Path:
+    base = prepared.bases[0]
+    base.mkdir(parents=True)
+    return base
+
+
+def _bazel_base(run: Run, worktree: Path) -> Path:
+    name = hashlib.md5(
+        os.path.realpath(worktree).encode(), usedforsecurity=False
+    ).hexdigest()
+    return run.home / ".cache/bazel" / f"_bazel_{getpass.getuser()}" / name
+
+
+@pytest.fixture
+def shipped_bundle() -> Callable[[Path, MockerFixture], Path]:
+    """Patch the bundle home to a spaced path and return its root."""
+
+    def _shipped_bundle(tmp_path: Path, mocker: MockerFixture) -> Path:
+        bundle = tmp_path / "state with spaces/agent-runs/n.cli"
+        target = str(bundle / "lib/tbhbdev/__init__.py")
+        mocker.patch.object(home, "module_file", autospec=True, return_value=target)
+        return bundle
+
+    return _shipped_bundle
+
+
+@pytest.fixture
+def preparation() -> Callable[[Run], Prepared]:
+    """Build a prepared run state with isolated paths and empty credentials."""
+    return _preparation
+
+
+@pytest.fixture
+def bazel_run() -> Callable[[Path], tuple[Run, Prepared]]:
+    """Create a run and prepared state with host Bazel output bases."""
+    return _bazel_run
+
+
+@pytest.fixture
+def make_base() -> Callable[[Prepared], Path]:
+    """Create and return the first Bazel output base directory."""
+    return _make_base
+
+
+@pytest.fixture
+def bazel_base() -> Callable[[Run, Path], Path]:
+    """Compute the host Bazel output base path for a worktree."""
+    return _bazel_base

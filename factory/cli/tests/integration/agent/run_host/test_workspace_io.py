@@ -32,7 +32,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     preparation_failure,
     repository,
 )
-from tbhbdev.testing.fixtures.run_host import preparation, shipped_bundle
 from tbhbdev.testing.git import git
 lazy from tbhbdev.agent.run_host import state
 
@@ -68,7 +67,11 @@ def test_workspace_failure_names_its_step_and_safe_cause(
     monkeypatch.setenv("EXAMPLE_CREDENTIAL", "sensitive-exception")
     monkeypatch.setenv("EXAMPLE_STDERR", "sensitive-stderr")
     run = make_run(tmp_path)
-    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
+    monkeypatch.setattr(
+        credentials,
+        "deliver",
+        constant(credentials.Delivery({}, None, claude_profile=None)),
+    )
     monkeypatch.setattr(worktree_checkout, "create", constant(run.home / "workspace"))
 
     fail = partial(preparation_failure, error)
@@ -129,7 +132,11 @@ def test_scratch_workspace_is_one_private_directory_without_a_clone(
     run = make_run(tmp_path, profile="scratch", repo="")
     monkeypatch.setattr(worktree_checkout, "create", preparation_failure)
     monkeypatch.setattr(worktree_mirror, "fetch_commit", preparation_failure)
-    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
+    monkeypatch.setattr(
+        credentials,
+        "deliver",
+        constant(credentials.Delivery({}, None, claude_profile=None)),
+    )
     result = host_workspace.prepare_workspace(run)
     scratch = Path(result.paths.worktree)
     assert scratch.is_dir()
@@ -258,7 +265,11 @@ def otel_run(
     settings = dataclasses.replace(run.settings, otel_endpoint=endpoint)
     run = dataclasses.replace(run, settings=settings)
     runfiles.private_dir(run.home / ".codex")
-    monkeypatch.setattr(credentials, "deliver", constant(preparation(run).delivery))
+    monkeypatch.setattr(
+        credentials,
+        "deliver",
+        constant(credentials.Delivery({}, None, claude_profile=None)),
+    )
     monkeypatch.setattr(worktree_checkout, "create", constant(run.home / "workspace"))
     monkeypatch.setattr(push, "head", constant("a" * 40))
     monkeypatch.setattr(credentials, "auth_copy", constant(None))
@@ -305,6 +316,7 @@ def test_codex_run_without_an_endpoint_writes_stop_config(
     mocker: MockerFixture,
     *,
     shipped: bool,
+    shipped_bundle: Callable[[Path, MockerFixture], Path],
 ) -> None:
     run = otel_run(tmp_path, monkeypatch, Harness.CODEX)
     bundle = shipped_bundle(tmp_path, mocker) if shipped else None
