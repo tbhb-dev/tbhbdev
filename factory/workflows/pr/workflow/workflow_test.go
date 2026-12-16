@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/testsuite"
 
@@ -111,6 +112,49 @@ func TestPRReconciliation(t *testing.T) {
 			require.Equal(t, []any{"skeleton", "skeleton"}, sink.modes)
 		})
 	}
+}
+
+func TestPRPollCadenceWithReadInFlight(t *testing.T) {
+	t.Parallel()
+
+	var suite testsuite.WorkflowTestSuite
+
+	env := suite.NewTestWorkflowEnvironment()
+	reader := new(workflow.GitHubReader)
+	env.RegisterActivity(reader.ReadPR)
+	env.RegisterWorkflow(workflow.PR)
+
+	pullRequest := contracts.PRID{Repository: repository, Number: 34}
+	open := workflow.PRSnapshot{HeadSHA: "current", Closed: false, Merged: false}
+	closed := workflow.PRSnapshot{HeadSHA: "final", Closed: true, Merged: false}
+	delay := 30 * time.Second
+
+	env.OnActivity(reader.ReadPR, mock.Anything, pullRequest).Return(open, nil).Once()
+	env.OnActivity(reader.ReadPR, mock.Anything, pullRequest).After(delay).Return(open, nil).Once()
+	env.OnActivity(reader.ReadPR, mock.Anything, pullRequest).Return(open, nil).Once()
+	env.OnActivity(reader.ReadPR, mock.Anything, pullRequest).Return(closed, nil).Once()
+
+	poll := 15 * time.Minute
+	wake := contracts.PRClosure{PR: pullRequest, Delivery: "stale", HeadSHA: "previous", Merged: true}
+
+	env.RegisterDelayedCallback(func() {
+		env.SignalWorkflow(contracts.PRClosed, wake)
+	}, poll-delay/2)
+
+	var intake contracts.PRIntake
+
+	intake.Repository = repository
+	intake.Fields = map[string]string{"number": "34"}
+	start := env.Now()
+	env.ExecuteWorkflow(workflow.PR, intake)
+
+	require.NoError(t, env.GetWorkflowError())
+
+	var got contracts.PREnd
+
+	require.NoError(t, env.GetWorkflowResult(&got))
+	require.Equal(t, contracts.PRAbandoned, got.Outcome)
+	require.Equal(t, 2*poll, env.Now().Sub(start))
 }
 
 type eventSink struct {
