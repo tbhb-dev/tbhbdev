@@ -80,15 +80,48 @@ func TestPRWakesRoundTrip(t *testing.T) {
 func TestPREndReceiptRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	roundTrip(t, contracts.PREnd{
-		PR:        contracts.PRID{Repository: repository, Number: 34},
-		ReceiptID: "pr/example/widgets/34/receipt/run-1",
-		HeadSHA:   headSHA,
-		Outcome:   contracts.PRMerged,
-	}, `{
-		"pr":{"repository":"example/widgets","number":34},"receiptId":"pr/example/widgets/34/receipt/run-1",
-		"headSha":"`+headSHA+`","outcome":"merged"
-	}`)
+	for _, test := range []struct {
+		name      string
+		outcome   contracts.PROutcome
+		wantValue string
+	}{
+		{name: "merged", outcome: contracts.PRMerged, wantValue: "merged"},
+		{name: "abandoned", outcome: contracts.PRAbandoned, wantValue: "closed"},
+		{name: "escalated", outcome: contracts.PREscalated, wantValue: "escalated"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			roundTrip(t, contracts.PREnd{
+				PR:        contracts.PRID{Repository: repository, Number: 34},
+				ReceiptID: "pr/example/widgets/34/receipt/run-1",
+				HeadSHA:   headSHA,
+				Outcome:   test.outcome,
+			}, `{
+				"pr":{"repository":"example/widgets","number":34},"receiptId":"pr/example/widgets/34/receipt/run-1",
+				"headSha":"`+headSHA+`","outcome":"`+test.wantValue+`"
+			}`)
+		})
+	}
+}
+
+func TestPRWorkflowIDRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	roundTrip(t, contracts.PRWorkflowID("pr/example/widgets/34"), `"pr/example/widgets/34"`)
+}
+
+func TestPRIntakeRejectsInvalidPayload(t *testing.T) {
+	t.Parallel()
+
+	dataConverter := converter.GetDefaultDataConverter()
+	payload, err := dataConverter.ToPayload(json.RawMessage(`{"seq":"not-a-number"}`))
+	require.NoError(t, err)
+
+	var got contracts.PRIntake
+
+	err = dataConverter.FromPayload(payload, &got)
+	require.ErrorContains(t, err, "decode PR intake")
 }
 
 func roundTrip[T any](t *testing.T, want T, wantJSON string) {

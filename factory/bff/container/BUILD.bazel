@@ -119,12 +119,21 @@ write_file(
         "# SPDX-License-Identifier: Apache-2.0",
         "# Copyright Tony Burns",
         "",
-        "\"\"\"Check the OCI entrypoint, port, user and source label of the built image.\"\"\"",
+        "\"\"\"Check the multi-arch OCI index and config of the built image.\"\"\"",
         "",
         "import json",
         "from pathlib import Path",
+        "import re",
         "import sys",
         "import unittest",
+        "",
+        "DIGEST = re.compile(r\"^sha256:[0-9a-f]{64}$\")",
+        "",
+        "",
+        "def blob(layout: Path, digest: str) -> Path:",
+        "    \"\"\"Return the blob path for a sha256 OCI digest.\"\"\"",
+        "    algorithm, value = digest.split(\":\", 1)",
+        "    return layout / \"blobs\" / algorithm / value",
         "",
         "",
         "check = unittest.TestCase()",
@@ -132,14 +141,22 @@ write_file(
         "for argument in sys.argv[2:]:",
         "    layout = Path(argument)",
         "    index = json.loads((layout / \"index.json\").read_text())",
-        "    digest = index[\"manifests\"][0][\"digest\"].split(\":\", 1)",
-        "    manifest = json.loads((layout / \"blobs\" / digest[0] / digest[1]).read_text())",
-        "    digest = manifest[\"config\"][\"digest\"].split(\":\", 1)",
-        "    config = json.loads((layout / \"blobs\" / digest[0] / digest[1]).read_text())[\"config\"]",
-        "    check.assertEqual(config[\"Entrypoint\"], [entrypoint])",
-        "    check.assertEqual(config[\"ExposedPorts\"], {\"8080/tcp\": {}})",
-        "    check.assertEqual(config[\"User\"], \"65532:65532\")",
-        "    check.assertEqual(config[\"Labels\"][\"org.opencontainers.image.source\"], \"https://github.com/tbhb-dev/tbhbdev\")",
+        "    check.assertEqual(len(index[\"manifests\"]), 1)",
+        "    top = index[\"manifests\"][0]",
+        "    check.assertEqual(top[\"mediaType\"], \"application/vnd.oci.image.index.v1+json\")",
+        "    check.assertRegex(top[\"digest\"], DIGEST)",
+        "    image_index = json.loads(blob(layout, top[\"digest\"]).read_text())",
+        "    check.assertEqual(image_index[\"mediaType\"], \"application/vnd.oci.image.index.v1+json\")",
+        "    platforms = {(entry[\"platform\"][\"os\"], entry[\"platform\"][\"architecture\"]) for entry in image_index[\"manifests\"]}",
+        "    check.assertEqual(platforms, {(\"linux\", \"amd64\"), (\"linux\", \"arm64\")})",
+        "    for entry in image_index[\"manifests\"]:",
+        "        check.assertRegex(entry[\"digest\"], DIGEST)",
+        "        manifest = json.loads(blob(layout, entry[\"digest\"]).read_text())",
+        "        config = json.loads(blob(layout, manifest[\"config\"][\"digest\"]).read_text())[\"config\"]",
+        "        check.assertEqual(config[\"Entrypoint\"], [entrypoint])",
+        "        check.assertEqual(config[\"User\"], \"65532:65532\")",
+        "        check.assertEqual(config[\"ExposedPorts\"], {\"8080/tcp\": {}})",
+        "        check.assertEqual(config[\"Labels\"][\"org.opencontainers.image.source\"], \"https://github.com/tbhb-dev/tbhbdev\")",
     ],
 )
 
@@ -153,9 +170,9 @@ native_test(
     src = ":image_config_check",
     args = [
         "/tbhbdev-bff-web",
-        "$(rootpath :image)",
+        "$(rootpath :image_multiarch)",
     ],
-    data = [":image"],
+    data = [":image_multiarch"],
 )
 
 native_test(
@@ -163,9 +180,9 @@ native_test(
     src = ":image_config_check",
     args = [
         "/tbhbdev-bff-ios",
-        "$(rootpath :ios_image)",
+        "$(rootpath :ios_image_multiarch)",
     ],
-    data = [":ios_image"],
+    data = [":ios_image_multiarch"],
 )
 
 native_test(
@@ -173,9 +190,9 @@ native_test(
     src = ":image_config_check",
     args = [
         "/tbhbdev-bff-macos",
-        "$(rootpath :macos_image)",
+        "$(rootpath :macos_image_multiarch)",
     ],
-    data = [":macos_image"],
+    data = [":macos_image_multiarch"],
 )
 
 python_tool(
