@@ -32,15 +32,35 @@ def _commit_node(entry: str | tuple[str, int]) -> dict[str, object]:
     return {"commit": {"messageBody": body, "parents": {"totalCount": parents}}}
 
 
+type _ReviewEntry = tuple[str, str] | tuple[str, str, str | None]
+
+
+def _author(login: str | None) -> dict[str, str] | None:
+    return {"login": login} if login is not None else None
+
+
 def _pr_node(
     state: str,
     commits: list[str | tuple[str, int]],
-    reviews: list[tuple[str, str]],
+    reviews: list[_ReviewEntry],
+    *,
+    author: str | None = "tbhb-agent",
 ) -> dict[str, object]:
+    review_nodes = [
+        {
+            "state": entry[0],
+            "body": entry[1],
+            "author": _author(
+                entry[2] if len(entry) == 3 else "tbhb-dev-agent-reviews"
+            ),
+        }
+        for entry in reviews
+    ]
     return {
         "state": state,
+        "author": _author(author),
         "commits": {"nodes": [_commit_node(entry) for entry in commits]},
-        "reviews": {"nodes": [{"state": st, "body": body} for st, body in reviews]},
+        "reviews": {"nodes": review_nodes},
     }
 
 
@@ -196,6 +216,65 @@ def test_fetch_pulls_parses_submitted_reviews_and_block_findings() -> None:
         (),
         (),
     ]
+
+
+def test_fetch_pulls_skips_empty_approvals_and_pr_author_reviews() -> None:
+    self_reply = "## Findings\n\n- F1: P1 correctness Self reply."
+    transport = _FakeTransport(
+        [
+            {
+                "data": {
+                    "repository": {
+                        "b0": {
+                            "nodes": [
+                                _pr_node(
+                                    "MERGED",
+                                    [],
+                                    [
+                                        ("APPROVED", "", "tbhb-dev-auto-reviews"),
+                                        ("APPROVED", "  \n", "tbhb-dev-auto-reviews"),
+                                        ("COMMENTED", self_reply, "TBHB-Agent"),
+                                        (
+                                            "APPROVED",
+                                            "## Summary\n\nGhost reviewer.",
+                                            None,
+                                        ),
+                                    ],
+                                    author="tbhb-agent",
+                                )
+                            ]
+                        },
+                        "b1": {
+                            "nodes": [
+                                _pr_node(
+                                    "OPEN",
+                                    [],
+                                    [
+                                        (
+                                            "CHANGES_REQUESTED",
+                                            "## Findings\n\n- F1: P1 correctness Bug.",
+                                        )
+                                    ],
+                                    author=None,
+                                )
+                            ]
+                        },
+                    }
+                }
+            }
+        ]
+    )
+    pulls = ledger.fetch_pulls(
+        transport, [_build("agent/a-self-empty"), _build("agent/b-ghost-pr")]
+    )
+    assert [r.severities for r in pulls[(REPO, "agent/a-self-empty")].reviews] == [()]
+    assert [r.severities for r in pulls[(REPO, "agent/b-ghost-pr")].reviews] == [
+        ("BLOCK",)
+    ]
+    _, _, payload = transport.calls[0]
+    query = payload["query"] if isinstance(payload, dict) else ""
+    assert "author { login }" in query
+    assert "reviews(first: 100) { nodes { state body author { login } } }" in query
 
 
 def test_fetch_pulls_splits_more_than_25_branches_across_batches() -> None:
