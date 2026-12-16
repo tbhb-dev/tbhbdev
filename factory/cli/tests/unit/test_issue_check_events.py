@@ -153,36 +153,56 @@ def test_lint_draft_strips_trailing_receipt_markers_for_change(
     assert spy.call_args.args[0] == with_html
 
 
+_FORBIDDEN = GHCommandError(
+    1,
+    ["gh", "api"],
+    "",
+    "gh: Resource not accessible by integration (HTTP 403)\n",
+)
+_PRIVATE_REPO: dict[str, object] = {
+    "full_name": "example/demo",
+    "visibility": "private",
+}
+
+
+def _comment(num: int, req: str = "", *extra: str) -> list[str]:
+    argv = ["comment", f"example/demo#{num}", "--body", "Read the report."]
+    return [*argv, *(["--request-id", req] if req else ()), *extra]
+
+
+def _comment_api(mocker: MockerFixture, side_effect: object) -> None:
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+    api.rest.side_effect = side_effect
+    mocker.patch(
+        "tbhbdev.content.issues.check", autospec=True
+    ).return_value.refusals = ()
+
+
 @pytest.mark.usefixtures("private_issue_scans")
 def test_comment_retry_after_failed_write_posts_once(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     posted: list[dict[str, object]] = []
-    api = mocker.patch(
-        "tbhbdev.content.issues.GitHubClient", autospec=True
-    ).return_value
-    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+    failed_once = False
 
     def rest(
         method: str, path: str, payload: dict[str, object] | None = None
     ) -> dict[str, object]:
+        nonlocal failed_once
         if method == "GET" and path == "/repos/example/demo":
-            return {"full_name": "example/demo", "visibility": "private"}
+            return _PRIVATE_REPO
         assert (method, path) == ("POST", "/repos/example/demo/issues/7/comments")
-        if not posted and len(api.rest.call_args_list) == 2:
-            raise GHCommandError(
-                1,
-                ["gh", "api"],
-                "",
-                "gh: Resource not accessible by integration (HTTP 403)\n",
-            )
+        if not failed_once:
+            failed_once = True
+            raise _FORBIDDEN
         assert payload is not None
         posted.append(payload)
         return {"id": 101}
 
-    api.rest.side_effect = rest
-    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
-    check.return_value.refusals = ()
+    _comment_api(mocker, rest)
 
     argv = ["comment", "example/demo#7", "--body", "Read the report."]
     assert issue.main([*argv, "--request-id", "c-fail"], "tbhbdev issue") == 2
@@ -212,16 +232,12 @@ def test_comment_resume_when_marker_absent_posts_once(
 ) -> None:
     posted: dict[int, list[dict[str, object]]] = {7: [], 8: []}
     should_fail = True
-    api = mocker.patch(
-        "tbhbdev.content.issues.GitHubClient", autospec=True
-    ).return_value
-    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
 
     def rest(
         method: str, path: str, payload: dict[str, object] | None = None
     ) -> list[dict[str, object]] | dict[str, object]:
         if method == "GET" and path == "/repos/example/demo":
-            return {"full_name": "example/demo", "visibility": "private"}
+            return _PRIVATE_REPO
         for issue_num in (7, 8):
             prefix = f"/repos/example/demo/issues/{issue_num}/comments"
             if path == f"{prefix}?per_page=100&page=1":
@@ -236,18 +252,9 @@ def test_comment_resume_when_marker_absent_posts_once(
                 return comment
         return pytest.fail(f"unexpected call: {method} {path}")
 
-    api.rest.side_effect = rest
-    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
-    check.return_value.refusals = ()
+    _comment_api(mocker, rest)
 
-    argv7 = [
-        "comment",
-        "example/demo#7",
-        "--body",
-        "Read the report.",
-        "--request-id",
-        "c-resume",
-    ]
+    argv7 = _comment(7, "c-resume")
     assert issue.main(argv7, "tbhbdev issue") == 2
     assert "gh: HTTP 500" in capsys.readouterr().err
     pending = IssueJournal().receipt("c-resume")
@@ -257,12 +264,7 @@ def test_comment_resume_when_marker_absent_posts_once(
         ("add_comment",),
         (),
     )
-    assert (
-        issue.main(
-            ["comment", "example/demo#7", "--body", "Read the report."], "tbhbdev issue"
-        )
-        == 1
-    )
+    assert issue.main(_comment(7), "tbhbdev issue") == 1
     assert "has pending steps from c-resume" in capsys.readouterr().err
 
     should_fail = False
@@ -284,31 +286,9 @@ def test_comment_resume_when_marker_absent_posts_once(
 def test_comment_resume_failed_blocked_by_active_pending(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    api = mocker.patch(
-        "tbhbdev.content.issues.GitHubClient", autospec=True
-    ).return_value
-    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
-    api.rest.side_effect = [
-        {"full_name": "example/demo", "visibility": "private"},
-        GHCommandError(
-            1,
-            ["gh", "api"],
-            "",
-            "gh: Resource not accessible by integration (HTTP 403)\n",
-        ),
-        {"full_name": "example/demo", "visibility": "private"},
-    ]
-    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
-    check.return_value.refusals = ()
+    _comment_api(mocker, [_PRIVATE_REPO, _FORBIDDEN, _PRIVATE_REPO])
 
-    argv = [
-        "comment",
-        "example/demo#9",
-        "--body",
-        "Read the report.",
-        "--request-id",
-        "c-blocked",
-    ]
+    argv = _comment(9, "c-blocked")
     assert issue.main(argv, "tbhbdev issue") == 2
     capsys.readouterr()
     journal = IssueJournal()
@@ -325,26 +305,17 @@ def test_comment_resume_failed_blocked_by_active_pending(
 def test_comment_resume_failed_then_uncertain_stays_pending(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    api = mocker.patch(
-        "tbhbdev.content.issues.GitHubClient", autospec=True
-    ).return_value
-    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
-    responses: list[object] = [
-        {"full_name": "example/demo", "visibility": "private"},
-        GHCommandError(
-            1,
-            ["gh", "api"],
-            "",
-            "gh: Resource not accessible by integration (HTTP 403)\n",
-        ),
-        {"full_name": "example/demo", "visibility": "private"},
-        [],
-        GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n"),
-        {"full_name": "example/demo", "visibility": "private"},
-    ]
-    api.rest.side_effect = responses
-    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
-    check.return_value.refusals = ()
+    _comment_api(
+        mocker,
+        [
+            _PRIVATE_REPO,
+            _FORBIDDEN,
+            _PRIVATE_REPO,
+            [],
+            GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n"),
+            _PRIVATE_REPO,
+        ],
+    )
 
     argv = ["comment", "example/demo#10", "--body", "Read the report."]
     assert issue.main([*argv, "--request-id", "c-reopen"], "tbhbdev issue") == 2
@@ -367,64 +338,32 @@ def test_comment_resume_failed_rejects_stale_if_version(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     posted: list[dict[str, object]] = []
-    api = mocker.patch(
-        "tbhbdev.content.issues.GitHubClient", autospec=True
-    ).return_value
-    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
 
     def rest(
         method: str, path: str, payload: dict[str, object] | None = None
     ) -> dict[str, object]:
         if method == "GET" and path == "/repos/example/demo":
-            return {"full_name": "example/demo", "visibility": "private"}
+            return _PRIVATE_REPO
         assert (method, path) == ("POST", "/repos/example/demo/issues/11/comments")
         assert payload is not None
         if "Read the report." in str(payload.get("body", "")):
-            raise GHCommandError(
-                1,
-                ["gh", "api"],
-                "",
-                "gh: Resource not accessible by integration (HTTP 403)\n",
-            )
+            raise _FORBIDDEN
         posted.append(payload)
         return {"id": 111}
 
-    api.rest.side_effect = rest
-    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
-    check.return_value.refusals = ()
+    _comment_api(mocker, rest)
 
-    assert (
-        issue.main(
-            ["comment", "example/demo#11", "--body", "Initial write."],
-            "tbhbdev issue",
-        )
-        == 0
-    )
+    base = ["comment", "example/demo#11"]
+    assert issue.main([*base, "--body", "Initial write."], "tbhbdev issue") == 0
     capsys.readouterr()
-    stale_argv = [
-        "comment",
-        "example/demo#11",
-        "--body",
-        "Read the report.",
-        "--request-id",
-        "c-stale",
-        "--if-version",
-        "1",
-    ]
+    stale_argv = _comment(11, "c-stale", "--if-version", "1")
     assert issue.main(stale_argv, "tbhbdev issue") == 2
     capsys.readouterr()
-    assert (
-        issue.main(
-            ["comment", "example/demo#11", "--body", "Other write."],
-            "tbhbdev issue",
-        )
-        == 0
-    )
+    assert issue.main([*base, "--body", "Other write."], "tbhbdev issue") == 0
     capsys.readouterr()
     assert issue.main(stale_argv, "tbhbdev issue") == 1
-    assert "revision conflict for example/demo#11: expected 1, got 2" in (
-        capsys.readouterr().err
-    )
+    err = capsys.readouterr().err
+    assert "revision conflict for example/demo#11: expected 1, got 2" in err
     assert len(posted) == 2
 
 
