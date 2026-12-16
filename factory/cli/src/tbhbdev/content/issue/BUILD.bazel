@@ -313,6 +313,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 
