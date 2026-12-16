@@ -768,14 +768,14 @@ class TestDefaultIssueClient:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         calls: list[tuple[list[str], Json | None, dict[str, str] | None]] = []
-        token_requests: list[tuple[str, bool]] = []
+        token_requests: list[tuple[object, ...]] = []
         app_cred, project_cred = "example-issues-app", "example-issues-project"
         caller_cred = "caller-login"
         monkeypatch.setenv("GH_TOKEN", caller_cred)
         monkeypatch.setenv("GITHUB_TOKEN", "caller-env")
 
-        def fake_write_token(repository: str, *, projects: bool = False) -> str:
-            token_requests.append((repository, projects))
+        def fake_write_token(repo: str, *, projects: bool = False, **kw: object) -> str:
+            token_requests.append((repo, projects, *kw.values()))
             return project_cred if projects else app_cred
 
         monkeypatch.setattr(agent_credentials, "issues_write_token", fake_write_token)
@@ -830,8 +830,9 @@ class TestDefaultIssueClient:
         }
         assert calls[-1][2]
         assert calls[-1][2]["GH_TOKEN"] == project_cred
-        assert token_requests == [("example/demo", False)] * 4 + [
-            ("example/demo", True)
+        assert token_requests == [("example/demo", False)] * 3 + [
+            ("example/demo", False, ("example/other",)),
+            ("example/demo", True),
         ]
 
         client = github_client.GitHubClient()

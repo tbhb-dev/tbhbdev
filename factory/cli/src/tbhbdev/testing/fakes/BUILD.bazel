@@ -111,3 +111,18 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev:plugins"],
 )
+
+cli_py_library(
+    name = "host_runtime",
+    srcs = ["host_runtime.py"],
+    imports = ["../../.."],
+    visibility = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
+        "//factory/cli/tests:__subpackages__",
+    ],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+    ],
+)

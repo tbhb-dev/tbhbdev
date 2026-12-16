@@ -7,6 +7,7 @@ import stat
 import subprocess  # nosec B404
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING
 
 import yaml
@@ -24,7 +25,7 @@ from tbhbdev.support.github.refresh import FRESH_REFUSAL
 lazy from tbhbdev.support.json import JSONValue
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from tbhbdev.agent.model import Credentials, RunRequest, Settings
@@ -86,13 +87,8 @@ def installation_token(
     permissions: dict[str, str] = REVIEW_PERMISSIONS,
 ) -> str:
     """Mint the reviews App's token for one repository, read-only by default."""
-    return _app_token(
-        references.reviews_app_client_id,
-        references.reviews_app_pem,
-        repository,
-        permissions,
-        app="reviews",
-    )
+    pair = (references.reviews_app_client_id, references.reviews_app_pem)
+    return _app_token(pair, repository, permissions, app="reviews")
 
 
 class _TokenStepError(Invalid):
@@ -108,13 +104,8 @@ def pull_requests_token(
     permissions: dict[str, str] = PULL_REQUESTS_PERMISSIONS,
 ) -> str:
     """Mint the pull-requests App token for one repository, read-only by default."""
-    return _app_token(
-        references.pull_requests_app_client_id,
-        references.pull_requests_app_pem,
-        repository,
-        permissions,
-        app="pull-requests",
-    )
+    pair = (references.pull_requests_app_client_id, references.pull_requests_app_pem)
+    return _app_token(pair, repository, permissions, app="pull-requests")
 
 
 def issues_token(
@@ -125,18 +116,20 @@ def issues_token(
 ) -> str:
     """Mint the issues App token for one repository, with Projects write when needed."""
     permissions = ISSUES_PROJECT_PERMISSIONS if projects else ISSUES_PERMISSIONS
-    return _app_token(
-        references.issues_app_client_id,
-        references.issues_app_pem,
-        repository,
-        permissions,
-        app="issues",
+    pair = (references.issues_app_client_id, references.issues_app_pem)
+    return _app_token(pair, repository, permissions, app="issues")
+
+
+def issues_write_token(
+    repository: str,
+    *,
+    projects: bool = False,
+    extra_repositories: Sequence[str] = (),
+) -> str:
+    """Load configured issues App credentials and mint a scoped write token."""
+    return _write_token(
+        "issues", repository, projects=projects, extra=extra_repositories
     )
-
-
-def issues_write_token(repository: str, *, projects: bool = False) -> str:
-    """Load configured issues App credentials and mint a one-repo write token."""
-    return _write_token("issues", repository, projects=projects)
 
 
 def requests_write_token(repository: str, *, projects: bool = False) -> str:
@@ -144,7 +137,9 @@ def requests_write_token(repository: str, *, projects: bool = False) -> str:
     return _write_token("requests", repository, projects=projects)
 
 
-def _write_token(app: str, repository: str, *, projects: bool) -> str:
+def _write_token(
+    app: str, repository: str, *, projects: bool, extra: Sequence[str] = ()
+) -> str:
     try:
         loaded = agent_settings.load()
     except userconfig.ConfigError as exc:
@@ -158,17 +153,18 @@ def _write_token(app: str, repository: str, *, projects: bool) -> str:
         message = f"{app} App credentials are not configured"
         raise Invalid(message)
     permissions = ISSUES_PROJECT_PERMISSIONS if projects else ISSUES_PERMISSIONS
-    return _app_token(*pair, repository, permissions, app=app)
+    return _app_token(pair, repository, permissions, app=app, extra=extra)
 
 
 def _app_token(
-    client_reference: str | None,
-    key_reference: str | None,
+    pair: tuple[str | None, str | None],
     repository: str,
     permissions: dict[str, str],
     *,
     app: str,
+    extra: Sequence[str] = (),
 ) -> str:
+    client_reference, key_reference = pair
     step = "configuration"
     try:
         if client_reference is None or key_reference is None:
@@ -184,7 +180,12 @@ def _app_token(
         pem = read(key_reference, label=f"{app} app")
         step = "mint"
         # Explicit permissions, so the token stays narrow whatever the App holds.
-        return gh_app_api.mint_token(
+        mint = (
+            partial(gh_app_api.mint_token, extra_repositories=extra)
+            if extra
+            else gh_app_api.mint_token
+        )
+        return mint(
             gh_app_runtime.default_env(resolve=host_tools.resolve),
             app_id=client_id,
             pem=pem,

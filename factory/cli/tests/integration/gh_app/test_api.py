@@ -60,6 +60,9 @@ def test_request_paths_and_bodies() -> None:
     assert gh_app_api.token_body("o/r", all_repos=True) == {}
     assert gh_app_api.lookup_paths("a/b/c")[1] == "/orgs/a/installation"
     assert gh_app_api.token_body("a/b/c", all_repos=False) == {"repositories": ["b/c"]}
+    assert gh_app_api.token_body(
+        "o/r", all_repos=False, extra_repositories=("o/other", "o/r", "other-org/x")
+    ) == {"repositories": ["r", "other"]}
 
 
 @pytest.mark.parametrize(
@@ -456,6 +459,24 @@ def test_mint_token_narrows_and_signs_without_files(
     assert capsys.readouterr() == ("", "")
     assert list(tmp_path.rglob("*")) == before
     assert all(TOKEN not in p.read_text() for p in tmp_path.rglob("*") if p.is_file())
+
+
+def test_mint_token_includes_extra_repositories(tmp_path: Path, rsa: Key) -> None:
+    github = Github()
+    env = env_for(tmp_path, Store({}), github)
+    minted = gh_app_api.mint_token(
+        env,
+        app_id=APP_ID,
+        pem=rsa.pem,
+        repository=REPO,
+        permissions={"issues": "write"},
+        extra_repositories=("acme/child",),
+    )
+    assert minted == gh_app_api.Minted(TOKEN, EXPIRES_EPOCH)
+    assert json.loads(github.requests[-1].content) == {
+        "repositories": ["widget", "child"],
+        "permissions": {"issues": "write"},
+    }
 
 
 @pytest.mark.parametrize("status", [404, 401, 403, 500])

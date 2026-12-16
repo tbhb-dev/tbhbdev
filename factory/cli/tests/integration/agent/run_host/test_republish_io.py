@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from run_host_fixtures import HOST_FIXTURES, preparation
 
 from tbhbdev.agent import credentials, process_group, push, rescue
 from tbhbdev.agent.run_host import execution, harness, preflight, publication
@@ -21,12 +20,14 @@ from tbhbdev.testing.builders.agent_host_example import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_mock import MockerFixture
 
     from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 BRANCH, START_REF = "agent/example", "refs/heads/topic"
 # A stand-in for the host's private gitleaks config with a canary rule and a
@@ -92,7 +93,10 @@ def build_repo(tmp_path: Path, case: str) -> tuple[Path, Path, Path, str, str, s
 
 @pytest.fixture
 def scene(
-    tmp_path: Path, mocker: MockerFixture, case: str
+    tmp_path: Path,
+    mocker: MockerFixture,
+    case: str,
+    preparation: Callable[[state.Run], state.Prepared],
 ) -> tuple[state.Run, Path, str, str, list[str]]:
     private = tmp_path / "private.toml"
     private.write_text(POLICY)

@@ -18,6 +18,7 @@ from tbhbdev.testing.builders import agent_host_example as ex
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
 
@@ -157,6 +158,45 @@ def test_issues_app_token(monkeypatch: pytest.MonkeyPatch) -> None:
         credentials.issues_write_token("example/demo")
 
 
+def test_issues_write_token_forwards_extra_repositories(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = ex.host_settings()
+    refs = dataclasses.replace(
+        settings.credentials[0],
+        issues_app_client_id="v/i/c",
+        issues_app_pem="v/i/p",
+    )
+    configured = dataclasses.replace(settings, credentials=(refs,))
+
+    def fake_read(ref: str, **_kwargs: object) -> str:
+        return ref
+
+    monkeypatch.setattr(credentials.agent_settings, "load", lambda: configured)
+    monkeypatch.setattr(secrets, "read", fake_read)
+    mint_calls: list[tuple[str, tuple[str, ...]]] = []
+
+    def fake_mint(
+        _env: object,
+        *,
+        app_id: str,
+        pem: str,
+        repository: str,
+        permissions: dict[str, str],
+        extra_repositories: list[str] | tuple[str, ...] = (),
+    ) -> gh_app_api.Minted:
+        assert (app_id, pem, permissions) == ("v/i/c", "v/i/p", {"issues": "write"})
+        mint_calls.append((repository, tuple(extra_repositories)))
+        return gh_app_api.Minted("app-tok", 3600)
+
+    monkeypatch.setattr(gh_app_api, "mint_token", fake_mint)
+    got = credentials.issues_write_token(
+        "example/parent", extra_repositories=("example/child",)
+    )
+    assert got == "app-tok"
+    assert mint_calls == [("example/parent", ("example/child",))]
+
+
 def test_requests_write_token_never_falls_back_to_the_issues_app(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -223,6 +263,35 @@ def test_requests_app_ignores_the_actions_job_token(
     assert (issues_vault.call_count, requests_vault.call_count) == (0, 1)
 
 
+def test_rest_uses_path_repository_when_configured_for_another(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token_requests: list[tuple[str, bool, tuple[str, ...]]] = []
+
+    def fake_write_token(
+        repository: str,
+        *,
+        projects: bool = False,
+        extra_repositories: Sequence[str] = (),
+    ) -> str:
+        token_requests.append((repository, projects, tuple(extra_repositories)))
+        return "app-cred"
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(credentials, "issues_write_token", fake_write_token)
+    monkeypatch.setattr(
+        issue_client.subprocess,
+        "run",
+        Mock(return_value=subprocess.CompletedProcess([], 0, "{}")),
+    )
+    configured = issue_client.GitHubClient()
+    configured.configure(
+        "example/private", projects=True, extra_repositories=("example/other",)
+    )
+    configured.rest("POST", "/repos/example/public/issues/1/comments", {})
+    assert token_requests == [("example/public", False, ())]
+
+
 @pytest.mark.parametrize(
     ("issue_type", "app"),
     [("Decision", "requests"), ("Request", "requests"), ("Task", "issues")],
@@ -235,7 +304,12 @@ def test_create_issue_picks_the_app_by_issue_type(
     class Spy(issues.GitHubClient):
         @override
         def configure(
-            self, repository: str, *, projects: bool = False, app: str = "issues"
+            self,
+            repository: str,
+            *,
+            projects: bool = False,
+            app: str = "issues",
+            extra_repositories: Sequence[str] = (),
         ) -> None:
             apps.append(app)
 

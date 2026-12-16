@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 import time
 
-from tbhbdev.agent import build_info, model, runfiles
+from tbhbdev.agent import build_info, credentials, model, runfiles
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.run_host import state
 from tbhbdev.agent.worktree import git as worktree_git
@@ -242,6 +242,15 @@ def make_run(tmp_path: Path, **changes: object) -> state.Run:
         1000,
         time.monotonic() + 10,
     )
+
+
+def preparation(run: state.Run) -> state.Prepared:
+    priv = runfiles.private_dir
+    wt, cx = str(priv(run.home / "worktree")), str(priv(run.tmpdir.parent / "codex"))
+    paths = model.RunPaths(
+        str(run.home), wt, str(run.tmpdir), cx, str(run.tmpdir / "audit")
+    )
+    return state.Prepared(paths, credentials.Delivery({}, None, None), None)
 
 
 def bounded_file_reads(monkeypatch: pytest.MonkeyPatch, size: int) -> None:
