@@ -171,6 +171,14 @@ def test_ranked_append_places_the_member_after_a_concurrent_addition() -> None:
     assert result["members"] == [102, 103, 104, 107]
 
 
+def test_ranked_append_at_the_requested_rank_skips_the_reorder_call() -> None:
+    project = FakeProject(order=[2, 3])
+    result = _write(project, "append", 4, 3)
+    assert project.order == [2, 3, 4]
+    assert result["members"] == [102, 103, 104]
+    assert project.writes == [("POST", "sub_issues")]
+
+
 def test_dry_run_checks_and_names_the_steps() -> None:
     project = FakeProject(order=[2])
     change = pm.PlanChange("append", _ref(3), 1)
