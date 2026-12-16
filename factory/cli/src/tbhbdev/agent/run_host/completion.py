@@ -106,10 +106,11 @@ def finish(
 
 
 def write_terminal(files: runfiles.RunFiles, rc: int, cause: str) -> None:
+    text = cause.strip() or _RC_REASONS.get(rc, f"exit {rc}")
     payload = {
         "ended_at": datetime.now(UTC).isoformat(),
         "outcome": "success" if rc == 0 else "failure",
-        "cause": cause,
+        "cause": text[:_ERROR_TAIL_LINE_CHARS],
         "exit_code": rc,
     }
     with suppress(OSError):

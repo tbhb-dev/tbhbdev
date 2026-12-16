@@ -180,3 +180,51 @@ def test_real_ssh_shell_quoting(host: Path) -> None:
     )
     assert result.returncode == 0
     assert result.stdout.endswith(b"literal ' $() ; bytes\n")
+
+
+def test_terminal_script_reads_receipts_and_probes_tmux_only_when_needed(
+    host: Path,
+) -> None:
+    state = host / "state/tbhbdev/agent-runs"
+    write_standalone_fake(
+        host / "bin/tmux",
+        "import sys\nsys.stderr.write('unrelated failure')\nsys.exit(1)\n",
+    )
+    receipt = '{"outcome":"success","cause":"ok","exit_code":0}\n'
+    (state / "sample.terminal.json").write_text(receipt)
+    script = remote_run.terminal("sample", settings().sockets_dir)
+
+    with_receipt = execute(script)
+    assert with_receipt.returncode == 0
+    assert with_receipt.stdout.split(b"\n", 4) == [
+        b"756e6b6e6f776e",
+        b"-",
+        b"0",
+        b"0",
+        receipt.encode(),
+    ]
+
+    (state / "sample.terminal.json").unlink()
+    (state / "sample.exit_code").write_text("137\n")
+    lost = execute(script)
+    assert lost.returncode == 0
+    assert lost.stdout.split(b"\n", 4) == [
+        b"756e6b6e6f776e",
+        b"3133370a",
+        b"0",
+        b"0",
+        b"",
+    ]
+
+    (state / "sample.exit_code").unlink()
+    assert execute(script).returncode == 75
+    no_session(host)
+    absent = execute(script)
+    assert absent.returncode == 0
+    assert absent.stdout.split(b"\n", 4) == [
+        b"756e6b6e6f776e",
+        b"-",
+        b"0",
+        b"0",
+        b"",
+    ]
