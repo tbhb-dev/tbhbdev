@@ -124,13 +124,10 @@ def _send(
         _place(api, plan, member_id, cast("int", change.rank))
         return
     # A resumed request may find its link or unlink already applied.
-    if (step == "unlink_sub_issue") == (member_id in _members(api, plan)):
-        verb, tail = (
-            ("DELETE", "sub_issue")
-            if step == "unlink_sub_issue"
-            else ("POST", "sub_issues")
-        )
-        api.rest(verb, f"{plan.path}/{tail}", {"sub_issue_id": member_id})
+    unlink = step == "unlink_sub_issue"
+    if unlink == (member_id in _members(api, plan)):
+        method, suffix = ("DELETE", "") if unlink else ("POST", "s")
+        api.rest(method, f"{plan.path}/sub_issue{suffix}", {"sub_issue_id": member_id})
 
 
 def write_members(
