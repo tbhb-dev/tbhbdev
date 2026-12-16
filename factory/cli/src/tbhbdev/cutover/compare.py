@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.cutover.evidence import SOURCES
 
 if TYPE_CHECKING:
-    from tbhbdev.cutover.evidence import Evidence, Extract
+    from tbhbdev.cutover.evidence import Ended, Evidence, Extract
     from tbhbdev.support.json import JSON
 
 WINDOW = 86400
@@ -32,16 +32,20 @@ def pairs(extracts: tuple[Extract, ...]) -> tuple[list[Pair], list[str], int]:
     return close, lonely, len(shared) - len(close)
 
 
-def replay(matched: list[Pair]) -> list[JSON]:
+def replay(matched: list[Pair], ended: dict[str, Ended]) -> list[JSON]:
     """Run the first ten admissions through five joint passes.
 
     A pass holds only when both sources have its link, and one missing link
-    withholds the admission's credit.
+    withholds the admission's credit. The `ended` pass also needs a `pr_ended`
+    receipt for the run of each source, so a claimed end without one fails.
     """
     rows: list[JSON] = []
     ordered = sorted(matched, key=lambda p: (p[0].at, p[0].key))
     for loop, workflow in ordered[:ADMISSIONS]:
-        missing = [n for n in PASSES if n not in loop.links & workflow.links]
+        linked = loop.links & workflow.links
+        if loop.run not in ended or workflow.run not in ended:
+            linked -= {"ended"}
+        missing = [n for n in PASSES if n not in linked]
         key = "#".join(loop.key)
         rows.append({"key": key, "credit": int(not missing), "missing": missing})
     return rows
@@ -50,7 +54,7 @@ def replay(matched: list[Pair]) -> list[JSON]:
 def report(evidence: Evidence) -> JSON:
     """Build the comparison; the same evidence always gives the same report."""
     matched, lonely, late = pairs(evidence.extracts)
-    runs = [replay(matched) for _ in range(REPLAYS)]
+    runs = [replay(matched, evidence.ended) for _ in range(REPLAYS)]
     return {
         "duplicates": dict(sorted(evidence.duplicates.items())),
         "merge_keys": {

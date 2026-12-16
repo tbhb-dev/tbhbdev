@@ -63,10 +63,14 @@ def both(n: int, *, at: int | None = None) -> list[str]:
     return [extract(s, n, at=at) for s in ("loop", "workflow")]
 
 
+def receipts(n: int) -> list[str]:
+    return [ended(s, n) for s in ("loop", "workflow")]
+
+
 def test_replaying_twice_gives_identical_output(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    lines = [line for n in range(1, 13) for line in both(n)]
+    lines = [line for n in range(1, 13) for line in (*both(n), *receipts(n))]
     path = tmp_path / "evidence.jsonl"
     path.write_text("\n".join(lines) + "\n")
     outputs = []
@@ -122,10 +126,29 @@ def test_a_missing_link_withholds_credit(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     short = extract("workflow", 2).replace('"checked", ', "")
-    lines = [*both(1), extract("loop", 2), short]
+    lines = [*both(1), *receipts(1), extract("loop", 2), short, *receipts(2)]
     report = run(tmp_path, lines, capsys)
     rows = cast("list[JSON]", pick(report, "replay", "admissions"))
     assert [(r["credit"], r["missing"]) for r in rows] == [(1, []), (0, ["checked"])]
+
+
+def test_ended_without_a_terminal_receipt_withholds_credit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = [
+        *both(1),
+        *receipts(1),
+        *both(2),
+        ended("loop", 2),
+        *both(3),
+    ]
+    report = run(tmp_path, lines, capsys)
+    rows = cast("list[JSON]", pick(report, "replay", "admissions"))
+    assert [(r["credit"], r["missing"]) for r in rows] == [
+        (1, []),
+        (0, ["ended"]),
+        (0, ["ended"]),
+    ]
 
 
 def test_a_bad_record_is_refused(
