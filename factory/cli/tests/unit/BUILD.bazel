@@ -14,7 +14,6 @@ exports_files([
     "test_dependency_allowance.py",
     "test_issue_check.py",
     "test_issue_check_events.py",
-    "test_issue_check_lint.py",
     "test_issue_export.py",
     "test_issue_plan.py",
     "test_issue_status.py",
@@ -305,17 +304,8 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:issue_check",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/content:org_fields",
         "//factory/cli/src/tbhbdev/content:vet",
-        "//factory/cli/src/tbhbdev/content/issue:journal",
-        "//factory/cli/src/tbhbdev/content/issue:verify",
         "//factory/cli/src/tbhbdev/issue:command",
-        "//factory/cli/src/tbhbdev/support:gh_command",
-        "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/src/tbhbdev/testing/fakes:native_status",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -338,20 +328,5 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing/fakes:native_status",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue_check_lint",
-    srcs = ["test_issue_check_lint.py"],
-    imports = [".."],
-    pyi_deps = [
-        "@cli_pip//pytest_mock",
-        "@cli_pip//pytest",
-    ],
-    deps = [
-        "//factory/cli/src/tbhbdev:issue_check",
-        "//factory/cli/src/tbhbdev/content:vet",
-        "//factory/cli/tests:conftest",
     ],
 )
