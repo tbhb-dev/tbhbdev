@@ -239,32 +239,42 @@ class IssueJournal:
     ) -> IssueReceipt:
         """Record a completed step and advance revisions when all steps finish."""
         todo = tuple(s for s in receipt.pending_steps if s != step)
-        done = not todo
-        revs = dict(receipt.revisions)
-        key = self._key("issue", issue_id)
-        state = self._load(key) or {}
-        if receipt.origin is not None:
-            state["origin"] = receipt.origin
-        if done:
-            revs["current"] = state["revision"] = (
-                cast("int", state.get("revision", 0)) + 1
-            )
-            state.pop("active_request_id", None)
-            state.pop("pending_steps", None)
-        else:
-            state.update(active_request_id=receipt.request_id, pending_steps=list(todo))
-        self._save(key, state)
         upd = replace(
             receipt,
             issue_id=issue_id,
-            revisions=revs,
             completed_steps=(*receipt.completed_steps, step),
             pending_steps=todo,
-            status="completed" if done else "pending",
+            status="pending" if todo else "completed",
             data={**receipt.data, **(data or {})},
         )
-        self._save_receipt(upd)
-        return upd
+        return self.update_receipt(receipt, upd)
+
+    def update_receipt(
+        self, previous: IssueReceipt, updated: IssueReceipt
+    ) -> IssueReceipt:
+        """Persist receipt progress and update the bound issue's active request."""
+        issue_id = updated.issue_id
+        if issue_id is not None and (updated.pending_steps or previous.pending_steps):
+            key = self._key("issue", issue_id)
+            state = self._load(key) or {}
+            if updated.origin is not None:
+                state["origin"] = updated.origin
+            if updated.pending_steps:
+                state.update(
+                    active_request_id=updated.request_id,
+                    pending_steps=list(updated.pending_steps),
+                )
+            else:
+                revision = cast("int", state.get("revision", 0)) + 1
+                state["revision"] = revision
+                state.pop("active_request_id", None)
+                state.pop("pending_steps", None)
+                updated = replace(
+                    updated, revisions=updated.revisions | {"current": revision}
+                )
+            self._save(key, state)
+        self._save_receipt(updated)
+        return updated
 
 
 def _receipt_from(raw: Json) -> IssueReceipt:

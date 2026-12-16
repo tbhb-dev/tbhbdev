@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Run `tbhbdev issue create` against the real Vale binary and repository rules."""
+"""Exercise issue creation argument and draft validation."""
 
+import argparse
 import shutil
+from typing import cast
 lazy from pathlib import Path
 
 import pytest
-lazy from pytest_mock import MockerFixture
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev.content import issue_client
 from tbhbdev.pull_request import issue_creation
 from tbhbdev.support import tools, vale
+from tbhbdev.testing.fixtures import issue_lifecycle
 lazy from tbhbdev.support.json import Json
+
+create_args = issue_lifecycle.create_args
 
 _REPO = "tbhb-dev/tbhbdev"
 _PROG = "tbhbdev issue"
@@ -73,9 +78,7 @@ def test_create_dry_run_runs_real_vale_from_the_installed_config(
         autospec=True,
         return_value=PublicRepository(),
     )
-    mocker.patch.object(
-        issue_creation, "_org_values", autospec=True, return_value=({}, "Backlog")
-    )
+    mocker.patch.object(issue_creation, "_org_values", autospec=True, return_value={})
     mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
     mocker.patch.object(issue_creation.close, "trailer", autospec=True)
     mocker.patch.object(issue_creation.close, "validate_issue", autospec=True)
@@ -102,3 +105,121 @@ def test_default_priority_is_an_offered_option(
 ) -> None:
     spec: Json = {"options": [{"name": name} for name in options]}
     assert issue_creation.default_priority({"Priority": spec}) == expected
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("# \n", "Markdown must start with a nonempty level-one ATX heading", []),
+        ("---\nrelates_to: []\n# Report\n", "unterminated frontmatter", ["--dry-run"]),
+        ("---\n- one\n---\n# Report\n", "must be a mapping", ["--dry-run"]),
+    ],
+)
+def test_create_refuses_invalid_markdown_before_contacting_github(
+    tmp_path: Path,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, list[str]],
+) -> None:
+    text, message, flags = case
+    github = mocker.patch.object(issue_creation, "GitHubClient", autospec=True)
+    body = tmp_path / "body.md"
+    body.write_text(text, encoding="utf-8")
+    args = [f"--repo={_REPO}", "--type=Chore", "--title=Report", f"--body-file={body}"]
+    assert issue_creation.main([*args, *flags], _PROG) == 1
+    assert message in capsys.readouterr().err
+    github.assert_not_called()
+
+
+@pytest.mark.usefixtures("create_args")
+@pytest.mark.parametrize(
+    "lookup", ["match", "missing project", "missing field", "different option"]
+)
+def test_retry_of_completed_legacy_create_checks_the_saved_digest(
+    mocker: MockerFixture, lookup: str
+) -> None:
+    api = mocker.create_autospec(issue_client.GitHubClient, instance=True)
+    api.rest.side_effect = [{"number": 7}, {"node_id": "I_7"}]
+    options = [{"id": "OLD" if lookup == "different option" else "BACKLOG"}]
+    field = (
+        None if lookup == "missing field" else {"id": "F_STATUS", "options": options}
+    )
+    node = None if lookup == "missing project" else {"title": "Work", "field": field}
+    api.graphql.side_effect = [
+        {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}},
+        dict[str, object](),
+        {"data": {"node": node}},
+    ]
+    journal = issue_creation.issue_journal.IssueJournal()
+    key = issue_lifecycle.REQUEST
+    payload: Json = {"body": "Report"}
+    request = (api, _REPO, payload, _PROG)
+    fields: dict[str, Json] = {"F_STATUS": {"singleSelectOptionId": "BACKLOG"}}
+    create = issue_creation.issue_create.create_issue
+    with journal.request(key):
+        issue = create(request, ("PVT_work", fields))
+        previous = journal.receipt(key)
+        assert previous is not None
+        if lookup == "match":
+            assert create(request, ("PVT_work", None)) == issue
+            resumed = journal.receipt(key)
+            assert resumed is not None
+            assert resumed.completed_steps == ("create_issue", "add_to_project")
+            assert resumed.revisions == previous.revisions
+        else:
+            with pytest.raises(
+                issue_creation.issue_journal.JournalConflict,
+                match="reused with different input",
+            ):
+                create(request, ("PVT_work", None))
+            assert journal.receipt(key) == previous
+    assert api.rest.call_count == 2
+
+
+def test_create_refuses_missing_work_project(
+    create_args: list[str],
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    github = mocker.patch.object(
+        issue_creation, "GitHubClient", autospec=True
+    ).return_value
+    github.rest.return_value = {"full_name": _REPO, "visibility": "public"}
+    replies: list[Json] = [
+        {"data": {"organization": {"issueFields": {"nodes": []}}}},
+        {"data": {"organization": {"projectsV2": {"nodes": [{"title": "Other"}]}}}},
+    ]
+    github.graphql.side_effect = replies
+    assert issue_creation.main(create_args, _PROG) == 1
+    assert "no Work project" in capsys.readouterr().err
+    github.rest.assert_called_once_with("GET", f"/repos/{_REPO}")
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--repo", "example/demo", "--status", "Todo"], "require --repo"),
+        (["--field", "Priority"], "expected NAME=VALUE"),
+        (["--field", "Work status=Todo"], "use --status"),
+    ],
+)
+def test_create_refuses_invalid_options(
+    create_args: list[str],
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    message: str,
+) -> None:
+    with pytest.raises(SystemExit, match=r"^2$"):
+        issue_creation.main([*create_args, *flags], _PROG)
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("create_args")
+def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lint = cast("MockType", issue_creation.close.vet.lint)
+    args = argparse.Namespace(type="Request", parent=None, title="Pick a queue")
+    issue_creation.close.validate_issue(args, "# Pick a queue\n")
+    assert capsys.readouterr().err == "no schema check for type Request\n"
+    lint.assert_not_called()

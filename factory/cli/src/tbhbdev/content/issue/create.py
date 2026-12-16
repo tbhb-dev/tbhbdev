@@ -1,5 +1,6 @@
 """Create GitHub issues and recover journaled writes after interrupted requests."""
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content.issue import journal as issue_journal
@@ -28,6 +29,12 @@ _ISSUE_PAGES = """query($owner: String!, $name: String!, $cursor: String) {
       pageInfo { hasNextPage endCursor }
     }
   }
+}"""
+_LEGACY_STATUS_FIELD = """query($project: ID!) {
+  node(id: $project) { ... on ProjectV2 {
+    title
+    field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id } } }
+  } }
 }"""
 
 
@@ -156,6 +163,44 @@ def _resolve_create(
     return number
 
 
+def _retire_project_status(
+    journal: issue_journal.IssueJournal,
+    receipt: issue_journal.IssueReceipt,
+    api: Client,
+    inputs: Json,
+    digest: str,
+) -> None:
+    """Drop a legacy Work Status step after matching the original create input."""
+    response = api.graphql(_LEGACY_STATUS_FIELD, {"project": inputs["project"]})
+    project = cast("Json", cast("Json", response["data"])["node"] or {})
+    field = cast("Json | None", project.get("field"))
+    if project.get("title") != "Work" or field is None:
+        return
+    field_id = cast("str", field["id"])
+    if not any(
+        issue_journal.request_digest(
+            "create_issue",
+            inputs | {"fields": {field_id: {"singleSelectOptionId": option["id"]}}},
+        )
+        == receipt.request_digest
+        for option in cast("list[Json]", field["options"])
+    ):
+        return
+    retired = f"set_project_field:{field_id}"
+    pending = tuple(step for step in receipt.pending_steps if step != retired)
+    completed = tuple(step for step in receipt.completed_steps if step != retired)
+    journal.update_receipt(
+        receipt,
+        replace(
+            receipt,
+            request_digest=digest,
+            pending_steps=pending,
+            completed_steps=completed,
+            status="pending" if pending else "completed",
+        ),
+    )
+
+
 def _create_with_receipt(
     journal: issue_journal.IssueJournal,
     active: tuple[str, str | None],
@@ -179,8 +224,24 @@ def _create_with_receipt(
     }
     digest = issue_journal.request_digest(step, inputs)
     owner, name = repo.split("/")
-    with journal.lock_ids([f"request:{request_id}"]):
+    prior = journal.receipt(request_id)
+    locks = [f"request:{request_id}"]
+    if prior is not None and prior.issue_id is not None:
+        locks.append(prior.issue_id)
+    with journal.lock_ids(locks):
         existing = journal.receipt(request_id)
+        if (
+            existing is not None
+            and existing.request_digest != digest
+            and (existing.issue_id is None or existing.issue_id in locks)
+            and project is not None
+            and not fields
+            and any(
+                step.startswith("set_project_field:")
+                for step in (*existing.completed_steps, *existing.pending_steps)
+            )
+        ):
+            _retire_project_status(journal, existing, api, inputs, digest)
         receipt = journal.reserve(digest, steps)
         if receipt.issue_id is None:
             number = _resolve_create(
