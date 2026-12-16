@@ -21,7 +21,6 @@ argument_specs:
         description: The npm package name.
       claude_agent_acp_version:
         type: str
-        default: 0.117.1
         description: The pinned package version. Change claude_agent_acp_integrity with it.
       claude_agent_acp_integrity:
         type: str
