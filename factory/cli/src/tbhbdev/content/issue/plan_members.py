@@ -6,6 +6,7 @@ reads the order back.
 """
 
 import hashlib
+import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
@@ -190,7 +191,7 @@ def write_members(
 
     Raises:
         Refused: The plan, member, rank or revision is wrong; nothing is written.
-        RuntimeError: The read-back does not show the requested change.
+        RuntimeError: The read-back fails or does not show the requested change.
     """
     api = client if client is not None else GitHubClient()
     plan_issue = api.rest("GET", plan.path)
@@ -228,7 +229,13 @@ def write_members(
 def _read_back(
     api: Client, plan: IssueRef, change: PlanChange, member_id: int
 ) -> list[int]:
-    after = _members(api, plan)
+    try:
+        after = _members(api, plan)
+    except subprocess.CalledProcessError as exc:
+        # A refused read is not a refused write: keep the journal from releasing
+        # the receipt of a mutation GitHub already applied.
+        msg = f"read-back of {plan.issue_id} failed after the {change.operation}"
+        raise RuntimeError(msg) from exc
     position = after.index(member_id) + 1 if member_id in after else 0
     want = 0 if change.operation == "drop" else change.rank or max(position, 1)
     if position != want:
