@@ -795,7 +795,7 @@ jobs:
       group: release-publish
       cancel-in-progress: false
     env:
-      VERSION: 0.1.0
+      VERSION: 0.2.0
       PUBLISH: ${{ inputs.release }}
       GH_TOKEN: ${{ github.token }}
     steps:

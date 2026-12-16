@@ -3,8 +3,8 @@
 The release's `SHA256SUMS` is read for the host's platform with `go_asset`,
 and the asset is written to the directory only after its bytes match the
 listed digest. An install whose binary already has that digest changes
-nothing. A release file that is missing fails the install, and an
-unreachable release skips the step with a warning.
+nothing. A release that is not published yet, or is unreachable, skips the
+step with a warning, so an install still finishes before the release exists.
 """
 
 import hashlib
@@ -45,13 +45,13 @@ def fetch(url: str) -> bytes:
 def unavailable(exc: httpx2.HTTPError) -> int:
     """The exit code for a release that could not be fetched.
 
-    A missing release file fails, since a clean host would get no executable;
-    any other failure warns and carries on, and the next install tries again.
+    A release that is not published yet (404 or 410) and any other fetch
+    failure only warn, so the install carries on and the next one tries again.
     """
     response = exc.response if isinstance(exc, httpx2.HTTPStatusError) else None
     if response is not None and response.status_code in MISSING:
-        print(f"{PROG}: {LABEL}: release file missing: {exc}", file=sys.stderr)
-        return 1
+        print(f"{LABEL}: release not published yet, skipped: {exc}", file=sys.stderr)
+        return 0
     print(f"{LABEL}: release not reachable, skipped: {exc!r}", file=sys.stderr)
     return 0
 

@@ -229,6 +229,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:session_context",
         "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/build_launch:ledger",
+        "//factory/cli/src/tbhbdev/cutover:command",
         "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/guard:agent_model",
