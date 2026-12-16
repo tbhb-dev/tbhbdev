@@ -178,9 +178,19 @@ def _has_parent(current: Json, parent: IssueRef) -> bool:
     )
 
 
+def _existing_blockers(api: GitHubClient, ref: IssueRef, current: Json) -> set[str]:
+    summary = current.get("issue_dependencies_summary")
+    if not isinstance(summary, dict) or not summary.get("total_blocked_by"):
+        return set()
+    path = f"{ref.path}/dependencies/blocked_by?per_page=100"
+    found = cast("list[Json]", cast("object", api.rest("GET", path)))
+    urls = (item.get("url") for item in found)
+    return {urlparse(u).path.casefold() for u in urls if isinstance(u, str)}
+
+
 def _link_created_issue(
     refs: tuple[IssueRef, IssueRef],
-    kind: Literal["parent", "blocker", "restored_parent"],
+    kind: Literal["parent", "blocker", "restored_parent", "restored_blocker"],
     context: tuple[GitHubClient, str, issue_journal.IssueJournal | None],
     receipt: Json | None,
     *,
@@ -188,8 +198,8 @@ def _link_created_issue(
 ) -> None:
     api, caller, journal = context
     request_id = receipt["request_id"] if receipt is not None else None
-    link = content.link_dependency if kind == "blocker" else content.link_sub_issue
-    base = "parent" if kind == "restored_parent" else kind
+    base = kind.removeprefix("restored_")
+    link = content.link_dependency if base == "blocker" else content.link_sub_issue
     key = f"{request_id}:{base}:{refs[1].issue_id}"
     legacy = f"{request_id}:{base}"
     # Earlier CLIs kept one link of each kind (the last --blocked-by value) and
@@ -197,7 +207,7 @@ def _link_created_issue(
     # of stranding its steps.
     if legacy_candidate and journal is not None and journal.receipt(legacy) is not None:
         key = legacy
-    if kind == "restored_parent" and journal is not None:
+    if kind.startswith("restored_") and journal is not None:
         with journal.lock_ids([f"request:{key}", refs[0].issue_id, refs[1].issue_id]):
             if (existing := journal.receipt(key)) is not None:
                 for step in existing.pending_steps:
@@ -282,30 +292,26 @@ def _check_payload(
 
 
 def _link_blockers(
-    ref: IssueRef,
+    created: tuple[IssueRef, Json],
     args: argparse.Namespace,
     context: tuple[GitHubClient, str, issue_journal.IssueJournal | None],
     receipt: Json | None,
 ) -> None:
+    ref, current = created
     journal = context[2]
     request_id = receipt["request_id"] if receipt is not None else None
     blockers = [relationship.issue_ref(raw, args.repo) for raw in args.blocked_by]
     legacy = f"{request_id}:blocker"
     # The issue admits one pending journal request at a time, so an old receipt
     # for the last blocker must finish before any other blocker is written.
-    legacy_first = (
-        journal is not None and journal.receipt(legacy) is not None and bool(blockers)
-    )
+    legacy_first = bool(blockers and journal and journal.receipt(legacy) is not None)
     if legacy_first:
         blockers.insert(0, blockers.pop())
+    existing = _existing_blockers(context[0], ref, current) if blockers else set()
     for index, blocker in enumerate(blockers):
-        _link_created_issue(
-            (ref, blocker),
-            "blocker",
-            context,
-            receipt,
-            legacy_candidate=legacy_first and index == 0,
-        )
+        kind = "restored_blocker" if blocker.path.casefold() in existing else "blocker"
+        call = ((ref, blocker), kind, context, receipt)
+        _link_created_issue(*call, legacy_candidate=legacy_first and index == 0)
     if args.blocked_by:
         _finish(receipt, "link_blocker")
 
@@ -324,13 +330,8 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     parent, values, selection = _check_payload(api, args, payload, request_id)
     project = _work_project(api, repo) if values else None
     if args.dry_run:
-        _preview(
-            payload,
-            parent,
-            values,
-            (project, args.status),
-            receipt if args.json else None,
-        )
+        out = receipt if args.json else None
+        _preview(payload, parent, values, (project, args.status), out)
         return
 
     journal = issue_journal.IssueJournal() if request_id is not None else None
@@ -339,20 +340,15 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     current = _verify_and_print(api, ref, payload, receipt, as_json=args.json)
     link_context = (api, caller, journal)
     if parent is not None:
-        kind: Literal["parent", "restored_parent"] = (
-            "restored_parent" if _has_parent(current, parent) else "parent"
-        )
+        kind = "restored_parent" if _has_parent(current, parent) else "parent"
         _link_created_issue((parent, ref), kind, link_context, receipt)
         _finish(receipt, "link_parent")
     if journal is not None and receipt is not None:
+        target = (ref, cast("str", current["node_id"]))
         _write_created_fields(
-            (ref, cast("str", current["node_id"])),
-            values,
-            selection,
-            (api, caller, journal),
-            receipt,
+            target, values, selection, (api, caller, journal), receipt
         )
-    _link_blockers(ref, args, link_context, receipt)
+    _link_blockers((ref, current), args, link_context, receipt)
 
 
 def _field(raw: str) -> tuple[str, str]:

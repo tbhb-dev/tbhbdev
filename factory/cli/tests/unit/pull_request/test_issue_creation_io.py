@@ -264,6 +264,30 @@ def _graphql_stub(payload: Json, values: dict[str, str]) -> Json:
     return {"data": {"repository": {"issue": {"issueFieldValues": {"nodes": nodes}}}}}
 
 
+def _dispatch_blocked_by(
+    argv: list[str],
+    method: str,
+    payload: Json | None,
+    issue: Json,
+    fail_link: list[bool],
+) -> subprocess.CompletedProcess[str]:
+    summary = cast("Json", issue.get("issue_dependencies_summary", {}))
+    linked = bool(summary.get("total_blocked_by"))
+    if method == "GET":
+        epic_url = "https://api.github.com/repos/tbhb-dev/tbhbdev/issues/2645"
+        items = [{"id": 26450, "url": epic_url}] if linked else []
+        return subprocess.CompletedProcess(argv, 0, json.dumps(items), "")
+    if fail_link[0]:
+        err = "gh: Resource not accessible by integration (HTTP 403)\n"
+        return subprocess.CompletedProcess(argv, 1, "", err)
+    if linked:
+        err = "gh: Validation Failed (HTTP 422)\n"
+        return subprocess.CompletedProcess(argv, 1, "", err)
+    assert payload == {"issue_id": 26450}
+    issue["issue_dependencies_summary"] = {"blocked_by": 1, "total_blocked_by": 1}
+    return subprocess.CompletedProcess(argv, 0, "{}", "")
+
+
 def _dispatch_gh(
     argv: list[str],
     payload: Json | None,
@@ -280,6 +304,8 @@ def _dispatch_gh(
         url = "https://api.github.com/repos/tbhb-dev/tbhbdev/issues/2645"
         issue["parent_issue_url"] = url
         return subprocess.CompletedProcess(argv, 0, "{}", "")
+    if path.split("?")[0].endswith("/issues/7/dependencies/blocked_by"):
+        return _dispatch_blocked_by(argv, method, payload, issue, fail_link)
     if path == "/repos/tbhb-dev/work-private/issues" and method == "POST":
         assert payload is not None
         labels = [{"name": n} for n in cast("list[str]", payload["labels"])]
@@ -316,11 +342,19 @@ def _stub_cross_repo_gh(
         side_effect=fake_token,
     )
     priv, pub = "tbhb-dev/work-private", "tbhb-dev/tbhbdev"
-    epic: Json = {"id": 26450, "state": "open", "type": {"name": "Epic"}}
+    epic: Json = {
+        "id": 26450,
+        "state": "open",
+        "type": {"name": "Epic"},
+        "url": f"https://api.github.com/repos/{pub}/issues/2645",
+    }
     routes: dict[str, Json] = {
         f"/repos/{priv}": {"full_name": priv, "visibility": "private"},
         f"/repos/{pub}": {"full_name": pub, "visibility": "public"},
         f"/repos/{pub}/issues/2645": epic,
+        f"/repos/{pub}/issues/2645/dependencies/blocked_by?per_page=100": cast(
+            "Json", cast("object", [])
+        ),
     }
     state: tuple[Json, dict[str, str], dict[str, Json]] = ({}, {}, routes)
 
@@ -401,3 +435,78 @@ def test_failed_link_parent_and_replay_with_restored_parent(
     ]
     with journal.request("other-request"):
         journal.reserve("other-digest", ["step"], "tbhb-dev/tbhbdev#2645")
+
+
+def test_private_create_links_public_blocker_with_both_repo_tokens(
+    create_args: list[str],
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    reqs, writes = _stub_cross_repo_gh(mocker, monkeypatch, fail_link=[False])
+    args = [
+        "--repo=tbhb-dev/work-private",
+        *create_args[1:],
+        "--blocked-by=tbhb-dev/tbhbdev#2645",
+    ]
+    assert issue_creation.main(args, _PROG) == 0
+    receipt = cast("Json", json.loads(capsys.readouterr().out))
+    assert (receipt["status"], receipt["pending_steps"]) == ("completed", [])
+    priv, pub = "tbhb-dev/work-private", "tbhb-dev/tbhbdev"
+    assert reqs == [(priv, True, ()), (priv, False, (pub,))]
+    tok = f"token:{priv}"
+    assert [w[2] for w in writes] == [tok, tok, tok, "cross-repo-token"]
+
+
+@pytest.mark.parametrize("strand_blocker", [False, True])
+def test_failed_link_blocker_and_replay_with_restored_blocker(
+    create_args: list[str],
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    strand_blocker: bool,
+) -> None:
+    fail_link = [True]
+    _stub_cross_repo_gh(mocker, monkeypatch, fail_link=fail_link)
+    args = [
+        "--repo=tbhb-dev/work-private",
+        *create_args[1:],
+        "--blocked-by=tbhb-dev/tbhbdev#2645",
+    ]
+    assert issue_creation.main(args, _PROG) == 1
+    assert "link_blocker" in capsys.readouterr().out
+    journal = issue_creation.issue_journal.IssueJournal()
+    blocker_req = f"{issue_lifecycle.REQUEST}:blocker:tbhb-dev/tbhbdev#2645"
+    if strand_blocker:
+        with journal.request(blocker_req):
+            journal.reserve("digest", ["link_dependency"], "tbhb-dev/work-private#7")
+    fail_link[0] = False
+    if strand_blocker:
+        b = issue_creation.IssueRef("tbhb-dev", "work-private", 7)
+        r = issue_creation.IssueRef("tbhb-dev", "tbhbdev", 2645)
+        issue_creation.content.link_dependency(b, r)
+    else:
+        cmd = [
+            "issue",
+            "block",
+            "tbhb-dev/work-private#7",
+            "--by",
+            "tbhb-dev/tbhbdev#2645",
+        ]
+        assert issue_creation.close.main(cmd, "tbhbdev") == 0
+        capsys.readouterr()
+    assert issue_creation.main(args, _PROG) == 0
+    replayed = cast("Json", json.loads(capsys.readouterr().out))
+    assert (replayed["status"], replayed["pending_steps"]) == ("completed", [])
+    if strand_blocker:
+        saved = journal.receipt(blocker_req)
+        assert saved is not None
+        assert not saved.pending_steps
+    assert not [
+        p
+        for p in journal.root.glob("issue-*.json")
+        if json.loads(p.read_text()).get("active_request_id")
+    ]
+    with journal.request("other-request"):
+        journal.reserve("other-digest", ["step"], "tbhb-dev/work-private#7")
