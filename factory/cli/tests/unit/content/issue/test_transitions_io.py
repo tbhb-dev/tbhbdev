@@ -301,9 +301,7 @@ def test_plan_members_resumed_link_that_already_landed_is_not_sent_again(
     assert project.writes == [("POST", "sub_issues")]
 
 
-def test_plan_members_failed_read_back_leaves_the_receipt_pending(
-    tmp_path: Path,
-) -> None:
+def test_plan_members_failed_read_back_leaves_receipt_pending(tmp_path: Path) -> None:
     project = PlanProject(order=[2, 3])
     rest = project.rest
     lost = [True]
@@ -325,9 +323,7 @@ def test_plan_members_failed_read_back_leaves_the_receipt_pending(
     assert project.writes == [("DELETE", "sub_issue")]
 
 
-def test_plan_members_refused_read_back_keeps_the_receipt_of_the_write(
-    tmp_path: Path,
-) -> None:
+def test_plan_members_refused_read_back_keeps_the_receipt(tmp_path: Path) -> None:
     project = PlanProject(order=[2, 3])
     rest = project.rest
 
