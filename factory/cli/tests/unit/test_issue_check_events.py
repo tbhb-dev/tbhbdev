@@ -234,12 +234,11 @@ def test_comment_resume_when_marker_absent_stays_pending(
 
     posted.append({"id": 107, **attempted[0]})
     assert issue.main(argv7, _ISSUE) == 0
-    done7 = json.loads(capsys.readouterr().out)
-    r = done7["receipt"]
-    assert (done7["id"], r["status"]) == (107, "completed")
+    d7 = json.loads(capsys.readouterr().out)
+    r = d7["receipt"]
+    assert (d7["id"], r["status"], r["revisions"]["current"]) == (107, "completed", 1)
     assert r["completed_steps"] == ["add_comment"]
     assert (r["failed_steps"], r["pending_steps"]) == ([], [])
-    assert r["revisions"]["current"] == 1
     assert issue.main(argv7, _ISSUE) == 0
     assert (json.loads(capsys.readouterr().out)["id"], len(posted)) == (107, 1)
 
@@ -268,7 +267,6 @@ def test_comment_resume_failed_then_uncertain_stays_pending(
 ) -> None:
     _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _HTTP_500, _PRIVATE])
     assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
-    capsys.readouterr()
     assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
     capsys.readouterr()
     assert _receipt_state("c-reopen") == ("pending", (), ("add_comment",))
@@ -300,10 +298,8 @@ def test_comment_resume_failed_rejects_stale_if_version(
     _comment_api(mocker, rest)
     base = ["comment", "example/demo#11"]
     assert issue.main([*base, "--body", "Initial write."], _ISSUE) == 0
-    capsys.readouterr()
     stale = _comment(11, "c-stale", "--if-version", "1")
     assert issue.main(stale, _ISSUE) == 2
-    capsys.readouterr()
     assert issue.main([*base, "--body", "Other write."], _ISSUE) == 0
     capsys.readouterr()
     assert issue.main(stale, _ISSUE) == 1
@@ -332,14 +328,12 @@ def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
         assert "gh: HTTP 500" in capsys.readouterr().err
     assert _receipt_state("c-lookup") == ("failed", ("add_comment",), ())
 
-    other = ["comment", "example/demo#12", "--body", "Other write."]
-    assert issue.main(other, _ISSUE) == 0
+    assert issue.main(_comment(12), _ISSUE) == 0
     assert json.loads(capsys.readouterr().out)["id"] == 111
-
     assert issue.main(argv, _ISSUE) == 0
-    done = json.loads(capsys.readouterr().out)
-    assert (done["id"], done["receipt"]["status"]) == (112, "completed")
-    assert done["receipt"]["failed_steps"] == []
+    r = json.loads(capsys.readouterr().out)
+    assert (r["id"], r["receipt"]["status"]) == (112, "completed")
+    assert r["receipt"]["failed_steps"] == []
 
 
 def test_run_accepts_published_titled_change_issue(
