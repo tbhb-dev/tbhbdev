@@ -1,0 +1,259 @@
+{
+  "data": {
+    "repository": {
+      "b0": {
+        "nodes": [
+          {
+            "state": "MERGED",
+            "author": {
+              "login": "tbhb-dev-agent-pull-requests"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "messageBody": "Closing an issue with not-planned or duplicate now sets the matching native planning status (Not planned or Duplicate) instead of Done, and reads back both the native status and GraphQL stateReason (plus Work project Status), failing on any mismatch.\n\nIssue: tbhb-dev/tbhbdev#3154\nGenerated-by: LLM effort=high;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:5c3acf5b0b1bcd14;session=sha-256-64:a7d72c59552fab6b;started_at=2026-12-15T17:54:34Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:69ecfe3a33c5bf57;session=sha-256-64:8d59836699498b9e;started_at=2026-12-15T18:48:16Z;surface=cli",
+                    "parents": {
+                      "totalCount": 2
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:69ecfe3a33c5bf57;session=sha-256-64:8d59836699498b9e;started_at=2026-12-15T18:48:16Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:a4e2a89b556246eb;session=sha-256-64:63f23361c08f5a43;started_at=2026-12-15T19:44:54Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:a70a129383df4753;session=sha-256-64:b525b05b4b306051;started_at=2026-12-15T20:30:59Z;surface=cli",
+                    "parents": {
+                      "totalCount": 2
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:564112a5ba4e740d;session=sha-256-64:75271b29fbfbf365;started_at=2026-12-15T20:42:48Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:564112a5ba4e740d;session=sha-256-64:75271b29fbfbf365;started_at=2026-12-15T20:42:48Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:eed450eed3e6bb84;session=sha-256-64:64853aac30fb0864;started_at=2026-12-15T21:40:55Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.31;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:eed450eed3e6bb84;session=sha-256-64:64853aac30fb0864;started_at=2026-12-15T21:40:55Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                }
+              ]
+            },
+            "reviews": {
+              "nodes": [
+                {
+                  "state": "CHANGES_REQUESTED",
+                  "body": "## Summary\n\nThe guarded close can replace the classification of an already closed issue. The content close path also adds a re-export of the native status write type.\n\n## Findings\n\nInline findings: 1 (P1 correctness 1).\nF2.\n\n- F1: P1 design Line 291 of `factory/cli/src/tbhbdev/content/issues.py` uses a `StatusWrite` re-export, violating Structure\u2019s import-source rule. Occurs when: Python plans an issue close.\n\n## Suggestions\n\n- S1: Debt, not blocking (TECH-DEBT): `content/issues.py:317` has an unreachable fallback. Comment writes omit the status step. Delete the fallback (Build rules).\n\n## Verification\n\n- Traced the already closed branch and confirmed it uses the argument to select the status before reading the actual reason.\n- Compared the status write type with the caller annotation and the removed direct Bazel dependency.\n\nGenerated-by: LLM effort=high;harness=codex:0.177.1;model=openai:gpt-6.2-sol;run=sha-256-64:e655499fb3d561bb;session=sha-256-64:e64864408417c439;surface=exec;variant=codex\n",
+                  "author": {
+                    "login": "tbhb-dev-agent-reviews"
+                  }
+                },
+                {
+                  "state": "DISMISSED",
+                  "body": "## Summary\n\nA retry on a closed issue uses GitHub's recorded reason to select its planning status. The issue writer now imports `StatusWrite` from the module that defines it.\n\n## Verification\n\n- Traced issue close through `stateReason` lookup and status read-back. The retry test covers a duplicate closed issue.\n- Checked the type-only import and its Bazel dependency against the CLI design rules.\n\nGenerated-by: LLM effort=high;harness=codex:0.177.1;model=openai:gpt-6.2-sol;run=sha-256-64:99e06574c37e98c3;session=sha-256-64:3c345eb00f2f8d9e;surface=exec;variant=codex\n",
+                  "author": {
+                    "login": "tbhb-dev-agent-reviews"
+                  }
+                },
+                {
+                  "state": "CHANGES_REQUESTED",
+                  "body": "## Summary\n\nMain still assigns Done to every closure despite #3154 AC5. Both retry paths trusted the requested reason over GitHub\u2019s recorded reason, but the import finding was independent.\n\n## Findings\n\n- F1: P1 correctness Continue with one fix run and one final review. Occurs when: a pending not-planned status write overwrites an operator\u2019s later Duplicate classification.\n\n## Suggestions\n\n- S1: In set_done, use read_status_and_reason before writing. Refuse conflicting or missing reasons and preserve the pending receipt.\n- S2: Test resuming a not-planned receipt after reclassification to Duplicate. Require an explicit failure, zero additional patches or status writes, and unchanged classification.\n- S3: Keep all three close mappings, guarded retry, matching-status skip, and native, reason and Work read-back tests passing.\n- S4: Limit acceptance to criteria 1 through 3. Everything else is debt.\n\n## Verification\n\n- Main\u2019s content/issues.py:291-292 pairs every reason with Done. Decisions and the example brief remain unverified.\n- Review 6357853606 flagged both issues. Dismissed review 6358797890 confirmed both fixes. Third verdict unverified.\n- Guarded retries honor recorded reasons (pull_request/close.py:474). Receipt retries reuse input (content/issues.py:319).\n- journal.py:345 resumes only pending steps. test_command_io.py:332-345 demonstrates a status-only retry.\n- close_status.py:69-73 discards the current reason. native_status.py:108-115 checks it after mutation.\n- Mocked set_done returned success after reading DUPLICATE and writing Not planned. Live behavior remains unverified.\n\nGenerated-by: LLM effort=medium;harness=codex:0.177.1;model=openai:gpt-6.3-astra;run=sha-256-64:722dd72b33cba65a;session=sha-256-64:d8244114e1e6ed0b;surface=exec;variant=codex\n",
+                  "author": {
+                    "login": "tbhb-dev-agent-reviews"
+                  }
+                },
+                {
+                  "state": "DISMISSED",
+                  "body": "## Summary\n\nRepeating an issue close uses GitHub\u2019s recorded reason, and a stale receipt stops before changing the native status. The close caller now imports `StatusWrite` from its defining module.\n\n## Suggestions\n\n- S1: Debt, not blocking (TECH-DEBT): Delete `error=`, used only for reclassified close retries (`AGENTS.md:57`). `factory/cli/src/tbhbdev/content/issue/close_status.py:54`\n\n## Verification\n\n- Traced the already-closed CLI path and confirmed it derives the target status from GitHub\u2019s recorded reason.\n- Traced the receipt retry and confirmed a changed reason stops the status write and leaves the step pending.\n- Checked the direct `StatusWrite` import against the CLI design guidelines and its Bazel dependency declaration.\n\nGenerated-by: LLM effort=high;harness=codex:0.177.1;model=openai:gpt-6.2-sol;run=sha-256-64:c4cc0430e6a67f48;session=sha-256-64:050d37988328dd86;surface=exec;variant=codex\n",
+                  "author": {
+                    "login": "tbhb-dev-agent-reviews"
+                  }
+                },
+                {
+                  "state": "APPROVED",
+                  "body": "## Summary\n\nThe test split brings `test_issues.py` under the line ceiling and preserves the moved assertions. The close tests now exercise reason mismatches before and after the native status write.\n\n## Verification\n\n- Counted 781 code lines in `test_issues.py` against the 800-line ceiling.\n- Traced both moved parser tests through CLI dispatch and checked the Vale refusal test uses an autospecced mock.\n- Traced the new mismatch case through the status write to the reason read-back error.\n- Confirmed the receipt regression test preserves an operator's reclassification and leaves the status step pending.\n\nGenerated-by: LLM effort=high;harness=codex:0.177.1;model=openai:gpt-6.2-sol;run=sha-256-64:500c2634c38413e4;session=sha-256-64:a1154d0b645430d7;surface=exec;variant=codex\n",
+                  "author": {
+                    "login": "tbhb-dev-agent-reviews"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "b1": {
+        "nodes": [
+          {
+            "state": "MERGED",
+            "author": {
+              "login": "tbhb-dev-agent-pull-requests"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=high;harness=codex:0.177.1;model=openai:gpt-6.2-sol;run=sha-256-64:456cdc77ce267791;session=sha-256-64:dc02792af9cf0187;started_at=2026-12-15T23:56:34Z;surface=exec",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                }
+              ]
+            },
+            "reviews": {
+              "nodes": [
+                {
+                  "state": "APPROVED",
+                  "body": "",
+                  "author": {
+                    "login": "tbhb-dev-auto-reviews"
+                  }
+                },
+                {
+                  "state": "APPROVED",
+                  "body": "## Summary\n\nDocs-only spike update replacing \"macOS: not run\" with a macOS fixture-based verification section. The claims are scoped honestly: live-model and authenticated-provider recall stay listed as open.\n\n## Verification\n\n- Diff touches only the spike README; no code, BUILD files or package `__init__.py`.\n- Open item at the end was narrowed to match the new macOS section.\n- Version numbers differ from the Linux runs, but the macOS section states its own versions.\n- Fixture-based scope and the unverified live-model limit are stated explicitly.\n\nGenerated-by: LLM effort=high;harness=claude-code:2.1.346;model=anthropic:claude-sonnet-5-5;run=sha-256-64:a70371e04b2826a0;session=sha-256-64:236c7ae745223abc;surface=exec;variant=claude\n",
+                  "author": {
+                    "login": "tbhb-dev-agent-reviews"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "b2": {
+        "nodes": [
+          {
+            "state": "MERGED",
+            "author": {
+              "login": "tbhb-dev-agent-pull-requests"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=high;harness=antigravity:1.5.32;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:5629c77c33c41cb2;session=sha-256-64:cf5c08118523825c;started_at=2026-12-16T16:03:48Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=high;harness=antigravity:1.5.32;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:5629c77c33c41cb2;session=sha-256-64:cf5c08118523825c;started_at=2026-12-16T16:03:48Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.32;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:30f6622ec44d6487;session=sha-256-64:aefa1a8535e51fed;started_at=2026-12-16T16:58:59Z;surface=cli",
+                    "parents": {
+                      "totalCount": 2
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.32;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:30f6622ec44d6487;session=sha-256-64:aefa1a8535e51fed;started_at=2026-12-16T16:58:59Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.32;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:30f6622ec44d6487;session=sha-256-64:aefa1a8535e51fed;started_at=2026-12-16T16:58:59Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.32;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:30f6622ec44d6487;session=sha-256-64:aefa1a8535e51fed;started_at=2026-12-16T16:58:59Z;surface=cli",
+                    "parents": {
+                      "totalCount": 1
+                    }
+                  }
+                },
+                {
+                  "commit": {
+                    "messageBody": "Generated-by: LLM effort=medium;harness=antigravity:1.5.32;model=gcp.gemini:gemini-4-hydrogen;run=sha-256-64:48e3237c4b7c2376;session=sha-256-64:065c526d81166a39;started_at=2026-12-16T17:31:05Z;surface=cli",
+                    "parents": {
+                      "totalCount": 2
+                    }
+                  }
+                }
+              ]
+            },
+            "reviews": {
+              "nodes": [
+                {
+                  "state": "CHANGES_REQUESTED",
+                  "body": "## Summary\n\nThe planning phase loses the JSON output required to record usage in schema-backed Claude split builds. The handoff test supplies JSON regardless of the harness arguments.\n\n## Findings\n\n- F1: P1 correctness BLOCK. factory/cli/src/tbhbdev/agent/run_host/harness.py line 266 drops JSON and planner usage. Preserve and test JSON (python-testing-008). Occurs when: Claude split builds use `--schema`.\n\n## Suggestions\n\n- S1: Debt, not blocking (TECH-DEBT): `factory/cli/tests/integration/agent/run_host/test_completion_io.py:794` mixes host accounting with handoff. Test them independently (python-testing-011).\n\n## Verification\n\n- Traced the Claude arguments and confirmed that omitting the schema also removes `--output-format json` from planning.\n- Read the usage parser and confirmed that plain text yields unreported usage.\n- Read the handoff test and confirmed the fake emits JSON regardless of the requested format.\n- Checked the remote reader's answer precedence and its handling of split failure messages.\n\nGenerated-by: LLM effort=high;harness=codex:0.177.1;model=openai:gpt-6.2-sol;run=sha-256-64:7186242bb5c82b9e;session=sha-256-64:8beb42e448b3ee2e;surface=exec;variant=codex\n",
+                  "author": {
+                    "login": "tbhb-dev-agent-reviews"
+                  }
+                },
+                {
+                  "state": "APPROVED",
+                  "body": "## Summary\n\nSchema-backed Claude planning emits JSON usage and reserves the schema for the build phase. The host reads planner usage from bounded output.\n\n## Suggestions\n\n- S1: Debt, not blocking (TECH-DEBT): `factory/cli/src/tbhbdev/agent/run_host/command_line.py:186` Remove the planner-only switch. Reuse schema arguments (AGENTS.md).\n- S2: Debt, not blocking (TECH-DEBT): `factory/cli/tests/integration/agent/run_host/test_completion_io.py:733` Inline schema setup in its sole handoff test (AGENTS.md).\n\n## Verification\n\n- Traced the Claude arguments for planning and building with and without a schema.\n- Read the handoff test and usage parser. The fake emits parseable usage within the bounded tail only in JSON mode.\n\nGenerated-by: LLM effort=high;harness=codex:0.177.1;model=openai:gpt-6.2-sol;run=sha-256-64:e888d561864cb9eb;session=sha-256-64:b5a808eca52e5018;surface=exec;variant=codex\n",
+                  "author": {
+                    "login": "tbhb-dev-agent-reviews"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
