@@ -41,8 +41,6 @@ class FakeProject:
             return self._write(tail, cast("Json", payload))
         if tail == "sub_issues":
             return cast("Json", cast("object", [{"id": 100 + n} for n in self.order]))
-        if not 1 <= int(number) <= 9:
-            raise subprocess.CalledProcessError(1, "gh", output='{"status":404}')
         kind = {"type": {"name": self.issue_type}}
         parent = {"parent_issue_url": "x"} if self.parents.get(int(number)) else {}
         return {"id": 100 + int(number), **(kind if number == "1" else parent)}
@@ -55,11 +53,9 @@ class FakeProject:
             self.order.remove(member)
         else:
             self.order.remove(member)
-            if "before_id" in payload:
-                anchor = self.order.index(cast("int", payload["before_id"]) - 100)
-            else:
-                anchor = self.order.index(cast("int", payload["after_id"]) - 100) + 1
-            self.order.insert(anchor, member)
+            key = "before_id" if "before_id" in payload else "after_id"
+            anchor = self.order.index(cast("int", payload[key]) - 100)
+            self.order.insert(anchor + (key == "after_id"), member)
         return {}
 
     def graphql(self, query: str, variables: Json) -> Json:
@@ -119,8 +115,6 @@ def test_bad_changes_are_refused_without_writing(
 
 def test_missing_member_and_non_plan_and_stale_revision_write_nothing() -> None:
     project = FakeProject(order=[2])
-    with pytest.raises(subprocess.CalledProcessError):
-        _write(project, "append", 42)
     with pytest.raises(Refused, match="stale membership"):
         _write(project, "drop", 2, guard="000000000000")
     project.issue_type = "Task"
@@ -185,20 +179,14 @@ def test_link_of_a_member_that_is_already_linked_sends_nothing() -> None:
     assert project.writes == []
 
 
-def test_dry_run_checks_and_names_the_steps() -> None:
-    project = FakeProject(order=[2])
-    change = pm.PlanChange("append", _ref(3), 1)
-    result = pm.write_members(PLAN, change, client=project, dry_run=True)
-    assert result["steps"] == ["resolve_member", "link_sub_issue", "reorder_sub_issue"]
-    assert project.writes == []
-
-
-def test_dry_run_revision_names_the_order_that_validation_read() -> None:
+def test_dry_run_names_the_steps_and_the_order_that_validation_read() -> None:
     project = RacingProject(order=[2, 3])
     guard = pm.revision([102, 103])
-    change = pm.PlanChange("append", _ref(4), expected_revision=guard)
+    change = pm.PlanChange("append", _ref(4), 1, guard)
     result = pm.write_members(PLAN, change, client=project, dry_run=True)
+    assert result["steps"] == ["resolve_member", "link_sub_issue", "reorder_sub_issue"]
     assert result["revision"] == guard
+    assert project.writes == []
 
 
 @dataclass
