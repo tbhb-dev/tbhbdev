@@ -5,7 +5,7 @@ from typing import NoReturn, override
 
 import pytest
 
-from tbhbdev import runner
+from tbhbdev import runner, testing
 
 
 class ExitsWithAMessage(argparse.ArgumentParser):
@@ -24,3 +24,7 @@ def test_a_usage_error_without_a_status_exits_2(
     parser.add_argument("name")
     assert runner.main(parser, [], ValueError) == 2
     assert capsys.readouterr().err == "usage: tool [-h] name\n"
+
+
+def test_testing_package_has_docstring() -> None:
+    assert testing.__doc__
