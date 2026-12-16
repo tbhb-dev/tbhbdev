@@ -79,3 +79,26 @@ def test_services_run_under_runc_to_resolve_postgres(
     monkeypatch.setenv("IMAGE", f"ghcr.io/tbhb-dev/tbhbdev-db@{DIGEST}")
     runtimes = {name: s["runtime"] for name, s in render()["services"].items()}
     assert runtimes == {"db": "runc", "check": "runc"}
+
+
+def test_check_mounts_factory_app_database_url_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("IMAGE", f"ghcr.io/tbhb-dev/tbhbdev-db@{DIGEST}")
+    compose = render()
+    services = compose["services"]
+    assert "secrets" not in services["db"]
+    check = services["check"]
+    assert check["environment"] == ["APP_DATABASE_URL_FILE=/run/secrets/database_url"]
+    assert check["secrets"] == [
+        {
+            "source": "database_url",
+            "target": "database_url",
+            "uid": "65532",
+            "gid": "65532",
+            "mode": 0o400,
+        }
+    ]
+    assert compose["secrets"]["database_url"] == {
+        "file": "${DB_APP_DATABASE_URL_FILE:-./.secrets/database_url}"
+    }

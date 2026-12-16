@@ -159,7 +159,7 @@ def _templar(**variables: object) -> Templar:
 
 
 def test_the_database_url_is_rendered_from_the_factory_app_credentials() -> None:
-    task = _task("Write the database URL for the api component")
+    task = _task("Write the database URL for the api and db components")
     copy = task["ansible.builtin.copy"]
     templar = _templar(**DATABASE)
     commands = []
@@ -184,22 +184,31 @@ def test_the_database_url_is_rendered_from_the_factory_app_credentials() -> None
     assert task["no_log"] is True
     assert task["diff"] is False
     assert templar.evaluate_expression(task["when"])
+    assert _templar(deploy_agent_components={"db": {"app": "db"}}).evaluate_expression(
+        task["when"]
+    )
     assert not _templar(deploy_agent_components={}).evaluate_expression(task["when"])
 
 
 @pytest.mark.parametrize("missing", sorted(DATABASE))
-def test_an_api_component_without_database_credentials_is_refused(
+def test_an_api_or_db_component_without_database_credentials_is_refused(
     missing: str,
 ) -> None:
-    checks = _task("Require the database credentials for the api component")[
+    checks = _task("Require the database credentials for the api and db components")[
         "ansible.builtin.assert"
     ]["that"]
     complete = _templar(**DATABASE)
     assert all(complete.evaluate_expression(check) for check in checks)
-    partial = _templar(**{k: v for k, v in DATABASE.items() if k != missing})
-    assert not all(partial.evaluate_expression(check) for check in checks)
-    without_api = _templar(deploy_agent_components={"web": {"app": "web"}})
-    assert all(without_api.evaluate_expression(check) for check in checks)
+    db_only = _templar(deploy_agent_components={"db": {"app": "db"}}, **DATABASE)
+    assert all(db_only.evaluate_expression(check) for check in checks)
+    for components in (COMPONENTS, {"db": {"app": "db"}}):
+        partial = _templar(
+            deploy_agent_components=components,
+            **{k: v for k, v in DATABASE.items() if k != missing},
+        )
+        assert not all(partial.evaluate_expression(check) for check in checks)
+    without_db_users = _templar(deploy_agent_components={"web": {"app": "web"}})
+    assert all(without_db_users.evaluate_expression(check) for check in checks)
 
 
 SIGN_IN = {

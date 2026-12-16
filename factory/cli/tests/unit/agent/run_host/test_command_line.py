@@ -211,3 +211,20 @@ def test_claude_plan_mode_passes_plan_permission_and_plans_directory() -> None:
     assert command[command.index("--permission-mode") + 1] == "plan"
     config = json.loads(command[command.index("--settings") + 1])
     assert config["plansDirectory"] == "/example/plans"
+
+
+def test_claude_json_output_without_schema() -> None:
+    value = request.parse(CLAUDE | {"unsandboxed": True})
+    files = paths("agent")
+    policy = environment.build(settings(), LINUX, value, files, "/example/bin")
+    command = command_line.harness(
+        value,
+        policy,
+        worktree=files.worktree,
+        executable="/example/tool",
+        final_message="/example/final",
+        stop_hooks={"Stop": []},
+        json_output=True,
+    )
+    assert command[-2:] == ("--output-format", "json")
+    assert "--json-schema" not in command

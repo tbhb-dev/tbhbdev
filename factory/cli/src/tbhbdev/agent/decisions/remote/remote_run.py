@@ -71,7 +71,7 @@ def read(
             + f"""safe_file {log}
 if test -f {log}; then
     awk '/^(push (skipped|refused|failed):|pr not opened:)/ ||
-         /^(commit check failed:|no new commit:|review not posted:)/ {{
+         /^(commit check failed:|no new commit:|review not posted:|split build:)/ {{
              last = $0
          }}
          END {{ if (last != "") print substr(last, 1, 4096) }}' {log}
@@ -96,11 +96,15 @@ else printf '1\\n'; fi
 
 
 def answer_text(name: str) -> str:
-    final, output = (f'"$d/{name}{suffix}"' for suffix in (files.FINAL, files.OUT))
+    final, output, plan = (
+        f'"$d/{name}{suffix}"' for suffix in (files.FINAL, files.OUT, files.PLAN_OUT)
+    )
     return f"""safe_file {final}
 safe_file {output}
+safe_file {plan}
 if test -f {final}; then tail -c 65536 {final}
-elif test -f {output}; then tail -c 65536 {output}; fi
+elif test -f {output}; then tail -c 65536 {output}
+elif test -f {plan}; then tail -c 65536 {plan}; fi
 """
 
 

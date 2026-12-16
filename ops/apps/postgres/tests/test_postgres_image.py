@@ -166,6 +166,8 @@ def test_verify_script_checks_hardening_provisioning_and_pgbackrest() -> None:
     assert "CREATE TABLE" in text
     assert "has_table_privilege" in text
     assert "pgbackrest version" in text
+    assert "restore-drill-smoke.sh" in text
+    assert "pgbackrest-smoke.sh" in text
     assert "pg_up 1" in text
 
 

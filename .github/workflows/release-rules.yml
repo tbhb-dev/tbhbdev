@@ -26,51 +26,55 @@ jobs:
     concurrency:
       group: release-rules-tags
       cancel-in-progress: false
+    # GITHUB_TOKEN (contents: write only, never workflows) pushes the tag.
+    # Checking out and tagging the live refs/heads/main tip reuses the workflow
+    # files already on main, so GitHub accepts the push even when changes since
+    # the last tag touched .github/workflows/.
     permissions:
       contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - name: Checkout
+      - name: Checkout main with release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: refs/heads/main
           fetch-depth: 0
+          token: ${{ github.token }}
           persist-credentials: true
 
       - name: Create the next annotated tag
         id: tag
+        shell: bash
         run: |
           set -euo pipefail
           prefix=lib/rules/v
+          head=$(git rev-parse HEAD)
           latest=$(git for-each-ref --count=1 --sort=-version:refname \
             --format='%(refname:short)' "refs/tags/$prefix*")
           if [[ -n "$latest" ]]; then
             base="$latest"
             IFS=. read -r major minor patch <<< "${latest#"$prefix"}"
           else
-            first=$(git log --first-parent --diff-filter=A -1 --format=%H "$GITHUB_SHA" \
+            first=$(git log --first-parent --diff-filter=A -1 --format=%H "$head" \
               -- .github/workflows/release-rules.yml)
             base="$first^"
             major=0 minor=1 patch=-1
           fi
 
-          # A newer push can replace a pending job. Tag each affected commit
-          # since the last tag so those merges still get their own versions.
-          commits=$(git rev-list --first-parent --reverse "$base..$GITHUB_SHA" \
+          # Tag the live main tip once whenever untagged rules changes exist, so
+          # GITHUB_TOKEN reuses main's current workflow files with contents: write.
+          commits=$(git rev-list --first-parent "$base..$head" \
             -- lib/rules ':(exclude)lib/rules/README.md')
           if [[ -n "$commits" ]]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            refs=()
-            while IFS= read -r commit; do
-              patch=$((patch + 1))
-              next="$prefix$major.$minor.$patch"
-              git tag -a "$next" -m "Bazel rules ${next#lib/rules/}" "$commit"
-              refs+=("refs/tags/$next")
-            done <<< "$commits"
-            git push --atomic origin "${refs[@]}"
+            patch=$((patch + 1))
+            next="$prefix$major.$minor.$patch"
+            git tag -a "$next" -m "Bazel rules ${next#lib/rules/}" "$head"
+            git push origin "refs/tags/$next:refs/tags/$next"
           fi
-          tag=$(git describe --first-parent --match "$prefix*" --abbrev=0 "$GITHUB_SHA")
+          tag=$(git describe --first-parent --match "$prefix*" --abbrev=0 "$head")
           printf 'tag=%s\n' "$tag" >>"$GITHUB_OUTPUT"
 
   archive:

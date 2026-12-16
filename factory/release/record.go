@@ -121,7 +121,7 @@ func (store Store) Load(cutID string) (Record, error) {
 // RecordIntent persists an immutable cut intent if absent, or verifies an identical replay.
 func (store Store) RecordIntent(cut Cut) (Record, error) {
 	if !validCutID(cut.CutID) || cut.GreenTime.IsZero() || blank(cut.Route) || len(cut.Kinds) == 0 ||
-		blank(cut.Kinds...) {
+		blank(cut.Kinds...) || hasDuplicate(cut.Kinds) {
 		return Record{}, fmt.Errorf("%w: invalid cut intent", ErrInvalidInput)
 	}
 
@@ -135,7 +135,12 @@ func (store Store) RecordIntent(cut Cut) (Record, error) {
 
 	rec, writeErr := store.writeIntentLocked(cut)
 
-	return rec, errors.Join(writeErr, lock.Release())
+	err = errors.Join(writeErr, lock.Release())
+	if err != nil {
+		return Record{}, err
+	}
+
+	return rec, nil
 }
 
 func (store Store) writeIntentLocked(cut Cut) (Record, error) {
@@ -193,4 +198,18 @@ func cutsEqual(first, second Cut) bool {
 		first.Route == second.Route &&
 		first.GreenTime.Equal(second.GreenTime) &&
 		slices.Equal(first.Kinds, second.Kinds)
+}
+
+func hasDuplicate(values []string) bool {
+	seen := make(map[string]struct{}, len(values))
+
+	for _, value := range values {
+		if _, ok := seen[value]; ok {
+			return true
+		}
+
+		seen[value] = struct{}{}
+	}
+
+	return false
 }

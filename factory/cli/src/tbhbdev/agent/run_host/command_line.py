@@ -183,6 +183,7 @@ def harness(  # noqa: PLR0913 -- one value per input to a harness command
     agy_brief: str | None = None,
     schema_file: str | None = None,
     schema_text: str | None = None,
+    json_output: bool = False,
     permission_mode: str = "bypassPermissions",
 ) -> tuple[str, ...]:
     """The harness command of REQUEST, under POLICY, that runs in WORKTREE.
@@ -213,16 +214,12 @@ def harness(  # noqa: PLR0913 -- one value per input to a harness command
         )
     if isinstance(detail, ClaudePolicy):
         command = _claude(request, detail, stop_hooks, permission_mode=permission_mode)
+        tail: list[str] = []
+        if json_output or schema_text is not None:
+            tail.extend(["--output-format", "json"])
         if schema_text is not None:
-            return (
-                executable,
-                *command[1:],
-                "--output-format",
-                "json",
-                "--json-schema",
-                schema_text,
-            )
-        return (executable, *command[1:])
+            tail.extend(["--json-schema", schema_text])
+        return (executable, *command[1:], *tail)
     command = _agy(request, policy, worktree, agy_project, agy_brief)
     return (executable, *command[1:])
 
