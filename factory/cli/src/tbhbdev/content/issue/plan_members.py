@@ -15,7 +15,7 @@ from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
 __all__ = ["PlanChange", "revision", "write_members"]
 
@@ -170,60 +170,33 @@ def write_members(
             "steps": list(steps),
             "revision": revision(validated),
         }
-    after = _Run(api, plan, change, caller).write(
-        steps, validate, resolved, cast("int", member_issue["id"])
-    )
-    return {**out, "dry_run": False, "revision": revision(after), "members": after}
 
+    def run(step: str, member_id: int) -> None:
+        _send(api, plan, change, step, member_id)
+        audit(plan, step, caller=caller)
 
-@dataclass(frozen=True)
-class _Run:
-    api: Client
-    plan: IssueRef
-    change: PlanChange
-    caller: str
-
-    def write(
-        self,
-        steps: Sequence[str],
-        validate: Callable[[Sequence[str]], None],
-        resolved: dict[str, int],
-        member_id: int,
-    ) -> list[int]:
-        plan, change = self.plan, self.change
-        # The journal releases a rejected request while its first write is pending.
-        first_write = (*steps[1:], steps[0])[0]
-        inputs = {"member": change.member.issue_id, "rank": change.rank}
-        with issue_journal.write_request(
-            (plan, change.member), first_write, inputs, steps, validate
-        ) as state:
-            self._apply(state, steps, resolved)
-            # Verify under the lock, so a queued write cannot change the order first.
-            return _read_back(self.api, plan, change, member_id)
-
-    def _apply(
-        self,
-        state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
-        steps: Sequence[str],
-        resolved: dict[str, int],
-    ) -> None:
+    member_id = cast("int", member_issue["id"])
+    # The journal releases a rejected request while its first write is pending.
+    first_write = (*steps[1:], steps[0])[0]
+    inputs = {"member": change.member.issue_id, "rank": change.rank}
+    with issue_journal.write_request(
+        (plan, change.member), first_write, inputs, steps, validate
+    ) as state:
         if state is None:
             for step in steps[1:]:
-                self._step(step, resolved["github_id"])
-            return
-        journal, receipt = state
-        if resolved:
-            receipt = journal.advance(
-                receipt, "resolve_member", self.plan.issue_id, data=resolved
-            )
-        member_id = cast("int", receipt.data["github_id"])
-        for step in receipt.pending_steps:
-            self._step(step, member_id)
-            receipt = journal.advance(receipt, step, self.plan.issue_id)
-
-    def _step(self, step: str, member_id: int) -> None:
-        _send(self.api, self.plan, self.change, step, member_id)
-        audit(self.plan, step, caller=self.caller)
+                run(step, resolved["github_id"])
+        else:
+            journal, receipt = state
+            if resolved:
+                receipt = journal.advance(
+                    receipt, "resolve_member", plan.issue_id, data=resolved
+                )
+            for step in receipt.pending_steps:
+                run(step, cast("int", receipt.data["github_id"]))
+                receipt = journal.advance(receipt, step, plan.issue_id)
+        # Verify under the lock, so a queued write cannot change the order first.
+        after = _read_back(api, plan, change, member_id)
+    return {**out, "dry_run": False, "revision": revision(after), "members": after}
 
 
 def _read_back(
