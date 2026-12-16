@@ -44,7 +44,7 @@ It installs Git hooks, updates harness settings and installs the tools those hoo
   The `scp` and `sftp` on macOS and Ubuntu start `/usr/bin/ssh` directly, and `-J` starts a second ssh, so those paths skip the shim.
   Claude Code's SessionStart hook puts the directory first on `PATH`, so a session started before the install doesn't get it.
   It also writes the pinned `tbhbdev-next` release asset there, and `cutover-report` looks for it in that directory before it searches `PATH`, so an operator's shell needs no `PATH` change.
-  `install --hooks-only`, which `install cli` runs, writes that asset too. If the release isn't published yet, it warns and the build still goes live; a later install writes the asset.
+  `install --hooks-only`, which `install cli` runs, writes that asset too. If the release isn't published yet, `install` warns and carries on, and a later install writes the asset.
 - It pins `ccstatusline` for Claude Code.
   A `statusLine.command` of exactly `bunx -y ccstatusline@latest`, with or without the `PATH` and `COLUMNS` prefix, asks the registry on every refresh.
   Install replaces it with a pinned copy.
