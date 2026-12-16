@@ -743,8 +743,6 @@ def _run_split(
         'g=lambda k:a[a.index(k)+1];m=g("--permission-mode")\n'
         's=json.loads(g("--settings"))\n'
         f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':g('--model'),"
-        "'json':'--output-format' in a and g('--output-format')=='json',"
-        "'schema':'--json-schema' in a,"
         "'settings':s,'stop':json.loads(os.environ['TBHBDEV_RUN_STOP']),"
         "'brief':sys.stdin.read()})+'\\n')\n"
         'if m=="plan":\n p=pathlib.Path(s["plansDirectory"]);(p/"ignored.md").mkdir();'
@@ -795,8 +793,10 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     p_obj(runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write)
     p_obj(host_execution, "execute", autospec=True, side_effect=_capture)
     u = json.dumps({"usage": {"input_tokens": 10, "output_tokens": 5}})
-    ex = f' print("x"*64+" "*({host_completion.OUTPUT_LIMIT}-{len(u)})+{u!r})\n'
-    rc, run, inv = _run_split(tmp_path, mocker, extra=(ex, "", ""))
+    out_expr = f'"x"*64+" "*({host_completion.OUTPUT_LIMIT}-{len(u)})+{u!r}'
+    cond = '"--output-format" in a and g("--output-format")=="json"'
+    ex = f" print({out_expr} if {cond} else 'plain')\n"
+    rc, run, inv = _run_split(tmp_path, mocker, extra=(ex, "", "", '{"type":"object"}'))
     assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
     assert (setup_times[0] is not None, setup_times) == (True, [setup_times[0]] * 2)
     pdir, (p, b) = run.files.path("plans"), inv
@@ -952,18 +952,3 @@ def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
         rc, run, inv = _run_split(tmp_path, mocker)
     assert (futs[0].result(), rc, [c["mode"] for c in inv]) == (0, 143, ["plan"])
     assert run.files.path("exit_code").read_text() == "143\n"
-
-
-def test_split_schema_preserves_plan_json_usage(
-    tmp_path: Path, mocker: MockerFixture
-) -> None:
-    u = json.dumps({"usage": {"input_tokens": 10, "output_tokens": 5}})
-    ex = (
-        ' if "--output-format" in a and g("--output-format")=="json": '
-        f"print({u!r})\n else: print('plain text')\n"
-    )
-    rc, run, inv = _run_split(tmp_path, mocker, extra=(ex, "", "", '{"type":"object"}'))
-    assert rc == 0
-    assert [(c["json"], c["schema"]) for c in inv] == [(True, False), (True, True)]
-    idx = cast("list[dict[str, object]]", end_row(run)["runs"])
-    assert cast("dict[str, object]", idx[0]["usage"])["total_tokens"] == 15
