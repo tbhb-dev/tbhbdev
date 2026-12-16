@@ -15,7 +15,7 @@ from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 __all__ = ["PlanChange", "revision", "write_members"]
 
@@ -61,6 +61,13 @@ def _check(
             f"got {revision(current)}"
         )
         raise issue_journal.JournalConflict(msg)
+    _check_member(change, plan_issue, member_issue, current)
+    _check_rank(change, current)
+
+
+def _check_member(
+    change: PlanChange, plan_issue: Json, member_issue: Json, current: Sequence[int]
+) -> None:
     member_id = member_issue["id"]
     present = member_id in current
     if change.operation == "append":
@@ -76,6 +83,9 @@ def _check(
     elif not present:
         msg = f"{change.member.issue_id} is not a member"
         raise Refused(msg)
+
+
+def _check_rank(change: PlanChange, current: Sequence[int]) -> None:
     if change.rank is None:
         if change.operation == "reorder":
             msg = "reorder needs a rank"
@@ -164,25 +174,42 @@ def write_members(
             "steps": list(steps),
             "revision": revision(before),
         }
-    inputs = {"member": change.member.issue_id, "rank": change.rank}
-    with issue_journal.write_request(
-        (plan, change.member), f"plan_{change.operation}", inputs, steps, validate
-    ) as state:
-        journal, receipt = state or (None, None)
-        if receipt is None or receipt.pending_steps:
-            if journal is not None and receipt is not None and resolved:
-                receipt = journal.advance(
-                    receipt, "resolve_member", plan.issue_id, data=resolved
-                )
-            data = receipt.data if receipt is not None else resolved
-            member_id = cast("int", data["github_id"])
-            for step in receipt.pending_steps if receipt is not None else steps[1:]:
-                _send(api, plan, change, step, member_id)
-                audit(plan, step, caller=caller)
-                if journal is not None and receipt is not None:
-                    receipt = journal.advance(receipt, step, plan.issue_id)
+    _Run(api, plan, change, caller).write(steps, validate, resolved)
     after = _read_back(api, plan, change, cast("int", member_issue["id"]))
     return {**out, "dry_run": False, "revision": revision(after), "members": after}
+
+
+@dataclass(frozen=True)
+class _Run:
+    api: Client
+    plan: IssueRef
+    change: PlanChange
+    caller: str
+
+    def write(
+        self,
+        steps: Sequence[str],
+        validate: Callable[[Sequence[str]], None],
+        resolved: dict[str, int],
+    ) -> None:
+        plan, change = self.plan, self.change
+        inputs = {"member": change.member.issue_id, "rank": change.rank}
+        with issue_journal.write_request(
+            (plan, change.member), f"plan_{change.operation}", inputs, steps, validate
+        ) as state:
+            journal, receipt = state or (None, None)
+            if receipt is None or receipt.pending_steps:
+                if journal is not None and receipt is not None and resolved:
+                    receipt = journal.advance(
+                        receipt, "resolve_member", plan.issue_id, data=resolved
+                    )
+                data = receipt.data if receipt is not None else resolved
+                member_id = cast("int", data["github_id"])
+                for step in receipt.pending_steps if receipt is not None else steps[1:]:
+                    _send(self.api, plan, change, step, member_id)
+                    audit(plan, step, caller=self.caller)
+                    if journal is not None and receipt is not None:
+                        receipt = journal.advance(receipt, step, plan.issue_id)
 
 
 def _read_back(

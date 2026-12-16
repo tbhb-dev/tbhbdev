@@ -2,7 +2,7 @@
 
 import subprocess  # nosec B404
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 
@@ -136,6 +136,7 @@ def test_missing_member_and_non_plan_and_stale_revision_write_nothing() -> None:
 class IgnoringProject(FakeProject):
     """A project that accepts membership writes without applying them."""
 
+    @override
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         if method != "GET" and not path.endswith("/priority"):
             return {}
@@ -155,6 +156,7 @@ class RacingProject(FakeProject):
 
     reads: int = 0
 
+    @override
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         found = super().rest(method, path, payload)
         if method == "GET" and path.partition("?")[0].endswith("/sub_issues"):
