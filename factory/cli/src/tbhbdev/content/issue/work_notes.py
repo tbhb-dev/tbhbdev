@@ -8,7 +8,13 @@ from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 from tbhbdev.content.issue import journal as issue_journal
-from tbhbdev.content.issue_client import CheckText, Client, IssueRef
+from tbhbdev.content.issue_client import (
+    CalledProcessError,
+    CheckText,
+    Client,
+    IssueRef,
+    rejected,
+)
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.model import Refused, normalize
@@ -100,11 +106,50 @@ def post_marked_comment(
     return cast("int", created["id"])
 
 
-def _recover_work_note(api: Client, ref: IssueRef, marked_body: object) -> Json:
-    if (found := find_comment_by_marker(api, ref, marked_body)) is not None:
-        return found
+def _lookup_marker(api: Client, ref: IssueRef, marked_body: object) -> Json:
+    if (result := find_comment_by_marker(api, ref, marked_body)) is not None:
+        return result
     message = "work note outcome is uncertain because its marker was not found"
     raise RuntimeError(message)
+
+
+def _resume_failed_work_note(
+    api: Client,
+    ref: IssueRef,
+    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt, str],
+    digest: str,
+    payload: Callable[..., Json],
+) -> tuple[issue_journal.IssueReceipt, Json, Json | None]:
+    journal, existing, step = state
+    journal.check_failed(existing, digest, ref.issue_id)
+    outgoing = payload(existing.opaque_marker, check_correction=False)
+    if (found := find_comment_by_marker(api, ref, outgoing["body"])) is not None:
+        return existing, outgoing, found
+    with journal.reservation(digest, (step,), ref.issue_id) as receipt:
+        return receipt, outgoing, None
+
+
+def _send_work_note(
+    api: Client,
+    ref: IssueRef,
+    outgoing: Json,
+    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt, str],
+    *,
+    result: Json | None = None,
+) -> int:
+    journal, receipt, step = state
+    if result is None:
+        try:
+            result = api.rest("POST", f"{ref.path}/comments", outgoing)
+        except (CalledProcessError, Refused) as exc:
+            if isinstance(exc, Refused) or rejected(exc):
+                journal.fail(receipt, step, ref.issue_id)
+            raise
+    number = result.get("id")
+    if type(number) is not int or number <= 0:
+        message = "work note outcome is uncertain: GitHub returned no comment ID"
+        raise ValueError(message)
+    return number
 
 
 def add_work_note(
@@ -143,18 +188,25 @@ def add_work_note(
         journal.lock_ids([f"request:{request_id}", ref.issue_id]),
     ):
         existing = journal.receipt(request_id)
-        with journal.reservation(digest, (step,), ref.issue_id) as receipt:
-            if receipt.status == "completed":
-                return {"id": receipt.data["comment_id"]}
-            outgoing = payload(receipt.opaque_marker, check_correction=existing is None)
-        if existing is None:
-            result = api.rest("POST", f"{ref.path}/comments", outgoing)
+        if existing is not None and existing.status == "failed":
+            receipt, outgoing, result = _resume_failed_work_note(
+                api, ref, (journal, existing, step), digest, payload
+            )
         else:
-            result = _recover_work_note(api, ref, outgoing["body"])
-        number = result.get("id")
-        if type(number) is not int or number <= 0:
-            message = "work note outcome is uncertain: GitHub returned no comment ID"
-            raise ValueError(message)
+            with journal.reservation(digest, (step,), ref.issue_id) as receipt:
+                if receipt.status == "completed":
+                    return {"id": receipt.data["comment_id"]}
+                outgoing = payload(
+                    receipt.opaque_marker, check_correction=existing is None
+                )
+            result = (
+                _lookup_marker(api, ref, outgoing["body"])
+                if existing is not None and existing.status == "pending"
+                else None
+            )
+        number = _send_work_note(
+            api, ref, outgoing, (journal, receipt, step), result=result
+        )
         _audit(ref, step, "pass", caller=caller)
         journal.advance(receipt, step, ref.issue_id, data={"comment_id": number})
         return {"id": number}

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+import json
 import subprocess  # nosec B404
 from typing import TYPE_CHECKING
 
@@ -8,7 +9,9 @@ import pytest
 
 from tbhbdev import issue_check
 from tbhbdev.content import vet
+from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.issue import command as issue
+from tbhbdev.support.gh_command import GHCommandError
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -148,6 +151,193 @@ def test_lint_draft_strips_trailing_receipt_markers_for_change(
     with_html = f"{body}\n<!-- custom html comment -->\n"
     issue_check.lint_draft(with_html, "change", vet.SCHEMAS)
     assert spy.call_args.args[0] == with_html
+
+
+_FORBIDDEN = GHCommandError(
+    1, ["gh", "api"], "", "gh: Resource not accessible by integration (HTTP 403)\n"
+)
+_HTTP_500 = GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n")
+_PRIVATE: dict[str, object] = {"full_name": "example/demo", "visibility": "private"}
+_ISSUE = "tbhbdev issue"
+
+
+def _comment(num: int, req: str = "", *extra: str) -> list[str]:
+    argv = ["comment", f"example/demo#{num}", "--body", "Read the report."]
+    return [*argv, *(["--request-id", req] if req else ()), *extra]
+
+
+def _comment_api(mocker: MockerFixture, side_effect: object) -> None:
+    mod = "tbhbdev.content.issues"
+    api = mocker.patch(f"{mod}.GitHubClient", autospec=True).return_value
+    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+    api.rest.side_effect = side_effect
+    mocker.patch(f"{mod}.check", autospec=True).return_value.refusals = ()
+
+
+def _receipt_state(req: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    rec = IssueJournal().receipt(req)
+    assert rec is not None
+    return (rec.status, rec.failed_steps, rec.pending_steps)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_retry_after_failed_write_posts_once(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, {"id": 101}])
+    assert issue.main(_comment(7, "c-fail"), _ISSUE) == 2
+    assert "HTTP 403" in (err := capsys.readouterr().err)
+    assert "c-fail" in err
+    assert _receipt_state("c-fail") == ("failed", ("add_comment",), ())
+
+    assert issue.main(_comment(7), _ISSUE) == 0
+    r = (rec := json.loads(capsys.readouterr().out))["receipt"]
+    assert (rec["id"], r["status"]) == (101, "completed")
+    assert r["completed_steps"] == ["add_comment"]
+    assert (r["failed_steps"], r["pending_steps"]) == ([], [])
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_when_marker_absent_stays_pending(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posted: list[dict[str, object]] = []
+    attempted: list[dict[str, object]] = []
+
+    def rest(m: str, p: str, body: dict[str, object] | None = None) -> object:
+        if m == "GET":
+            return _PRIVATE if p == "/repos/example/demo" else posted
+        assert (m, p) == ("POST", "/repos/example/demo/issues/7/comments")
+        attempted.append(body or {})
+        raise _HTTP_500
+
+    _comment_api(mocker, rest)
+    assert issue.main((argv7 := _comment(7, "c-resume")), _ISSUE) == 2
+    assert "gh: HTTP 500" in capsys.readouterr().err
+    assert _receipt_state("c-resume") == ("pending", (), ("add_comment",))
+    assert issue.main(_comment(7), _ISSUE) == 1
+    assert "has pending steps from c-resume" in capsys.readouterr().err
+
+    assert issue.main(argv7, _ISSUE) == 2
+    assert "marker was not found" in capsys.readouterr().err
+    assert (posted, len(attempted)) == ([], 1)
+
+    posted.append({"id": 107, **attempted[0]})
+    assert issue.main(argv7, _ISSUE) == 0
+    r = (d7 := json.loads(capsys.readouterr().out))["receipt"]
+    assert (d7["id"], r["status"], r["revisions"]["current"]) == (107, "completed", 1)
+    assert r["completed_steps"] == ["add_comment"]
+    assert (r["failed_steps"], r["pending_steps"]) == ([], [])
+    assert issue.main(argv7, _ISSUE) == 0
+    assert (json.loads(capsys.readouterr().out)["id"], len(posted)) == (107, 1)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_blocked_by_active_pending(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE])
+    argv = _comment(9, "c-blocked")
+    assert issue.main(argv, _ISSUE) == 2
+    with (journal := IssueJournal()).request("other"):
+        journal.reserve("other-digest", ("update_issue",), "example/demo#9")
+    assert issue.main(argv, _ISSUE) == 1
+    assert "has pending steps from other" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_then_uncertain_stays_pending(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], _HTTP_500, _PRIVATE])
+    assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
+    assert issue.main(_comment(10, "c-reopen"), _ISSUE) == 2
+    assert _receipt_state("c-reopen") == ("pending", (), ("add_comment",))
+    assert issue.main(_comment(10), _ISSUE) == 1
+    assert "has pending steps from c-reopen" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_rejects_stale_if_version(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seq = [_PRIVATE, {"id": 111}, _PRIVATE, _FORBIDDEN]
+    _comment_api(mocker, [*seq, _PRIVATE, {"id": 111}, _PRIVATE, [], {"id": 111}])
+    assert issue.main(_comment(11), _ISSUE) == 0
+    stale = _comment(11, "c-stale", "--if-version", "1")
+    assert issue.main(stale, _ISSUE) == 2
+    assert issue.main(_comment(11), _ISSUE) == 0
+    assert issue.main(stale, _ISSUE) == 1
+    assert "expected 1, got 2" in capsys.readouterr().err
+    assert issue.main(_comment(11, "c-stale", "--if-version", "2"), _ISSUE) == 0
+    assert json.loads(capsys.readouterr().out)["receipt"]["revisions"]["current"] == 3
+
+
+@pytest.mark.parametrize("err", [_HTTP_500, KeyboardInterrupt()])
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str], err: BaseException
+) -> None:
+    seq = [_PRIVATE, _FORBIDDEN, _PRIVATE, err, _PRIVATE, {"id": 111}]
+    _comment_api(mocker, [*seq, _PRIVATE, [], {"id": 112}])
+    argv = _comment(12, "c-lookup")
+    assert issue.main(argv, _ISSUE) == 2
+    capsys.readouterr()
+    if isinstance(err, KeyboardInterrupt):
+        with pytest.raises(KeyboardInterrupt):
+            issue.main(argv, _ISSUE)
+    else:
+        assert issue.main(argv, _ISSUE) == 2
+        assert "gh: HTTP 500" in capsys.readouterr().err
+    assert _receipt_state("c-lookup") == ("failed", ("add_comment",), ())
+
+    assert issue.main(_comment(12), _ISSUE) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 111
+    assert issue.main(argv, _ISSUE) == 0
+    r = json.loads(capsys.readouterr().out)
+    assert r["id"] == 112
+    assert (r["receipt"]["status"], r["receipt"]["failed_steps"]) == ("completed", [])
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_finds_existing_marker(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posted: list[dict[str, object]] = []
+
+    def rest(m: str, p: str, body: dict[str, object] | None = None) -> object:
+        if m == "POST":
+            posted.append(body or {})
+            raise _FORBIDDEN
+        return _PRIVATE if p == "/repos/example/demo" else [{"id": 114, **posted[0]}]
+
+    _comment_api(mocker, rest)
+    assert issue.main(_comment(14, "c-found"), _ISSUE) == 2
+    assert issue.main(_comment(14, "c-found"), _ISSUE) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 114
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_interrupted_persistence_recovers(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _comment_api(mocker, [_PRIVATE, _FORBIDDEN, _PRIVATE, [], {"id": 115}])
+    orig = IssueJournal.__dict__["_save"]
+
+    def _save(self: IssueJournal, name: str, data: dict[str, object]) -> None:
+        if name.startswith("issue-") and "active_request_id" not in data:
+            raise KeyboardInterrupt
+        orig(self, name, data)
+
+    p = mocker.patch.object(IssueJournal, "_save", autospec=True, side_effect=_save)
+    argv = _comment(15, "c-interrupt")
+    with pytest.raises(KeyboardInterrupt):
+        issue.main(argv, _ISSUE)
+    mocker.stop(p)
+    assert _receipt_state("c-interrupt") == ("failed", ("add_comment",), ())
+    assert issue.main(_comment(15), _ISSUE) == 1
+    assert issue.main(argv, _ISSUE) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 115
 
 
 def test_run_accepts_published_titled_change_issue(

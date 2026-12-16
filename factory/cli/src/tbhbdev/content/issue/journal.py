@@ -5,7 +5,7 @@ import json
 import os
 import secrets
 import tempfile
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -27,16 +27,6 @@ if TYPE_CHECKING:
 ADD_ITEM = """mutation($project: ID!, $content: ID!) {
   addProjectV2ItemById(input: {projectId: $project, contentId: $content}) {
     item { id }
-  }
-}"""
-_PROJECT_ITEMS = """query($content: ID!, $cursor: String) {
-  node(id: $content) {
-    ... on Issue {
-      projectItems(first: 100, after: $cursor, includeArchived: true) {
-        nodes { id project { id } }
-        pageInfo { hasNextPage endCursor }
-      }
-    }
   }
 }"""
 SET_FIELD = """mutation($project: ID!, $item: ID!, $field: ID!,
@@ -65,6 +55,7 @@ class IssueReceipt:
     pending_steps: tuple[str, ...] = ()
     status: str = "pending"
     data: dict[str, str | int] = field(default_factory=dict)
+    failed_steps: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -173,37 +164,54 @@ class IssueJournal:
         with self.reservation(digest, steps, issue_id) as receipt:
             return receipt
 
+    def check_failed(
+        self, existing: IssueReceipt, digest: str, issue_id: str | None
+    ) -> int:
+        """Verify a failed receipt can be resumed without changing journal state."""
+        spec = _require_request()
+        _check_digest(spec, existing, digest)
+        key = self._key("issue", issue_id) if issue_id is not None else None
+        state = (self._load(key) if key is not None else None) or {}
+        _check_pending_conflict(issue_id, state, allow_request_id=existing.request_id)
+        current = cast("int", state.get("revision", 0))
+        _check_revision(issue_id, spec.expected_revision, current)
+        return current
+
     @contextmanager
     def reservation(
         self, digest: str, steps: Sequence[str], issue_id: str | None
     ) -> Generator[IssueReceipt]:
         """Check conflicts before validation and persist after it succeeds."""
-        spec = current_request.get()
-        if spec is None:
-            message = "no active journal request"
-            raise JournalConflict(message)
-        existing = self.receipt(spec.request_id)
-        if existing is not None:
-            if existing.request_digest != digest:
-                message = f"request_id {spec.request_id!r} reused with different input"
-                raise JournalConflict(message)
-            if issue_id is not None:
-                _check_revision(
-                    issue_id, spec.expected_revision, existing.revisions["base"]
-                )
-            yield existing
-            return
+        spec = _require_request()
         key = self._key("issue", issue_id) if issue_id is not None else None
         state = (self._load(key) if key is not None else None) or {}
+        existing = self.receipt(spec.request_id)
         current = cast("int", state.get("revision", 0))
-        if state.get("active_request_id") and state.get("pending_steps"):
-            pending = ", ".join(cast("list[str]", state["pending_steps"]))
-            active_id = state["active_request_id"]
-            message = f"issue {issue_id} has pending steps from {active_id}: {pending}"
-            raise JournalConflict(message)
         expected = spec.expected_revision
-        if issue_id is not None:
-            _check_revision(issue_id, expected, current)
+        if existing is not None:
+            if existing.status == "failed":
+                current = self.check_failed(existing, digest, issue_id)
+                revisions = {"base": current, "current": current}
+                if expected is not None:
+                    revisions["expected"] = expected
+                reopened = replace(
+                    existing,
+                    revisions=revisions,
+                    pending_steps=tuple(steps),
+                    failed_steps=tuple(
+                        s for s in existing.failed_steps if s not in steps
+                    ),
+                    status="pending" if steps else "completed",
+                )
+                yield reopened
+                self.update_receipt(existing, reopened)
+                return
+            _check_digest(spec, existing, digest)
+            _check_revision(issue_id, expected, existing.revisions["base"])
+            yield existing
+            return
+        _check_pending_conflict(issue_id, state)
+        _check_revision(issue_id, expected, current)
         revisions = {"base": current, "current": current}
         if expected is not None:
             revisions["expected"] = expected
@@ -232,6 +240,25 @@ class IssueJournal:
         self._save(key, state)
         (self.root / f"{req}.json").unlink(missing_ok=True)
 
+    def fail(self, receipt: IssueReceipt, step: str, issue_id: str) -> IssueReceipt:
+        """Record a failed step and clear the issue's active pending request."""
+        todo = tuple(s for s in receipt.pending_steps if s != step)
+        failed = tuple(dict.fromkeys((*receipt.failed_steps, step)))
+        upd = replace(
+            receipt,
+            issue_id=issue_id,
+            pending_steps=todo,
+            failed_steps=failed,
+            status="failed",
+        )
+        self._save_receipt(upd)
+        key = self._key("issue", issue_id)
+        state = self._load(key) or {}
+        state.pop("active_request_id", None)
+        state.pop("pending_steps", None)
+        self._save(key, state)
+        return upd
+
     def advance(
         self,
         receipt: IssueReceipt,
@@ -242,11 +269,13 @@ class IssueJournal:
     ) -> IssueReceipt:
         """Record a completed step and advance revisions when all steps finish."""
         todo = tuple(s for s in receipt.pending_steps if s != step)
+        failed = tuple(s for s in receipt.failed_steps if s != step)
         upd = replace(
             receipt,
             issue_id=issue_id,
             completed_steps=(*receipt.completed_steps, step),
             pending_steps=todo,
+            failed_steps=failed,
             status="pending" if todo else "completed",
             data={**receipt.data, **(data or {})},
         )
@@ -257,7 +286,8 @@ class IssueJournal:
     ) -> IssueReceipt:
         """Persist receipt progress and update the bound issue's active request."""
         issue_id = updated.issue_id
-        if issue_id is not None and (updated.pending_steps or previous.pending_steps):
+        had_open = bool(previous.pending_steps or previous.failed_steps)
+        if issue_id is not None and (updated.pending_steps or had_open):
             key = self._key("issue", issue_id)
             state = self._load(key) or {}
             if updated.origin is not None:
@@ -292,11 +322,40 @@ def _receipt_from(raw: Json) -> IssueReceipt:
         tuple(cast("list[str]", raw["pending_steps"])),
         cast("str", raw["status"]),
         cast("dict[str, str | int]", raw.get("data", {})),
+        tuple(cast("list[str]", raw.get("failed_steps", ()))),
     )
 
 
-def _check_revision(issue_id: str, expected: int | None, current: int) -> None:
-    if expected not in (None, current):
+def _require_request() -> _ActiveRequest:
+    spec = current_request.get()
+    if spec is None:
+        message = "no active journal request"
+        raise JournalConflict(message)
+    return spec
+
+
+def _check_digest(spec: _ActiveRequest, existing: IssueReceipt, digest: str) -> None:
+    if existing.request_digest != digest:
+        message = f"request_id {spec.request_id!r} reused with different input"
+        raise JournalConflict(message)
+
+
+def _check_pending_conflict(
+    issue_id: str | None, state: Json, *, allow_request_id: str | None = None
+) -> None:
+    if (
+        issue_id is not None
+        and (active_id := state.get("active_request_id"))
+        and active_id != allow_request_id
+        and state.get("pending_steps")
+    ):
+        pending = ", ".join(cast("list[str]", state["pending_steps"]))
+        message = f"issue {issue_id} has pending steps from {active_id}: {pending}"
+        raise JournalConflict(message)
+
+
+def _check_revision(issue_id: str | None, expected: int | None, current: int) -> None:
+    if issue_id is not None and expected not in (None, current):
         msg = f"revision conflict for {issue_id}: expected {expected}, got {current}"
         raise JournalConflict(msg)
 
@@ -399,68 +458,3 @@ def project_preview(
             )
         ],
     }
-
-
-def _adopt_project_item(
-    api: Client, project: str, content: object, error: CalledProcessError
-) -> str:
-    errors: list[Json] = []
-    with suppress(json.JSONDecodeError):
-        payload: object = json.loads(error.stdout or "{}")
-        if isinstance(payload, dict):
-            errors = cast("list[Json]", payload.get("errors", []))
-    if not any(entry.get("type") == "UNPROCESSABLE" for entry in errors):
-        raise error
-
-    page_info: Json = {"hasNextPage": True, "endCursor": None}
-    while page_info.get("hasNextPage"):
-        response = api.graphql(
-            _PROJECT_ITEMS, {"content": content, "cursor": page_info["endCursor"]}
-        )
-        node = cast("Json | None", cast("Json", response["data"])["node"]) or {}
-        items = cast("Json", node.get("projectItems", {}))
-        for item in cast("list[Json | None]", items.get("nodes", [])):
-            if item is not None and cast("Json", item["project"])["id"] == project:
-                return cast("str", item["id"])
-        page_info = cast("Json", items.get("pageInfo", {}))
-    raise error
-
-
-def write_project(
-    ref: IssueRef,
-    project: str,
-    fields: Mapping[str, Json] | None,
-    ops: tuple[Client, str, Callable[..., None]],
-    state: tuple[IssueJournal, IssueReceipt] | None = None,
-) -> None:
-    """Add or reuse a project item and set fields, skipping completed steps."""
-    api, caller, audit = ops
-    journal, receipt = state or (None, None)
-    if receipt is not None and "add_to_project" in receipt.completed_steps:
-        item_id = receipt.data["project_item_id"]
-    else:
-        content = api.rest("GET", ref.path)["node_id"]
-        try:
-            response = api.graphql(ADD_ITEM, {"project": project, "content": content})
-        except CalledProcessError as exc:
-            item_id = _adopt_project_item(api, project, content, exc)
-        else:
-            data = cast("Json", response["data"])
-            added = cast("Json", data["addProjectV2ItemById"])
-            item_id = cast("str", cast("Json", added["item"])["id"])
-        audit(ref, "add_to_project", caller=caller)
-        if state is not None:
-            receipt = state[0].advance(
-                state[1],
-                "add_to_project",
-                ref.issue_id,
-                data={"project_item_id": item_id},
-            )
-    for variables in _field_variables(project, item_id, fields):
-        step = f"set_project_field:{variables['field']}"
-        if receipt is not None and step in receipt.completed_steps:
-            continue
-        api.graphql(SET_FIELD, variables)
-        audit(ref, "set_project_field", caller=caller)
-        if journal is not None and receipt is not None:
-            receipt = journal.advance(receipt, step, ref.issue_id)

@@ -833,6 +833,13 @@ def test_unconfirmed_write_stays_pending(
     argv = [*COMMENT, "--request-id", "unconfirmed"]
     assert _run_comment(argv) == 2
     assert "GitHub returned no comment ID" in capsys.readouterr().err
+    pending = issues.issue_journal.IssueJournal().receipt("unconfirmed")
+    assert pending is not None
+    assert (pending.status, pending.failed_steps, pending.pending_steps) == (
+        "pending",
+        (),
+        ("add_comment",),
+    )
     assert _run_comment(argv) == 2
     assert message in capsys.readouterr().err
     assert note_client.rest.call_args_list == [
