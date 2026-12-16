@@ -61,6 +61,7 @@ func TestTranscriptParsing(t *testing.T) {
 		want int
 	}{
 		{transcriptEventLine, 1},
+		{strings.Replace(transcriptEventLine, `"type":`, `"capacity_source_kind":"unknown","type":`, 1), 0},
 		{strings.ReplaceAll(transcriptEventLine, "seven_day", "five_hour"), 1},
 		{strings.ReplaceAll(transcriptEventLine, "0.25", "0"), 1},
 		{strings.ReplaceAll(transcriptEventLine, "0.25", "1"), 1},

@@ -53,7 +53,7 @@ read -r held
 `)
 	dir := t.TempDir()
 	now := time.Unix(100000, 0).UTC()
-	args := []string{"--vendor=codex", "--account=work", "--spool-dir=" + dir}
+	args := []string{"--vendor=codex", legacyWorkFlag, "--spool-dir=" + dir}
 
 	var runtime Runtime
 	require.NoError(t, runtime.probeUsage(t.Context(), args, now, nil))
