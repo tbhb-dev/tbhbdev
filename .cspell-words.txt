@@ -787,6 +787,7 @@ vitest
 waitpid
 WCAG
 wfile
+wftest
 wgrp
 wnohang
 workerd
