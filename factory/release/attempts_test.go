@@ -163,15 +163,24 @@ func TestRecordAttemptReturnsZeroOnSaveError(t *testing.T) {
 	store, dir, cutID := openWithIntent(t)
 	start := time.Date(2026, 12, 13, 19, 0, 0, 0, time.UTC)
 
-	err := os.Chmod(dir, 0o500) //nolint:gosec // G302: keeps lock traversal while failing temp file writes.
+	info, statErr := os.Stat(dir)
+	if statErr != nil || info == nil {
+		t.Fatalf("Stat() = %v, error = %v", info, statErr)
+
+		return
+	}
+
+	origMode := info.Mode().Perm()
+
+	err := os.Chmod(dir, origMode&^0o200)
 	if err != nil {
-		t.Fatalf("Chmod(0500) error = %v", err)
+		t.Fatalf("Chmod() error = %v", err)
 	}
 
 	t.Cleanup(func() {
-		chmodErr := os.Chmod(dir, 0o700) //nolint:gosec // G302: restores directory mode for temp dir cleanup.
+		chmodErr := os.Chmod(dir, origMode)
 		if chmodErr != nil {
-			t.Errorf("Chmod(0700) error = %v", chmodErr)
+			t.Errorf("restore Chmod() error = %v", chmodErr)
 		}
 	})
 
