@@ -32,18 +32,29 @@ fi
 source="s3://${bucket}/${latest%/COMPLETE}"
 stamp=${source##*/}
 aws s3 cp --endpoint-url "${endpoint}" --only-show-errors "${source}/COMPLETE" "${work}/COMPLETE"
+aws s3 cp --endpoint-url "${endpoint}" --only-show-errors "${source}/SHA256SUMS" "${work}/SHA256SUMS"
+files=()
 while IFS= read -r file; do
   if [[ "${file}" != roles.sql.age && ! "${file}" =~ ^[a-zA-Z_][a-zA-Z0-9_]*\.dump\.age$ ]]; then
     printf 'Invalid file name in PostgreSQL dump manifest for %s.\n' "${stamp}" >&2
     exit 1
   fi
   aws s3 cp --endpoint-url "${endpoint}" --only-show-errors "${source}/${file}" "${work}/${file}"
+  files+=("${file}")
+done <"${work}/COMPLETE"
+
+if ((${#files[@]} == 0)) || ! (cd "${work}" && sha256sum -- "${files[@]}") | cmp -s "${work}/SHA256SUMS" -; then
+  printf 'Checksum mismatch for PostgreSQL dump %s.\n' "${stamp}" >&2
+  exit 1
+fi
+
+for file in "${files[@]}"; do
   if ! age --decrypt --identity "${key}" --output "${work}/${file%.age}" "${work}/${file}"; then
     printf 'Could not decrypt PostgreSQL dump %s with the key from 1Password vault backup.\n' "${stamp}" >&2
     exit 1
   fi
   rm "${work}/${file}"
-done <"${work}/COMPLETE"
+done
 rm "${key}"
 
 shopt -s nullglob
