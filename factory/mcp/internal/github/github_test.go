@@ -22,6 +22,8 @@ const (
 	badInput = "{not json"
 )
 
+const octoLogin = `"login":"octo"`
+
 func sub(event string) github.Subscription {
 	return github.Subscription{
 		Provider: github.ToolsetName, Event: event, Repository: repo,
@@ -59,6 +61,10 @@ func TestConsumerNameAndValidation(t *testing.T) {
 		_, err := store.Subscribe(invalid)
 		if err == nil {
 			t.Fatalf("expected validation error for %+v", invalid)
+		}
+
+		if invalid.WorkflowPath != "" && !strings.Contains(err.Error(), "workflowPath") {
+			t.Fatalf("expected workflowPath in error %q", err)
 		}
 	}
 
@@ -133,9 +139,14 @@ func TestStoreSubscribeMatchAndUnsubscribe(t *testing.T) {
 func TestCompact(t *testing.T) {
 	t.Parallel()
 
-	_, err := github.Compact([]byte(badInput))
+	_, err := github.Compact(evPR, []byte(badInput))
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
+	}
+
+	_, err = github.Compact(evPR, []byte(`{}{}`))
+	if err == nil {
+		t.Fatal("expected error for trailing JSON")
 	}
 
 	// Multibyte rune straddles the 2048-byte cut and must not be split.
@@ -148,7 +159,7 @@ func TestCompact(t *testing.T) {
 		longBody,
 	)
 
-	gotBytes, err := github.Compact([]byte(raw))
+	gotBytes, err := github.Compact("deployment", []byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +171,7 @@ func TestCompact(t *testing.T) {
 		}
 	}
 
-	for _, want := range []string{`"html_url":"https://h"`, `"login":"octo"`, `"id":9`, `bytes cut]`} {
+	for _, want := range []string{`"html_url":"https://h"`, octoLogin, `"id":9`, `bytes cut]`} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("compacted payload missing %s: %s", want, got)
 		}
@@ -168,5 +179,80 @@ func TestCompact(t *testing.T) {
 
 	if strings.Contains(got, "\uFFFD") {
 		t.Fatalf("compacted payload split UTF-8 rune: %s", got)
+	}
+}
+
+func TestCompactPerEventKeepLists(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		event, raw string
+		keep, drop []string
+	}{
+		{
+			evPR,
+			`{"action":"opened","number":7,"installation":{"id":1},"organization":{"id":2},` +
+				`"pull_request":{"number":7,"title":"fix","state":"open","draft":false,"merged":false,` +
+				`"locked":true,"milestone":{"title":"m1"},"author_association":"OWNER",` +
+				`"html_url":"https://h","head":{"ref":"feat","sha":"abc","repo":{"name":"tbhbdev"}}},` +
+				`"repository":{"full_name":"tbhb-dev/tbhbdev","private":false},"sender":{"login":"octo","id":42}}`,
+			[]string{`"action":"opened"`, `"title":"fix"`, `"ref":"feat"`, `"name":"tbhbdev"`, octoLogin},
+			[]string{`"locked"`, `"milestone"`, `"installation"`, `"organization"`, `"author_association"`},
+		},
+		{
+			evCheck,
+			`{"action":"completed","installation":{"id":1},"check_run":{"id":9,"name":"ci",` +
+				`"status":"completed","conclusion":"failure","external_id":"ext",` +
+				`"check_suite":{"id":5,"head_branch":"main","app":{"slug":"github-actions"}},` +
+				`"pull_requests":[{"number":7,"head":{"ref":"feat","repo":{"name":"tbhbdev"}}}]}}`,
+			[]string{`"name":"ci"`, `"conclusion":"failure"`, `"head_branch":"main"`, `"name":"tbhbdev"`},
+			[]string{`"external_id"`, `"github-actions"`, `"installation"`},
+		},
+		{
+			evWF,
+			`{"action":"completed","workflow":{"id":1},"workflow_run":{"id":8,"name":"ci",` +
+				`"path":".github/workflows/ci.yml","conclusion":"failure","run_number":3,` +
+				`"actor":{"login":"octo","type":"User","site_admin":true},"referenced_workflows":[{"path":"x"}]}}`,
+			[]string{`"path":".github/workflows/ci.yml"`, `"conclusion":"failure"`, octoLogin},
+			[]string{`"site_admin"`, `"referenced_workflows"`, `"workflow":`},
+		},
+		{
+			"push",
+			`{"ref":"refs/heads/main","before":"000","after":"111","forced":false,` +
+				`"pusher":{"name":"push-user","email":"push@example.invalid"},` +
+				`"head_commit":{"id":"111","message":"msg","author":{"name":"auth-user"}},` +
+				`"commits":[{"id":"111","message":"msg",` +
+				`"committer":{"name":"comm-user","email":"comm@example.invalid"}}],` +
+				`"repository":{"full_name":"tbhb-dev/tbhbdev","id":99}}`,
+			[]string{`"ref":"refs/heads/main"`, `"name":"push-user"`, `"name":"auth-user"`, `"name":"comm-user"`},
+			[]string{`"id":99`},
+		},
+	} {
+		t.Run(testCase.event, func(t *testing.T) {
+			t.Parallel()
+			assertCompacted(t, testCase.event, testCase.raw, testCase.keep, testCase.drop)
+		})
+	}
+}
+
+func assertCompacted(t *testing.T, event, raw string, keep, drop []string) {
+	t.Helper()
+
+	gotBytes, err := github.Compact(event, []byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := string(gotBytes)
+	for _, want := range keep {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %s in %s", want, got)
+		}
+	}
+
+	for _, banned := range drop {
+		if strings.Contains(got, banned) {
+			t.Fatalf("unexpected %s in %s", banned, got)
+		}
 	}
 }

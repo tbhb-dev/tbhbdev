@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -25,7 +24,6 @@ const (
 	headerEventName  = "Event-Name"
 	headerDelivery   = "Event-Delivery"
 	headerReceivedAt = "Event-Received-At"
-	subjectPrefix    = "events.github."
 	redeliverDelay   = 50 * time.Millisecond
 )
 
@@ -122,7 +120,7 @@ func addSubTool(server *mcp.Server, name, description string, apply func(Subscri
 
 func (t *Toolset) handleMessage(ctx context.Context, msg jetstream.Msg) {
 	headers, payload := msg.Headers(), msg.Data()
-	event := cmp.Or(headers.Get(headerEventName), strings.TrimPrefix(msg.Subject(), subjectPrefix))
+	event := headers.Get(headerEventName)
 
 	meta, matched := t.store.match(event, payload)
 	if !matched {
@@ -131,7 +129,7 @@ func (t *Toolset) handleMessage(ctx context.Context, msg jetstream.Msg) {
 		return
 	}
 
-	compacted, err := Compact(payload)
+	compacted, err := Compact(event, payload)
 	if err != nil {
 		t.logger.WarnContext(ctx, "compact github payload", "event", event, "error", err)
 		t.logErr(ctx, "ack", msg.Ack())
@@ -139,14 +137,7 @@ func (t *Toolset) handleMessage(ctx context.Context, msg jetstream.Msg) {
 		return
 	}
 
-	notifier := t.notifier.Load()
-	if notifier == nil {
-		t.logErr(ctx, "nak", msg.NakWithDelay(redeliverDelay))
-
-		return
-	}
-
-	err = notifier.Notify(ctx, notificationMeta(headers, meta), string(compacted))
+	err = t.notifier.Load().Notify(ctx, notificationMeta(headers, meta), string(compacted))
 	if err != nil {
 		t.logger.WarnContext(ctx, "send github notification", "event", event, "error", err)
 		t.logErr(ctx, "nak", msg.NakWithDelay(redeliverDelay))
@@ -160,7 +151,7 @@ func (t *Toolset) handleMessage(ctx context.Context, msg jetstream.Msg) {
 func notificationMeta(headers nats.Header, meta eventMeta) map[string]string {
 	out := map[string]string{"provider": cmp.Or(headers.Get(headerProvider), githubProvider), "event": meta.event}
 	for key, val := range map[string]string{
-		"repository": meta.repository, "action": meta.action,
+		fieldRepository: meta.repository, fieldAction: meta.action,
 		"delivery": headers.Get(headerDelivery), "received_at": headers.Get(headerReceivedAt),
 	} {
 		if val != "" {

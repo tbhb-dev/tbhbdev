@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package github provides GitHub subscription validation, matching, durable consumer naming,
-// and generic webhook payload compaction for tbhbdev-mcp.
+// and webhook payload compaction for tbhbdev-mcp.
 package github
 
 import (
@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,6 +38,8 @@ const (
 	eventCheckSuite  = "check_suite"
 	eventWorkflowRun = "workflow_run"
 	eventWorkflowJob = "workflow_job"
+	fieldAction      = "action"
+	fieldRepository  = "repository"
 )
 
 var (
@@ -106,7 +109,7 @@ type eventMeta struct {
 }
 
 func (s Subscription) validateFilters() error {
-	err := validateList("action", s.Action)
+	err := validateList(fieldAction, s.Action)
 	if err != nil {
 		return err
 	}
@@ -127,7 +130,7 @@ func (s Subscription) validateFilters() error {
 	}
 
 	if s.WorkflowPath != "" && s.Event != eventWorkflowRun {
-		return fmt.Errorf("%w: workflow_path unsupported for %s", errBadSubscription, s.Event)
+		return fmt.Errorf("%w: workflowPath unsupported for %s", errBadSubscription, s.Event)
 	}
 
 	return nil
@@ -230,8 +233,8 @@ func extractMeta(event string, payload []byte) eventMeta {
 		return parsed
 	}
 
-	parsed.action = strField(body, "action")
-	if repo, ok := body["repository"].(map[string]any); ok {
+	parsed.action = strField(body, fieldAction)
+	if repo, ok := body[fieldRepository].(map[string]any); ok {
 		parsed.repository = strField(repo, "full_name")
 	}
 
@@ -252,13 +255,9 @@ func strField(obj map[string]any, key string) string {
 	return ""
 }
 
-// Compact reduces a webhook JSON payload by stripping URL/metadata noise, reducing user/repo objects,
-// and trimming strings past 2 KiB on a character boundary.
-func Compact(payload []byte) ([]byte, error) {
-	if !json.Valid(payload) {
-		return nil, errInvalidPayload
-	}
-
+// Compact reduces a webhook JSON payload using per-event keep-lists when known,
+// falling back to generic noise stripping, and trims strings past 2 KiB on a character boundary.
+func Compact(event string, payload []byte) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(payload))
 	dec.UseNumber()
 
@@ -269,12 +268,27 @@ func Compact(payload []byte) ([]byte, error) {
 		return nil, errInvalidPayload
 	}
 
-	out, err := json.Marshal(simplify(root, ""))
+	var trailing any
+	if dec.Decode(&trailing) != io.EOF {
+		return nil, errInvalidPayload
+	}
+
+	out, err := json.Marshal(simplifyRoot(event, root))
 	if err != nil {
 		return nil, errInvalidPayload
 	}
 
 	return out, nil
+}
+
+func simplifyRoot(event string, root any) any {
+	if typed, ok := root.(map[string]any); ok {
+		if allow := eventTopFields(event); allow != nil {
+			return simplifyMap(typed, allow)
+		}
+	}
+
+	return simplify(root, "")
 }
 
 func simplify(val any, key string) any {
@@ -295,21 +309,24 @@ func simplify(val any, key string) any {
 
 		return out
 	case map[string]any:
-		allow := keptFields(key)
-		out := make(map[string]any, len(typed))
-
-		for entryKey, entryVal := range typed {
-			if shouldSkipField(entryKey, allow) {
-				continue
-			}
-
-			out[entryKey] = simplify(entryVal, entryKey)
-		}
-
-		return out
+		return simplifyMap(typed, keptFields(key))
 	default:
 		return val
 	}
+}
+
+func simplifyMap(typed map[string]any, allow []string) map[string]any {
+	out := make(map[string]any, len(typed))
+
+	for entryKey, entryVal := range typed {
+		if shouldSkipField(entryKey, allow) {
+			continue
+		}
+
+		out[entryKey] = simplify(entryVal, entryKey)
+	}
+
+	return out
 }
 
 func shouldSkipField(entryKey string, allow []string) bool {
@@ -320,14 +337,108 @@ func shouldSkipField(entryKey string, allow []string) bool {
 		}, entryKey)
 }
 
+func eventTopFields(event string) []string {
+	switch event {
+	case "pull_request":
+		return strings.Fields("action number pull_request repository sender requested_reviewer")
+	case "pull_request_review":
+		return strings.Fields("action review pull_request repository sender")
+	case "pull_request_review_comment":
+		return strings.Fields("action comment pull_request repository sender")
+	case "issue_comment":
+		return strings.Fields("action comment issue repository sender")
+	case "issues":
+		return strings.Fields("action issue repository sender")
+	case eventCheckRun:
+		return strings.Fields("action check_run repository sender")
+	case eventCheckSuite:
+		return strings.Fields("action check_suite repository sender")
+	case eventWorkflowRun:
+		return strings.Fields("action workflow_run repository sender")
+	case eventWorkflowJob:
+		return strings.Fields("action workflow_job repository sender")
+	case "push":
+		return strings.Fields("ref before after created deleted forced compare " +
+			"head_commit commits pusher repository sender")
+	case "create", "delete":
+		return strings.Fields("ref ref_type master_branch repository sender")
+	default:
+		return nil
+	}
+}
+
 func keptFields(key string) []string {
+	if fields := keptCommonFields(key); fields != nil {
+		return fields
+	}
+
+	if fields := keptWorkFields(key); fields != nil {
+		return fields
+	}
+
+	return keptCIFields(key)
+}
+
+func keptCommonFields(key string) []string {
 	switch key {
-	case "sender", "user", "pusher", "owner", "author", "committer", "requested_reviewers":
-		return []string{"login", "type"}
-	case "repository", "repo":
-		return []string{"full_name", "default_branch", "private"}
+	case "sender", "user", "owner", "actor", "triggering_actor",
+		"assignee", "assignees", "requested_reviewer", "requested_reviewers", "merged_by":
+		return strings.Fields("login type")
+	case "pusher", "author", "committer":
+		return strings.Fields("name email login type")
+	case fieldRepository, "repo", "head_repository":
+		return strings.Fields("full_name name default_branch private")
 	case "organization", "installation", "enterprise":
 		return []string{"id"}
+	case "head", "base":
+		return strings.Fields("ref sha repo")
+	case "labels":
+		return []string{"name"}
+	default:
+		return nil
+	}
+}
+
+func keptWorkFields(key string) []string {
+	switch key {
+	case "pull_request":
+		return strings.Fields("number title state draft merged mergeable_state html_url body user " +
+			"head base labels requested_reviewers merged_by created_at updated_at closed_at merged_at")
+	case "pull_requests":
+		return strings.Fields("number head base")
+	case "review":
+		return strings.Fields("id state body commit_id html_url user submitted_at")
+	case "comment":
+		return strings.Fields("id pull_request_review_id path line side body diff_hunk commit_id " +
+			"html_url user in_reply_to_id created_at updated_at")
+	case "issue":
+		return strings.Fields("number title state state_reason body html_url user labels assignees " +
+			"pull_request created_at updated_at closed_at")
+	default:
+		return nil
+	}
+}
+
+func keptCIFields(key string) []string {
+	switch key {
+	case eventCheckRun:
+		return strings.Fields("id name head_sha status conclusion html_url started_at completed_at " +
+			"output check_suite pull_requests")
+	case "output":
+		return strings.Fields("title summary annotations_count")
+	case eventCheckSuite:
+		return strings.Fields("id head_branch head_sha status conclusion before after pull_requests " +
+			"latest_check_runs_count created_at updated_at")
+	case eventWorkflowRun:
+		return strings.Fields("id name path display_title event status conclusion head_branch head_sha " +
+			"run_number run_attempt html_url pull_requests actor created_at updated_at")
+	case eventWorkflowJob:
+		return strings.Fields("id run_id workflow_name name status conclusion head_branch head_sha " +
+			"run_attempt html_url started_at completed_at steps")
+	case "steps":
+		return strings.Fields("name status conclusion number")
+	case "head_commit", "commits":
+		return strings.Fields("id message timestamp author committer added removed modified")
 	default:
 		return nil
 	}

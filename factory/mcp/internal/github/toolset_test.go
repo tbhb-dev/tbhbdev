@@ -253,13 +253,13 @@ func TestGitHubToolsetJetStreamDelivery(t *testing.T) {
 	checkBase := `{"action":"completed","repository":{"full_name":"tbhb-dev/tbhbdev"},`
 	publishEnvelope(t, env.bus, evCheck, "del-ok", checkBase+`"check_run":{"name":"ci","conclusion":"success"}}`)
 
-	item := `"` + strings.Repeat("x", largeItemBytes) + `"`
-	largeCheck := checkBase + `"check_run":{"name":"ci","conclusion":"failure"},"extra":[` +
-		strings.Repeat(item+",", largeItemCount-1) + item + `]}`
-	publishEnvelope(t, env.bus, evCheck, strings.Repeat("d", channel.MaxMeta+10), largeCheck)
+	prItem := `{"number":1,"head":{"ref":"` + strings.Repeat("x", largeItemBytes) + `"}}`
+	largeCheck := checkBase + `"check_run":{"name":"ci","conclusion":"failure","pull_requests":[` +
+		strings.Repeat(prItem+",", largeItemCount-1) + prItem + `]}}`
+	publishEnvelope(t, env.bus, evCheck, "del-large", largeCheck)
 
 	checkMeta, checkContent := readNotification(t, received)
-	if checkMeta[keyEvent] != evCheck || len(checkMeta["delivery"]) != channel.MaxMeta ||
+	if checkMeta[keyEvent] != evCheck || checkMeta["delivery"] != "del-large" ||
 		len(checkContent) != channel.MaxContent {
 		t.Fatalf("unexpected clipped notification: meta=%v contentLen=%d", checkMeta, len(checkContent))
 	}
@@ -282,9 +282,10 @@ func verifyPRDelivery(
 	callTool(t, session, subTool, map[string]any{keyEvent: evPR, keyRepo: repo, keyAction: []string{actOpen}}, false)
 	publishEnvelope(t, bus, evPR, "del-skip", `{"action":"closed","repository":{"full_name":"tbhb-dev/tbhbdev"}}`)
 
-	prPayload := `{"action":"opened","node_id":"N1","commits_url":"https://api","html_url":"https://h",` +
+	prPayload := `{"action":"opened","node_id":"N1","commits_url":"https://api",` +
 		`"sender":{"login":"octo","type":"User","avatar_url":"https://a"},"repository":{"full_name":"` + repo +
-		`","id":1},"pull_request":{"head":{"repo":{"full_name":"` + repo + `","id":1}}},"body":"hello"}`
+		`","id":1},"pull_request":{"title":"fix","locked":true,"milestone":{"title":"m1"},` +
+		`"html_url":"https://h","head":{"repo":{"full_name":"` + repo + `","id":1}}},"body":"hello"}`
 	publishEnvelope(t, bus, evPR, "del-1", prPayload)
 
 	meta, content := readNotification(t, received)
@@ -299,7 +300,8 @@ func verifyPRDelivery(
 
 	if strings.Contains(content, "node_id") || strings.Contains(content, "commits_url") ||
 		strings.Contains(content, "avatar_url") || strings.Contains(content, `"id":1`) ||
-		!strings.Contains(content, `"html_url":"https://h"`) {
+		strings.Contains(content, `"locked"`) || strings.Contains(content, `"milestone"`) ||
+		!strings.Contains(content, `"title":"fix"`) || !strings.Contains(content, `"html_url":"https://h"`) {
 		t.Fatalf("unexpected compacted content: %s", content)
 	}
 }

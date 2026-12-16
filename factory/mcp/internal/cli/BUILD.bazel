@@ -25,5 +25,14 @@ go_test(
     name = "cli_test",
     srcs = ["cli_test.go"],
     visibility = ["//factory/mcp:__pkg__"],
-    deps = [":cli"],
+    deps = [
+        ":cli",
+        "//factory/mcp/internal/channel",
+        "//factory/mcp/internal/github",
+        "@com_github_modelcontextprotocol_go_sdk//jsonrpc",
+        "@com_github_modelcontextprotocol_go_sdk//mcp",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@com_github_nats_io_nats_server_v2//server",
+    ],
 )

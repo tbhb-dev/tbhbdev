@@ -31,8 +31,11 @@ const (
 
 var errMissingConfig = errors.New("github toolset needs a session key and a NATS URL")
 
-// Run parses args and serves one MCP session over stdio. It returns the process exit code.
-func Run(ctx context.Context, args []string, stderr io.Writer, getenv func(string) string) int {
+// Run parses args and serves one MCP session over stdin and stdout. It returns the process exit code.
+func Run(
+	ctx context.Context, args []string, stdin io.ReadCloser, stdout io.WriteCloser,
+	stderr io.Writer, getenv func(string) string,
+) int {
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 
 	flags := flag.NewFlagSet("tbhbdev-mcp", flag.ContinueOnError)
@@ -68,7 +71,7 @@ func Run(ctx context.Context, args []string, stderr io.Writer, getenv func(strin
 		return exitUsage
 	}
 
-	err = channel.Serve(ctx, logger, &mcp.StdioTransport{}, "dev", toolsets)
+	err = channel.Serve(ctx, logger, &mcp.IOTransport{Reader: stdin, Writer: stdout}, "dev", toolsets)
 	if err != nil {
 		logger.ErrorContext(ctx, "serve", "error", err)
 
@@ -83,7 +86,7 @@ func knownToolsets(
 	ctx context.Context, logger *slog.Logger, natsURL, creds, session string,
 ) ([]channel.Toolset, func(), error) {
 	if natsURL == "" || session == "" {
-		return nil, func() {}, errMissingConfig
+		return nil, nil, errMissingConfig
 	}
 
 	var opts []nats.Option
@@ -93,21 +96,21 @@ func knownToolsets(
 
 	conn, err := nats.Connect(natsURL, opts...)
 	if err != nil {
-		return nil, func() {}, fmt.Errorf("connect to NATS: %w", err)
+		return nil, nil, fmt.Errorf("connect to NATS: %w", err)
 	}
 
 	bus, err := jetstream.New(conn)
 	if err != nil {
 		conn.Close()
 
-		return nil, func() {}, fmt.Errorf("open JetStream: %w", err)
+		return nil, nil, fmt.Errorf("open JetStream: %w", err)
 	}
 
 	toolset, err := github.NewToolset(ctx, github.Config{JetStream: bus, Logger: logger, SessionKey: session})
 	if err != nil {
 		conn.Close()
 
-		return nil, func() {}, fmt.Errorf("start github toolset: %w", err)
+		return nil, nil, fmt.Errorf("start github toolset: %w", err)
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)
