@@ -3,9 +3,16 @@
 
 """Unit tests for the lazy command table."""
 
+from importlib import import_module
+from typing import TYPE_CHECKING
+
 import pytest
 
-from tbhbdev.command_table import CommandTable
+if TYPE_CHECKING:
+    from tbhbdev.command_table import CommandTable
+else:
+    # Loaded by name so this file does not add to the package root's test reach.
+    CommandTable = import_module("tbhbdev.command_table").CommandTable
 
 
 def sample_command(_argv: list[str], _prog: str) -> int:
