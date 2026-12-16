@@ -1,10 +1,14 @@
 """Check the codex_acp and claude_agent_acp install roles, playbooks, and Renovate pins."""
 
+import base64
+import json
 import re
 from pathlib import Path
 
 import pytest
 import yaml
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar, trust_as_template
 
 ANSIBLE = next(
     path / "ansible"
@@ -23,6 +27,19 @@ ADAPTERS = (
     ("codex_acp", "@agentclientprotocol/codex-acp", "codex-acp"),
     ("claude_agent_acp", "@agentclientprotocol/claude-agent-acp", "claude-agent-acp"),
 )
+_JSON5_TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.DOTALL)
+
+
+def _parse_json5(source: str) -> dict[str, object]:
+    """Parse the JSON5 subset used by renovate.json5 without altering strings."""
+    stripped = _JSON5_TOKENS.sub(
+        lambda match: match[0] if match[0].startswith('"') else "", source
+    )
+    parts = re.split(r'("(?:\\.|[^"\\])*")', stripped)
+    for index in range(0, len(parts), 2):
+        parts[index] = re.sub(r"([A-Za-z_$][\w$]*)\s*:", r'"\1":', parts[index])
+        parts[index] = re.sub(r",\s*([}\]])", r"\1", parts[index])
+    return json.loads("".join(parts))
 
 
 def _role_names(playbook: str) -> list[str]:
@@ -45,6 +62,17 @@ def test_adapter_defaults_and_tasks_pin_version_and_integrity(
     assert re.fullmatch(r"\d+\.\d+\.\d+", str(defaults[f"{role_name}_version"]))
     assert re.fullmatch(
         r"sha512-[A-Za-z0-9+/]{86}==", defaults[f"{role_name}_integrity"]
+    )
+    raw_digest = base64.b64decode(
+        defaults[f"{role_name}_integrity"].removeprefix("sha512-"), validate=True
+    )
+    assert len(raw_digest) == 64
+    tarball_url = Templar(loader=DataLoader(), variables=defaults).template(
+        trust_as_template(defaults[f"{role_name}_tarball_url"])
+    )
+    assert (
+        tarball_url
+        == f"https://registry.npmjs.org/{package}/-/{binary}-{defaults[f'{role_name}_version']}.tgz"
     )
     assert (
         f"/.local/share/{binary}/{{{{ {role_name}_version }}}}"
@@ -72,6 +100,15 @@ def test_agent_playbooks_install_adapters_after_account(playbook: str) -> None:
     account_index = roles.index("agent_account")
     for role_name, _, _ in ADAPTERS:
         assert roles.index(role_name) > account_index
+
+
+def test_playbooks_that_install_codex_install_adapters() -> None:
+    codex_playbooks = {
+        path.name
+        for path in (ANSIBLE / "playbooks").glob("*.yml")
+        if "codex_cli" in _role_names(path.name) and path.name != "codex-cli.yml"
+    }
+    assert codex_playbooks == set(AGENT_PLAYBOOKS)
 
 
 def test_pull_macos_guards_adapter_accounts() -> None:
@@ -107,13 +144,39 @@ def test_molecule_and_renovate_cover_adapter(
     defaults = yaml.safe_load(defaults_text)
     version = str(defaults[f"{role_name}_version"])
     assert f"{package}@{version}" not in defaults_text
-    renovate_text = (REPO / "renovate.json5").read_text("utf-8")
-    assert f"ops/ansible/roles/{role_name}/defaults/main.yml" in renovate_text
-    assert f'"{package}"' in renovate_text
-    assert f"{role_name}_version:" in renovate_text
-    assert re.search(
-        rf"(?m)^{role_name}_version:[ \t]*{re.escape(version)}$", defaults_text
+
+
+@pytest.mark.parametrize(
+    "role_name,package",
+    [(role_name, package) for role_name, package, _ in ADAPTERS],
+)
+def test_renovate_custom_managers_extract_live_adapter_pins(
+    role_name: str, package: str
+) -> None:
+    config = _parse_json5((REPO / "renovate.json5").read_text("utf-8"))
+    managers = config["customManagers"]
+    assert isinstance(managers, list)
+    matched = [m for m in managers if m.get("depNameTemplate") == package]
+    assert len(matched) == 1
+    (manager,) = matched
+    assert manager["customType"] == "regex"
+    assert manager["datasourceTemplate"] == "npm"
+
+    file_pattern = manager["managerFilePatterns"][0]
+    assert file_pattern.startswith("/") and file_pattern.endswith("/")
+    file_regex = re.compile(file_pattern[1:-1])
+    assert file_regex.search(f"ops/ansible/roles/{role_name}/defaults/main.yml")
+    assert file_regex.search("ops/ansible/roles/other/defaults/main.yml") is None
+
+    defaults_text = (ANSIBLE / "roles" / role_name / "defaults/main.yml").read_text(
+        "utf-8"
     )
+    version = str(yaml.safe_load(defaults_text)[f"{role_name}_version"])
+    pattern = re.compile(manager["matchStrings"][0].replace("(?<", "(?P<"))
+    assert [match["currentValue"] for match in pattern.finditer(defaults_text)] == [
+        version
+    ]
+    assert pattern.search(f"# {role_name}_version: 9.9.9\n") is None
 
 
 @pytest.mark.parametrize("role_name,package,binary", ADAPTERS)
