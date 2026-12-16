@@ -269,13 +269,10 @@ def test_comment_resume_when_marker_absent_stays_pending(
         in capsys.readouterr().err
     )
     assert posted == []
-    still_pending = IssueJournal().receipt("c-resume")
-    assert still_pending is not None
-    assert (
-        still_pending.status,
-        still_pending.pending_steps,
-        still_pending.failed_steps,
-    ) == ("pending", ("add_comment",), ())
+    still = IssueJournal().receipt("c-resume")
+    assert still is not None
+    assert still.status == "pending"
+    assert (still.pending_steps, still.failed_steps) == (("add_comment",), ())
 
     assert len(attempted) == 1
     posted.append({"id": 107, **attempted[0]})
