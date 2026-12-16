@@ -133,6 +133,8 @@ def _native_status(status: str) -> object:
 def _transition_calls() -> list[tuple[list[object], object]]:
     statuses = {"nodes": [{"id": "review", "name": "In review"}]}
     repo = {"full_name": "example/demo", "visibility": "private"}
+    item = {"project": {"title": "Work"}, "fieldValueByName": {"name": "In review"}}
+    items = {"nodes": [item]}
     return [
         ([f"GET {ISSUE.path}"], _issue(ISSUE)),
         (
@@ -144,6 +146,10 @@ def _transition_calls() -> list[tuple[list[object], object]]:
         (["GET /repos/example/demo"], repo),
         (["POST graphql", "setIssueStatus("], {"data": {}}),
         (["POST graphql", "{ status {"], _native_status("In review")),
+        (
+            ["POST graphql", "projectItems("],
+            {"data": {"node": {"projectItems": items}}},
+        ),
         (["GET /repos/example/demo"], repo),
         ([f"POST {ISSUE.path}/comments"], {"id": 42}),
     ]

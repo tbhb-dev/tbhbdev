@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 from uuid import uuid4
 
+from tbhbdev.content.issue import close_status, native_status
 from tbhbdev.content.issue import journal as issue_journal
-from tbhbdev.content.issue import native_status
 from tbhbdev.content.issue import work_notes as issue_work_notes
 from tbhbdev.content.issue.native_status import StatusWrite
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
@@ -161,7 +161,7 @@ def _execute_step(
                 raise RuntimeError(msg)
             _audit(ref, "reopen_issue", caller=opts.caller)
         return {"state": "open"}
-    native_status.apply_status(
+    close_status.set_verified(
         api,
         ref,
         cast("str", issue["node_id"]),

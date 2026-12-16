@@ -59,6 +59,10 @@ class _Client:
                     "repository": {"issue": {"issueFieldValues": {"nodes": [_READY]}}}
                 }
             }
+        if "projectItems(" in query:
+            value = None if self.status is None else {"name": self.status}
+            item = {"project": {"title": "Work"}, "fieldValueByName": value}
+            return {"data": {"node": {"projectItems": {"nodes": [item]}}}}
         status_value = (
             None if self.status is None else {"id": "PS", "name": self.status}
         )
