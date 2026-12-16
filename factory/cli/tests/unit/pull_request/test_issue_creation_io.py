@@ -229,7 +229,7 @@ def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
 
 def _graphql_stub(payload: Json, values: dict[str, str]) -> Json:
     query, variables = cast("str", payload["query"]), cast("Json", payload["variables"])
-    fields: dict[str, tuple[str, str, list[str]]] = {
+    fields = {
         "ID": ("F_ID", "TEXT", []),
         "Readiness": ("F_READY", "SINGLE_SELECT", ["Draft"]),
         "Priority": ("F_PRIO", "SINGLE_SELECT", ["Low"]),
@@ -254,9 +254,8 @@ def _graphql_stub(payload: Json, values: dict[str, str]) -> Json:
     if "setIssueFieldValue" in query:
         names = {spec[0]: name for name, spec in fields.items()}
         for sent in cast("list[Json]", variables["fields"]):
-            val = sent.get("textValue") or sent.get("singleSelectOptionId")
-            key = names[cast("str", sent["fieldId"])]
-            values[key] = cast("str", val).removeprefix("O_")
+            val = cast("str", sent.get("textValue") or sent.get("singleSelectOptionId"))
+            values[names[cast("str", sent["fieldId"])]] = val.removeprefix("O_")
         return {"updated": True}
     nodes = [
         {"text" if n == "ID" else "selected": v, "field": {"name": n}}
@@ -284,21 +283,22 @@ def _dispatch_gh(
         return subprocess.CompletedProcess(argv, 0, "{}", "")
     if path == "/repos/tbhb-dev/work-private/issues" and method == "POST":
         assert payload is not None
-        stored_issue.update(payload)
-        stored_issue["number"], stored_issue["id"] = 7, 70
-        stored_issue["node_id"] = "I_7"
-        stored_issue["type"] = {"name": payload["type"]}
-        stored_issue["labels"] = [
-            {"name": n} for n in cast("list[str]", payload["labels"])
-        ]
+        labels = [{"name": n} for n in cast("list[str]", payload["labels"])]
+        stored_issue.update(
+            payload,
+            number=7,
+            id=70,
+            node_id="I_7",
+            type={"name": payload["type"]},
+            labels=labels,
+        )
         return subprocess.CompletedProcess(argv, 0, '{"number": 7}', "")
     if path == "/repos/tbhb-dev/work-private/issues/7":
         return subprocess.CompletedProcess(argv, 0, json.dumps(stored_issue), "")
     if path == "graphql":
         assert payload is not None
-        return subprocess.CompletedProcess(
-            argv, 0, json.dumps(_graphql_stub(payload, stored_values)), ""
-        )
+        out = _graphql_stub(payload, stored_values)
+        return subprocess.CompletedProcess(argv, 0, json.dumps(out), "")
     return subprocess.CompletedProcess(argv, 0, json.dumps(routes[path]), "")
 
 
@@ -382,11 +382,14 @@ def test_private_create_links_public_parent_with_both_repo_tokens(
     ]
 
 
-def test_failed_link_parent_403_releases_parent_for_later_link_sub(
+@pytest.mark.parametrize("strand_parent", [False, True])
+def test_failed_link_parent_and_replay_with_restored_parent(
     create_args: list[str],
     mocker: MockerFixture,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    *,
+    strand_parent: bool,
 ) -> None:
     fail_link = [True]
     _stub_cross_repo_gh(mocker, monkeypatch, fail_link=fail_link)
@@ -395,47 +398,28 @@ def test_failed_link_parent_403_releases_parent_for_later_link_sub(
     out = cast("Json", json.loads(capsys.readouterr().out))
     assert "link_parent" in cast("list[str]", out["pending_steps"])
     journal = issue_creation.issue_journal.IssueJournal()
-    req = f"{issue_lifecycle.REQUEST}:parent:tbhb-dev/work-private#7"
-    assert journal.receipt(req) is None
-    assert all(
-        not s.get("pending_steps") and s.get("active_request_id") is None
-        for s in (json.loads(p.read_text()) for p in journal.root.glob("issue-*.json"))
-    )
-    fail_link[0] = False
-    cmd = ["issue", "link-sub", "tbhb-dev/tbhbdev#2645", "tbhb-dev/work-private#7"]
-    assert issue_creation.close.main(cmd, "tbhbdev") == 0
-    capsys.readouterr()
-    assert issue_creation.main(args, _PROG) == 0
-    replayed = cast("Json", json.loads(capsys.readouterr().out))
-    assert (replayed["status"], replayed["pending_steps"]) == ("completed", [])
-
-
-def test_replay_with_restored_parent_clears_pending_parent_reservation(
-    create_args: list[str],
-    mocker: MockerFixture,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    fail_link = [True]
-    _stub_cross_repo_gh(mocker, monkeypatch, fail_link=fail_link)
-    args = _priv_args(create_args)
-    assert issue_creation.main(args, _PROG) == 1
-    capsys.readouterr()
-    journal = issue_creation.issue_journal.IssueJournal()
     parent_req = f"{issue_lifecycle.REQUEST}:parent:tbhb-dev/work-private#7"
-    with journal.request(parent_req):
-        journal.reserve("digest", ["link_sub_issue"], "tbhb-dev/tbhbdev#2645")
+    assert journal.receipt(parent_req) is None
+    if strand_parent:
+        with journal.request(parent_req):
+            journal.reserve("digest", ["link_sub_issue"], "tbhb-dev/tbhbdev#2645")
     fail_link[0] = False
-    issue_creation.content.link_sub_issue(
-        issue_creation.IssueRef("tbhb-dev", "tbhbdev", 2645),
-        issue_creation.IssueRef("tbhb-dev", "work-private", 7),
-    )
+    if strand_parent:
+        issue_creation.content.link_sub_issue(
+            issue_creation.IssueRef("tbhb-dev", "tbhbdev", 2645),
+            issue_creation.IssueRef("tbhb-dev", "work-private", 7),
+        )
+    else:
+        cmd = ["issue", "link-sub", "tbhb-dev/tbhbdev#2645", "tbhb-dev/work-private#7"]
+        assert issue_creation.close.main(cmd, "tbhbdev") == 0
+        capsys.readouterr()
     assert issue_creation.main(args, _PROG) == 0
     replayed = cast("Json", json.loads(capsys.readouterr().out))
     assert (replayed["status"], replayed["pending_steps"]) == ("completed", [])
-    parent_receipt = journal.receipt(parent_req)
-    assert parent_receipt is not None
-    assert (parent_receipt.status, parent_receipt.pending_steps) == ("completed", ())
+    if strand_parent:
+        saved = journal.receipt(parent_req)
+        assert saved is not None
+        assert (saved.status, saved.pending_steps) == ("completed", ())
     assert all(
         not s.get("pending_steps") and s.get("active_request_id") is None
         for s in (json.loads(p.read_text()) for p in journal.root.glob("issue-*.json"))
