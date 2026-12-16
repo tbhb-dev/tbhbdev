@@ -1,4 +1,9 @@
-"""Append, drop and reorder a Plan's sub-issues, then read the order back."""
+"""Append, drop and reorder the members of a Plan issue.
+
+A Plan's members are its sub-issues, in the order GitHub lists them. Each
+write checks the plan, the member and the rank before it sends anything, then
+reads the order back.
+"""
 
 import hashlib
 from dataclasses import dataclass
@@ -131,7 +136,7 @@ def _write(
         dict[str, int],
     ],
 ) -> list[int] | None:
-    # Run the pending steps; return the order verified at the last step.
+    """Run the pending steps; return the order verified at the last step."""
     state, resolved = journaled
 
     def run(step: str, github_id: int) -> None:
@@ -176,7 +181,15 @@ def write_members(
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json:
-    """Check a change, write it and read the order back; Refused writes nothing."""
+    """Check a membership change, write it, and read the order back.
+
+    A revision names the order the caller read. A request that crashed
+    resumes at its first unfinished step.
+
+    Raises:
+        Refused: The plan, member, rank or revision is wrong; nothing is written.
+        RuntimeError: The read-back fails or does not show the requested change.
+    """
     api = client if client is not None else GitHubClient()
     plan_issue = api.rest("GET", plan.path)
     member_issue = api.rest("GET", change.member.path)

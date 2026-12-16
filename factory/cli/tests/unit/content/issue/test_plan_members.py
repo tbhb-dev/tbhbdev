@@ -18,6 +18,8 @@ PLAN = issue_client.IssueRef("example", "demo", 1)
 
 @dataclass
 class PlanProject:
+    """Issues by path, the plan's member order and every mutating call."""
+
     order: list[int] = field(default_factory=list)
     parents: dict[int, bool] = field(default_factory=dict)
     writes: list[tuple[str, str]] = field(default_factory=list)
