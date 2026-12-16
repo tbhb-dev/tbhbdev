@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from tbhbdev.content.issue import verify as content_verify
-from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.issue.read import qualified_ref
 
 if TYPE_CHECKING:
@@ -37,14 +36,10 @@ def add_arguments(parser: ArgumentParser, non_blank: Callable[[str], str]) -> No
 
 def run(args: Namespace) -> str:
     """Verify the Defect and return JSON with the result."""
-    caller = "tbhbdev issue verify"
     if args.dry_run:
-        res = content_verify.verify_issue(
-            args.id, args.evidence, caller=caller, dry_run=True
-        )
+        res = content_verify.verify_issue(args.id, args.evidence, dry_run=True)
         return json.dumps(res)
     args.request_id = args.request_id or uuid4().hex
-    with IssueJournal().request(args.request_id, release_rejected=True):
-        return json.dumps(
-            content_verify.verify_issue(args.id, args.evidence, caller=caller)
-        )
+    return json.dumps(
+        content_verify.verify_issue(args.id, args.evidence, request_id=args.request_id)
+    )

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from tbhbdev.content.issue_client import Client, IssueRef
 
 _STEPS = ("add_comment", "set_verification")
+_CALLER = "tbhbdev issue verify"
 
 
 def _note(evidence: str, marker: str) -> str:
@@ -41,9 +42,9 @@ def _validate(api: Client, ref: IssueRef, evidence: str) -> Json:
     return org_fields.preview_org_fields(ref, {"Verification": "Verified"}, client=api)
 
 
-def _set_verification(api: Client, ref: IssueRef, caller: str) -> None:
+def _set_verification(api: Client, ref: IssueRef) -> None:
     org_fields.set_org_fields(
-        ref, {"Verification": "Verified"}, client=api, caller=caller
+        ref, {"Verification": "Verified"}, client=api, caller=_CALLER
     )
     if org_fields.read_org_fields(ref, client=api).get("Verification") != (
         org_fields.OrgFieldValue("Verified")
@@ -56,29 +57,21 @@ def _apply(
     api: Client,
     ref: IssueRef,
     evidence: str,
-    caller: str,
     step_state: tuple[
-        tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
+        tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt],
         bool,
     ],
-) -> tuple[int, issue_journal.IssueReceipt | None]:
-    state, existing = step_state
-    if state is None:
-        cid = work_notes.post_marked_comment(
-            api, ref, _note(evidence, uuid4().hex), caller, existing=False
-        )
-        _set_verification(api, ref, caller)
-        return cid, None
-    journal, receipt = state
+) -> tuple[int, issue_journal.IssueReceipt]:
+    (journal, receipt), existing = step_state
     if "add_comment" in receipt.pending_steps:
         cid = work_notes.post_marked_comment(
-            api, ref, _note(evidence, receipt.opaque_marker), caller, existing=existing
+            api, ref, _note(evidence, receipt.opaque_marker), _CALLER, existing=existing
         )
         receipt = journal.advance(
             receipt, "add_comment", ref.issue_id, data={"comment_id": cid}
         )
     if "set_verification" in receipt.pending_steps:
-        _set_verification(api, ref, caller)
+        _set_verification(api, ref)
         receipt = journal.advance(receipt, "set_verification", ref.issue_id)
     return cast("int", receipt.data["comment_id"]), receipt
 
@@ -88,8 +81,8 @@ def verify_issue(
     evidence: str,
     *,
     client: Client | None = None,
-    caller: str = "tbhbdev",
     dry_run: bool = False,
+    request_id: str | None = None,
 ) -> Json:
     """Record verification evidence on a Defect and set Verification to Verified."""
     cleaned = evidence.strip()
@@ -102,23 +95,30 @@ def verify_issue(
             "steps": list(_STEPS),
             "org_fields": _validate(api, ref, cleaned),
         }
-    cur = issue_journal.current_request.get()
+    ledger = issue_journal.IssueJournal()
+    req_id = request_id or uuid4().hex
     existing = False
 
     def check(_pending: Sequence[str]) -> None:
         nonlocal existing
-        existing = cur is not None and cur.journal.receipt(cur.request_id) is not None
+        existing = ledger.receipt(req_id) is not None
         _validate(api, ref, cleaned)
 
     inputs: Json = {"evidence": cleaned, "verification": "Verified"}
-    with issue_journal.write_request(
-        (ref,), "add_comment", inputs, _STEPS, check
-    ) as state:
-        cid, receipt = _apply(api, ref, cleaned, caller, (state, existing))
-    out: Json = {
+    with (
+        ledger.request(req_id, release_rejected=True),
+        issue_journal.write_request(
+            (ref,), "add_comment", inputs, _STEPS, check
+        ) as state,
+    ):
+        typed = cast(
+            "tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]", state
+        )
+        cid, receipt = _apply(api, ref, cleaned, (typed, existing))
+    return {
         "dry_run": False,
         "issue": ref.issue_id,
         "verification": "Verified",
         "comment_id": cid,
+        "receipt": asdict(receipt),
     }
-    return {**out, "receipt": asdict(receipt)} if receipt is not None else out
