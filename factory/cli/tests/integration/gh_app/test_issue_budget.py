@@ -8,16 +8,23 @@ import json
 import os
 import shlex
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import cast, override
 
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content.issue import link_edges
 from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.issue_client import IssueRef
+from tbhbdev.content.model import Refused
 from tbhbdev.gh_app.shim import SHIM_MARK
+from tbhbdev.testing.fakes.native_status import NativeStatusClient, duplicate_reply
 from tbhbdev.testing.files import read_jsonl
 from tbhbdev.testing.fixtures.fake_tool import pythonpath, write_fake
+lazy from tbhbdev.support.json import Json
 
 pytestmark = pytest.mark.usefixtures("private_issue_scans")
 
@@ -223,3 +230,140 @@ def test_link_resumes_from_pending_receipt_after_budget_refusal(
     assert completed.completed_steps == ("resolve_endpoint", "link_dependency")
     assert completed.pending_steps == ()
     _assert_counts(real, budget, len(calls))
+
+
+_DUP_ISSUE = IssueRef("example", "demo", 1)
+_DUP_TARGET = IssueRef("example", "demo", 2)
+
+
+class _ConcurrentDuplicateClient(NativeStatusClient):
+    """Fake GitHub client supporting injected failures and pause barriers."""
+
+    def __init__(self) -> None:
+        super().__init__(status="Done")
+        self._lock = threading.Lock()
+        self.state = "CLOSED"
+        self.canonical: str | None = "I_node_2"
+        self.unmarked = False
+        self.unlinks = 0
+        self.reopens = 0
+        self.fail_op: str | None = None
+        self.pause_op: str | None = None
+        self.entered: threading.Event | None = None
+        self.release: threading.Event | None = None
+
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        assert (method, payload) == ("GET", None)
+        number = int(path.rsplit("/", 1)[1])
+        return {"id": 1000 + number, "node_id": f"I_node_{number}", "url": path}
+
+    def _pause_if_requested(self, op: str) -> None:
+        with self._lock:
+            should_pause = self.pause_op == op
+            if should_pause:
+                self.pause_op = None
+            entered = self.entered
+            release = self.release
+        if should_pause and entered is not None and release is not None:
+            entered.set()
+            assert release.wait(timeout=5)
+
+    @override
+    def other_graphql(self, query: str, variables: Json) -> Json:
+        if "timelineItems(" in query:
+            with self._lock:
+                return duplicate_reply(
+                    self.state, self.canonical, unmarked=self.unmarked
+                )
+        for op in ("unmarkIssueAsDuplicate", "reopenIssue"):
+            if f"{op}(" in query:
+                self._pause_if_requested(op)
+                with self._lock:
+                    if self.fail_op == op:
+                        msg = f"simulated failure in {op}"
+                        raise OSError(msg)
+                    if op == "unmarkIssueAsDuplicate":
+                        self.unlinks += 1
+                        self.unmarked = True
+                        sent = cast("dict[str, str]", variables["input"])
+                        assert sent == {
+                            "duplicateId": "I_node_1",
+                            "canonicalId": "I_node_2",
+                        }
+                        return {
+                            "data": {
+                                "unmarkIssueAsDuplicate": {
+                                    "duplicate": {"state": self.state}
+                                }
+                            }
+                        }
+                    self.reopens += 1
+                    self.state = "OPEN"
+                    return {"data": {"reopenIssue": {"issue": {"state": "OPEN"}}}}
+        msg = f"unexpected GraphQL query: {query}"
+        raise AssertionError(msg)
+
+
+def _run_concurrent_retries(api: _ConcurrentDuplicateClient, pause_op: str) -> None:
+    api.fail_op = None
+    entered = threading.Event()
+    release = threading.Event()
+    api.pause_op = pause_op
+    api.entered = entered
+    api.release = release
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(
+            link_edges.write_duplicate, api, _DUP_ISSUE, _DUP_TARGET, remove=True
+        )
+        try:
+            assert entered.wait(timeout=5)
+            second = pool.submit(
+                link_edges.write_duplicate, api, _DUP_ISSUE, _DUP_TARGET, remove=True
+            )
+            with pytest.raises(link_edges.DuplicateRemovalInProgressError) as refused:
+                second.result(timeout=5)
+            assert isinstance(refused.value, Refused)
+        finally:
+            release.set()
+        first.result(timeout=5)
+
+
+def test_concurrent_duplicate_removal_retries_run_unlink_and_reopen_once(
+    tmp_path: Path,
+) -> None:
+    journal = tmp_path / "journal"
+    api = _ConcurrentDuplicateClient()
+    api.fail_op = "unmarkIssueAsDuplicate"
+
+    with pytest.raises(OSError, match="simulated failure in unmarkIssueAsDuplicate"):
+        link_edges.write_duplicate(api, _DUP_ISSUE, _DUP_TARGET, remove=True)
+    assert len(list(journal.glob("unmark-*.pending"))) == 1
+    assert (api.unlinks, api.reopens, len(api.status_writes)) == (0, 0, 0)
+
+    _run_concurrent_retries(api, "unmarkIssueAsDuplicate")
+    assert (api.unlinks, api.reopens, len(api.status_writes)) == (1, 1, 1)
+    assert api.status == "Backlog"
+    assert list(journal.glob("unmark-*.pending")) == []
+
+
+def test_unfinished_duplicate_removal_retry_leaves_marker_for_next_retry(
+    tmp_path: Path,
+) -> None:
+    journal = tmp_path / "journal"
+    api = _ConcurrentDuplicateClient()
+    api.fail_op = "reopenIssue"
+
+    with pytest.raises(OSError, match="simulated failure in reopenIssue"):
+        link_edges.write_duplicate(api, _DUP_ISSUE, _DUP_TARGET, remove=True)
+    assert (api.unlinks, api.reopens) == (1, 0)
+    assert len(list(journal.glob("unmark-*.pending"))) == 1
+
+    with pytest.raises(OSError, match="simulated failure in reopenIssue"):
+        link_edges.write_duplicate(api, _DUP_ISSUE, _DUP_TARGET, remove=True)
+    assert (api.unlinks, api.reopens) == (1, 0)
+    assert len(list(journal.glob("unmark-*.pending"))) == 1
+
+    _run_concurrent_retries(api, "reopenIssue")
+    assert (api.unlinks, api.reopens, len(api.status_writes)) == (1, 1, 1)
+    assert api.status == "Backlog"
+    assert list(journal.glob("unmark-*.pending")) == []
