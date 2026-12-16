@@ -887,5 +887,11 @@ def test_plan_harness_command_omits_build_schema(tmp_path: Path) -> None:
     b_pol = b(run.settings, run.host, run.request, prep.paths, "/bin")
     p_cmd = host_harness.harness_command(run, prep, p_pol, "c", plan=("opus", pdir))
     b_cmd = host_harness.harness_command(run, prep, b_pol, "c")
-    assert ("--json-schema" in p_cmd, "--output-format" in p_cmd) == (False, False)
-    assert b_cmd[-2:] == ("--json-schema", '{"type":"object"}')
+    assert ("--json-schema" in p_cmd, "--output-format" in p_cmd) == (False, True)
+    assert p_cmd[-2:] == ("--output-format", "json")
+    assert b_cmd[-4:] == (
+        "--output-format",
+        "json",
+        "--json-schema",
+        '{"type":"object"}',
+    )

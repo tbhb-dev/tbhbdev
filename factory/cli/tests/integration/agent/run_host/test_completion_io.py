@@ -724,12 +724,14 @@ def _run_split(
     tmp_path: Path,
     mocker: MockerFixture,
     plan: tuple[int, int] = (0, 1),
-    extra: tuple[str, str, str] = ("", "", ""),
+    extra: tuple[str, ...] = ("", "", ""),
     timeout: int | tuple[int | None, float] | None = None,
 ) -> tuple[int, state.Run, list[dict[str, object]]]:
     lim, dl = timeout if isinstance(timeout, tuple) else (timeout, None)
     run = make_run(tmp_path, timeout=lim, plan_model=_P[1], model=_B[1], **_SP)
     run.deadline = run.deadline if dl is None else dl
+    if len(extra) > 3:
+        run.files.write("schema.json", extra[3])
     prep, rec = preparation(run), tmp_path / "inv.jsonl"
     if hasattr(host_harness.gh_refresh.serve, "assert_called"):
         dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
@@ -741,6 +743,8 @@ def _run_split(
         'g=lambda k:a[a.index(k)+1];m=g("--permission-mode")\n'
         's=json.loads(g("--settings"))\n'
         f"open({str(rec)!r},'a').write(json.dumps({{'mode':m,'model':g('--model'),"
+        "'json':'--output-format' in a and g('--output-format')=='json',"
+        "'schema':'--json-schema' in a,"
         "'settings':s,'stop':json.loads(os.environ['TBHBDEV_RUN_STOP']),"
         "'brief':sys.stdin.read()})+'\\n')\n"
         'if m=="plan":\n p=pathlib.Path(s["plansDirectory"]);(p/"ignored.md").mkdir();'
@@ -948,3 +952,18 @@ def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
         rc, run, inv = _run_split(tmp_path, mocker)
     assert (futs[0].result(), rc, [c["mode"] for c in inv]) == (0, 143, ["plan"])
     assert run.files.path("exit_code").read_text() == "143\n"
+
+
+def test_split_schema_preserves_plan_json_usage(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    u = json.dumps({"usage": {"input_tokens": 10, "output_tokens": 5}})
+    ex = (
+        ' if "--output-format" in a and g("--output-format")=="json": '
+        f"print({u!r})\n else: print('plain text')\n"
+    )
+    rc, run, inv = _run_split(tmp_path, mocker, extra=(ex, "", "", '{"type":"object"}'))
+    assert rc == 0
+    assert [(c["json"], c["schema"]) for c in inv] == [(True, False), (True, True)]
+    idx = cast("list[dict[str, object]]", end_row(run)["runs"])
+    assert cast("dict[str, object]", idx[0]["usage"])["total_tokens"] == 15
