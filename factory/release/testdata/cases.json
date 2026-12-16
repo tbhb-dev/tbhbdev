@@ -544,5 +544,143 @@
       }
     ],
     "wantErr": true
+  },
+  {
+    "name": "module_tag_missing_proxy",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["module"],
+    "receipts": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.2",
+          "proxyVersion": "",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/v0.1.2",
+          "proxyVersion": "",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "direction": "receipt_to_destination",
+        "field": "module_tag_proxy",
+        "expected": "v0.1.2",
+        "actual": ""
+      }
+    ]
+  },
+  {
+    "name": "module_proxy_missing_tag",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["module"],
+    "receipts": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "",
+          "proxyVersion": "v0.1.2",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "",
+          "proxyVersion": "v0.1.2",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "direction": "receipt_to_destination",
+        "field": "module_tag_proxy",
+        "expected": "",
+        "actual": "v0.1.2"
+      }
+    ]
+  },
+  {
+    "name": "module_trailing_slash_tag",
+    "now": "2026-12-13T18:00:00Z",
+    "kinds": ["module"],
+    "receipts": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/",
+          "proxyVersion": "",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "items": [
+      {
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "state": {
+          "version": "v0.1.2",
+          "tag": "factory/support/v0.1.2",
+          "attestationSubjectDigest": "sha256:mod",
+          "trustedSigner": "release-components.yml",
+          "moduleTag": "factory/support/",
+          "proxyVersion": "",
+          "store": {"submitted": false, "available": false}
+        }
+      }
+    ],
+    "want": [
+      {
+        "detectedAt": "2026-12-13T18:00:00Z",
+        "kind": "module",
+        "key": {"target": "go.tbhb.dev/tbhbdev/factory/support", "id": "v0.1.2"},
+        "direction": "receipt_to_destination",
+        "field": "module_tag_proxy",
+        "expected": "factory/support/",
+        "actual": ""
+      }
+    ]
   }
 ]
