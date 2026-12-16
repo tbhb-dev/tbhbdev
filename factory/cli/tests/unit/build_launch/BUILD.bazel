@@ -68,20 +68,20 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/build_launch:arm",
-        "//factory/cli/src/tbhbdev/build_launch:ledger",
         "//factory/cli/src/tbhbdev/build_launch:outcome",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
 
 cli_py_test(
     name = "test_ledger",
     srcs = ["test_ledger.py"],
+    data = glob(["testdata/*.json"]),
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/build_launch:arm",
         "//factory/cli/src/tbhbdev/build_launch:ledger",
+        "//factory/cli/src/tbhbdev/build_launch:outcome",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

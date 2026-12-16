@@ -2,11 +2,16 @@
 
 import json
 import re
+from typing import TYPE_CHECKING, cast
 
 from tbhbdev.agent.model import Harness
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
 NOT_REPORTED = "not reported"
 LOG_TAIL_BYTES = 8 * 1024
+_KEYS = ("input_tokens", "output_tokens", "total_tokens", "cost_usd")
 type Value = int | float | str
 
 # Codex prints the count on the line after the label, with thousands separators.
@@ -27,8 +32,7 @@ def _number(value: object) -> int | float | None:
 
 
 def _record(source: str, **figures: object) -> dict[str, Value]:
-    keys = ("input_tokens", "output_tokens", "total_tokens", "cost_usd")
-    numbers = {key: _number(figures.get(key)) for key in keys}
+    numbers = {key: _number(figures.get(key)) for key in _KEYS}
     return {k: NOT_REPORTED if v is None else v for k, v in numbers.items()} | {
         "source": source
     }
@@ -36,6 +40,21 @@ def _record(source: str, **figures: object) -> dict[str, Value]:
 
 def unreported() -> dict[str, Value]:
     return _record(NOT_REPORTED)
+
+
+def combine(records: Sequence[Mapping[str, Value]]) -> dict[str, Value]:
+    """Combine sub-run usage records; any missing figure stays not reported."""
+    if not records:
+        return unreported()
+    figures: dict[str, object] = {}
+    for key in _KEYS:
+        values = [_number(record.get(key)) for record in records]
+        if None not in values:
+            figures[key] = sum(cast("list[int | float]", values))
+    sources = {record.get("source") for record in records} - {None, NOT_REPORTED}
+    only = next(iter(sources)) if figures and len(sources) == 1 else NOT_REPORTED
+    source = only if isinstance(only, str) else NOT_REPORTED
+    return _record(source, **figures)
 
 
 def limit_notice(out: str) -> dict[str, str | None] | None:

@@ -128,3 +128,17 @@ func TestFixturesHoldNoPrivateValue(t *testing.T) {
 		}
 	}
 }
+
+func TestRunRecordAllowsPlanModelStringOrNull(t *testing.T) {
+	base := string(read(t, filepath.Join(root, "run-record", "ended.json")))
+	for _, field := range []string{`"plan_model": "claude-opus-4-6"`, `"plan_model": null`} {
+		withPlan := strings.Replace(base, `"model": "model-a",`, `"model": "model-a", `+field+",", 1)
+		if err := artifacts.Check(root, "run-record", []byte(withPlan)); err != nil {
+			t.Errorf("%s: unexpected error: %v", field, err)
+		}
+	}
+	bad := strings.Replace(base, `"model": "model-a",`, `"model": "model-a", "plan_model": 123,`, 1)
+	if artifacts.Check(root, "run-record", []byte(bad)) == nil {
+		t.Error("expected non-string plan_model to fail validation")
+	}
+}
