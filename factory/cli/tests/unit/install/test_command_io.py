@@ -204,6 +204,21 @@ def test_hooks_only_installs_harnesses_without_running_git(
     assert [path.name for path in gh_shim.bin_dir().iterdir()] == ["tbhbdev-next"]
 
 
+def test_hooks_only_still_refreshes_hooks_when_the_go_release_is_missing(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(world.home)
+
+    def missing_release(*, dry_run: bool) -> int:
+        assert dry_run is False
+        return 1
+
+    monkeypatch.setattr(command, "install_next_shim", missing_release)
+    assert command.main(["--hooks-only"], "tbhbdev install") == 0
+    assert (world.home / ".claude" / "settings.json").is_file()
+
+
 def test_main_hook_installs_only_the_payloads_git_hooks(
     world: World,
     tmp_path: Path,

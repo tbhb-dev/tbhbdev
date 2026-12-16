@@ -10,7 +10,7 @@ type: Reference
 
 `install` installs the git hooks and the user-level harness hooks.
 
-Run `tbhbdev install cli REVISION` to upgrade the command-line tool. The installer checks the new executable's version, has it install the `tbhbdev-next` release that build pins and refresh the user-level harness configurations, and sends an empty event to its `guard-gh-poll` hook before replacing the live symlink. A failed probe leaves the current executable in place, and the refreshed hook files stay. If the refresh fails, correct the reported configuration error and repeat the install. Sessions that cache hook commands at startup need to restart to load the refreshed commands.
+Run `tbhbdev install cli REVISION` to upgrade the command-line tool. The installer checks the new executable's version, has it try to install the `tbhbdev-next` release that build pins (a missing release only warns) and refresh the user-level harness configurations, and sends an empty event to its `guard-gh-poll` hook before replacing the live symlink. A failed probe leaves the current executable in place, and the refreshed hook files stay. If the refresh fails, correct the reported configuration error and repeat the install. Sessions that cache hook commands at startup need to restart to load the refreshed commands.
 
 Run `tbhbdev install supervise [--interval SECONDS] COMMAND...` to run a loop on a host. It runs `tbhbdev COMMAND...` through the live entry point, waits for the pass to exit, sleeps for the interval (60 seconds by default) and starts the next pass. A running pass finishes on the install it started with, so `install cli` can switch the entry point at any time. The next pass loads the new install, and the supervisor prints `supervise: reload OLD -> NEW` when the install changed. The supervisor stops with the status of the first pass that exits nonzero, or with 1 when the entry point is missing. It does not yet restart only the loops whose code changed.
 
@@ -44,7 +44,7 @@ It installs Git hooks, updates harness settings and installs the tools those hoo
   The `scp` and `sftp` on macOS and Ubuntu start `/usr/bin/ssh` directly, and `-J` starts a second ssh, so those paths skip the shim.
   Claude Code's SessionStart hook puts the directory first on `PATH`, so a session started before the install doesn't get it.
   It also writes the pinned `tbhbdev-next` release asset there, and `cutover-report` looks for it in that directory before it searches `PATH`, so an operator's shell needs no `PATH` change.
-  `install --hooks-only`, which `install cli` runs, writes that asset too.
+  `install --hooks-only`, which `install cli` runs, writes that asset too. If the release isn't published yet, it warns and the build still goes live; a later install writes the asset.
 - It pins `ccstatusline` for Claude Code.
   A `statusLine.command` of exactly `bunx -y ccstatusline@latest`, with or without the `PATH` and `COLUMNS` prefix, asks the registry on every refresh.
   Install replaces it with a pinned copy.

@@ -61,10 +61,10 @@ def main(argv: list[str], prog: str) -> int:
         return session_start(env)
     if args.hooks_only:
         # `install cli` runs this from the new build, so it also moves the Go
-        # binary to the release that build pins.
-        return install_next_shim(dry_run=False) | install_harness_hooks(
-            dry_run=False, refresh=True
-        )
+        # binary to the release that build pins. A release that is not published
+        # yet only warns: it must not stop that build from going live.
+        install_next_shim(dry_run=False)
+        return install_harness_hooks(dry_run=False, refresh=True)
     status = install_check_tools(dry_run=args.dry_run)
     status |= install_git_hooks(None, dry_run=args.dry_run)
     status |= install_gh_shim(dry_run=args.dry_run)
