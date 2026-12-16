@@ -381,6 +381,50 @@ def test_comment_resume_failed_rejects_stale_if_version(
     assert len(posted) == 3
 
 
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posted: list[dict[str, object]] = []
+    _comment_api(
+        mocker,
+        [
+            _PRIVATE_REPO,
+            _FORBIDDEN,
+            _PRIVATE_REPO,
+            GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n"),
+            _PRIVATE_REPO,
+            {"id": 111},
+            _PRIVATE_REPO,
+            posted,
+            {"id": 112},
+        ],
+    )
+
+    argv = _comment(12, "c-lookup")
+    assert issue.main(argv, "tbhbdev issue") == 2
+    capsys.readouterr()
+    assert issue.main(argv, "tbhbdev issue") == 2
+    assert "gh: HTTP 500" in capsys.readouterr().err
+
+    still_failed = IssueJournal().receipt("c-lookup")
+    assert still_failed is not None
+    assert (
+        still_failed.status,
+        still_failed.failed_steps,
+        still_failed.pending_steps,
+    ) == ("failed", ("add_comment",), ())
+
+    other = ["comment", "example/demo#12", "--body", "Other write."]
+    assert issue.main(other, "tbhbdev issue") == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 111
+
+    assert issue.main(argv, "tbhbdev issue") == 0
+    done = json.loads(capsys.readouterr().out)
+    assert (done["id"], done["receipt"]["status"]) == (112, "completed")
+    assert done["receipt"]["failed_steps"] == []
+
+
 def test_run_accepts_published_titled_change_issue(
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],

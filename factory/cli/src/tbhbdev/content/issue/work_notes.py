@@ -106,6 +106,26 @@ def post_marked_comment(
     return cast("int", created["id"])
 
 
+def _lookup_work_note(
+    api: Client,
+    ref: IssueRef,
+    marked_body: object,
+    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt, str],
+    prior_status: str,
+) -> Json | None:
+    journal, receipt, step = state
+    try:
+        result = find_comment_by_marker(api, ref, marked_body)
+    except Exception:
+        if prior_status == "failed":
+            journal.fail(receipt, step, ref.issue_id)
+        raise
+    if result is None and prior_status != "failed":
+        message = "work note outcome is uncertain because its marker was not found"
+        raise RuntimeError(message)
+    return result
+
+
 def _send_work_note(
     api: Client,
     ref: IssueRef,
@@ -115,12 +135,11 @@ def _send_work_note(
     prior_status: str | None,
 ) -> int:
     journal, receipt, step = state
-    result: Json | None = None
-    if prior_status is not None:
-        result = find_comment_by_marker(api, ref, outgoing["body"])
-        if result is None and prior_status != "failed":
-            message = "work note outcome is uncertain because its marker was not found"
-            raise RuntimeError(message)
+    result = (
+        None
+        if prior_status is None
+        else _lookup_work_note(api, ref, outgoing["body"], state, prior_status)
+    )
     if result is None:
         try:
             result = api.rest("POST", f"{ref.path}/comments", outgoing)
