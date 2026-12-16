@@ -35,7 +35,7 @@ def test_pgbackrest_conf_matches_compose_pgdata_and_has_no_secrets() -> None:
     assert cfg["main"]["pg1-path"] == pgdata
     assert cfg["main"]["pg1-user"] == "postgres"
     assert cfg["global"]["repo1-type"] == "s3"
-    assert cfg["global"]["config-include-path"] == "/etc/pgbackrest/conf.d"
+    assert "config-include-path" not in cfg["global"]
 
 
 def test_pgbackrest_timer_and_service_schedule_full_backups() -> None:
