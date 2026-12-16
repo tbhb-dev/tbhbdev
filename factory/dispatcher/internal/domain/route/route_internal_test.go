@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,8 @@ const (
 	planWorkflowID  = "plan/I_plan99"
 	planEventSignal = "plan_event"
 	planOpenSignal  = "plan_opened"
+	prOpenRule      = "pr-open"
+	prOpenSignal    = "pr_opened"
 )
 
 var errDenied = errors.New("denied")
@@ -205,8 +209,8 @@ func TestGitHubStartInputBudgetCountsJSONEscaping(t *testing.T) {
 	fixture := startFixture{
 		name: "standalone pull_request with escaped fields", eventName: pullReq,
 		payload: prPayload(31, escaped, fmt.Sprintf(`"correlationid":%q,`, escaped)),
-		wantID:  "pr/tbhb-dev/tbhbdev/31", wantType: "PR", wantSignal: "pr_opened",
-		wantRule: "pr-open", wantNumber: "31", wantNodeID: "", wantIssueTyp: "", wantBranch: escaped,
+		wantID:  "pr/tbhb-dev/tbhbdev/31", wantType: "PR", wantSignal: prOpenSignal,
+		wantRule: prOpenRule, wantNumber: "31", wantNodeID: "", wantIssueTyp: "", wantBranch: escaped,
 	}
 
 	assertStartFixture(t, fixture)
@@ -340,6 +344,18 @@ func assertStartFixture(t *testing.T, fixture startFixture) {
 	assertSmallInputWithoutBody(t, input)
 }
 
+func prOpenStartFixture(name string, number int, branch string) startFixture {
+	numText := strconv.Itoa(number)
+
+	return startFixture{
+		name: name, eventName: pullReq,
+		payload: prPayload(number, branch, ""),
+		wantID:  "pr/tbhb-dev/tbhbdev/" + numText, wantType: "PR", wantSignal: prOpenSignal,
+		wantRule: prOpenRule, wantNumber: numText, wantNodeID: "", wantIssueTyp: "",
+		wantBranch: branch,
+	}
+}
+
 func TestGitHubStartFixtures(t *testing.T) {
 	t.Parallel()
 
@@ -350,13 +366,8 @@ func TestGitHubStartFixtures(t *testing.T) {
 			wantID:  "issue/tbhb-dev/tbhbdev/42", wantType: "Issue", wantSignal: "issue_opened",
 			wantRule: "issue-open", wantNumber: "42", wantNodeID: "I_ord42", wantIssueTyp: "", wantBranch: "",
 		},
-		{
-			name: "standalone pull_request opened", eventName: pullReq,
-			payload: prPayload(31, "renovate/tbhb_rules", ""),
-			wantID:  "pr/tbhb-dev/tbhbdev/31", wantType: "PR", wantSignal: "pr_opened",
-			wantRule: "pr-open", wantNumber: "31", wantNodeID: "", wantIssueTyp: "",
-			wantBranch: "renovate/tbhb_rules",
-		},
+		prOpenStartFixture("standalone pull_request opened", 31, "renovate/tbhb_rules"),
+		prOpenStartFixture("incumbent agent branch pull_request opened", 51, "agent/tbhbdev-gh3000tb-ac49"),
 		{
 			name: "plan issue opened", eventName: issuesEvent,
 			payload: issuePayload(openedAction, planIssueType, "I_plan99", 99),
@@ -382,7 +393,8 @@ func TestBuildOwnedPRAndOrdinaryIssuesDoNotStartPlan(t *testing.T) {
 		t.Parallel()
 
 		payloads := []string{
-			prPayload(51, "agent/tbhbdev-gh3000tb-ac49", ""),
+			prPayload(51, "agent/build/3000/1", ""),
+			prPayload(54, "agent/build/3000/1/part-2", ""),
 			prPayload(52, "feature/x", `"build_key":"bk-1",`),
 			`{"action":"opened","number":53,"pull_request":{"number":53,` +
 				`"build_key":"bk-2","head":{"ref":"feature/y","sha":"abc"}},` +
@@ -603,4 +615,87 @@ func TestPlanReceiptsAfterCloseAreDroppedOnce(t *testing.T) {
 func isPlanEventSignal(call Call) bool {
 	return call.WorkflowID == planWorkflowID && call.Signal == planEventSignal &&
 		call.WorkflowType == "" && !call.RejectDuplicate
+}
+
+type buildBranchFixture struct {
+	Name     string `json:"name"`
+	Branch   string `json:"branch"`
+	BuildKey string `json:"buildKey"`
+	Issue    string `json:"issue"`
+	K        int    `json:"k"`
+	OK       bool   `json:"ok"`
+}
+
+func TestBuildKeySharedFixtures(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("../../../../workflows/internal/ids/testdata/build_branches.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var fixtures []buildBranchFixture
+
+	err = json.Unmarshal(raw, &fixtures)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(fixtures) == 0 {
+		t.Fatal("shared fixture table is empty")
+	}
+
+	hasIncumbent := false
+
+	for _, fixture := range fixtures {
+		if fixture.Branch == "agent/tbhbdev-gh3000tb-ac49" && fixture.BuildKey == "" {
+			hasIncumbent = true
+		}
+
+		t.Run(fixture.Name, func(t *testing.T) {
+			t.Parallel()
+
+			assertBuildKeyFixture(t, fixture)
+		})
+	}
+
+	if !hasIncumbent {
+		t.Fatal("shared fixture table missing incumbent branch agent/tbhbdev-gh3000tb-ac49")
+	}
+}
+
+func assertBuildKeyFixture(t *testing.T, fixture buildBranchFixture) {
+	t.Helper()
+
+	payload := prPayload(51, fixture.Branch, "")
+	body := decode([]byte(payload))
+
+	if got := buildKey(body, child(body, "pull_request")); got != fixture.BuildKey {
+		t.Fatalf("buildKey(%q) = %q, want %q", fixture.Branch, got, fixture.BuildKey)
+	}
+
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	newDispatcher(temporal, fakeParks{}, liveGitHubRules()...).Handle(t.Context(), event(pullReq, payload), 1)
+
+	if fixture.BuildKey == "" {
+		if len(temporal.calls) != 1 || temporal.calls[0].Input.Rule != prOpenRule ||
+			temporal.calls[0].Input.Fields["build_key"] != "" {
+			t.Fatalf("branch %q: calls = %+v, want 1 pr-open call with empty build_key", fixture.Branch, temporal.calls)
+		}
+
+		return
+	}
+
+	if len(temporal.calls) != 0 {
+		t.Fatalf("branch %q: calls = %+v, want 0 calls from liveGitHubRules", fixture.Branch, temporal.calls)
+	}
+
+	rule := prRule()
+	rule.Actions = []string{openedAction}
+	temporal = &fakeTemporal{err: nil, calls: nil}
+	newDispatcher(temporal, fakeParks{}, rule).Handle(t.Context(), event(pullReq, payload), 1)
+
+	if len(temporal.calls) != 1 || temporal.calls[0].Input.Fields["build_key"] != fixture.BuildKey {
+		t.Fatalf("branch %q: calls = %+v, want build_key %q", fixture.Branch, temporal.calls, fixture.BuildKey)
+	}
 }
