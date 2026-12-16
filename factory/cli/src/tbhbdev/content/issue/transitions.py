@@ -103,16 +103,9 @@ def _post_note(
     marker, existing = marker_state
     marked = f"{body}\n\n<!-- tbhbdev-note:{marker} -->"
     _check_note(api, ref, marked, check_text)
-    if (
-        existing
-        and (found := issue_work_notes.find_comment_by_marker(api, ref, marked))
-        is not None
-    ):
-        return cast("int", found["id"])
-    created = api.rest("POST", f"{ref.path}/comments", {"body": marked})
-    _audit(ref, "add_comment", "pass", caller=caller)
-    num = created.get("id")
-    return num if isinstance(num, int) else 0
+    return issue_work_notes.post_marked_comment(
+        api, ref, marked, caller, existing=existing
+    )
 
 
 def _format_note(lines: Sequence[str], actor: str) -> str:
