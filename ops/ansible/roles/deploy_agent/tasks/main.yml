@@ -10,20 +10,20 @@
     fail_msg: Each component needs an app. Components without a default check need a check URL, except db.
     quiet: true
 
-- name: Require the database credentials for the api component
+- name: Require the database credentials for the api and db components
   ansible.builtin.assert:
     that:
       - >-
-        deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length == 0
+        deploy_agent_components | dict2items | selectattr('value.app', 'in', ['api', 'db']) | list | length == 0
         or (deploy_agent_database_password_ref | default('')) is match('^op://[^/]+/[^/]+/[^/]+\Z')
       - >-
-        deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length == 0
+        deploy_agent_components | dict2items | selectattr('value.app', 'in', ['api', 'db']) | list | length == 0
         or (deploy_agent_lookup_command | default('')) is match('^.+\Z')
       - >-
-        deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length == 0
+        deploy_agent_components | dict2items | selectattr('value.app', 'in', ['api', 'db']) | list | length == 0
         or (deploy_agent_database_address | default('')) is match('^[A-Za-z0-9.-]+:[0-9]+\Z')
     fail_msg: >-
-      An api component reads its database URL from the database_url secret. Set
+      An api or db component reads its database URL from the database_url secret. Set
       deploy_agent_database_password_ref, deploy_agent_lookup_command and
       deploy_agent_database_address before the first start.
     quiet: true
@@ -81,7 +81,7 @@
 
 # pipe executes on the controller. The password is encoded so no character
 # in it can end the user information of the URL.
-- name: Write the database URL for the api component
+- name: Write the database URL for the api and db components
   ansible.builtin.copy:
     content: |
       postgres://factory_app:{{
@@ -92,7 +92,7 @@
     owner: "65532"
     group: "65532"
     mode: "0400"
-  when: deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length > 0
+  when: deploy_agent_components | dict2items | selectattr('value.app', 'in', ['api', 'db']) | list | length > 0
   no_log: true
   diff: false
 

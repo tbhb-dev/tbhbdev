@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -25,21 +27,26 @@ const (
 	exitFailure = 1
 	exitUsage   = 2
 
-	databaseURLEnv = "DATABASE_URL"
-	owner          = "factory_owner"
-	pgBouncerPort  = "6432"
-	tailnetSuffix  = ".ts.net"
+	databaseURLEnv        = "DATABASE_URL"
+	appDatabaseURLFileEnv = "APP_DATABASE_URL_FILE"
+	owner                 = "factory_owner"
+	appRole               = "factory_app"
+	pgBouncerPort         = "6432"
+	tailnetSuffix         = ".ts.net"
 )
 
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
 
 var (
-	errUsage      = errors.New("usage: tbhbdev-db migrate up|check|version")
-	errNoURL      = errors.New(databaseURLEnv + " is not set")
-	errNotOwner   = errors.New(databaseURLEnv + " must name the " + owner + " user")
-	errViaBouncer = errors.New(databaseURLEnv + " must name Postgres directly, not PgBouncer")
-	errInvalidURL = errors.New(databaseURLEnv + " is not a Postgres URL")
+	errUsage         = errors.New("usage: tbhbdev-db migrate up|check|version")
+	errNoURL         = errors.New(databaseURLEnv + " is not set")
+	errNotOwner      = errors.New(databaseURLEnv + " must name the " + owner + " user")
+	errViaBouncer    = errors.New(databaseURLEnv + " must name Postgres directly, not PgBouncer")
+	errInvalidURL    = errors.New(databaseURLEnv + " is not a Postgres URL")
+	errNoAppURLFile  = errors.New(appDatabaseURLFileEnv + " is not set")
+	errInvalidAppURL = errors.New(appDatabaseURLFileEnv + " is not a Postgres URL")
+	errNotAppRole    = errors.New(appDatabaseURLFileEnv + " must name the " + appRole + " user")
 )
 
 // Run runs the leaf named by args[0] and returns the process exit code.
@@ -81,8 +88,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	root.SetErr(stderr)
 
 	migrate := &cobra.Command{Use: "migrate", Short: "Change the schema", Args: cobra.NoArgs}
-	migrate.AddCommand(upCommand(getenv, &writer))
-	root.AddCommand(migrate, checkCommand(getenv, &writer), versionCommand(&writer))
+	migrate.AddCommand(upCommand(ctx, getenv, &writer))
+	root.AddCommand(migrate, checkCommand(ctx, getenv, &writer), versionCommand(&writer))
 
 	err = root.ExecuteContext(ctx)
 	if err == nil {
@@ -143,8 +150,44 @@ func databaseURL(getenv func(string) string) (string, error) {
 	return raw, nil
 }
 
+// appDatabaseURL reads APP_DATABASE_URL_FILE and validates that it holds a Postgres URL for factory_app.
+func appDatabaseURL(getenv func(string) string) (string, error) {
+	path := getenv(appDatabaseURLFileEnv)
+	if path == "" {
+		return "", errNoAppURLFile
+	}
+
+	clean := filepath.Clean(path)
+
+	root, err := os.OpenRoot(filepath.Dir(clean))
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", appDatabaseURLFileEnv, err)
+	}
+
+	data, readErr := root.ReadFile(filepath.Base(clean))
+	closeErr := root.Close()
+
+	err = errors.Join(readErr, closeErr)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", appDatabaseURLFileEnv, err)
+	}
+
+	raw := strings.TrimSpace(string(data))
+
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") {
+		return "", errInvalidAppURL
+	}
+
+	if parsed.User.Username() != appRole {
+		return "", errNotAppRole
+	}
+
+	return raw, nil
+}
+
 // upCommand returns the migrate up leaf: it applies every migration the database lacks, once.
-func upCommand(getenv func(string) string, writer *output.Writer) *cobra.Command {
+func upCommand(ctx context.Context, getenv func(string) string, writer *output.Writer) *cobra.Command {
 	leaf := new(cobra.Command)
 	leaf.Use = "up"
 	leaf.Short = "Apply the embedded migrations"
@@ -155,7 +198,7 @@ func upCommand(getenv func(string) string, writer *output.Writer) *cobra.Command
 			return err
 		}
 
-		err = schema.Up(raw)
+		err = schema.Up(ctx, raw)
 		if err != nil {
 			return fmt.Errorf("migrate up: %w", err)
 		}
@@ -167,7 +210,7 @@ func upCommand(getenv func(string) string, writer *output.Writer) *cobra.Command
 }
 
 // checkCommand returns the check leaf: it fails unless the schema is at the embedded latest version.
-func checkCommand(getenv func(string) string, writer *output.Writer) *cobra.Command {
+func checkCommand(ctx context.Context, getenv func(string) string, writer *output.Writer) *cobra.Command {
 	leaf := new(cobra.Command)
 	leaf.Use = "check"
 	leaf.Short = "Report the schema version and fail if it is out of date or dirty"
@@ -178,12 +221,27 @@ func checkCommand(getenv func(string) string, writer *output.Writer) *cobra.Comm
 			return err
 		}
 
+		appURL, err := appDatabaseURL(getenv)
+		if err != nil {
+			return err
+		}
+
 		state, err := schema.Status(raw)
 		if err != nil {
 			return fmt.Errorf("check: %w", err)
 		}
 
 		err = state.Check()
+		if err != nil {
+			return fmt.Errorf("check: %w", err)
+		}
+
+		appState, err := schema.AppStatus(ctx, appURL)
+		if err != nil {
+			return fmt.Errorf("check: %w", err)
+		}
+
+		err = appState.Check()
 		if err != nil {
 			return fmt.Errorf("check: %w", err)
 		}

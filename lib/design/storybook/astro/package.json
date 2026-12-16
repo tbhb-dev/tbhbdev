@@ -8,7 +8,7 @@
   "dependencies": {
     "@tbhb-dev/tokens-css": "workspace:*",
     "@tbhb-dev/tokens-js": "workspace:*",
-    "astro": "7.5.0",
+    "astro": "7.5.1",
     "@tbhb-dev/components": "workspace:*"
   },
   "devDependencies": {
