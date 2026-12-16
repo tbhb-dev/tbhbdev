@@ -44,7 +44,11 @@ const (
 	dockerfile   = "ops/apps/postgres/Dockerfile"
 	registry     = "https://registry-1.docker.io/v2/library/postgres/"
 	ownerRole    = "factory_owner"
+	appRole      = "factory_app"
+	roRole       = "factory_ro"
 	ownerURL     = "postgres://" + ownerRole + ":owner@127.0.0.1:%s/%s?sslmode=disable"
+	appURL       = "postgres://" + appRole + ":app@127.0.0.1:%s/%s?sslmode=disable"
+	roURL        = "postgres://" + roRole + ":ro@127.0.0.1:%s/%s?sslmode=disable"
 	adminURL     = "postgres://postgres:postgres@127.0.0.1:%s/postgres?sslmode=disable"
 	supervisor   = "https://github.com/fergusstrange/embedded-postgres/releases/download/v2.0.1/"
 	// Pinned by the digest of the release's checksums.txt, for linux on amd64 and arm64.
@@ -457,12 +461,18 @@ func createOwner(ctx context.Context, port string) error {
 
 	defer func() { warn("close admin connection", admin.Close()) }()
 
-	_, err = admin.ExecContext(
-		ctx,
-		"CREATE ROLE "+ownerRole+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'owner'",
-	)
-	if err != nil {
-		return fmt.Errorf("create the role: %w", err)
+	for _, role := range []struct{ name, pw string }{
+		{ownerRole, "owner"},
+		{appRole, "app"},
+		{roRole, "ro"},
+	} {
+		_, err = admin.ExecContext(
+			ctx,
+			"CREATE ROLE "+role.name+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '"+role.pw+"'",
+		)
+		if err != nil {
+			return fmt.Errorf("create role %s: %w", role.name, err)
+		}
 	}
 
 	return nil
@@ -512,7 +522,7 @@ func TestUpThenCheck(t *testing.T) {
 	}
 
 	for range 2 {
-		err = schema.Up(url)
+		err = schema.Up(t.Context(), url)
 		if err != nil {
 			t.Fatalf("up: %v", err)
 		}
@@ -548,7 +558,23 @@ func TestCommandReportsSchemaVersion(t *testing.T) {
 
 	params.Dir = "testdata"
 	params.Setup = func(env *testscript.Env) error {
+		appAddr := fmt.Sprintf(appURL, os.Getenv(portEnv), strings.ToLower(t.Name()))
+
+		root, err := os.OpenRoot(env.WorkDir)
+		if err != nil {
+			return fmt.Errorf("open work dir: %w", err)
+		}
+
+		writeErr := root.WriteFile("database_url", []byte(appAddr+"\n"), 0o600)
+		closeErr := root.Close()
+
+		err = errors.Join(writeErr, closeErr)
+		if err != nil {
+			return fmt.Errorf("write app database url: %w", err)
+		}
+
 		env.Setenv("DATABASE_URL", url)
+		env.Setenv("APP_DATABASE_URL_FILE", filepath.Join(env.WorkDir, "database_url"))
 		env.Setenv("DB_BINARY", binary)
 		env.Setenv("HOME", env.WorkDir)
 		env.Setenv("PATH", "")
@@ -566,7 +592,7 @@ func TestSessionTables(t *testing.T) {
 
 	url, conn := newDatabase(t)
 
-	err := schema.Up(url)
+	err := schema.Up(t.Context(), url)
 	if err != nil {
 		t.Fatalf("up: %v", err)
 	}
@@ -623,7 +649,7 @@ func TestEntityOwners(t *testing.T) {
 
 	url, conn := newDatabase(t)
 
-	err := schema.Up(url)
+	err := schema.Up(t.Context(), url)
 	if err != nil {
 		t.Fatalf("migrate a fresh database: %v", err)
 	}
@@ -662,7 +688,7 @@ func TestEntityOwnersUpgrade(t *testing.T) {
 		t.Fatalf("insert existing session: %v", err)
 	}
 
-	err = schema.Up(url)
+	err = schema.Up(t.Context(), url)
 	if err != nil {
 		t.Fatalf("upgrade a version 2 database: %v", err)
 	}
@@ -753,7 +779,7 @@ func TestWriteReceiptScope(t *testing.T) {
 
 	url, conn := newDatabase(t)
 
-	err := schema.Up(url)
+	err := schema.Up(t.Context(), url)
 	if err != nil {
 		t.Fatalf("up: %v", err)
 	}
@@ -809,7 +835,7 @@ func TestWriteReceiptRetention(t *testing.T) {
 
 	url, conn := newDatabase(t)
 
-	err := schema.Up(url)
+	err := schema.Up(t.Context(), url)
 	if err != nil {
 		t.Fatalf("up: %v", err)
 	}
@@ -838,7 +864,7 @@ func TestCheckFailsWhenDirty(t *testing.T) {
 
 	url, conn := newDatabase(t)
 
-	err := schema.Up(url)
+	err := schema.Up(t.Context(), url)
 	if err != nil {
 		t.Fatalf("up: %v", err)
 	}
@@ -989,7 +1015,7 @@ func TestCatalogPassesMigrations(t *testing.T) {
 
 	url, conn := newDatabase(t)
 
-	err := schema.Up(url)
+	err := schema.Up(t.Context(), url)
 	if err != nil {
 		t.Fatalf("up: %v", err)
 	}

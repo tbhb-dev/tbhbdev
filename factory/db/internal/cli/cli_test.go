@@ -5,6 +5,8 @@ package cli_test
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,9 +14,23 @@ import (
 )
 
 const (
-	databaseURLEnv = "DATABASE_URL"
-	direct         = "postgres://factory_owner@postgres.example:5432/factory"
+	databaseURLEnv        = "DATABASE_URL"
+	appDatabaseURLFileEnv = "APP_DATABASE_URL_FILE"
+	direct                = "postgres://factory_owner@postgres.example:5432/factory"
 )
+
+func writeAppURL(t *testing.T, content string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "database_url")
+
+	err := os.WriteFile(path, []byte(content), 0o600)
+	if err != nil {
+		t.Fatalf("write app URL file: %v", err)
+	}
+
+	return path
+}
 
 func run(t *testing.T, env map[string]string, args ...string) (int, string) {
 	t.Helper()
@@ -57,13 +73,47 @@ func TestDatabaseURLIsRequiredAndDirect(t *testing.T) {
 func TestUnreachableDatabaseFailsTheCheck(t *testing.T) {
 	t.Parallel()
 
+	appFile := writeAppURL(t, "postgres://factory_app@127.0.0.1:1/factory?connect_timeout=1\n")
+
 	code, out := run(
 		t,
-		map[string]string{databaseURLEnv: "postgres://factory_owner@127.0.0.1:1/factory?connect_timeout=1"},
+		map[string]string{
+			databaseURLEnv:        "postgres://factory_owner@127.0.0.1:1/factory?connect_timeout=1",
+			appDatabaseURLFileEnv: appFile,
+		},
 		"check",
 	)
 	if code != 1 || !strings.Contains(out, "check:") {
 		t.Fatalf("exit %d, output %q; want exit 1 from check", code, out)
+	}
+}
+
+// TestCheckRequiresAppDatabaseURLFile verifies APP_DATABASE_URL_FILE validation while allowing PgBouncer.
+func TestCheckRequiresAppDatabaseURLFile(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct{ file, want string }{
+		"unset":        {"", "is not set"},
+		"missing":      {filepath.Join(t.TempDir(), "missing"), appDatabaseURLFileEnv},
+		"not postgres": {writeAppURL(t, "http://factory_app@host/db\n"), "not a Postgres URL"},
+		"other user":   {writeAppURL(t, direct+"\n"), "factory_app"},
+		"pgbouncer":    {writeAppURL(t, "postgres://factory_app@127.0.0.1:6432/factory?connect_timeout=1\n"), "check:"},
+	}
+
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			env := map[string]string{
+				databaseURLEnv:        "postgres://factory_owner@127.0.0.1:1/factory?connect_timeout=1",
+				appDatabaseURLFileEnv: want.file,
+			}
+
+			code, out := run(t, env, "check")
+			if code != 1 || !strings.Contains(out, want.want) {
+				t.Fatalf("exit %d, output %q; want exit 1 naming %q", code, out, want.want)
+			}
+		})
 	}
 }
 
