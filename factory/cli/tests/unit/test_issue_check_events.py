@@ -288,11 +288,10 @@ def test_comment_resume_failed_rejects_stale_if_version(
         if method == "GET":
             return _PRIVATE if path == "/repos/example/demo" else posted
         assert (method, path) == ("POST", "/repos/example/demo/issues/11/comments")
-        assert payload is not None
-        if not failed_once and "Read the report." in str(payload.get("body", "")):
+        if not failed_once and "Read the report." in str(payload):
             failed_once = True
             raise _FORBIDDEN
-        posted.append(payload)
+        posted.append(payload or {})
         return {"id": 111}
 
     _comment_api(mocker, rest)

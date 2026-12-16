@@ -114,11 +114,10 @@ def _pending_work_note(
 ) -> Json | None:
     if existing is None or existing.status != "pending":
         return None
-    result = find_comment_by_marker(api, ref, marked_body)
-    if result is None:
-        message = "work note outcome is uncertain because its marker was not found"
-        raise RuntimeError(message)
-    return result
+    if (result := find_comment_by_marker(api, ref, marked_body)) is not None:
+        return result
+    message = "work note outcome is uncertain because its marker was not found"
+    raise RuntimeError(message)
 
 
 def _resume_failed_work_note(
