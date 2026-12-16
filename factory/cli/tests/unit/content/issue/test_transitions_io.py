@@ -295,3 +295,27 @@ def test_plan_members_resumed_link_that_already_landed_is_not_sent_again(
     with issues.issue_journal.IssueJournal(root=journal.root).request("r1"):
         plan_write(project, "append", 4)
     assert project.writes == [("POST", "sub_issues")]
+
+
+def test_plan_members_failed_read_back_leaves_the_receipt_pending(
+    tmp_path: Path,
+) -> None:
+    project = PlanProject(order=[2, 3])
+    rest = project.rest
+    lost = [True]
+
+    def drop_once(method: str, path: str, payload: Json | None = None) -> Json:
+        if method == "DELETE" and lost and lost.pop():
+            return {}
+        return rest(method, path, payload)
+
+    project.rest = drop_once  # type: ignore[method-assign]
+    journal = issues.issue_journal.IssueJournal(root=tmp_path / "journal")
+    with journal.request("r1"), pytest.raises(RuntimeError, match="drop"):
+        plan_write(project, "drop", 2)
+    assert (journal.receipt("r1") or pytest.fail("no receipt")).status == "pending"
+    with issues.issue_journal.IssueJournal(root=journal.root).request("r1"):
+        assert plan_write(project, "drop", 2)["members"] == [103]
+    with issues.issue_journal.IssueJournal(root=journal.root).request("r1"):
+        assert plan_write(project, "drop", 2)["members"] == [103]
+    assert project.writes == [("DELETE", "sub_issue")]

@@ -182,6 +182,7 @@ def write_members(
     with issue_journal.write_request(
         (plan, change.member), first_write, inputs, steps, validate
     ) as state:
+        after: list[int] | None = None
         if state is None:
             for step in steps[1:]:
                 run(step, resolved["github_id"])
@@ -191,11 +192,17 @@ def write_members(
                 receipt = journal.advance(
                     receipt, "resolve_member", plan.issue_id, data=resolved
                 )
-            for step in receipt.pending_steps:
+            pending = receipt.pending_steps
+            for step in pending:
                 run(step, cast("int", receipt.data["github_id"]))
+                if step == pending[-1]:
+                    # Verify before the last step completes the receipt, so a
+                    # failed read-back leaves it pending and a retry writes again.
+                    after = _read_back(api, plan, change, member_id)
                 receipt = journal.advance(receipt, step, plan.issue_id)
         # Verify under the lock, so a queued write cannot change the order first.
-        after = _read_back(api, plan, change, member_id)
+        if after is None:
+            after = _read_back(api, plan, change, member_id)
     return {**out, "dry_run": False, "revision": revision(after), "members": after}
 
 
