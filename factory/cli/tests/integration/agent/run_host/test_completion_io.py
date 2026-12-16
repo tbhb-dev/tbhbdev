@@ -730,8 +730,7 @@ def _run_split(
     lim, dl = timeout if isinstance(timeout, tuple) else (timeout, None)
     run = make_run(tmp_path, timeout=lim, plan_model=_P[1], model=_B[1], **_SP)
     run.deadline = run.deadline if dl is None else dl
-    if len(extra) > 3:
-        run.files.write("schema.json", extra[3])
+    len(extra) > 3 and run.files.write("schema.json", extra[3])
     prep, rec = preparation(run), tmp_path / "inv.jsonl"
     if hasattr(host_harness.gh_refresh.serve, "assert_called"):
         dlv = credentials.Delivery({}, None, None, credentials.StoredToken("t", 1.0))
@@ -777,13 +776,12 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     p_obj = mocker.patch.object
     pins = p_obj(host_preflight.agent_host_tools, "install_pins", autospec=True)
     (runfiles.private_dir(tmp_path / "home" / "worktree") / "mise.toml").write_text("")
-    setup_times: list[float | None] = []
-    active_run: list[state.Run] = []
+    t_s, active_run = cast("list[float | None]", []), cast("list[state.Run]", [])
     orig_write, orig_exec = runfiles.RunFiles.write, host_execution.execute
 
     def _wrap_write(self: runfiles.RunFiles, suffix: str, text: str) -> None:
         if suffix == "launched" and active_run:
-            setup_times.append(active_run[0].setup_seconds)
+            t_s.append(active_run[0].setup_seconds)
         orig_write(self, suffix, text)
 
     def _capture(run_obj: state.Run, text: str, **kw: object) -> int:
@@ -793,12 +791,11 @@ def test_split_handoff(tmp_path: Path, mocker: MockerFixture) -> None:
     p_obj(runfiles.RunFiles, "write", autospec=True, side_effect=_wrap_write)
     p_obj(host_execution, "execute", autospec=True, side_effect=_capture)
     u = json.dumps({"usage": {"input_tokens": 10, "output_tokens": 5}})
-    out_expr = f'"x"*64+" "*({host_completion.OUTPUT_LIMIT}-{len(u)})+{u!r}'
-    cond = '"--output-format" in a and g("--output-format")=="json"'
-    ex = f" print({out_expr} if {cond} else 'plain')\n"
+    pad = f'"x"*64+" "*({host_completion.OUTPUT_LIMIT}-{len(u)})+{u!r}'
+    ex = f' print({pad} if "--output-format" in a else "plain")\n'
     rc, run, inv = _run_split(tmp_path, mocker, extra=(ex, "", "", '{"type":"object"}'))
     assert (rc, run.deadline, pins.call_count) == (0, float("inf"), 1)
-    assert (setup_times[0] is not None, setup_times) == (True, [setup_times[0]] * 2)
+    assert (t_s[0] is not None, t_s) == (True, [t_s[0]] * 2)
     pdir, (p, b) = run.files.path("plans"), inv
     assert (pdir / "plan-0.md").is_file()
     assert [(c["mode"], c["model"]) for c in inv] == [_P, ("bypassPermissions", _B[1])]
