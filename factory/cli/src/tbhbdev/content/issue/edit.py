@@ -224,7 +224,7 @@ def _validate_edit(
         names = ", ".join(blocked)
         msg = (
             f"cannot set workflow field(s) via issue edit: {names}; "
-            "use issue check or issue move"
+            "use issue check, issue verify, or issue transition"
         )
         raise Refused(msg)
     if patch.issue_type is not None:

@@ -122,18 +122,26 @@ func (s *State) Freeze(suiteID, suiteVer string, cal Calibration, assigns []Assi
 	}
 
 	s.Frozen = frozen
+	s.Runs = []Run{}
+	s.JudgeRepeats = []JudgeRepeat{}
+	s.Verdicts = []Verdict{}
 
 	return nil
 }
 
 // RecordRun appends a run attempt linked to a frozen assignment and assigns its attempt number.
 func (s *State) RecordRun(run Run) (Run, error) {
-	_, err := s.requireFrozenAssignment(run.AssignmentID)
+	err := s.requireValidState()
 	if err != nil {
 		return Run{}, err
 	}
 
-	if run.RunID == "" || !slices.Contains([]RunStatus{RunCompleted, RunFailed, RunAborted}, run.Status) {
+	_, err = s.requireFrozenAssignment(run.AssignmentID)
+	if err != nil {
+		return Run{}, err
+	}
+
+	if !validRun(run) {
 		return Run{}, fmt.Errorf("%w: invalid run %q", ErrInvalid, run.RunID)
 	}
 
@@ -157,6 +165,11 @@ func (s *State) RecordRun(run Run) (Run, error) {
 
 // RecordRepeat appends a pinned blinded judge repeat linked to an assignment and completed run.
 func (s *State) RecordRepeat(rep JudgeRepeat) error {
+	err := s.requireValidState()
+	if err != nil {
+		return err
+	}
+
 	assignment, err := s.requireFrozenAssignment(rep.AssignmentID)
 	if err != nil {
 		return err
@@ -185,8 +198,9 @@ func (s *State) RecordRepeat(rep JudgeRepeat) error {
 
 // Judge computes and records the verdict of a completed run once all its calibrated repeats exist.
 func (s *State) Judge(runID string) (Verdict, error) {
-	if s.Frozen.Digest == "" {
-		return Verdict{}, ErrNotFrozen
+	err := s.requireValidState()
+	if err != nil {
+		return Verdict{}, err
 	}
 
 	rIdx := slices.IndexFunc(s.Runs, func(run Run) bool { return run.RunID == runID })
@@ -211,11 +225,25 @@ func (s *State) Judge(runID string) (Verdict, error) {
 
 // Export returns the durable evidence: frozen manifest, runs, retries, repeats, and verdicts.
 func (s *State) Export() ([]byte, error) {
-	if s.Frozen.Digest == "" {
-		return nil, ErrNotFrozen
+	err := s.requireValidState()
+	if err != nil {
+		return nil, err
 	}
 
-	raw, err := json.MarshalIndent(s, "", "  ")
+	out := *s
+	if out.Runs == nil {
+		out.Runs = []Run{}
+	}
+
+	if out.JudgeRepeats == nil {
+		out.JudgeRepeats = []JudgeRepeat{}
+	}
+
+	if out.Verdicts == nil {
+		out.Verdicts = []Verdict{}
+	}
+
+	raw, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshal evaluation export: %w", err)
 	}
@@ -238,29 +266,14 @@ func Rerun(raw []byte) ([]Verdict, error) {
 		return nil, err
 	}
 
-	verdicts := make([]Verdict, 0, len(state.Verdicts))
-
-	for _, recorded := range state.Verdicts {
-		rIdx := slices.IndexFunc(state.Runs, func(run Run) bool { return run.RunID == recorded.RunID })
-		if rIdx < 0 {
-			return nil, fmt.Errorf("%w: verdict for unknown run %q", ErrMismatch, recorded.RunID)
-		}
-
-		got, ok := verdictFor(state.Runs[rIdx], state.JudgeRepeats, state.Frozen.Calibration)
-		if !ok || got != recorded {
-			return nil, fmt.Errorf("%w: verdict for run %q", ErrMismatch, recorded.RunID)
-		}
-
-		verdicts = append(verdicts, got)
-	}
-
-	return verdicts, nil
+	return state.verifyVerdicts()
 }
 
 // Pending returns frozen assignments without a completed run, preserving unrun items and retries.
 func (s *State) Pending() ([]Assignment, error) {
-	if s.Frozen.Digest == "" {
-		return nil, ErrNotFrozen
+	err := s.requireValidState()
+	if err != nil {
+		return nil, err
 	}
 
 	var pending []Assignment
@@ -276,6 +289,21 @@ func (s *State) Pending() ([]Assignment, error) {
 	return pending, nil
 }
 
+func (s *State) requireValidState() error {
+	if s.Frozen.Digest == "" {
+		return ErrNotFrozen
+	}
+
+	err := s.verifyLinks()
+	if err != nil {
+		return err
+	}
+
+	_, err = s.verifyVerdicts()
+
+	return err
+}
+
 func (s *State) verifyLinks() error {
 	want, err := digestOf(s.Frozen)
 	if err != nil || want != s.Frozen.Digest {
@@ -289,14 +317,60 @@ func (s *State) verifyLinks() error {
 		return fmt.Errorf("%w: frozen manifest", ErrMismatch)
 	}
 
-	for _, run := range s.Runs {
-		_, err = s.requireFrozenAssignment(run.AssignmentID)
-		if err != nil {
-			return fmt.Errorf("%w: run %q: %w", ErrMismatch, run.RunID, err)
-		}
+	err = s.verifyRuns()
+	if err != nil {
+		return err
 	}
 
 	return s.verifyRepeats()
+}
+
+func (s *State) verifyRuns() error {
+	seen := make(map[string]bool, len(s.Runs))
+	attempts := make(map[string]int, len(s.Frozen.Assignments))
+
+	for _, run := range s.Runs {
+		_, err := s.requireFrozenAssignment(run.AssignmentID)
+		if err != nil {
+			return fmt.Errorf("%w: run %q: %w", ErrMismatch, run.RunID, err)
+		}
+
+		if !validRun(run) || seen[run.RunID] || run.Attempt != attempts[run.AssignmentID]+1 {
+			return fmt.Errorf("%w: run %q", ErrMismatch, run.RunID)
+		}
+
+		seen[run.RunID] = true
+		attempts[run.AssignmentID]++
+	}
+
+	return nil
+}
+
+func (s *State) verifyVerdicts() ([]Verdict, error) {
+	seen := make(map[string]bool, len(s.Verdicts))
+	verdicts := make([]Verdict, 0, len(s.Verdicts))
+
+	for _, recorded := range s.Verdicts {
+		if seen[recorded.RunID] {
+			return nil, fmt.Errorf("%w: duplicate verdict for run %q", ErrMismatch, recorded.RunID)
+		}
+
+		rIdx := runIndex(s.Runs, recorded.RunID, recorded.AssignmentID)
+		if rIdx < 0 {
+			return nil, fmt.Errorf("%w: verdict for unknown run %q", ErrMismatch, recorded.RunID)
+		}
+
+		got, ok := verdictFor(s.Runs[rIdx], s.JudgeRepeats, s.Frozen.Calibration)
+		if !ok || got != recorded {
+			return nil, fmt.Errorf("%w: verdict for run %q", ErrMismatch, recorded.RunID)
+		}
+
+		seen[recorded.RunID] = true
+
+		verdicts = append(verdicts, got)
+	}
+
+	return verdicts, nil
 }
 
 func (s *State) verifyRepeats() error {
@@ -348,6 +422,10 @@ func (s *State) requireFrozenAssignment(assignID string) (Assignment, error) {
 	return Assignment{}, fmt.Errorf("%w: %q", ErrUnknownAssignment, assignID)
 }
 
+func validRun(run Run) bool {
+	return run.RunID != "" && slices.Contains([]RunStatus{RunCompleted, RunFailed, RunAborted}, run.Status)
+}
+
 func runIndex(runs []Run, runID, assignID string) int {
 	return slices.IndexFunc(runs, func(run Run) bool {
 		return run.RunID == runID && run.AssignmentID == assignID
@@ -360,7 +438,7 @@ func verdictFor(run Run, repeats []JudgeRepeat, cal Calibration) (Verdict, bool)
 	count := 0
 
 	for _, rep := range repeats {
-		if rep.RunID == run.RunID {
+		if rep.RunID == run.RunID && rep.AssignmentID == run.AssignmentID {
 			total += rep.RawScore
 			count++
 		}
@@ -405,7 +483,7 @@ func buildFrozen(
 	assigns := make([]Assignment, 0, len(inputs))
 
 	for _, item := range inputs {
-		if seen[item.ID] || slices.Contains([]string{
+		if seen[item.ID] || (item.SuiteVersion != "" && item.SuiteVersion != suiteVer) || slices.Contains([]string{
 			item.ID, item.TaskID, item.TaskVersion, item.SystemID, item.SystemVersion,
 		}, "") {
 			return Frozen{}, fmt.Errorf("%w: invalid assignment %q", ErrInvalid, item.ID)

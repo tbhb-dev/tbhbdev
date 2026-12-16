@@ -41,17 +41,21 @@ if [[ $layout != "$expected" ]]; then
   exit 1
 fi
 
-# The macOS image must report the release version before the digest can be promoted.
-if ! awk '
-  /^      - name:/ { in_check = ($0 == "      - name: Check the macOS backend version") }
-  in_check && /matrix.service == .bff-macos./ { macos = 1 }
-  in_check && /steps.push.outputs.digest/ { digest = 1 }
-  in_check && /steps.release.outputs.version/ { version = 1 }
-  /^      - name: Upload release-image.json$/ { exit !(macos && digest && version) }
-' "$workflow"; then
-  echo 'FAIL: the macOS backend version check must use the pushed digest and release version before upload' >&2
-  exit 1
-fi
+# The iOS and macOS images must report their release version before their digests can be promoted.
+for pair in "iOS:bff-ios" "macOS:bff-macos"; do
+  platform=${pair%%:*}
+  service=${pair#*:}
+  if ! awk -v platform="$platform" -v service="$service" '
+    /^      - name:/ { in_check = ($0 == "      - name: Check the " platform " backend version") }
+    in_check && index($0, "matrix.service == \047" service "\047") { matched = 1 }
+    in_check && /steps.push.outputs.digest/ { digest = 1 }
+    in_check && /steps.release.outputs.version/ { version = 1 }
+    /^      - name: Upload release-image.json$/ { exit !(matched && digest && version) }
+  ' "$workflow"; then
+    echo "FAIL: the ${platform} backend version check must use the pushed digest and release version before upload" >&2
+    exit 1
+  fi
+done
 
 # --config=ci sets --remote_download_outputs=minimal, which leaves the binary in
 # the remote cache. The upload step reads it from bazel-bin, so the build must

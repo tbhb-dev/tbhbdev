@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,9 +75,21 @@ func TestFreezeAndReset(t *testing.T) {
 	assertErr(t, state.Freeze("suite", "v1", badCal, []evaluation.Assignment{makeAssign(assignOne)}, now),
 		evaluation.ErrInvalid)
 
+	badAssign := makeAssign(assignOne)
+	badAssign.SuiteVersion = "v2"
+	assertErr(t, state.Freeze("suite", "v1", sampleCal(3), []evaluation.Assignment{badAssign}, now),
+		evaluation.ErrInvalid)
+
 	assigns := []evaluation.Assignment{makeAssign(assignOne), makeAssign(assignTwo), makeAssign(assignThree)}
 	assertErr(t, state.Freeze("suite", "v1", sampleCal(3), assigns, now), nil)
 	assertErr(t, state.Freeze("suite", "v1", sampleCal(3), assigns[:1], now), evaluation.ErrAlreadyFrozen)
+
+	freshExport, err := state.Export()
+	assertErr(t, err, nil)
+
+	if strings.Contains(string(freshExport), "null") {
+		t.Fatalf("fresh export contains null: %s", freshExport)
+	}
 
 	_, err = state.RecordRun(makeRun("r1a", "missing", evaluation.RunCompleted))
 	assertErr(t, err, evaluation.ErrUnknownAssignment)
@@ -117,8 +130,8 @@ func TestFreezeAndReset(t *testing.T) {
 	}
 }
 
-func TestExportRerun(t *testing.T) {
-	t.Parallel()
+func judgedSampleState(t *testing.T) (evaluation.Verdict, []byte) {
+	t.Helper()
 
 	var state evaluation.State
 
@@ -156,6 +169,14 @@ func TestExportRerun(t *testing.T) {
 	raw, err := state.Export()
 	assertErr(t, err, nil)
 
+	return verdict, raw
+}
+
+func TestExportRerun(t *testing.T) {
+	t.Parallel()
+
+	verdict, raw := judgedSampleState(t)
+
 	verdicts, err := evaluation.Rerun(raw)
 	assertErr(t, err, nil)
 
@@ -184,6 +205,15 @@ func TestExportRerun(t *testing.T) {
 		func(st *evaluation.State) { st.JudgeRepeats[0].BlindID = sysID },
 		func(st *evaluation.State) { st.JudgeRepeats[0].JudgeVersion = "jv2" },
 		func(st *evaluation.State) { st.JudgeRepeats[1].Repeat = 1 },
+		func(st *evaluation.State) {
+			st.Runs = append(st.Runs, makeRun("r1", assignTwo, evaluation.RunAborted))
+			st.Runs[2].Attempt = 1
+		},
+		func(st *evaluation.State) { st.Runs[0].Status = "bogus" },
+		func(st *evaluation.State) { st.Runs[0].RunID = "" },
+		func(st *evaluation.State) { st.Runs[1].Attempt = 1 },
+		func(st *evaluation.State) { st.Verdicts = append(st.Verdicts, st.Verdicts[0]) },
+		func(st *evaluation.State) { st.Verdicts[0].AssignmentID = assignTwo },
 	} {
 		var bad evaluation.State
 
@@ -199,6 +229,36 @@ func TestExportRerun(t *testing.T) {
 
 	_, err = evaluation.Rerun([]byte("not-json"))
 	assertErr(t, err, evaluation.ErrInvalid)
+}
+
+func TestTamperedStateRejected(t *testing.T) {
+	t.Parallel()
+
+	_, raw := judgedSampleState(t)
+
+	var tampered evaluation.State
+
+	assertErr(t, json.Unmarshal(raw, &tampered), nil)
+	tampered.Frozen.Calibration.Threshold = 0.9
+
+	_, err := tampered.Pending()
+	assertErr(t, err, evaluation.ErrMismatch)
+
+	_, err = tampered.Export()
+	assertErr(t, err, evaluation.ErrMismatch)
+
+	_, err = tampered.RecordRun(makeRun("r2", assignTwo, evaluation.RunCompleted))
+	assertErr(t, err, evaluation.ErrMismatch)
+	assertErr(t, tampered.RecordRepeat(makeRep(assignTwo, "r2", "b2", 1, 0.8)), evaluation.ErrMismatch)
+
+	_, err = tampered.Judge("r1")
+	assertErr(t, err, evaluation.ErrMismatch)
+
+	tampered.Frozen.Calibration.Threshold = 0.1
+	tampered.Runs[1].Attempt = 1
+
+	_, err = tampered.Pending()
+	assertErr(t, err, evaluation.ErrMismatch)
 }
 
 func checkPropertyRun(draw *rapid.T, state *evaluation.State, repeats int, must func(error)) {
@@ -269,14 +329,17 @@ func FuzzStateJSON(f *testing.F) {
 	f.Add([]byte("not-json"))
 	f.Add([]byte(`{"frozen":{"digest":"d1","assignments":[]},"runs":[]}`))
 
-	f.Fuzz(func(_ *testing.T, data []byte) {
+	f.Fuzz(func(t *testing.T, data []byte) {
 		var state evaluation.State
 
 		err := json.Unmarshal(data, &state)
 		if err == nil {
 			_, pendErr := state.Pending()
-			if pendErr != nil {
-				return
+			if pendErr == nil {
+				_, exportErr := state.Export()
+				if exportErr != nil {
+					t.Fatalf("export succeeded pending but failed export: %v", exportErr)
+				}
 			}
 		}
 
