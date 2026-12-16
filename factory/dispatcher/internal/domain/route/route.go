@@ -316,17 +316,13 @@ func (r Rule) call(event Event, body map[string]any) (Call, error) {
 	}, nil
 }
 
-// buildKey returns an explicit build_key or the suffix of an agent/ PR branch.
+// buildKey returns an explicit build_key or a key derived from a canonical agent/build PR branch.
 func buildKey(body, pull map[string]any) string {
 	if key := cmp.Or(text(body["build_key"]), text(pull["build_key"])); key != "" {
 		return key
 	}
 
-	if suffix, ok := strings.CutPrefix(text(child(pull, "head")["ref"]), "agent/"); ok {
-		return suffix
-	}
-
-	return ""
+	return buildBranchKey(text(child(pull, "head")["ref"]))
 }
 
 // routingFields projects the routing values of the body into the workflow

@@ -28,6 +28,7 @@ PR = ".pr"
 PUBLICATION = ".publication"
 EXIT_PRODUCER = ".exit_producer"
 TERMINAL = ".terminal.json"
+PROVIDER_USAGE = ".provider-usage.json"
 REVIEW = ".review"
 BASE = ".base"
 FETCHED_BASES = ".fetched_bases"
@@ -68,6 +69,7 @@ SUFFIXES = (
     PUBLICATION,
     EXIT_PRODUCER,
     TERMINAL,
+    PROVIDER_USAGE,
     REVIEW,
     BASE,
     FETCHED_BASES,

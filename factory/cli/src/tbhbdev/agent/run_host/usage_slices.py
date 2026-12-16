@@ -52,11 +52,10 @@ class Slice:
     basis: str
 
 
-def _apportion(total: int, weights: Sequence[float]) -> list[int]:
+def _apportion(total: int, weights: Sequence[Fraction]) -> list[int]:
     """Split TOTAL by WEIGHTS into whole units that add back to TOTAL."""
-    durations = [Fraction(weight) for weight in weights]
-    weight_sum = sum(durations)
-    exact = [total * duration / weight_sum for duration in durations]
+    weight_sum = sum(weights)
+    exact = [total * duration / weight_sum for duration in weights]
     shares = [int(value) for value in exact]
     by_remainder = sorted(range(len(shares)), key=lambda i: shares[i] - exact[i])
     for index in by_remainder[: total - sum(shares)]:
@@ -83,32 +82,46 @@ def collect(
     reset; a run inside one window is measured, and the bins of a run that
     crosses a reset are modeled shares that add back to CHARGED.
     """
-    start, end = span
-    inside = sorted(
-        (
-            w
-            for w in windows
-            if w.start < w.end and w.end > start and (w.start < end or w.start <= start)
-        ),
-        key=lambda w: w.start,
-    )
+    checked_span = _span(*span)
+    checked_charged = _units(charged)
+    if checked_span is None or checked_charged is None:
+        return _unmeasured(run_id, account)
+    parsed: list[Window] = []
+    for window in windows:
+        bounds = _span(window.start, window.end)
+        allowance = _units(window.allowance)
+        if bounds is None or bounds[0] >= bounds[1] or not allowance:
+            return _unmeasured(run_id, account)
+        parsed.append(Window(*bounds, allowance))
+    ordered = sorted(parsed, key=lambda w: (w.start, w.end))
+    start, end = checked_span
+    inside = [
+        w for w in ordered if w.end > start and (w.start < end or w.start <= start)
+    ]
     covered = (
         inside
+        and not any(a.end > b.start for a, b in pairwise(ordered))
         and inside[0].start <= start
         and inside[-1].end >= end
         and all(a.end == b.start for a, b in pairwise(inside))
     )
-    if charged is None or not covered:
+    if not covered:
         return _unmeasured(run_id, account)
     if len(inside) == 1:
         only = inside[0]
         return (
             Slice(
-                run_id, account, charged, only.allowance, only.start, only.end, MEASURED
+                run_id,
+                account,
+                checked_charged,
+                only.allowance,
+                only.start,
+                only.end,
+                MEASURED,
             ),
         )
-    spans = [min(w.end, end) - max(w.start, start) for w in inside]
-    shares = _apportion(charged, spans)
+    spans = [Fraction(min(w.end, end)) - Fraction(max(w.start, start)) for w in inside]
+    shares = _apportion(checked_charged, spans)
     return tuple(
         Slice(run_id, account, units, w.allowance, w.start, w.end, MODELED)
         for w, units in zip(inside, shares, strict=True)
@@ -163,7 +176,7 @@ def from_receipt(run_id: str, account: str, text: str) -> tuple[Slice, ...]:
             return _unmeasured(run_id, account)
         bounds = _span(window.get("reset_start"), window.get("reset_end"))
         allowance = _units(window.get("allowance"))
-        if bounds is None or bounds[0] >= bounds[1] or not allowance:
+        if bounds is None or allowance is None:
             return _unmeasured(run_id, account)
         windows.append(Window(*bounds, allowance))
     return collect(run_id, account, span, charged=charged, windows=windows)

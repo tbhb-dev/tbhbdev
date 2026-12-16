@@ -255,13 +255,20 @@ def test_the_project_files_arrive_before_compose_runs() -> None:
 
 
 def test_the_secrets_directory_is_closed_to_others() -> None:
-    (directory,) = (
+    directories = [
         t["ansible.builtin.file"]
         for t in _tasks("render.yml")
         if "ansible.builtin.file" in t
-    )
-    assert directory["state"] == "directory"
-    assert directory["mode"] == "0700"
+    ]
+    assert len(directories) == 2
+    assert directories[0]["path"] == "{{ postgres_root }}/.secrets"
+    assert directories[0]["state"] == "directory"
+    assert directories[0]["mode"] == "0700"
+    assert directories[1]["path"] == "{{ postgres_root }}/.secrets/pgbackrest"
+    assert directories[1]["state"] == "directory"
+    assert directories[1]["owner"] == "root"
+    assert directories[1]["group"] == "999"
+    assert directories[1]["mode"] == "0750"
 
 
 def test_every_task_that_handles_a_secret_value_sets_no_log() -> None:
@@ -903,9 +910,17 @@ def test_backup_installs_pgbackrest_script_and_systemd_units() -> None:
 def test_up_creates_pgbackrest_stanza_and_enables_timer_when_archiving_on(
     tmp_path: Path,
 ) -> None:
+    off_run = _run_up(tmp_path)
+    assert not off_run.failed
+    assert not any("pgbackrest" in cmd for cmd in off_run.commands)
+
     run = _run_up(tmp_path, postgres_archive_mode="on")
     assert not run.failed
-    assert "exec -T postgres pgbackrest --stanza=main stanza-create" in run.commands
+    stanza_idx = run.commands.index(
+        "exec -T postgres pgbackrest --stanza=main stanza-create"
+    )
+    check_idx = run.commands.index("exec -T postgres pgbackrest --stanza=main check")
+    assert stanza_idx < check_idx
 
     timer_task = next(
         t for t in _tasks("up.yml") if "ansible.builtin.systemd_service" in t
