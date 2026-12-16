@@ -10,6 +10,7 @@ repo_files(visibility = ["//factory/dispatcher:__subpackages__"])
 go_library(
     name = "route",
     srcs = [
+        "build_branch.go",
         "github.go",
         "route.go",
     ],
@@ -20,6 +21,7 @@ go_library(
 go_test(
     name = "route_test",
     srcs = ["route_internal_test.go"],
+    data = ["//factory/workflows/internal/ids:testdata/build_branches.json"],
     embed = [":route"],
     visibility = ["//factory/dispatcher:__pkg__"],
 )

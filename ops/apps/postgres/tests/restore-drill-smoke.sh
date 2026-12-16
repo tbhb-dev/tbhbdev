@@ -11,7 +11,8 @@ backup=$(cd "$(dirname "${BASH_SOURCE[0]}")/../backup" && pwd)
 mkdir -p "${DRILL_FIXTURE}/bin" "${DRILL_FIXTURE}/bucket"
 
 docker exec -i "${DRILL_SOURCE}" psql -Xq -U postgres -v ON_ERROR_STOP=1 <<'SQL'
-CREATE DATABASE restore_sample;
+CREATE ROLE restore_owner;
+CREATE DATABASE restore_sample OWNER restore_owner;
 \connect restore_sample
 CREATE TABLE samples (id integer PRIMARY KEY);
 INSERT INTO samples SELECT generate_series(1, 3);

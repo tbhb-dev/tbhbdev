@@ -94,6 +94,7 @@ func TestMacOSVersion(t *testing.T) {
 		{"both versions", http.StatusOK, `{"version":"api-build"}`, http.StatusOK},
 		{"upstream unavailable", http.StatusServiceUnavailable, `{"version":"api-build"}`, http.StatusBadGateway},
 		{"empty upstream version", http.StatusOK, `{"version":""}`, http.StatusBadGateway},
+		{"invalid upstream json", http.StatusOK, "not-json", http.StatusBadGateway},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +113,9 @@ func TestMacOSVersion(t *testing.T) {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
 			}
 			if tc.wantStatus == http.StatusOK {
+				if got := rec.Header().Get("Content-Type"); got != "application/json" {
+					t.Errorf("Content-Type = %q, want application/json", got)
+				}
 				var got struct {
 					Version    string `json:"version"`
 					APIVersion string `json:"apiVersion"`
@@ -127,7 +131,7 @@ func TestMacOSVersion(t *testing.T) {
 	}
 
 	h := appleHandler(t.Context(), testConfig(t, "http://127.0.0.1:0"), "/bff/macos/v1/version")
-	for _, path := range []string{"/api/v1/version", "/bff/ios/v1/version"} {
+	for _, path := range []string{"/api/v1/version", "/bff/ios/v1/version", "/api/v1/me", "/auth/login/github"} {
 		if rec := do(h, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", path, rec.Code)
 		}

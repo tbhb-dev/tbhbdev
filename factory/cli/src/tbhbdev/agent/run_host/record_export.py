@@ -1,5 +1,6 @@
 """Append run index records locally and export them over OTLP/HTTP."""
 
+import dataclasses
 import json
 import time
 from contextlib import suppress
@@ -8,7 +9,9 @@ from typing import TYPE_CHECKING
 import httpx2
 
 from tbhbdev.agent import runfiles
-from tbhbdev.agent.run_host import end_record
+from tbhbdev.agent.decisions import runfiles_names
+from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.run_host import end_record, usage_slices
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
@@ -19,6 +22,7 @@ if TYPE_CHECKING:
 
 _SERVICE_NAME = "tbhbdev-run-host"
 _SEND_TIMEOUT_SECONDS = 0.25
+_RECEIPT_LIMIT = 1024 * 1024
 _EXPORT_FAILURE_LOG = "run record telemetry export failed\n"
 
 
@@ -126,12 +130,33 @@ def append(run: Run, entry: JSON) -> None:
         run.files.write("log", _EXPORT_FAILURE_LOG)
 
 
+def read_usage_slices(root: Path, run_id: str, account: str) -> list[JSON]:
+    """Read `<run>.provider-usage.json` and return serialized account usage slices."""
+    receipt = ""
+    with suppress(OSError, Invalid, UnicodeError):
+        receipt = runfiles.read_owned(
+            root / f"{run_id}{runfiles_names.PROVIDER_USAGE}",
+            _RECEIPT_LIMIT,
+            "provider usage receipt",
+        )
+    slices = usage_slices.from_receipt(run_id, account, receipt)
+    return [dict(dataclasses.asdict(item)) for item in slices]
+
+
 def append_ended(root: Path, endpoint: str | None, entry: JSON) -> None:
     """Append ENTRY to the index in ROOT and export it to ENDPOINT, if set.
 
     The sweep has no run, so the entry's own host, account, and run name stand in.
     A failed send is dropped: the entry is already in the local index.
     """
+    if (
+        "usage_slices" not in entry
+        and isinstance(run_id := entry.get("run"), str)
+        and run_id
+        and isinstance(account := entry.get("account"), str)
+        and account
+    ):
+        entry = {**entry, "usage_slices": read_usage_slices(root, run_id, account)}
     runfiles.append(root, entry)
     if endpoint is None:
         return
