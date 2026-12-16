@@ -11,11 +11,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    preparation,
-    shipped_bundle,
-)
 
 from tbhbdev.agent import credentials, push, runfiles, worktree_checkout
 from tbhbdev.agent.model import (
@@ -37,15 +32,18 @@ from tbhbdev.testing.builders.agent_host_example import (
     preparation_failure,
     repository,
 )
+from tbhbdev.testing.fixtures.run_host import preparation, shipped_bundle
 from tbhbdev.testing.git import git
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from pytest_mock import MockerFixture
+
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize(
@@ -302,10 +300,14 @@ def test_codex_run_config_holds_the_otel_table(
 
 @pytest.mark.parametrize("shipped", [False, True])
 def test_codex_run_without_an_endpoint_writes_stop_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    *,
+    shipped: bool,
 ) -> None:
     run = otel_run(tmp_path, monkeypatch, Harness.CODEX)
-    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    bundle = shipped_bundle(tmp_path, mocker) if shipped else None
     program = f"'{bundle}/bin/tbhbdev'" if bundle is not None else "tbhbdev"
     result = host_workspace.prepare_workspace(run)
     assert_stop_config(Path(result.paths.codex_home), program)

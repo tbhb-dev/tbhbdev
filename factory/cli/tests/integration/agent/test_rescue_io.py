@@ -14,7 +14,6 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from run_host_fixtures import preparation
 
 from tbhbdev.agent import process_group, push, rescue, runfiles
 from tbhbdev.agent.model import Profile
@@ -30,6 +29,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     repository,
     run_request,
 )
+from tbhbdev.testing.fixtures.run_host import preparation
 
 # A stand-in for the host's private gitleaks config: it extends the committed
 # config and defines the canary rule that marks it as the private one, a

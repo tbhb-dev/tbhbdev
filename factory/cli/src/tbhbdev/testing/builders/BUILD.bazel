@@ -197,7 +197,10 @@ cli_py_library(
     name = "agent_host_example",
     srcs = ["agent_host_example.py"],
     imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
+    visibility = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
+        "//factory/cli/tests:__subpackages__",
+    ],
     deps = [
         ":agent",
         ":run_request",

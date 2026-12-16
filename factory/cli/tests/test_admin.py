@@ -9,17 +9,17 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from unit.admin.test_request import fake as admin_fake
-lazy from unit.admin.test_request import Fake
 
 from tbhbdev import secrets
 from tbhbdev.admin import command as admin
 from tbhbdev.admin.audit import RefusedError
 from tbhbdev.gh_app import args as gh_app_args
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures import admin_request
 lazy from tbhbdev.admin import request
+lazy from tbhbdev.testing.fixtures.admin_request import Fake
 
-fake = admin_fake
+fake = admin_request.fake
 RULESET = "/repos/tbhb-dev/tbhbdev/rulesets/28092610"
 UPDATE_RULESET = ["call", "PUT", RULESET, "--reason", "test", "--json", "-"]
 

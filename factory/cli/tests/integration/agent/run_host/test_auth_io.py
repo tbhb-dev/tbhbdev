@@ -10,17 +10,14 @@ lazy import subprocess
 lazy from collections.abc import Callable
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    preparation,
-)
 
 from tbhbdev.agent import credentials, process_group, push, runfiles, worktree_checkout
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.agent.run_host import workspace as host_workspace
 from tbhbdev.testing.builders.agent_host_example import make_run
+from tbhbdev.testing.fakes.host_runtime import Child
+from tbhbdev.testing.fixtures.run_host import preparation
 
 __all__ = ["pytestmark"]
 
@@ -29,7 +26,7 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.run_host.state import Prepared, Run
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 def test_agent_cleanup_stops_and_reaps_the_child(mocker: MockerFixture) -> None:

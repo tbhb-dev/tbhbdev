@@ -11,18 +11,11 @@ import tempfile
 import time
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TextIO, cast
+from typing import TYPE_CHECKING, TextIO, cast
 lazy from collections.abc import Callable
 
 import httpx2
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    bazel_run,
-    preparation,
-    shipped_bundle,
-)
 
 from tbhbdev.agent import (
     bazel_servers,
@@ -56,23 +49,31 @@ from tbhbdev.testing.builders.agent_host_example import (
     host_settings,
     make_run,
 )
+from tbhbdev.testing.fakes.host_runtime import Child
+from tbhbdev.testing.fixtures.run_host import bazel_run, preparation, shipped_bundle
 lazy from tbhbdev.agent.run_host import state
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize("shipped", [False, True])
 def test_claude_settings_name_the_stop_hook_program(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
+    tmp_path: Path,
+    mocker: MockerFixture,
+    *,
+    shipped: bool,
 ) -> None:
     run = make_run(
         tmp_path, harness="claude", claude_profile="primary", reason="example"
     )
     prepared = preparation(run)
     run.files.write("prompt", "example task")
-    bundle = shipped_bundle(tmp_path, monkeypatch) if shipped else None
+    bundle = shipped_bundle(tmp_path, mocker) if shipped else None
     program = f"'{bundle}/bin/tbhbdev'" if bundle is not None else "tbhbdev"
     value, executable = host_preflight.resolve_harness(run, prepared.paths)
     command = host_harness.harness_command(run, prepared, value, executable)

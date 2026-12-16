@@ -5,121 +5,34 @@
 import base64
 import json
 import os
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy from collections.abc import Callable
 
 import httpx2
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 
-from tbhbdev import secrets
 from tbhbdev.admin import command as admin
 from tbhbdev.admin import request
-from tbhbdev.admin.audit import Audit, RefusedError
+from tbhbdev.admin.audit import RefusedError
 from tbhbdev.admin.policy import rules
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.testing.builders.admin import SAFE_ENVIRONMENT
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures import admin_request
+from tbhbdev.testing.fixtures.admin_request import TOKEN, Fake, environment_with
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-TOKEN = "fake-installation-value"  # noqa: S105  # Stub credential.
+fake = admin_request.fake
 
 W = "tbhb-dev/widget"
 OWNER = "tbhb-dev"
 REPO = f"/repos/{W}"
 ORG = f"/orgs/{OWNER}"
-
-
-@dataclass
-class Fake:
-    runtime: request.Runtime
-    key: str = field(repr=False)
-    reads: list[str]
-    requests: list[httpx2.Request]
-    reply: httpx2.Response = field(
-        default_factory=lambda: httpx2.Response(200, json={"ok": True})
-    )
-    failure: str = ""
-    by_method: dict[str, httpx2.Response] = field(default_factory=dict)
-    by_path: dict[tuple[str, str], httpx2.Response] = field(default_factory=dict)
-    stores: list[int] = field(default_factory=list)
-
-
-def assert_before_record(tmp_path: Path, req: httpx2.Request) -> None:
-    # The durable before record must exist before even installation lookup.
-    entries = read_jsonl(tmp_path / "audit/calls.jsonl")
-    # Each request has its own durable before record, even when a lookup
-    # for the same call finished in between.
-    assert any(
-        e["phase"] == "before" and e["method"] == req.method
-        for e in entries
-        if not req.url.path.endswith(("/installation", "/access_tokens"))
-    ) or req.url.path.endswith(("/installation", "/access_tokens"))
-
-
-@pytest.fixture
-def fake(tmp_path: Path, config_file: Path) -> Fake:
-    settings = request.Settings(item="item-admin", vault="vault-admin")
-    config_file.write_text(
-        f'[admin]\nvault = "{settings.vault}"\nitem = "{settings.item}"\n'
-    )
-    key = (
-        rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        .private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-        .decode()
-    )
-    reads: list[str] = []
-    requests: list[httpx2.Request] = []
-
-    class Reader:
-        def read(self, ref: str, /) -> str:
-            reads.append(ref)
-            if result.failure == "store":
-                raise secrets.SecretsError(TOKEN)
-            return "" if result.failure == "empty" else key
-
-    def transport(req: httpx2.Request) -> httpx2.Response:
-        requests.append(req)
-        assert_before_record(tmp_path, req)
-        if result.failure == "network":
-            raise httpx2.ReadError(TOKEN)
-        if req.url.path.endswith("/installation"):
-            return httpx2.Response(200, json={"id": 7})
-        if req.url.path.endswith("/access_tokens"):
-            if result.failure == "token":
-                return httpx2.Response(422, json={"message": f"{TOKEN} {key}"})
-            return httpx2.Response(
-                201, json={"token": TOKEN, "expires_at": "2030-01-01T00:00:00Z"}
-            )
-        if result.failure == "call":
-            raise httpx2.ReadError(TOKEN)
-        return result.by_path.get(
-            (req.method, req.url.path), result.by_method.get(req.method, result.reply)
-        )
-
-    (tmp_path / "enabled").touch()
-    env = gh_app_runtime.Env(
-        tmp_path,
-        lambda: 1800000000,
-        lambda: (result.stores.append(1), Reader())[1],
-        gh_app_runtime.run_openssl,
-        httpx2.MockTransport(transport),
-    )
-    runtime = request.Runtime(
-        Audit(tmp_path / "audit"), env, tmp_path / "enabled", settings
-    )
-    result = Fake(runtime, key, reads, requests)
-    return result
 
 
 @pytest.mark.parametrize(
@@ -485,21 +398,6 @@ ENVIRONMENT_BODY = {
     **SAFE_ENVIRONMENT,
     "reviewers": [{"type": "Team", "id": 5}, {"type": "User", "id": 1}],
 }
-
-
-def environment_with(
-    *people: tuple[str, int], branches: object = None, timer: int = 0
-) -> httpx2.Response:
-    rules = [
-        {
-            "type": "required_reviewers",
-            "reviewers": [{"type": t, "reviewer": {"id": i}} for t, i in people],
-        },
-        {"type": "wait_timer", "wait_timer": timer},
-    ]
-    return httpx2.Response(
-        200, json={"protection_rules": rules, "deployment_branch_policy": branches}
-    )
 
 
 def put_environment(fake: Fake) -> tuple[int, str]:

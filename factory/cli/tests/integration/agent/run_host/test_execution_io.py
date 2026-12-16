@@ -19,14 +19,6 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    HostRuntime,
-    bazel_run,
-    make_base,
-    preparation,
-)
 
 from tbhbdev import secrets
 from tbhbdev.agent import (
@@ -58,7 +50,10 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
+from tbhbdev.testing.fakes.host_runtime import Child, HostRuntime
 from tbhbdev.testing.files import read_jsonl
+from tbhbdev.testing.fixtures.host_runtime import install_host_runtime
+from tbhbdev.testing.fixtures.run_host import bazel_run, make_base, preparation
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -68,7 +63,7 @@ if TYPE_CHECKING:
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize(
@@ -475,7 +470,7 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
 
 
 @pytest.mark.parametrize(
-    ("hook_reference", "enabled", "expected"),
+    "case",
     [
         (True, True, 7),
         (True, False, host_execution.INVALID_EXIT),
@@ -485,10 +480,10 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
 def test_run_builds_required_shims_before_harness(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    hook_reference: bool,
-    enabled: bool,
-    expected: int,
+    mocker: MockerFixture,
+    case: tuple[bool, bool, int],
 ) -> None:
+    hook_reference, enabled, expected = case
     run, prepared = bazel_run(tmp_path)
     run.host = dataclasses.replace(run.host, build_shims=enabled)
     prepared = dataclasses.replace(prepared, auth_before="example-before")
@@ -496,17 +491,15 @@ def test_run_builds_required_shims_before_harness(
     workspace = Path(prepared.paths.worktree)
     if hook_reference:
         (workspace / "prek.toml").write_text(".bazel_env/bin/cog")
-    runtime = HostRuntime(run, prepared, None)
-    runtime.patch(monkeypatch)
-    monkeypatch.setattr(host_preflight, "preflight", Mock())
-    which = Mock(return_value="/tools/bazelisk")
-    monkeypatch.setattr(shutil, "which", which)
+    runtime = install_host_runtime(HostRuntime(run, prepared, None), mocker)
+    mocker.patch.object(host_preflight, "preflight", autospec=True)
+    which = mocker.patch.object(
+        shutil, "which", autospec=True, return_value="/tools/bazelisk"
+    )
     deadline = run.deadline
     ticks = iter([100, 130])
     monkeypatch.setattr(
-        host_execution,
-        "time",
-        SimpleNamespace(monotonic=lambda: next(ticks), time=time.time),
+        host_execution, "time", SimpleNamespace(monotonic=lambda: next(ticks))
     )
 
     def build(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
@@ -516,8 +509,7 @@ def test_run_builds_required_shims_before_harness(
         (workspace / ".bazel_env/bin/cog").touch()
         return subprocess.CompletedProcess([], 1, b"", b"")
 
-    call = Mock(side_effect=build)
-    monkeypatch.setattr(subprocess, "run", call)
+    call = mocker.patch.object(subprocess, "run", autospec=True, side_effect=build)
     assert host_execution.execute(run, "example") == expected
     assert run.files.path("exit_code").read_text() == f"{expected}\n"
     assert not base.exists()
@@ -554,13 +546,11 @@ def test_run_builds_required_shims_before_harness(
             assert runtime.phases == ["check", "workspace", "brief", "ended"]
 
 
-def test_preflight_skips_build_shims(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_preflight_skips_build_shims(tmp_path: Path, mocker: MockerFixture) -> None:
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    runtime = HostRuntime(run, prepared, None)
-    runtime.patch(monkeypatch)
+    run_harness = host_harness.run_harness
+    install_host_runtime(HostRuntime(run, prepared, None), mocker)
     (Path(prepared.paths.worktree) / "prek.toml").write_text(".bazel_env/bin/cog")
 
     def probe(
@@ -576,9 +566,10 @@ def test_preflight_skips_build_shims(
         assert preflight_only is True
         return 0
 
-    build = Mock()
-    monkeypatch.setattr(host_execution, "build_shims", build)
-    monkeypatch.setattr(host_harness, "run_harness", probe)
+    build = mocker.patch.object(host_execution, "build_shims", autospec=True)
+    mocker.patch.object(
+        host_harness, "run_harness", autospec=run_harness, side_effect=probe
+    )
     assert host_execution.execute(run, "example", preflight_only=True) == 0
     build.assert_not_called()
 
@@ -758,7 +749,11 @@ def test_go_evaluation_brief(
     ],
 )
 def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str | None, code: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    failure: str | None,
+    code: int,
 ) -> None:
     run = make_run(tmp_path)
     prepared = dataclasses.replace(
@@ -766,8 +761,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
         auth_before="example-before",
         delivery=credentials.Delivery({}, "example-key", claude_profile=None),
     )
-    runtime = HostRuntime(run, prepared, failure)
-    runtime.patch(monkeypatch)
+    runtime = install_host_runtime(HostRuntime(run, prepared, failure), mocker)
     observed = Mock()
 
     def publish(*_args: object) -> None:

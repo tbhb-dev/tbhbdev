@@ -19,14 +19,6 @@ lazy import subprocess
 lazy from collections.abc import Callable
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    PUSH_RUN,
-    Child,
-    bazel_run,
-    make_base,
-    preparation,
-)
 
 from tbhbdev.agent import (
     credentials,
@@ -51,6 +43,8 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
+from tbhbdev.testing.fakes.host_runtime import Child
+from tbhbdev.testing.fixtures.run_host import bazel_run, make_base, preparation
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -58,7 +52,8 @@ if TYPE_CHECKING:
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+PUSH_RUN = push.run
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize("code", [0, 7], ids=["finished", "failed"])

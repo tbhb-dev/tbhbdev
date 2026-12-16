@@ -11,7 +11,6 @@ from unittest.mock import ANY, Mock, call
 
 import httpx2
 import pytest
-from run_host_fixtures import HOST_FIXTURES, PUSH_RUN, HostRuntime, preparation
 
 from tbhbdev.agent import credentials, process_group, push, review_post, runfiles
 from tbhbdev.agent.model import Harness, Invalid, Profile
@@ -32,13 +31,17 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
+from tbhbdev.testing.fakes.host_runtime import HostRuntime
+from tbhbdev.testing.fixtures.host_runtime import install_host_runtime
+from tbhbdev.testing.fixtures.run_host import preparation
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+PUSH_RUN = push.run
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize("from_launch", [False, True])
@@ -303,7 +306,7 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     run = make_run(tmp_path, expect_commit=expect_commit)
     run.request = dataclasses.replace(run.request, start_ref=start_ref)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    HostRuntime(run, prepared, None).patch(monkeypatch)
+    install_host_runtime(HostRuntime(run, prepared, None), mocker)
     origin_contains = Mock(return_value=published)
     monkeypatch.setattr(host_publication, "origin_contains", origin_contains)
     republish = Mock(wraps=host_republish.republish)
@@ -394,8 +397,8 @@ def test_execute_reports_pull_request_verification_failure(
     pull_result, fresh, draft_present, reason = case
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    runtime = HostRuntime(run, prepared, None)
-    runtime.patch(monkeypatch)
+    prepare_group = process_group.prepare
+    install_host_runtime(HostRuntime(run, prepared, None), mocker)
     if draft_present:
         draft = Path(prepared.paths.worktree) / DRAFT
         draft.parent.mkdir()
@@ -408,7 +411,9 @@ def test_execute_reports_pull_request_verification_failure(
         credentials.deliver(run.request, run.settings, run.tmpdir)
         return prepared
 
-    monkeypatch.setattr(process_group, "prepare", prepare)
+    mocker.patch.object(
+        process_group, "prepare", autospec=prepare_group, side_effect=prepare
+    )
 
     def publish(*_args: object) -> int:
         mint.assert_called_once_with(run.request, run.settings.credentials[0])
@@ -492,19 +497,21 @@ def test_origin_tip_reads_the_run_branch_over_https(
 
 
 def test_execute_rejects_a_stale_head_when_requiring_a_commit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     _, clone = repository(tmp_path / "repo")
     git(clone, "switch", "-c", "agent/example")
-    prepared = preparation(run)
     prepared = dataclasses.replace(
-        prepared,
-        paths=dataclasses.replace(prepared.paths, worktree=str(clone)),
+        preparation(run),
+        paths=dataclasses.replace(preparation(run).paths, worktree=str(clone)),
         auth_before="example-before",
     )
-    HostRuntime(run, prepared, None).patch(monkeypatch)
-    monkeypatch.setattr(host_harness, "run_harness", constant(0))
+    run_harness = host_harness.run_harness
+    install_host_runtime(HostRuntime(run, prepared, None), mocker)
+    mocker.patch.object(
+        host_harness, "run_harness", autospec=run_harness, return_value=0
+    )
     mocker.patch.object(push, "run", autospec=PUSH_RUN, side_effect=PUSH_RUN)
     run.files.write("head", "a" * 40)
 
