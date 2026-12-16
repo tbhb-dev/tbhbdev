@@ -166,3 +166,63 @@ def test_write_terminal_normalizes_blank_and_long_causes(tmp_path: Path) -> None
     assert bounded["outcome"] == "failure"
     assert bounded["cause"] == "x" * 300
     assert bounded["exit_code"] == 1
+
+
+def test_split_sub_runs_combine_into_top_level_usage(tmp_path: Path) -> None:
+    plan_usage = {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "total_tokens": 15,
+        "cost_usd": 0.5,
+        "source": "claude result",
+    }
+    build_usage = {
+        "input_tokens": 20,
+        "output_tokens": 10,
+        "total_tokens": 30,
+        "cost_usd": 0.25,
+        "source": "claude result",
+    }
+    missing = dict.fromkeys(
+        ("input_tokens", "output_tokens", "total_tokens", "cost_usd", "source"),
+        "not reported",
+    )
+
+    def finish_with(sub_runs: list[dict[str, object]]) -> dict[str, object]:
+        run = make_run(tmp_path, harness="claude", claude_profile="primary", reason="s")
+        run.sub_runs.extend(sub_runs)
+        assert completion.finish(run, None, None, 0) == 0
+        return runfiles.latest(run.files.root)[run.files.name]
+
+    both = finish_with(
+        [
+            {"phase": "plan", "model": "opus", "exit_code": 0, "usage": plan_usage},
+            {"phase": "build", "model": "sonnet", "exit_code": 0, "usage": build_usage},
+        ]
+    )
+    assert both["usage"] == {
+        "input_tokens": 30,
+        "output_tokens": 15,
+        "total_tokens": 45,
+        "cost_usd": 0.75,
+        "source": "claude result",
+    }
+    assert both["runs"] == [
+        {"phase": "plan", "model": "opus", "exit_code": 0, "usage": plan_usage},
+        {"phase": "build", "model": "sonnet", "exit_code": 0, "usage": build_usage},
+    ]
+
+    partial = finish_with(
+        [
+            {"phase": "plan", "model": "opus", "exit_code": 0, "usage": plan_usage},
+            {"phase": "build", "model": "sonnet", "exit_code": 1, "usage": missing},
+        ]
+    )
+    assert partial["usage"] == missing
+    partial_runs = cast("list[dict[str, object]]", partial["runs"])
+    assert partial_runs[0]["usage"] == plan_usage
+
+    plan_only = finish_with(
+        [{"phase": "plan", "model": "opus", "exit_code": 1, "usage": plan_usage}]
+    )
+    assert plan_only["usage"] == plan_usage

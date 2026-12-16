@@ -216,6 +216,10 @@ def _run_split_build(
     plan_rc, plan_entry = _run_phase(run, "plan", plan_model, _plan)
     if plan_rc:
         return plan_rc, True
+    if run.files.uncertain:
+        run.files.write("log", "split build: plan group stop unproven\n")
+        run.end_reason = (1, "plan group stop unproven")
+        return 1, False
     plan_files = runfiles.plan_files(plans_dir)
     if len(plan_files) != 1:
         run.files.write("log", f"split build: {len(plan_files)} plan files\n")

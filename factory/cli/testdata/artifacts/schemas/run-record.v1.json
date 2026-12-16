@@ -8,6 +8,7 @@
     "kind": {"type": "string"},
     "harness": {"type": "string"},
     "model": {"type": "string"},
+    "plan_model": {"type": ["string", "null"]},
     "account": {"type": "string"},
     "repo": {"type": "string"},
     "class": {"type": "string"},
