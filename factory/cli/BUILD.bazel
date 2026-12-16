@@ -366,7 +366,10 @@ tree_check_test(
 # on one source module. The budget records the median over all modules and the
 # ten highest counts (the tenth is tied, so eleven are named) at origin/main
 # c3ee3843, where the median is 32 of 423 test files. A ceiling may only go
-# down; raising one needs a design reason, not a convenience.
+# down; raising one needs a design reason, not a convenience. The package root
+# is reached by every test file, so its ceiling is 408: test_plan_members
+# mirrors plan_members under tests/unit/content/issue, and a mirrored test
+# file cannot share another module's test target.
 write_file(
     name = "test_reach_budget",
     out = "test_reach_budget.json",
@@ -374,7 +377,7 @@ write_file(
         json.encode({
             "median": 32,
             "modules": {
-                "tbhbdev.__init__": 407,
+                "tbhbdev.__init__": 408,
                 "tbhbdev.agent.__init__": 225,
                 "tbhbdev.agent.decisions.__init__": 184,
                 "tbhbdev.agent.model": 217,
