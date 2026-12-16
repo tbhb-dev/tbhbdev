@@ -156,6 +156,16 @@ def check_sub_issue(
         Refused: An endpoint is unreadable or changed, or a rule fails.
     """
     parent_issue, child_issue = read_endpoints(api, (parent, child), versions)
+    validate_sub_issue(api, (parent, child), (parent_issue, child_issue))
+    return cast("int", parent_issue["id"]), cast("int", child_issue["id"])
+
+
+def validate_sub_issue(
+    api: Client, refs: tuple[IssueRef, IssueRef], endpoints: tuple[Json, Json]
+) -> None:
+    """Check the sub-issue rules against already resolved endpoints."""
+    parent, child = refs
+    parent_issue, child_issue = endpoints
     if child_issue.get("parent_issue_url"):
         message = f"{child.issue_id} already has a parent"
         raise Refused(message)
@@ -168,7 +178,6 @@ def check_sub_issue(
         raise Refused(message)
     depth = _ancestors(api, parent_issue, cast("int", child_issue["id"]))
     _check_descendant_depth(api, child_issue, MAX_DEPTH - 2 - depth)
-    return cast("int", parent_issue["id"]), cast("int", child_issue["id"])
 
 
 def _blocked_by_cycle(api: Client, blocker: Json, blocked_id: int) -> bool:

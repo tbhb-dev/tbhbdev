@@ -25,6 +25,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("list", "List issues."),
     ("lint", "Lint a draft or an issue."),
     ("move", "Check a proposed GitHub issue transfer."),
+    ("plan", "Read and edit a Plan's members."),
     ("refresh", "Apply event gateway changes to the issue snapshot."),
     ("rehearse", "Rehearse the writer switch from a scenario."),
     ("relations-audit", "Audit issue relations on a snapshot."),

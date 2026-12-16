@@ -27,6 +27,8 @@ class PlanProject:
     kind: str = "Plan"
 
     def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if path == "/repos/example/demo":
+            return {"full_name": "example/demo", "visibility": "public"}
         number, _, tail = path.partition("/issues/")[2].partition("/")
         tail = tail.partition("?")[0]
         if method != "GET":
@@ -79,7 +81,7 @@ def test_plan_members_append_reorder_and_drop_read_the_order_back() -> None:
     [
         ("append", 2, None, "already a member"),
         ("append", 3, 4, "rank 4 is outside 1..3"),
-        ("append", 1, None, "its own member"),
+        ("append", 1, None, "would form a cycle"),
         ("append", 8, None, "already has a parent"),
         ("reorder", 2, None, "needs a rank"),
         ("drop", 5, None, "is not a member"),

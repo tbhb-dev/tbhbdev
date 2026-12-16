@@ -6,10 +6,11 @@ reads the order back.
 """
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import link_checks
 from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef, audit
 from tbhbdev.content.model import Refused
 from tbhbdev.support.gh_command import GHCommandError
@@ -18,9 +19,7 @@ lazy from tbhbdev.support.json import Json
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["PlanChange", "revision", "write_members"]
-
-_PER_PAGE = 100
+__all__ = ["PlanChange", "read_members", "revision", "write_members"]
 
 
 @dataclass(frozen=True)
@@ -40,47 +39,41 @@ def revision(member_ids: Sequence[int]) -> str:
 
 
 def _members(api: Client, plan: IssueRef) -> list[int]:
-    found = api.rest("GET", f"{plan.path}/sub_issues?per_page={_PER_PAGE}")
+    found = api.rest(
+        "GET", f"{plan.path}/sub_issues?per_page={link_checks.MAX_CHILDREN}"
+    )
     return [
         cast("int", item["id"]) for item in cast("list[Json]", cast("object", found))
     ]
 
 
-def _check(
-    change: PlanChange, plan_issue: Json, member_issue: Json, current: Sequence[int]
-) -> None:
+def _check_plan(plan_issue: Json) -> None:
     plan_type = plan_issue.get("type")
     if not isinstance(plan_type, dict) or plan_type.get("name") != "Plan":
-        msg = "the target of a membership change must be a Plan issue"
+        msg = "the target must be a Plan issue"
         raise Refused(msg)
+
+
+def read_members(api: Client, plan: IssueRef) -> Json:
+    """Read a GitHub Plan's ordered member IDs and revision."""
+    _check_plan(api.rest("GET", plan.path))
+    current = _members(api, plan)
+    return {"plan": plan.issue_id, "members": current, "revision": revision(current)}
+
+
+def _check(change: PlanChange, member_issue: Json, current: Sequence[int]) -> None:
     if change.expected_revision not in (None, revision(current)):
         msg = (
             f"stale membership: expected {change.expected_revision}, "
             f"got {revision(current)}"
         )
         raise issue_journal.JournalConflict(msg)
-    _check_member(change, plan_issue, member_issue, current)
-    _check_rank(change, current)
-
-
-def _check_member(
-    change: PlanChange, plan_issue: Json, member_issue: Json, current: Sequence[int]
-) -> None:
-    member_id = member_issue["id"]
-    present = member_id in current
-    if change.operation == "append":
-        if member_id == plan_issue["id"]:
-            msg = "a Plan cannot be its own member"
-            raise Refused(msg)
-        if present:
-            msg = f"{change.member.issue_id} is already a member"
-            raise Refused(msg)
-        if member_issue.get("parent_issue_url"):
-            msg = f"{change.member.issue_id} already has a parent"
-            raise Refused(msg)
-    elif not present:
-        msg = f"{change.member.issue_id} is not a member"
+    append = change.operation == "append"
+    if (member_issue["id"] in current) == append:
+        reason = "already a member" if append else "not a member"
+        msg = f"{change.member.issue_id} is {reason}"
         raise Refused(msg)
+    _check_rank(change, current)
 
 
 def _check_rank(change: PlanChange, current: Sequence[int]) -> None:
@@ -135,8 +128,8 @@ def _write(
         tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
         dict[str, int],
     ],
-) -> list[int] | None:
-    """Run the pending steps; return the order verified at the last step."""
+) -> tuple[list[int], issue_journal.IssueReceipt | None]:
+    """Run the pending steps and return the verified order and receipt."""
     state, resolved = journaled
 
     def run(step: str, github_id: int) -> None:
@@ -144,18 +137,18 @@ def _write(
         audit(plan, step, caller=caller)
 
     if state is None:
+        member_id = resolved["github_id"]
         for step in _steps(change)[1:]:
-            run(step, resolved["github_id"])
-        return None
+            run(step, member_id)
+        return _read_back(api, plan, change, member_id), None
     journal, receipt = state
     if resolved:
         receipt = journal.advance(
             receipt, "resolve_member", plan.issue_id, data=resolved
         )
     pending = receipt.pending_steps
-    after: list[int] | None = None
+    member_id = cast("int", receipt.data["github_id"])
     for step in pending:
-        member_id = cast("int", receipt.data["github_id"])
         run(step, member_id)
         done: dict[str, str | int] | None = None
         if step == pending[-1]:
@@ -165,12 +158,9 @@ def _write(
             after = _read_back(api, plan, change, member_id)
             done = {"members": ",".join(map(str, after))}
         receipt = journal.advance(receipt, step, plan.issue_id, data=done)
-    if not pending and "members" in receipt.data:
-        # A completed receipt replays its verified order, which a later edit
-        # may have changed in the live plan.
-        kept = str(receipt.data["members"])
-        after = [int(item) for item in kept.split(",") if item]
-    return after
+    # A completed receipt replays the order it verified.
+    kept = str(receipt.data["members"])
+    return [int(item) for item in kept.split(",") if item], receipt
 
 
 def write_members(
@@ -191,16 +181,19 @@ def write_members(
         RuntimeError: The read-back fails or does not show the requested change.
     """
     api = client if client is not None else GitHubClient()
-    plan_issue = api.rest("GET", plan.path)
-    member_issue = api.rest("GET", change.member.path)
+    refs = (plan, change.member)
     steps = _steps(change)
     resolved: dict[str, int] = {}
     validated: list[int] = []
 
     def validate(pending: Sequence[str]) -> None:
         if "resolve_member" in pending:
+            plan_issue, member_issue = link_checks.read_endpoints(api, refs)
+            _check_plan(plan_issue)
             current = _members(api, plan)
-            _check(change, plan_issue, member_issue, current)
+            _check(change, member_issue, current)
+            if change.operation == "append":
+                link_checks.validate_sub_issue(api, refs, (plan_issue, member_issue))
             validated[:] = current
             resolved["github_id"] = cast("int", member_issue["id"])
 
@@ -209,18 +202,17 @@ def write_members(
         validate(steps)
         return dict(out, dry_run=True, steps=list(steps), revision=revision(validated))
 
-    member_id = cast("int", member_issue["id"])
     # The journal releases a rejected request while its first write is pending.
     first_write = (*steps[1:], steps[0])[0]
     inputs = {"member": change.member.issue_id, "rank": change.rank}
     with issue_journal.write_request(
-        (plan, change.member), first_write, inputs, steps, validate
+        refs, first_write, inputs, steps, validate
     ) as state:
-        after = _write(api, plan, change, caller, (state, resolved))
-        # Verify under the lock, so a queued write cannot change the order first.
-        if after is None:
-            after = _read_back(api, plan, change, member_id)
-    return {**out, "dry_run": False, "revision": revision(after), "members": after}
+        after, receipt = _write(api, plan, change, caller, (state, resolved))
+    out.update(dry_run=False, revision=revision(after), members=after)
+    if receipt is not None:
+        out["receipt"] = asdict(receipt)
+    return out
 
 
 def _read_back(
