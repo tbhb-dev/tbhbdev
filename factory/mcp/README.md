@@ -29,7 +29,7 @@ The NATS consumer, the tools, the `awrel` import and `check_delivery` follow in 
 `NewToolset` binds a durable JetStream pull consumer per session key, `ChannelToolset` registers the `subscribe` and `unsubscribe` tools, and `Run` compacts matching envelopes into channel notifications. Per-event keep-lists follow in a later change.
 
 `cmd/tbhbdev-mcp` serves the `github` toolset over stdio through `internal/cli`.
-It reads `--nats-url`, `--nats-creds` and `--session-key`, or `TBHBDEV_MCP_NATS_URL`, `TBHBDEV_MCP_NATS_CREDS` and `TBHBDEV_MCP_SESSION_KEY`. `--toolset` picks toolsets by name; the default is all.
-The `escalations` and events batching toolsets are not wired in yet.
+It reads `--nats-url`, `--nats-creds` and `--session-key`, or `TBHBDEV_MCP_NATS_URL`, `TBHBDEV_MCP_NATS_CREDS` and `TBHBDEV_MCP_SESSION_KEY`. `--toolset` picks toolsets by name. The default is all.
+Wiring the `escalations` and events batching toolsets in follows later.
 
 Licensed under the [Apache License 2.0](../../LICENSE).
