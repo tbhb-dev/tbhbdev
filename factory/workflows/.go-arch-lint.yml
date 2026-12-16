@@ -29,6 +29,7 @@ components:
   ids: {in: internal/ids}
   mode: {in: internal/mode}
   machine: {in: internal/machine}
+  issue_machine: {in: issue/machine}
   pr_machine: {in: pr/machine}
   wftest: {in: internal/wftest}
 
@@ -44,5 +45,6 @@ deps:
   ids: {mayDependOn: [ids, contracts]}
   mode: {mayDependOn: [mode]}
   machine: {mayDependOn: [machine]}  # External tests import the package under test.
+  issue_machine: {mayDependOn: [issue_machine, machine], canUse: [cedar]}
   pr_machine: {mayDependOn: [pr_machine, machine]}
   wftest: {mayDependOn: [wftest, contracts], canUse: [temporal, testify]}
