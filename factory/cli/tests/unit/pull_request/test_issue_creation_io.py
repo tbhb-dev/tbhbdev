@@ -278,6 +278,9 @@ def _dispatch_gh(
             err = "gh: Resource not accessible by integration (HTTP 403)\n"
             return subprocess.CompletedProcess(argv, 1, "", err)
         assert payload == {"sub_issue_id": 70}
+        stored_issue["parent_issue_url"] = (
+            "https://api.github.com/repos/tbhb-dev/tbhbdev/issues/2645"
+        )
         return subprocess.CompletedProcess(argv, 0, "{}", "")
     if path == "/repos/tbhb-dev/work-private/issues" and method == "POST":
         assert payload is not None
@@ -406,3 +409,8 @@ def test_failed_link_parent_403_releases_parent_for_later_link_sub(
     fail_link[0] = False
     cmd = ["issue", "link-sub", "tbhb-dev/tbhbdev#2645", "tbhb-dev/work-private#7"]
     assert issue_creation.close.main(cmd, "tbhbdev") == 0
+    capsys.readouterr()
+
+    assert issue_creation.main(args, _PROG) == 0
+    replayed = cast("Json", json.loads(capsys.readouterr().out))
+    assert (replayed["status"], replayed["pending_steps"]) == ("completed", [])

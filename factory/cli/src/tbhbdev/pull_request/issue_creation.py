@@ -8,6 +8,7 @@ import subprocess  # nosec B404
 import sys
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Literal, cast
+from urllib.parse import urlparse
 from uuid import UUID, uuid7
 
 from tbhbdev import issue_check
@@ -172,6 +173,14 @@ def _payload(args: argparse.Namespace, marker: str | None) -> Json:
     }
 
 
+def _has_parent(current: Json, parent: IssueRef) -> bool:
+    parent_url = current.get("parent_issue_url")
+    return (
+        isinstance(parent_url, str)
+        and urlparse(parent_url).path.casefold() == parent.path.casefold()
+    )
+
+
 def _link_created_issue(
     refs: tuple[IssueRef, IssueRef],
     kind: Literal["parent", "blocker"],
@@ -326,7 +335,8 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     current = _verify_and_print(api, ref, payload, receipt, as_json=args.json)
     link_context = (api, caller, journal)
     if parent is not None:
-        _link_created_issue((parent, ref), "parent", link_context, receipt)
+        if not _has_parent(current, parent):
+            _link_created_issue((parent, ref), "parent", link_context, receipt)
         _finish(receipt, "link_parent")
     if journal is not None and receipt is not None:
         _write_created_fields(
