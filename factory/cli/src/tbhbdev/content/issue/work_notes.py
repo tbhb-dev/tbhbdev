@@ -89,6 +89,18 @@ def find_comment_by_marker(
         page += 1
 
 
+def post_marked_comment(
+    api: Client, ref: IssueRef, marked: str, caller: str, *, existing: bool
+) -> int:
+    """Post a marked issue comment or return its existing ID on retry."""
+    if existing and (found := find_comment_by_marker(api, ref, marked)) is not None:
+        return cast("int", found["id"])
+    created = api.rest("POST", f"{ref.path}/comments", {"body": marked})
+    _audit(ref, "add_comment", "pass", caller=caller)
+    num = created.get("id")
+    return num if isinstance(num, int) else 0
+
+
 def _recover_work_note(api: Client, ref: IssueRef, marked_body: object) -> Json:
     if (found := find_comment_by_marker(api, ref, marked_body)) is not None:
         return found

@@ -30,6 +30,22 @@ const (
 	invalidClass = "invalid"
 )
 
+func TestWindowTokenBytes(t *testing.T) {
+	t.Parallel()
+
+	// The shared scan budget is 64 MiB, expressed independently in bytes.
+	assert.Equal(t, 67_108_864, capacity.WindowTokenBytes)
+}
+
+func TestCodexWeeklyWindow(t *testing.T) {
+	t.Parallel()
+
+	// A weekly window is exactly 604,800 seconds.
+	const want time.Duration = 604_800_000_000_000
+
+	assert.Equal(t, want, capacity.CodexWeeklyWindow)
+}
+
 func reading() capacity.Reading {
 	return capacity.Reading{
 		Bucket: "", Vendor: "anthropic", Window: "5h", Account: "work", Source: claudeSource,
