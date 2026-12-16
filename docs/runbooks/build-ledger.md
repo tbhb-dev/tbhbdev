@@ -24,7 +24,27 @@ tbhbdev build-ledger start "$issue_key" "$run" --branch "$branch" --repo "$owner
 
 ## Join outcomes nightly
 
-Schedule `join` once a night on the same host, with a GitHub token that can read pull requests.
+The [build ledger playbook](../../ops/ansible/playbooks/build-ledger.yml) schedules `join` at 2 AM local time. Put the host that writes the builds file in the `build_ledger` inventory group and set its variables.
+
+| Variable | Value |
+| --- | --- |
+| `build_ledger_account` | Account that writes the builds file |
+| `build_ledger_cli` | Absolute path to the installed `tbhbdev` |
+| `build_ledger_builds` | Absolute path to the builds file |
+| `build_ledger_output` | Absolute path to the ledger |
+
+Create the ledger directory first. The build account needs write access there and must be able to run `gh` without prompting when the scheduler starts the job.
+
+From the repository root, apply the playbook using the deployment inventory.
+
+```sh
+ANSIBLE_CONFIG=ops/ansible/ansible.cfg uv run --project ops/ansible ansible-playbook \
+  -i "$inventory" ops/ansible/playbooks/build-ledger.yml
+```
+
+On Linux, check `systemctl list-timers build-ledger.timer` and `journalctl -u build-ledger.service`. On macOS, check `sudo launchctl print system/dev.tbhb.build-ledger` and `build-ledger.log` in the ledger directory.
+
+To run the join once as the build account, use the same paths as the scheduled job.
 
 ```sh
 tbhbdev build-ledger join --builds "$builds" --ledger "$ledger"
@@ -34,4 +54,6 @@ The join queries GitHub for each recorded branch and rewrites the ledger atomica
 
 ## Check the ledger against GitHub
 
-Pick 20 builds from the ledger. For each, compare the row's pull request state, review rounds and `BLOCK` count with the pull request on GitHub. Treat the join as correct when at most one build disagrees. After two weeks of nightly runs, confirm that the ledger holds rows for those two weeks.
+Pick 20 builds from the ledger. Use each build's run to find its repository and branch in the builds file. Compare the row's pull request state, fix rounds, review rounds and `BLOCK` count with GitHub. Count a build once if any value differs. The check passes when at most one build disagrees.
+
+After two weeks of nightly runs, use the launch records to confirm that the builds started during those two weeks each have a row in the ledger.

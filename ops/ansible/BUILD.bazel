@@ -98,6 +98,7 @@ ansible_syntax_check_test(
         "playbooks/agent-accounts.yml",
         "playbooks/agent-capacity.yml",
         "playbooks/agent-workspace.yml",
+        "playbooks/build-ledger.yml",
         "playbooks/ca-backup.yml",
         "playbooks/ca-client-trust.yml",
         "playbooks/caddy.yml",
