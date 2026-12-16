@@ -5,6 +5,8 @@ set -euo pipefail
 
 if [[ -n ${BUILD_RLOCATIONPATH:-} ]]; then
   build_script=${TEST_SRCDIR:?}/${BUILD_RLOCATIONPATH}
+  age_tool=${TEST_SRCDIR:?}/${AGE_RLOCATIONPATH:?}
+  export PATH="${age_tool%/*}:${PATH}"
 else
   script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   if [[ -x "${script_dir}/build.sh" ]]; then
@@ -88,6 +90,9 @@ fail() {
   printf '%s\n' "$1" >&2
   exit 1
 }
+
+bash "${build_script%/*}/tests/restore-drill-smoke.sh" "${container_name}" "${image_tag}" "${scratch}/restore"
+psql_run -c 'DROP DATABASE restore_sample'
 
 extensions=$(psql_run <<'SQL'
 CREATE DATABASE scratch;
