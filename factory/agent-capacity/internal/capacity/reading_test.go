@@ -155,33 +155,50 @@ func TestObserveReset(t *testing.T) {
 	now := reading().ObservedAt.Add(48 * time.Hour)
 	past := reading()
 	past.ResetAt = now.Add(-time.Hour)
+	past.Tokens = map[string][4]int64{"opus": {1, 2, 3, 4}}
+	past.Bucket = "3p"
+	past.Kind = capacity.Subscription
+	want := past
+	want.UsedRatio = 0
 
 	got, age, label := capacity.Observe(past, now)
-	assert.Zero(t, got.UsedRatio)
+	assert.Equal(t, want, got)
 	assert.Equal(t, "reset", label)
 	assert.Equal(t, 48*time.Hour, age)
 	assert.InDelta(t, 0.25, past.UsedRatio, 0)
 
+	past.ResetAt = now
+	want.ResetAt = now
+	got, age, label = capacity.Observe(past, now)
+	assert.Equal(t, want, got)
+	assert.Equal(t, "reset", label)
+	assert.Equal(t, 48*time.Hour, age)
+
 	ahead := reading()
 	ahead.ResetAt = now.Add(time.Hour)
-	got, _, label = capacity.Observe(ahead, now)
-	assert.InDelta(t, 0.25, got.UsedRatio, 0)
+	got, age, label = capacity.Observe(ahead, now)
+	assert.Equal(t, ahead, got)
+	assert.Equal(t, 48*time.Hour, age)
 	assert.Equal(t, carried, label)
 
 	missing := reading()
-	got, _, label = capacity.Observe(missing, now)
-	assert.InDelta(t, 0.25, got.UsedRatio, 0)
+	got, age, label = capacity.Observe(missing, now)
+	assert.Equal(t, missing, got)
+	assert.Equal(t, 48*time.Hour, age)
 	assert.Equal(t, "dropped", label)
 }
 
 func TestObserveResetSkipsTokenOnlyReadings(t *testing.T) {
 	t.Parallel()
 
-	now := reading().ObservedAt
+	now := reading().ObservedAt.Add(time.Minute)
 	rolling := reading()
 	rolling.TokensOnly = true
 	rolling.ResetAt = now
-	_, _, label := capacity.Observe(rolling, now)
+	rolling.Tokens = map[string][4]int64{"opus": {1, 2, 3, 4}}
+	got, age, label := capacity.Observe(rolling, now)
+	assert.Equal(t, rolling, got)
+	assert.Equal(t, time.Minute, age)
 	assert.Equal(t, fresh, label)
 }
 
