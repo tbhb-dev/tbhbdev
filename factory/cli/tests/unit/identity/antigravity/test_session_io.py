@@ -9,23 +9,6 @@ import time
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_fixtures import (
-    CONV,
-    NOW,
-    feed,
-    git_commit,
-    loaded,
-    msg_file,
-    needs_prek,
-    no_start,
-    receipts_of,
-    record,
-    returning,
-    run_git,
-    stage,
-    stdin_fixture,
-    trailers,
-)
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import (
@@ -42,6 +25,23 @@ from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.testing.builders.identity import (
     EARLY,
     LAUNCH,
+)
+from tbhbdev.testing.fixtures.identity import (
+    CONV,
+    NOW,
+    feed,
+    git_commit,
+    loaded,
+    msg_file,
+    needs_prek,
+    no_start,
+    receipts_of,
+    record,
+    returning,
+    run_git,
+    stage,
+    stdin_fixture,
+    trailers,
 )
 lazy from tbhbdev.support.json import JSON
 

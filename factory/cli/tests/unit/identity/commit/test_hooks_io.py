@@ -10,7 +10,31 @@ lazy from pathlib import Path
 
 import pytest
 import yaml
-from unit.identity.identity_fixtures import (
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.identity import dispatcher, records, sessions, storage
+from tbhbdev.identity import trailers as identity_trailers
+from tbhbdev.identity.claude import ancestry as claude_ancestry
+from tbhbdev.identity.commit import grammar as commit_grammar
+from tbhbdev.identity.commit import hooks as commit_hooks
+from tbhbdev.identity.commit import policy as commit_policy
+from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    ASSIST_OTHER,
+    CHILD,
+    EARLY,
+    GOOD,
+    LAUNCH,
+    OPUS,
+    OTHER,
+    SESSION_HASH,
+    SONNET,
+    line_of,
+    make_ident,
+    make_receipt,
+    patch_call,
+)
+from tbhbdev.testing.fixtures.identity import (
     CHILD_THREAD,
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
@@ -45,30 +69,6 @@ from unit.identity.identity_fixtures import (
     turn,
     write_rollout,
     write_transcript,
-)
-lazy from pytest_mock import MockerFixture
-
-from tbhbdev.identity import dispatcher, records, sessions, storage
-from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.identity.claude import ancestry as claude_ancestry
-from tbhbdev.identity.commit import grammar as commit_grammar
-from tbhbdev.identity.commit import hooks as commit_hooks
-from tbhbdev.identity.commit import policy as commit_policy
-from tbhbdev.support import git as git_repo
-from tbhbdev.testing.builders.identity import (
-    ASSIST_OTHER,
-    CHILD,
-    EARLY,
-    GOOD,
-    LAUNCH,
-    OPUS,
-    OTHER,
-    SESSION_HASH,
-    SONNET,
-    line_of,
-    make_ident,
-    make_receipt,
-    patch_call,
 )
 
 

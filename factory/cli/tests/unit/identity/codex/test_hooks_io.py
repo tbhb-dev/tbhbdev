@@ -9,7 +9,16 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_fixtures import (
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.identity import models, records, sessions
+from tbhbdev.identity.codex import hooks as codex_hooks
+from tbhbdev.install import hooks as install
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
+from tbhbdev.testing.builders.identity import (
+    patch_call,
+)
+from tbhbdev.testing.fixtures.identity import (
     CHILD_THREAD,
     ROOT_THREAD,
     git_commit,
@@ -27,15 +36,6 @@ from unit.identity.identity_fixtures import (
     trailers,
     turn,
     write_rollout,
-)
-lazy from pytest_mock import MockerFixture
-
-from tbhbdev.identity import models, records, sessions
-from tbhbdev.identity.codex import hooks as codex_hooks
-from tbhbdev.install import hooks as install
-from tbhbdev.support.model import LAUNCH_VERSION_ENV
-from tbhbdev.testing.builders.identity import (
-    patch_call,
 )
 lazy from tbhbdev.support.json import JSON
 

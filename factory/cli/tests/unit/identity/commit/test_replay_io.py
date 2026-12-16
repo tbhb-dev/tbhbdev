@@ -7,7 +7,29 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from unit.identity.identity_fixtures import (
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.identity import attribution, records, sessions
+from tbhbdev.identity import trailers as identity_trailers
+from tbhbdev.identity.claude import ancestry as claude_ancestry
+from tbhbdev.identity.commit import grammar as commit_grammar
+from tbhbdev.identity.commit import hooks as commit_hooks
+from tbhbdev.identity.commit import replay as commit_replay
+from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    ASSIST_OTHER,
+    CHILD,
+    EARLY,
+    GEN_SUB,
+    LATE,
+    LAUNCH,
+    SHA_A,
+    SRC_GEN,
+    SRC_GEN_NO_MODEL,
+    make_ident,
+    make_receipt,
+)
+from tbhbdev.testing.fixtures.identity import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
     NOREPLY,
@@ -31,28 +53,6 @@ from unit.identity.identity_fixtures import (
     run_git,
     stage,
     trailers,
-)
-lazy from pytest_mock import MockerFixture
-
-from tbhbdev.identity import attribution, records, sessions
-from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.identity.claude import ancestry as claude_ancestry
-from tbhbdev.identity.commit import grammar as commit_grammar
-from tbhbdev.identity.commit import hooks as commit_hooks
-from tbhbdev.identity.commit import replay as commit_replay
-from tbhbdev.support import git as git_repo
-from tbhbdev.testing.builders.identity import (
-    ASSIST_OTHER,
-    CHILD,
-    EARLY,
-    GEN_SUB,
-    LATE,
-    LAUNCH,
-    SHA_A,
-    SRC_GEN,
-    SRC_GEN_NO_MODEL,
-    make_ident,
-    make_receipt,
 )
 
 
