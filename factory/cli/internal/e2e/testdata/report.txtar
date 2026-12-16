@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
+[build-binary] exec $GO_TOOL -C $CLI_MODULE build -o $CLI_BINARY ./cmd/tbhbdev-next
+
+# Run against an isolated read-only input directory and verify identical double replay.
+mkdir ro
+cp extract.json ro/extract.json
+cp events.jsonl ro/events.jsonl
+
+exec $CLI_BINARY report ro/extract.json ro/events.jsonl
+cmp stderr empty.txt
+cp stdout first.json
+cmp first.json expected.json
+
+exec $CLI_BINARY report ro/extract.json ro/events.jsonl
+cmp stderr empty.txt
+cmp stdout first.json
+
+# Verify the inputs were not modified and no extra files were written.
+cmp ro/extract.json extract.json
+cmp ro/events.jsonl events.jsonl
+exec sh list-dir.sh ro
+cmp stdout ro-files.txt
+
+# Verify JSON array event input produces identical output.
+exec $CLI_BINARY report extract.json events-array.json
+cmp stderr empty.txt
+cmp stdout first.json
+
+# Missing files, unsupported versions, malformed events, and wrong argument counts fail cleanly.
+! exec $CLI_BINARY report ro/extract.json ro/missing.jsonl
+cmp stdout empty.txt
+stderr 'read events'
+
+! exec $CLI_BINARY report future.json ro/events.jsonl
+cmp stdout empty.txt
+stderr 'unsupported extract version'
+
+! exec $CLI_BINARY report ro/extract.json bad.jsonl
+cmp stdout empty.txt
+stderr 'decode input'
+
+! exec $CLI_BINARY report ro/extract.json
+cmp stdout empty.txt
+stderr 'accepts 2 arg\(s\)'
+
+-- extract.json --
+{
+  "version": 1,
+  "asOf": "2026-01-15T00:00:00Z",
+  "workflows": [
+    {"workflowId": "w1", "engine": "workflow"},
+    {"workflowId": "w2", "engine": "workflow"},
+    {"workflowId": "w3", "engine": "workflow"},
+    {"workflowId": "w4", "engine": "workflow"},
+    {"workflowId": "w5", "engine": "workflow"},
+    {"workflowId": "w6", "engine": "workflow"},
+    {"workflowId": "w7", "engine": "workflow"},
+    {"workflowId": "w1", "engine": "workflow"},
+    {"workflowId": "wc", "engine": "workflow"},
+    {"workflowId": "wc", "engine": "loop"}
+  ],
+  "runs": [
+    {"runId": "r1", "engine": "loop", "terminalAt": "2026-01-14T08:00:00Z"},
+    {"runId": "r2", "engine": "loop", "terminalAt": "2026-01-14T08:00:00Z"},
+    {"runId": "r3", "engine": "loop", "terminalAt": "2026-01-14T08:00:00Z"},
+    {"runId": "r4", "engine": "loop", "terminalAt": "2026-01-14T08:00:00Z"},
+    {"runId": "r5", "engine": "loop", "terminalAt": "2026-01-14T08:00:00Z"},
+    {"runId": "r6", "engine": "loop", "terminalAt": "2026-01-14T08:00:00Z"},
+    {"runId": "r7", "engine": "loop"},
+    {"runId": "r1", "engine": "loop", "terminalAt": "2026-01-14T10:00:00+02:00"}
+  ],
+  "admissions": [
+    {
+      "id": "a01",
+      "loopRunId": "r1",
+      "workflowId": "w1",
+      "eventId": "e1",
+      "loopPassed": true,
+      "workflowPassed": true,
+      "followUp": {
+        "startedAt": "2026-01-01T00:00:00Z",
+        "loop": {"escapeAt": "2026-01-15T00:00:00Z", "guardBlocked": true},
+        "workflow": {"observedThrough": "2026-01-15T00:00:00Z", "guardBlocked": false}
+      }
+    },
+    {
+      "id": "a02",
+      "loopRunId": "r2",
+      "workflowId": "w2",
+      "eventId": "e2",
+      "loopPassed": true,
+      "workflowPassed": true,
+      "followUp": {
+        "startedAt": "2025-12-31T00:00:00Z",
+        "loop": {"observedThrough": "2026-01-15T00:00:00Z", "escapeAt": "2026-01-14T12:00:00Z", "guardBlocked": false},
+        "workflow": {"observedThrough": "2026-01-13T23:59:59Z"}
+      }
+    },
+    {"id": "a03", "loopRunId": "r3", "workflowId": "w3", "eventId": "e3", "loopPassed": true, "workflowPassed": true},
+    {"id": "a04", "loopRunId": "r4", "workflowId": "w4", "eventId": "e4", "loopPassed": true, "workflowPassed": true},
+    {"id": "a05", "loopRunId": "r5", "workflowId": "w5", "eventId": "e5", "loopPassed": true, "workflowPassed": true},
+    {"id": "a06", "loopRunId": "r6", "workflowId": "w6", "eventId": "e6", "loopPassed": true, "workflowPassed": false},
+    {"id": "a07", "loopRunId": "r7", "workflowId": "w7", "eventId": "e7", "loopPassed": true, "workflowPassed": false},
+    {
+      "id": "a08",
+      "loopRunId": "missing",
+      "workflowId": "w1",
+      "eventId": "e1",
+      "loopPassed": true,
+      "workflowPassed": true,
+      "followUp": {
+        "startedAt": "2026-01-01T00:00:00Z",
+        "loop": {"observedThrough": "2026-01-15T00:00:00Z", "guardBlocked": false},
+        "workflow": {"observedThrough": "2026-01-15T00:00:00Z", "guardBlocked": false}
+      }
+    },
+    {"id": "a09", "loopRunId": "r1", "workflowId": "wc", "eventId": "e1", "loopPassed": true, "workflowPassed": true},
+    {"id": "a10", "loopRunId": "r1", "workflowId": "w1", "eventId": "missing", "loopPassed": true, "workflowPassed": true}
+  ]
+}
+-- events.jsonl --
+{"eventId":"e1","engine":"loop","mergedAt":"2026-01-14T08:00:00Z","mergeKey":{"repository":"example/widgets","number":7,"headSha":"head1"}}
+{"eventId":"e1","engine":"loop","mergedAt":"2026-01-14T10:00:00+02:00","mergeKey":{"repository":"example/widgets","number":7,"headSha":"head1"}}
+{"eventId":"e2","engine":"workflow","mergedAt":"2026-01-14T08:00:00Z","mergeKey":{"repository":"example/widgets","number":7,"headSha":"head1"}}
+{"eventId":"e3","engine":"loop","mergedAt":"2026-01-14T00:00:00Z","mergeKey":{"repository":"example/widgets","number":8,"headSha":"head2"}}
+{"eventId":"e4","engine":"workflow","mergedAt":"2026-01-14T23:59:59Z","mergeKey":{"repository":"example/gadgets","number":9,"headSha":"head3"}}
+{"eventId":"e5","engine":"loop","mergedAt":"2026-01-15T00:00:00Z","mergeKey":{"repository":"example/widgets","number":10,"headSha":"head4"}}
+{"eventId":"e6","engine":"workflow","mergedAt":"2026-01-13T23:59:59Z","mergeKey":{"repository":"example/widgets","number":11,"headSha":"head5"}}
+{"eventId":"e7","engine":"loop"}
+-- events-array.json --
+[
+  {"eventId":"e1","engine":"loop","mergedAt":"2026-01-14T08:00:00Z","mergeKey":{"repository":"example/widgets","number":7,"headSha":"head1"}},
+  {"eventId":"e1","engine":"loop","mergedAt":"2026-01-14T10:00:00+02:00","mergeKey":{"repository":"example/widgets","number":7,"headSha":"head1"}},
+  {"eventId":"e2","engine":"workflow","mergedAt":"2026-01-14T08:00:00Z","mergeKey":{"repository":"example/widgets","number":7,"headSha":"head1"}},
+  {"eventId":"e3","engine":"loop","mergedAt":"2026-01-14T00:00:00Z","mergeKey":{"repository":"example/widgets","number":8,"headSha":"head2"}},
+  {"eventId":"e4","engine":"workflow","mergedAt":"2026-01-14T23:59:59Z","mergeKey":{"repository":"example/gadgets","number":9,"headSha":"head3"}},
+  {"eventId":"e5","engine":"loop","mergedAt":"2026-01-15T00:00:00Z","mergeKey":{"repository":"example/widgets","number":10,"headSha":"head4"}},
+  {"eventId":"e6","engine":"workflow","mergedAt":"2026-01-13T23:59:59Z","mergeKey":{"repository":"example/widgets","number":11,"headSha":"head5"}},
+  {"eventId":"e7","engine":"loop"}
+]
+-- expected.json --
+{"engineEvidence":{"loop":{"guardTrend":{"2025-12-31":{"checked":1,"blocked":0},"2026-01-01":{"checked":1,"blocked":1}},"calibration":{"observed":2,"agreed":1},"day14Escapes":1},"workflow":{"guardTrend":{"2026-01-01":{"checked":1,"blocked":0}},"calibration":{"observed":1,"agreed":1},"day14Escapes":0}},"discrepancies":[{"kind":"admission_engine_mismatch","key":"a06","detail":"loop=true workflow=false"},{"kind":"admission_engine_mismatch","key":"a07","detail":"loop=true workflow=false"},{"kind":"admission_missing_link","key":"a08","detail":"loop_run"},{"kind":"admission_missing_link","key":"a09","detail":"workflow"},{"kind":"admission_missing_link","key":"a10","detail":"pr_ended_event"},{"kind":"conflicting_id","key":"workflow:wc","detail":"conflicting duplicate records"},{"kind":"day14_outcome_mismatch","key":"a01","detail":"loop=escaped workflow=clear"},{"kind":"unmatched_merge","key":"example/gadgets#9@head3","detail":"workflow only"},{"kind":"unmatched_merge","key":"example/widgets#8@head2","detail":"loop only"}],"mergeWindow":{"start":"2026-01-14T00:00:00Z","end":"2026-01-15T00:00:00Z","loopOnly":[{"repository":"example/widgets","headSha":"head2","number":8}],"workflowOnly":[{"repository":"example/gadgets","headSha":"head3","number":9}],"matched":1},"unknowns":{"counts":{"conflicting_id":1,"day14_outcome":1,"guard_observation":1,"incomplete_merge":1,"lost_terminal":1,"missing_exposure":5,"missing_link":3},"items":["conflict:workflow:wc","day14_outcome:a02:workflow","guard_observation:a02:workflow","incomplete_merge:e7","lost_terminal:r7","missing_exposure:a03","missing_exposure:a04","missing_exposure:a05","missing_exposure:a06","missing_exposure:a07","missing_link:a08","missing_link:a09","missing_link:a10"],"total":13},"admissions":{"missingLinks":["a08:loop_run","a09:workflow","a10:pr_ended_event"],"total":10,"linked":7,"jointPasses":5,"withheldCredit":3},"dedup":{"duplicateWorkflows":2,"duplicateRuns":1,"duplicateEvents":1,"conflictingIds":1},"schemaVersion":1,"matchedExposure":2,"readOnly":true,"hasDiscrepancies":true}
+-- future.json --
+{"version":99}
+-- bad.jsonl --
+not-json
+-- ro-files.txt --
+events.jsonl
+extract.json
+-- list-dir.sh --
+for entry in "$1"/*; do
+	printf '%s\n' "${entry##*/}"
+done
+-- empty.txt --
