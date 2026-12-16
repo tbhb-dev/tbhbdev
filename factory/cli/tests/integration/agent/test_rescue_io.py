@@ -14,7 +14,6 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from run_host_fixtures import preparation
 
 from tbhbdev.agent import process_group, push, rescue, runfiles
 from tbhbdev.agent.model import Profile
@@ -27,6 +26,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     git,
     host_settings,
     make_run,
+    preparation,
     repository,
     run_request,
 )

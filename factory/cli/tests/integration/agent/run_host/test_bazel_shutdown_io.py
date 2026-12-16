@@ -1,6 +1,8 @@
 """Stop Bazel servers that belong to a finished run."""
 
 import dataclasses
+import getpass
+import hashlib
 import os
 import signal
 import subprocess
@@ -12,12 +14,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    bazel_base,
-    bazel_run,
-    make_base,
-)
 
 from tbhbdev.agent import bazel_servers, process_group
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
@@ -25,11 +21,17 @@ from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.testing.builders.agent_host_example import constant, make_run
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_mock import MockerFixture
+
+    from tbhbdev.agent.run_host import state
+
+    type _BazelRun = Callable[..., tuple[state.Run, state.Prepared]]
 
 __all__ = ["pytestmark"]
 
-pytestmark = HOST_FIXTURES
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 def server_row(base: Path, workspace: Path, pid: int, parent: int, group: int) -> str:
@@ -45,8 +47,18 @@ def server_row(base: Path, workspace: Path, pid: int, parent: int, group: int) -
     )
 
 
+def bazel_base(run: state.Run, worktree: Path) -> Path:
+    name = hashlib.md5(
+        os.path.realpath(worktree).encode(), usedforsecurity=False
+    ).hexdigest()
+    return run.home / ".cache/bazel" / f"_bazel_{getpass.getuser()}" / name
+
+
 def test_shutdown_bazel_discovers_and_stops_only_the_runs_servers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    bazel_run: _BazelRun,
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     worktree = Path(prepared.paths.worktree).resolve()
@@ -111,9 +123,10 @@ def test_shutdown_bazel_uses_recorded_bases_without_listed_servers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     available: bool,
+    bazel_run: _BazelRun,
 ) -> None:
-    run, prepared = bazel_run(tmp_path)
-    base = make_base(prepared)
+    run, prepared = bazel_run(tmp_path, create_base=True)
+    base = prepared.bases[0]
 
     def listing(command: list[str], **options: object) -> str:
         assert Path(command[0]).name == "ps"
@@ -134,7 +147,10 @@ def test_shutdown_bazel_uses_recorded_bases_without_listed_servers(
 
 
 def test_timed_out_run_kills_bazel_and_removes_its_output_base(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    bazel_run: _BazelRun,
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]
@@ -297,7 +313,7 @@ def start_server(
 
 
 def test_shutdown_ends_the_processes_the_server_started(
-    tmp_path: Path, mocker: MockerFixture
+    tmp_path: Path, mocker: MockerFixture, bazel_run: _BazelRun
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]

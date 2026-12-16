@@ -13,15 +13,21 @@ from tbhbdev.agent import (
     admission,
     bazel_servers,
     credentials,
+    process_group,
     push,
     runfiles,
 )
-from tbhbdev.agent.model import Harness
+from tbhbdev.agent.bundle import home
+from tbhbdev.agent.model import Harness, RunPaths
+from tbhbdev.agent.run_host import auth as host_auth
+from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
+from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import sweep_first
 from tbhbdev.agent.run_host.auth import finish_auth
 from tbhbdev.agent.run_host.state import Prepared
 from tbhbdev.support import host_tools
-from tbhbdev.testing.builders.agent_host_example import isolate_host_git
+from tbhbdev.testing.builders.agent_host_example import isolate_host_git, make_run
+from tbhbdev.testing.builders.agent_host_example import preparation as _preparation
 from tbhbdev.testing.builders.credential_values import VALUES
 
 if TYPE_CHECKING:
@@ -30,15 +36,19 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
-    from tbhbdev.agent.model import RunPaths
     from tbhbdev.agent.run_host.state import Run
+    from tbhbdev.testing.fakes.host_runtime import HostRuntime
 
 __all__ = [
     "agent_suffix_case",
+    "bazel_run",
     "codex_auth",
     "fake_host_bin",
     "fake_secrets",
     "host_run",
+    "host_runtime",
+    "preparation",
+    "shipped_bundle",
 ]
 
 
@@ -201,3 +211,56 @@ def agent_suffix_case(mocker: MockerFixture) -> None:
         return original(files, suffix)
 
     mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)
+
+
+def _bazel_run(tmp_path: Path, *, create_base: bool = False) -> tuple[Run, Prepared]:
+    run = make_run(tmp_path)
+    prepared = _preparation(run)
+    bases = host_bazel_cache.bazel_bases(run.home, prepared.paths.worktree)
+    if create_base:
+        bases[0].mkdir(parents=True)
+    return run, dataclasses.replace(prepared, bases=bases)
+
+
+@pytest.fixture
+def shipped_bundle() -> Callable[[Path, MockerFixture], Path]:
+    """Patch the bundle home to a spaced path and return its root."""
+
+    def _shipped_bundle(tmp_path: Path, mocker: MockerFixture) -> Path:
+        bundle = tmp_path / "state with spaces/agent-runs/n.cli"
+        target = str(bundle / "lib/tbhbdev/__init__.py")
+        mocker.patch.object(home, "module_file", autospec=True, return_value=target)
+        return bundle
+
+    return _shipped_bundle
+
+
+@pytest.fixture
+def preparation() -> Callable[[Run], Prepared]:
+    """Build a prepared run state with isolated paths and empty credentials."""
+    return _preparation
+
+
+@pytest.fixture
+def bazel_run() -> Callable[..., tuple[Run, Prepared]]:
+    """Create a run and prepared state with host Bazel output bases."""
+    return _bazel_run
+
+
+@pytest.fixture
+def host_runtime(mocker: MockerFixture) -> Callable[[HostRuntime], HostRuntime]:
+    """Bind HostRuntime handlers onto the run-host process and auth boundaries."""
+
+    def install(runtime: HostRuntime) -> HostRuntime:
+        for target, name, handler in (
+            (process_group, "prepare", runtime.prepare),
+            (host_harness, "run_harness", runtime.harness),
+            (credentials, "signing_agent", runtime.sign),
+            (credentials, "auth_write_back", runtime.write_back),
+            (host_auth, "stop_agent", runtime.stop),
+            (runtime.run.files, "write", runtime.write),
+        ):
+            mocker.patch.object(target, name, autospec=True, side_effect=handler)
+        return runtime
+
+    return install

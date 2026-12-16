@@ -1,57 +1,24 @@
-"""Host orchestration with fake credentials and disposable launch processes."""
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
 
-import dataclasses
-import getpass
-import hashlib
-import os
+"""In-memory fake host runtime and child process for run-host tests."""
+
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
-lazy from collections.abc import Callable
+from typing import TYPE_CHECKING
 
-import pytest
-
-from tbhbdev.agent import credentials, process_group, push, runfiles
-from tbhbdev.agent.bundle import home
-from tbhbdev.agent.model import (
-    Invalid,
-    RunPaths,
-)
-from tbhbdev.agent.run_host import auth as host_auth
-from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
-from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
-from tbhbdev.agent.run_host import harness as host_harness
+from tbhbdev.agent import runfiles
+from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host import state
-from tbhbdev.support import host_tools
-from tbhbdev.testing.builders.agent_host_example import constant, make_run
 
-HOST_FIXTURES = pytest.mark.usefixtures("host_run")
-
-
-def shipped_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    bundle = tmp_path / "state with spaces/agent-runs/n.cli"
-    monkeypatch.setattr(
-        home, "module_file", constant(str(bundle / "lib/tbhbdev/__init__.py"))
-    )
-    return bundle
-
-
-def preparation(run: state.Run) -> state.Prepared:
-    paths = RunPaths(
-        str(run.home),
-        str(runfiles.private_dir(run.home / "worktree")),
-        str(run.tmpdir),
-        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
-        str(run.tmpdir / "audit"),
-    )
-    return state.Prepared(
-        paths,
-        credentials.Delivery({}, None, claude_profile=None),
-        None,
-    )
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class Child:
+    """Disposable child process stub with configurable exit code and timeout."""
+
     pid = 23
 
     def __init__(self, code: int = 7, *, timeout: bool = False) -> None:
@@ -71,33 +38,9 @@ class Child:
         return self.code
 
 
-def bazel_run(tmp_path: Path) -> tuple[state.Run, state.Prepared]:
-    run = make_run(tmp_path)
-    prepared = preparation(run)
-    bases = host_bazel_cache.bazel_bases(run.home, prepared.paths.worktree)
-    return run, dataclasses.replace(prepared, bases=bases)
-
-
-def make_base(prepared: state.Prepared) -> Path:
-    base = prepared.bases[0]
-    base.mkdir(parents=True)
-    return base
-
-
-def stop_and_clean(run: state.Run, prepared: state.Prepared) -> dict[str, int]:
-    return host_bazel_cache.cleanup_bazel(
-        run, prepared, host_bazel_shutdown.shutdown_bazel(run, prepared)
-    )
-
-
-def bazel_base(run: state.Run, worktree: Path) -> Path:
-    name = hashlib.md5(
-        os.path.realpath(worktree).encode(), usedforsecurity=False
-    ).hexdigest()
-    return run.home / ".cache/bazel" / f"_bazel_{getpass.getuser()}" / name
-
-
 class HostRuntime:
+    """Record run-host lifecycle events and inject configured failures."""
+
     def __init__(
         self, run: state.Run, prepared: state.Prepared, failure: str | None
     ) -> None:
@@ -139,9 +82,9 @@ class HostRuntime:
         self.events.append("group-stopped")
         return 7
 
-    def sign(self, key: str, tmpdir: Path, deadline: float) -> Child:
+    def sign(self, key: str, temp_dir: Path, deadline: float) -> Child:
         assert key == "example-key"
-        assert tmpdir == self.run.tmpdir
+        assert temp_dir == self.run.tmpdir
         assert deadline == self.run.deadline
         self.events.append("agent-started")
         return self.agent
@@ -166,17 +109,3 @@ class HostRuntime:
             entry = runfiles.latest(self.run.files.root).get("example")
             assert entry is None or entry["rc"] is None
         self.write_file(suffix, text)
-
-    def patch(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(process_group, "prepare", self.prepare)
-        monkeypatch.setattr(host_harness, "run_harness", self.harness)
-        monkeypatch.setattr(credentials, "signing_agent", self.sign)
-        monkeypatch.setattr(credentials, "auth_write_back", self.write_back)
-        monkeypatch.setattr(host_auth, "stop_agent", self.stop)
-        monkeypatch.setattr(self.run.files, "write", self.write)
-
-
-RESOLVE = host_tools.resolve
-
-
-PUSH_RUN = push.run

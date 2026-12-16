@@ -4,13 +4,13 @@ import json
 
 import httpx2
 import pytest
-from unit.admin.test_request import Fake, environment_with
-from unit.admin.test_request import fake as admin_fake
 
 from tbhbdev.admin import request
 from tbhbdev.admin.audit import RefusedError
+from tbhbdev.testing.fixtures import admin_request
+from tbhbdev.testing.fixtures.admin_request import Fake, environment_with
 
-fake = admin_fake
+fake = admin_request.fake
 
 RELEASE_ENVIRONMENT = "/repos/tbhb-dev/tbhbdev/environments/go-module-release"
 RELEASE_BRANCH_POLICIES = f"{RELEASE_ENVIRONMENT}/deployment-branch-policies"

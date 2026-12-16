@@ -176,7 +176,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:run_host_fixtures",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],

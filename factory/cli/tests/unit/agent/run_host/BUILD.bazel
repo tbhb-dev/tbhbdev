@@ -5,7 +5,6 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 # gazelle:resolve py agent_host_example //factory/cli/src/tbhbdev/testing/builders:agent_host_example
-# gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
 
 package(default_testonly = True)
 
