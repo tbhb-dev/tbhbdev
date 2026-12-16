@@ -1,0 +1,186 @@
+[
+  {
+    "name": "canonical issue and attempt",
+    "branch": "agent/build/3228/1",
+    "buildKey": "build/3228/1",
+    "issue": "3228",
+    "k": 1,
+    "ok": true
+  },
+  {
+    "name": "canonical multi-digit attempt",
+    "branch": "agent/build/42/12",
+    "buildKey": "build/42/12",
+    "issue": "42",
+    "k": 12,
+    "ok": true
+  },
+  {
+    "name": "canonical node ID issue",
+    "branch": "agent/build/I_ord42/1",
+    "buildKey": "build/I_ord42/1",
+    "issue": "I_ord42",
+    "k": 1,
+    "ok": true
+  },
+  {
+    "name": "canonical with part suffix",
+    "branch": "agent/build/3228/1/part-2",
+    "buildKey": "build/3228/1",
+    "issue": "3228",
+    "k": 1,
+    "ok": true
+  },
+  {
+    "name": "canonical with numeric part suffix",
+    "branch": "agent/build/3228/2/1",
+    "buildKey": "build/3228/2",
+    "issue": "3228",
+    "k": 2,
+    "ok": true
+  },
+  {
+    "name": "incumbent agent branch",
+    "branch": "agent/tbhbdev-gh3000tb-ac49",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "non-agent branch",
+    "branch": "renovate/tbhb_rules",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "empty branch",
+    "branch": "",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "refs heads prefix",
+    "branch": "refs/heads/agent/build/3228/1",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "non-build agent kind",
+    "branch": "agent/review/3228/1",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "legacy build hyphen branch",
+    "branch": "agent/build-1",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "missing k segment",
+    "branch": "agent/build/3228",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "empty issue segment",
+    "branch": "agent/build//1",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "empty k segment",
+    "branch": "agent/build/3228/",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "zero k",
+    "branch": "agent/build/3228/0",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "leading zero k",
+    "branch": "agent/build/3228/01",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "non-numeric k",
+    "branch": "agent/build/3228/abc",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "overflow k",
+    "branch": "agent/build/3228/99999999999999999999",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "trailing slash empty part",
+    "branch": "agent/build/3228/1/",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "extra segment after part",
+    "branch": "agent/build/3228/1/part-1/extra",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "dot segment in issue",
+    "branch": "agent/build/../1",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "dot segment in part",
+    "branch": "agent/build/3228/1/..",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  },
+  {
+    "name": "whitespace in part",
+    "branch": "agent/build/3228/1/part 1",
+    "buildKey": "",
+    "issue": "",
+    "k": 0,
+    "ok": false
+  }
+]
