@@ -55,7 +55,7 @@ argument_specs:
       agent_capacity_codex_account:
         type: str
         default: primary
-        description: Codex account alias passed to --codex-account.
+        description: Codex capacity source alias passed to --codex-source.
       agent_capacity_claude_transcripts:
         type: str
         default: ""
@@ -65,7 +65,7 @@ argument_specs:
       agent_capacity_claude_account:
         type: str
         default: primary
-        description: Claude transcript account alias or absolute file path passed to --claude-account.
+        description: Claude capacity source alias or absolute file path passed to --claude-source.
       agent_capacity_run:
         type: bool
         default: true
@@ -86,7 +86,7 @@ argument_specs:
             required: true
             description: >-
               Arguments after the agent-capacity binary. Set session run with the approved instance,
-              alias paths and exporter for Claude. Set probe --vendor=agy --account=ALIAS --interval=5m
+              alias paths and exporter for Claude. Set probe --vendor=agy --source=ALIAS --interval=5m
               for Antigravity. The role appends the collector spool path.
           home:
             type: path

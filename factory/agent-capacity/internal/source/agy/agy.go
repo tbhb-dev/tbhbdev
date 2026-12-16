@@ -154,7 +154,7 @@ func convert(snapshot spool.Snapshot, entry bucket) (*capacity.Reading, error) {
 	}
 
 	reading := capacity.Reading{
-		Vendor: "google", Window: window, Bucket: group, Account: snapshot.Account,
+		Vendor: "google", Window: window, Bucket: group, Account: snapshot.Account, Kind: snapshot.Kind,
 		Source: capacity.AGYStatusline, UsedRatio: 1 - remaining,
 		ResetAt: reset.UTC(), ObservedAt: snapshot.ObservedAt,
 	}

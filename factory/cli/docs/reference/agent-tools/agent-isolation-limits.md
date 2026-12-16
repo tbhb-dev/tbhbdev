@@ -35,7 +35,7 @@ tbhbdev agent status example
 tbhbdev agent wait example
 ```
 
-Reviews accept `--ref` and resolve it before launch. `--schema` streams a JSON schema beside the prompt. Claude requires `--reason` and accepts `--claude-profile`. Use a `gemini-*` model for agy, or pass `--allow-non-gemini`. `--account` selects an account configured for the host.
+Reviews accept `--ref` and resolve it before launch. `--schema` streams a JSON schema beside the prompt. Claude requires `--reason` and accepts `--claude-source` to select a configured capacity source. The deprecated `--claude-profile` alias still works and emits a warning. Use a `gemini-*` model for agy, or pass `--allow-non-gemini`. `--account` selects the OS account configured for the host.
 
 Each run gets a private `TMPDIR`. Run-host sets `PYTEST_DEBUG_TEMPROOT` to the same directory. Pytest uses it as the base for its temporary files. At exit, run-host removes the temporary tree without following symlinks. If removal fails, the run keeps its exit status.
 

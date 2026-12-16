@@ -36,7 +36,8 @@ func TestAGYMetrics(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	runtime := newRuntime(logger, export.Options{Protocol: "", Endpoint: ""})
 	runtime.Usage = func(context.Context) ([]byte, error) { return []byte(payload), nil }
-	require.NoError(t, runtime.probeUsage(t.Context(), []string{"--spool-dir=" + dir, "--account=work"}, observed, nil))
+	args := []string{"--spool-dir=" + dir, workFlag, apiKindFlag}
+	require.NoError(t, runtime.probeUsage(t.Context(), args, observed, nil))
 
 	registry := runtime.Registry(dir)
 	require.Len(t, registry, 3)
@@ -100,6 +101,7 @@ func assertAGYGauges(t *testing.T, data metricdata.ResourceMetrics, freshness st
 				attribute.String("agent.plan.vendor", "google"),
 				attribute.String("agent.plan.window", "5h"),
 				attribute.String("agent.capacity.source", "agy_statusline"),
+				attribute.String("agent.capacity.kind", "api"),
 				attribute.String("agent.capacity.freshness", freshness),
 				attribute.String("agent.account", "work"),
 				attribute.String("agent.plan.bucket", "gemini"),

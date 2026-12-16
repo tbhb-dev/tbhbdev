@@ -25,7 +25,7 @@ const (
 	runSubcommand    = "run"
 	renderSubcommand = "render-settings"
 	instanceFlag     = "--instance=claude-sample"
-	accountFlag      = "--account=sample"
+	accountFlag      = "--source=sample"
 	unknownCommand   = "unknown"
 	sessionRoute     = "session"
 	aliasFileFlag    = "--alias-file=/alias"
@@ -50,7 +50,7 @@ func TestSessionCommandArguments(t *testing.T) {
 		{renderSubcommand, extraArgument},
 	} {
 		var out bytes.Buffer
-		if sessionCommand(context.Background(), args, &out) != 2 {
+		if sessionCommand(context.Background(), args, &out, slog.New(slog.DiscardHandler)) != 2 {
 			t.Fatalf("accepted arguments: %v", args)
 		}
 	}
@@ -82,7 +82,7 @@ func TestRenderSettingsCommand(t *testing.T) {
 		"--exporter=" + filepath.Join(dir, "binary"),
 		"--spool-dir=" + dir,
 	}
-	if sessionCommand(context.Background(), args, &out) != 0 {
+	if sessionCommand(context.Background(), args, &out, slog.New(slog.DiscardHandler)) != 0 {
 		t.Fatal("render failed")
 	}
 
@@ -97,7 +97,7 @@ func TestSessionCommandRunsValidIdentity(t *testing.T) {
 	var out bytes.Buffer
 
 	args := []string{runSubcommand, instanceFlag, aliasFileFlag, aliasRootFlag}
-	if sessionCommand(context.Background(), args, &out) != 1 {
+	if sessionCommand(context.Background(), args, &out, slog.New(slog.DiscardHandler)) != 1 {
 		t.Fatal("run accepted a missing spool directory")
 	}
 }
@@ -119,7 +119,7 @@ func TestRenderSettingsWriteFailure(t *testing.T) {
 		"--exporter=" + filepath.Join(dir, "binary"),
 		"--spool-dir=" + dir,
 	}
-	if sessionCommand(context.Background(), args, failingWriter{}) != 1 {
+	if sessionCommand(context.Background(), args, failingWriter{}, slog.New(slog.DiscardHandler)) != 1 {
 		t.Fatal("render ignored a write failure")
 	}
 }
@@ -199,7 +199,7 @@ func TestRunCommandPassesLoginArgumentsAfterTheCommandName(t *testing.T) {
 func TestAccountFlagsSetEveryOption(t *testing.T) {
 	t.Parallel()
 
-	flags, options := accountFlags("sample")
+	flags, options := sourceSessionFlags("sample", nil)
 	args := []string{"--vendor=v", "--account=a", "--alias-file=f", "--alias-root=r", "--binary=b"}
 
 	err := flags.Parse(args)
@@ -219,7 +219,7 @@ func TestAccountFlagsSetEveryOption(t *testing.T) {
 func TestAccountFlagsDiscardParseOutput(t *testing.T) {
 	t.Parallel()
 
-	flags, _ := accountFlags("sample")
+	flags, _ := sourceSessionFlags("sample", nil)
 	if flags.Output() != io.Discard {
 		t.Fatal("flag errors reach the process streams")
 	}
@@ -362,7 +362,7 @@ func TestSessionCommandRefusesInvalidCompanions(t *testing.T) {
 		append(slices.Clone(renderArgs), extraArgument),
 	} {
 		var out bytes.Buffer
-		if sessionCommand(context.Background(), args, &out) != 2 || out.Len() != 0 {
+		if sessionCommand(context.Background(), args, &out, slog.New(slog.DiscardHandler)) != 2 || out.Len() != 0 {
 			t.Fatalf("accepted arguments: %v", args)
 		}
 	}
@@ -370,7 +370,7 @@ func TestSessionCommandRefusesInvalidCompanions(t *testing.T) {
 	var out bytes.Buffer
 
 	args := []string{runSubcommand, instanceFlag, "--prompt=ping", aliasFileFlag, aliasRootFlag}
-	if sessionCommand(context.Background(), args, &out) != 1 {
+	if sessionCommand(context.Background(), args, &out, slog.New(slog.DiscardHandler)) != 1 {
 		t.Fatal("run refused the prompt flag")
 	}
 }
@@ -410,7 +410,7 @@ func TestRunnerLogsStartAndFailure(t *testing.T) {
 	assert.Equal(t, "session started", records[0]["msg"])
 	assert.Equal(t, "INFO", records[0]["level"])
 	assert.Equal(t, "claude", records[0]["vendor"])
-	assert.Equal(t, "sample", records[0]["account"])
+	assert.Equal(t, "sample", records[0]["source"])
 	assert.Equal(t, "session failed", records[1]["msg"])
 	assert.Equal(t, "ERROR", records[1]["level"])
 	assert.Equal(t, "setup_failed", records[1]["reason"])

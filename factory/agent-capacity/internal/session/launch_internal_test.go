@@ -11,6 +11,28 @@ import (
 	"testing"
 )
 
+func TestLaunchAcceptsLegacyStatusLine(t *testing.T) {
+	t.Parallel()
+
+	fixtureValue := setup(t, vendorClaude)
+	alias, err := fixtureValue.options.openAlias()
+	must(t, err)
+	t.Cleanup(func() { must(t, alias.Close()) })
+
+	data, err := alias.ReadFile(settingsPath)
+	must(t, err)
+
+	changed := strings.Replace(string(data), "--source=", "--account=", 1)
+	if changed == string(data) {
+		t.Fatal("the rendered settings lack --source")
+	}
+
+	must(t, alias.WriteFile(settingsPath, []byte(changed), 0o600))
+
+	state := stateFor(t, fixtureValue)
+	must(t, state.launch())
+}
+
 func TestLaunchRefusesAmbiguousSettingsKeys(t *testing.T) {
 	t.Parallel()
 

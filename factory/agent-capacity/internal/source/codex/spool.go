@@ -112,7 +112,7 @@ func Parse(
 		reading := capacity.Reading{
 			Vendor: "openai", Account: snapshot.Account, Source: capacity.CodexProbe, Window: label, Bucket: "",
 			UsedRatio: *window.UsedPercent / percentScale, ResetAt: time.Unix(*window.ResetsAt, 0).UTC(),
-			ObservedAt: snapshot.ObservedAt,
+			ObservedAt: snapshot.ObservedAt, Kind: snapshot.Kind,
 		}
 		if reading.Validate() != nil {
 			return nil, capacity.ErrInvalidReading

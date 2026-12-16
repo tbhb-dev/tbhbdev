@@ -94,7 +94,7 @@ func parse(snapshot spool.Snapshot) ([]capacity.Reading, error) {
 		}
 
 		reading := capacity.Reading{
-			Bucket: "", Vendor: vendorAnthropic, Window: entry.name, Account: snapshot.Account,
+			Bucket: "", Vendor: vendorAnthropic, Window: entry.name, Account: snapshot.Account, Kind: snapshot.Kind,
 			Source: capacity.ClaudeStatusline, UsedRatio: *entry.value.UsedPercentage / percentageScale,
 			ResetAt: time.Unix(*entry.value.ResetsAt, 0).UTC(), ObservedAt: observedAt,
 		}

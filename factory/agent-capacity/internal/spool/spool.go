@@ -32,7 +32,7 @@ func ValidAlias(account string) bool {
 	return alias.MatchString(account)
 }
 
-// Snapshot stores one account's captured usage subtree.
+// Snapshot stores one capacity source's captured usage subtree.
 type Snapshot struct {
 	ObservedAt time.Time `json:"observed_at"` //nolint:tagliatelle // The input format uses snake_case field names.
 	// WindowObservedAt holds the capture time of windows kept from an earlier capture.
@@ -40,7 +40,9 @@ type Snapshot struct {
 	WindowObservedAt map[string]time.Time `json:"retained,omitempty"`
 	Vendor           string               `json:"vendor"`
 	Account          string               `json:"account"`
-	Data             json.RawMessage      `json:"data"`
+	//exhaustruct:optional
+	Kind capacity.Kind   `json:"kind,omitempty"`
+	Data json.RawMessage `json:"data"`
 }
 
 // ValidIdentity rejects private identifiers and unsupported vendors.
@@ -54,7 +56,8 @@ func Write(dir string, snapshot Snapshot) error {
 		return ErrDirectory
 	}
 
-	if !ValidIdentity(snapshot.Vendor, snapshot.Account) || snapshot.ObservedAt.IsZero() {
+	if !ValidIdentity(snapshot.Vendor, snapshot.Account) || snapshot.ObservedAt.IsZero() ||
+		!snapshot.Kind.WithDefault().Valid() {
 		return capacity.ErrInvalidReading
 	}
 
@@ -127,7 +130,7 @@ func readFile(dir, name string) (Snapshot, error) {
 
 	if json.Unmarshal(data, &snapshot) != nil || !ValidIdentity(snapshot.Vendor, snapshot.Account) ||
 		name != snapshot.Vendor+"-"+snapshot.Account+".json" ||
-		snapshot.ObservedAt.IsZero() || len(snapshot.Data) == 0 {
+		snapshot.ObservedAt.IsZero() || len(snapshot.Data) == 0 || !snapshot.Kind.WithDefault().Valid() {
 		return Snapshot{}, capacity.ErrInvalidReading
 	}
 

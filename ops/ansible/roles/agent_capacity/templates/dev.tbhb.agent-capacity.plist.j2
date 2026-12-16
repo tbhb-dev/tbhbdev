@@ -22,8 +22,8 @@
 {% else %}
         <string>serve</string>
         <string>--interval={{ agent_capacity_interval | e }}</string>
-        <string>--codex-account={{ agent_capacity_codex_account | e }}</string>
-        <string>--claude-account={{ agent_capacity_claude_account | e }}</string>
+        <string>--codex-source={{ agent_capacity_codex_account | e }}</string>
+        <string>--claude-source={{ agent_capacity_claude_account | e }}</string>
 {% endif %}
     </array>
     <key>EnvironmentVariables</key>

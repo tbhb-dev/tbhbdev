@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.launch.decisions.metadata import Run
 
-_OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile", "--plan-model")
+_OPTIONAL = ("--ref", "--start-ref", "--reason", "--plan-model")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _NO_HOST = 3
@@ -62,6 +62,15 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
         p.add_argument(flag, required=True)
     for flag in ("--repo", *_OPTIONAL, *_EXTRA):
         p.add_argument(flag)
+    p.add_argument(
+        "--claude-source", dest="claude_profile", help="Claude capacity source"
+    )
+    p.add_argument(
+        "--claude-profile",
+        dest="claude_profile",
+        deprecated=True,
+        help=argparse.SUPPRESS,
+    )
     for flag in ("--allow-non-gemini", "--ignore-limits", "--steer"):
         p.add_argument(flag, action="store_true")
     p.add_argument("--profile", choices=("build", "review", "scratch"), required=True)
@@ -69,7 +78,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     p.add_argument("--fetch-ref", action="append", default=[])
     p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--expect-commit", action=argparse.BooleanOptionalAction)
-    p.add_argument("--account")
+    p.add_argument("--account", help="OS account for the run")
     p.add_argument("--timeout", type=duration)
     p.add_argument("--class", dest="class_")
     p.add_argument("--worker-workflow", type=worker_identity.workflow)

@@ -22,6 +22,8 @@ type Source interface {
 type Registration struct {
 	Source Source
 	Name   string
+	//exhaustruct:optional
+	Kind Kind // For inputs whose kind comes from configuration instead of the reading.
 }
 
 // Registry reads sources in registration order. Its zero value has no sources.
@@ -31,6 +33,13 @@ type Registry []Registration
 type Failure struct {
 	Source string
 	Class  string
+}
+
+// SetKind sets the kind on every registration in the registry.
+func (r Registry) SetKind(kind Kind) {
+	for index := range r {
+		r[index].Kind = kind
+	}
 }
 
 // Read rejects the entire batch on any error, including validation errors.
@@ -52,6 +61,12 @@ func (r Registry) Read(ctx context.Context, now time.Time) ([]Reading, []Failure
 
 		batch, err := entry.Source.Read(ctx, now)
 		if err == nil {
+			if entry.Kind != "" {
+				for index := range batch {
+					batch[index].Kind = entry.Kind
+				}
+			}
+
 			err = validateBatch(batch, entry.Name)
 		}
 
