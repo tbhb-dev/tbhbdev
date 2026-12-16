@@ -265,11 +265,12 @@ type transcriptEvent struct {
 	} `json:"rate_limit_info"`
 	Timestamp *transcriptTime `json:"timestamp"`
 	Type      string          `json:"type"`
+	Kind      capacity.Kind   `json:"capacity_source_kind"`
 }
 
 func (s TranscriptSource) considerTranscript(line []byte, modified, now time.Time, latest map[string]capacity.Reading) {
 	var event transcriptEvent
-	if json.Unmarshal(line, &event) != nil || event.Type != "rate_limit_event" {
+	if json.Unmarshal(line, &event) != nil || event.Type != "rate_limit_event" || !event.Kind.WithDefault().Valid() {
 		return
 	}
 
@@ -294,6 +295,7 @@ func (s TranscriptSource) considerTranscript(line []byte, modified, now time.Tim
 
 		previous, exists := latest[entry.name]
 		if !exists || !observed.Before(previous.ObservedAt) {
+			reading.Kind = event.Kind
 			latest[entry.name] = *reading
 		}
 	}

@@ -28,8 +28,9 @@ import (
 )
 
 const (
-	usageFixture = "testdata/agy-usage.json"
-	probeCommand = "probe"
+	usageFixture   = "testdata/agy-usage.json"
+	probeCommand   = "probe"
+	legacyWorkFlag = "--account=" + workAccount
 	// The probe gives the usage command two minutes. Spelled out here so a changed constant fails the tests.
 	usageDeadline = 2 * time.Minute
 )
@@ -238,7 +239,7 @@ func TestProbeClaude(t *testing.T) {
 
 	otherEvent := `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`
 	stream := strings.Join([]string{
-		`{"type":"system"}`, claudeEvent, `{"type":"rate_limit_event"`, `["rate_limit_event"]`,
+		`{"type":"system"}`, "  " + claudeEvent + "\r", `{"type":"rate_limit_event"`, `["rate_limit_event"]`,
 		`{"Type":"rate_limit_event"}`, `{"type":42}`, `{}`, otherEvent,
 	}, "\n")
 
@@ -257,7 +258,15 @@ func TestProbeClaude(t *testing.T) {
 
 	stored, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Equal(t, claudeEvent+"\n"+otherEvent+"\n", string(stored))
+
+	lines := strings.Split(string(stored), "\n")
+	require.Len(t, lines, 3)
+	assert.Empty(t, lines[2])
+
+	for index, original := range []string{claudeEvent, otherEvent} {
+		want := `{"capacity_source_kind":"subscription",` + strings.TrimPrefix(original, "{")
+		assert.JSONEq(t, want, lines[index])
+	}
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
@@ -274,6 +283,56 @@ func TestProbeClaude(t *testing.T) {
 	require.Len(t, readings, 1)
 	assert.Equal(t, "work", readings[0].Account)
 	assert.InDelta(t, 0.25, readings[0].UsedRatio, 0.0)
+}
+
+func TestClaudeProbeRecordsCapacitySourceKind(t *testing.T) {
+	t.Parallel()
+
+	var runtime Runtime
+
+	runtime.ClaudeUsage = fixed([]byte(claudeEvent), nil)
+	now := time.Unix(100000, 0).UTC()
+
+	for _, fixture := range []struct {
+		flag     string
+		kind     capacity.Kind
+		override capacity.Kind
+		want     capacity.Kind
+	}{
+		{workFlag, capacity.Subscription, "", capacity.Subscription},
+		{legacyWorkFlag, capacity.API, "", capacity.API},
+		{workFlag, capacity.API, capacity.Subscription, capacity.Subscription},
+	} {
+		path := filepath.Join(t.TempDir(), "events.jsonl")
+		args := []string{
+			claudeProbeVendor,
+			fixture.flag,
+			eventsFileFlag + path,
+			"--source-kind=" + string(fixture.kind),
+		}
+
+		var logs bytes.Buffer
+
+		require.NoError(t, runtime.probeUsage(t.Context(), args, now, slog.New(slog.NewJSONHandler(&logs, nil))))
+		assert.Equal(t, fixture.flag != workFlag, strings.Contains(logs.String(), "--account is deprecated"))
+
+		serveArgs := []string{serveCommand, "--claude-transcripts=" + path, "--claude-source=work"}
+		if fixture.override != "" {
+			serveArgs = append(serveArgs, "--claude-source-kind="+string(fixture.override))
+		}
+
+		options, err := parseServe(serveArgs, nil)
+		require.NoError(t, err)
+
+		registry, err := claude.RegisterTranscripts(options.claudeTranscripts, options.claudeSource)
+		require.NoError(t, err)
+		registry.SetKind(options.claudeKind)
+
+		readings, failures := registry.Read(t.Context(), now)
+		assert.Empty(t, failures)
+		require.Len(t, readings, 1)
+		assert.Equal(t, fixture.want, readings[0].Kind)
+	}
 }
 
 func TestProbeClaudeKeepsEvents(t *testing.T) {
@@ -573,7 +632,7 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 
 			var runtime Runtime
 
-			args := []string{"--account=work", "--interval=5ms", "--spool-dir=" + t.TempDir()}
+			args := []string{legacyWorkFlag, "--interval=5ms", "--spool-dir=" + t.TempDir()}
 			payload := validAgy
 
 			if vendor == claudeVendor {

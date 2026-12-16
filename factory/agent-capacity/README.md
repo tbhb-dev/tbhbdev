@@ -43,7 +43,9 @@ Claude status-line readings remain fresh through 10 minutes, and Antigravity rea
 
 ## Capture and serve
 
-Capture an Antigravity quota snapshot, then serve from the same spool:
+### Antigravity
+
+Capture a quota snapshot and serve it from the same spool.
 
 ```sh
 export AGENT_CAPACITY_SPOOL_DIR=/path/to/spool
@@ -51,15 +53,25 @@ agent-capacity probe --source=work
 agent-capacity serve
 ```
 
-The Antigravity probe runs `agy -p "/usage" --output-format json --print-timeout 100s` from `PATH` without starting an agent turn or spending quota. Use the OS account with the corresponding Antigravity home directory because the probe inherits the environment. A successful probe stores the `data` object inside the output's `command` object. For any failure or status other than `SUCCESS`, the probe exits 1. Schedule it on the reading interval, such as every 15 minutes.
+The probe inherits the caller's environment. Run it as the OS account whose home holds the Antigravity configuration, with `agy` on `PATH`. It reads quota without spending it by running `agy -p "/usage" --output-format json --print-timeout 100s`.
+
+On `SUCCESS`, the probe stores `command.data` from the output. A failed command or any other status yields exit 1. Run the probe every 15 minutes to refresh the reading.
+
+### Codex
 
 As the OS user that runs Codex, run `agent-capacity probe --vendor=codex --source=work --spool-dir=/path/to/spool`. Codex's probe starts `codex app-server` on standard input and output and reads `account/rateLimits/read` with a 30-second timeout. Only the rate limits go into `codex-work.json`. The probe leaves authentication files untouched and keeps server output out of the logs. With `serve --spool-dir`, each snapshot exports with its capacity source alias and a window of `7d` for 10080 minutes or `5h` otherwise. Omitting `--vendor` selects `agy`.
+
+### Claude
 
 Select the Claude capacity source through `CLAUDE_CONFIG_DIR` or `HOME`, then run `agent-capacity probe --vendor=claude --source=work --events-file=/path/to/events.jsonl`. This runs a one-turn Haiku prompt with a two-minute timeout. The output file holds only `rate_limit_event` lines, and a failure or empty result leaves the previous file in place. Give the file to `agent-capacity serve --claude-transcripts=/path/to/events.jsonl --claude-source=work`.
 
 A 15-minute host timer can run the Claude probe under the OS user's login without a running Claude Code session. When the timer stops, the series ends after the last reading is over 6 hours old and its window has reset.
 
-Set `--source-kind=api` on `statusline` or `probe` to record API capacity in the spool. On `serve`, set `--claude-source-kind=api` for Claude transcripts or probe events and `--codex-source-kind=api` for Codex rollouts. Readings without an explicit kind use `subscription`.
+### Source kinds
+
+Set `--source-kind=api` on `statusline` or `probe` to record API capacity. Readings default to `subscription`.
+
+The Claude probe records the kind in each event in its output file. Set `--claude-source-kind` on `serve` to override the recorded kind or label Claude transcripts without one. Use `--codex-source-kind=api` for Codex rollouts from API capacity.
 
 Gauges include `agent.capacity.kind`, the vendor, and the input format. Dashboards and alerts can use `agent.account` to select the alias. Antigravity readings add `agent.plan.bucket`.
 
