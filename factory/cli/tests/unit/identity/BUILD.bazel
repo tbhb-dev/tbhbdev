@@ -163,6 +163,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

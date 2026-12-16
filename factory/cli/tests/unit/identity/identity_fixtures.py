@@ -635,6 +635,26 @@ def observe_git(
     return calls
 
 
+def spy_dirs(mocker: MockerFixture) -> list[Path]:
+    """Record every directory that is globbed or listed."""
+    seen: list[Path] = []
+    for name in ("glob", "iterdir"):
+        real: Callable[..., object] = getattr(Path, name)
+        spy = mocker.spy(Path, name)
+
+        def wrap(
+            self: Path,
+            *args: object,
+            _real: Callable[..., object] = real,
+            **kwargs: object,
+        ) -> object:
+            seen.append(self)
+            return _real(self, *args, **kwargs)
+
+        spy.side_effect = wrap
+    return seen
+
+
 def child_meta(cwd: Path, **payload: object) -> JSON:
     """Metadata for a Codex child thread belonging to the example root."""
     return meta(
