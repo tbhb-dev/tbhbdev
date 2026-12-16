@@ -301,8 +301,7 @@ def _stub_cross_repo_gh(
 ) -> tuple[list[tuple[str, bool, tuple[str, ...]]], list[tuple[str, str, str | None]]]:
     token_requests: list[tuple[str, bool, tuple[str, ...]]] = []
     sent_writes: list[tuple[str, str, str | None]] = []
-    for var in ("GITHUB_ACTIONS", "GITHUB_TOKEN"):
-        monkeypatch.delenv(var, raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setenv("GH_TOKEN", "caller-read")
 
     def fake_token(
@@ -311,9 +310,8 @@ def _stub_cross_repo_gh(
         token_requests.append((repo, projects, tuple(extra_repositories)))
         return "cross-repo-token" if extra_repositories else f"token:{repo}"
 
-    mocker.patch.object(
-        issue_client.agent_credentials,
-        "issues_write_token",
+    mocker.patch(
+        "tbhbdev.agent.credentials.issues_write_token",
         autospec=True,
         side_effect=fake_token,
     )
@@ -396,9 +394,10 @@ def test_failed_link_parent_and_replay_with_restored_parent(
         saved = journal.receipt(parent_req)
         assert saved is not None
         assert not saved.pending_steps
-    assert not any(
-        json.loads(p.read_text()).get("active_request_id")
+    assert not [
+        p
         for p in journal.root.glob("issue-*.json")
-    )
+        if json.loads(p.read_text()).get("active_request_id")
+    ]
     with journal.request("other-request"):
         journal.reserve("other-digest", ["step"], "tbhb-dev/tbhbdev#2645")
