@@ -319,3 +319,19 @@ def test_plan_members_failed_read_back_leaves_the_receipt_pending(
     with issues.issue_journal.IssueJournal(root=journal.root).request("r1"):
         assert plan_write(project, "drop", 2)["members"] == [103]
     assert project.writes == [("DELETE", "sub_issue")]
+
+
+def test_plan_members_completed_replay_returns_the_verified_order(
+    tmp_path: Path,
+) -> None:
+    project = PlanProject(order=[2])
+    journal = issues.issue_journal.IssueJournal(root=tmp_path / "journal")
+    with journal.request("r1"):
+        first = plan_write(project, "drop", 2)
+    assert first["members"] == []
+    project.order = [3, 2]
+    with issues.issue_journal.IssueJournal(root=journal.root).request("r1"):
+        again = plan_write(project, "drop", 2)
+    assert again["members"] == []
+    assert again["revision"] == first["revision"]
+    assert project.writes == [("DELETE", "sub_issue")]

@@ -195,11 +195,19 @@ def write_members(
             pending = receipt.pending_steps
             for step in pending:
                 run(step, cast("int", receipt.data["github_id"]))
+                done: dict[str, str | int] | None = None
                 if step == pending[-1]:
                     # Verify before the last step completes the receipt, so a
-                    # failed read-back leaves it pending and a retry writes again.
+                    # failed read-back leaves it pending and a retry writes
+                    # again. The receipt keeps the verified order for replays.
                     after = _read_back(api, plan, change, member_id)
-                receipt = journal.advance(receipt, step, plan.issue_id)
+                    done = {"members": ",".join(map(str, after))}
+                receipt = journal.advance(receipt, step, plan.issue_id, data=done)
+            if not pending and "members" in receipt.data:
+                # A completed receipt replays its verified order, which a later
+                # edit may have changed in the live plan.
+                kept = str(receipt.data["members"])
+                after = [int(item) for item in kept.split(",") if item]
         # Verify under the lock, so a queued write cannot change the order first.
         if after is None:
             after = _read_back(api, plan, change, member_id)
