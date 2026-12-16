@@ -141,13 +141,9 @@ run = make_run(Path(sys.argv[2]))
 run = dataclasses.replace(
     run, settings=dataclasses.replace(run.settings, kill_grace_seconds=0.2)
 )
-paths = RunPaths(
-    str(run.home),
-    str(runfiles.private_dir(run.home / "worktree")),
-    str(run.tmpdir),
-    str(runfiles.private_dir(run.tmpdir.parent / "codex")),
-    str(run.tmpdir / "audit"),
-)
+priv = runfiles.private_dir
+wt, cx = str(priv(run.home / "worktree")), str(priv(run.tmpdir.parent / "codex"))
+paths = RunPaths(str(run.home), wt, str(run.tmpdir), cx, str(run.tmpdir / "audit"))
 prepared = state.Prepared(
     paths,
     credentials.Delivery({}, None, claude_profile=None),

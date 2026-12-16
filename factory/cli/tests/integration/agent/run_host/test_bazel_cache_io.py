@@ -23,13 +23,9 @@ pytestmark = pytest.mark.usefixtures("host_run")
 
 def bazel_run(tmp_path: Path) -> tuple[state.Run, state.Prepared]:
     run = make_run(tmp_path)
-    paths = RunPaths(
-        str(run.home),
-        str(runfiles.private_dir(run.home / "worktree")),
-        str(run.tmpdir),
-        str(runfiles.private_dir(run.tmpdir.parent / "codex")),
-        str(run.tmpdir / "audit"),
-    )
+    priv = runfiles.private_dir
+    wt, cx = str(priv(run.home / "worktree")), str(priv(run.tmpdir.parent / "codex"))
+    paths = RunPaths(str(run.home), wt, str(run.tmpdir), cx, str(run.tmpdir / "audit"))
     bases = host_bazel_cache.bazel_bases(run.home, paths.worktree)
     dlv = credentials.Delivery({}, None, claude_profile=None)
     return run, state.Prepared(paths, dlv, None, bases=bases)

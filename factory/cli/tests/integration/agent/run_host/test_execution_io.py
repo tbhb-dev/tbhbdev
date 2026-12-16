@@ -32,7 +32,7 @@ from tbhbdev.agent import (
     worktree_checkout,
     worktree_hooks,
 )
-from tbhbdev.agent.model import Harness, Invalid, Policy, RunPaths
+from tbhbdev.agent.model import Harness, Invalid, Policy
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import environment as host_environment
@@ -52,7 +52,6 @@ from tbhbdev.testing.builders.agent_host_example import (
 )
 from tbhbdev.testing.fakes.host_runtime import Child, HostRuntime
 from tbhbdev.testing.files import read_jsonl
-from tbhbdev.testing.fixtures.host_runtime import install_host_runtime
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -61,18 +60,12 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     type _BazelRun = Callable[..., tuple[state.Run, state.Prepared]]
+    type _HostRuntime = Callable[[HostRuntime], HostRuntime]
+    type _Preparation = Callable[[state.Run], state.Prepared]
 
 __all__ = ["pytestmark"]
 
 pytestmark = pytest.mark.usefixtures("host_run")
-
-
-def preparation(run: state.Run) -> state.Prepared:
-    priv = runfiles.private_dir
-    wt = str(priv(run.home / "worktree"))
-    cx = str(priv(run.tmpdir.parent / "codex"))
-    paths = RunPaths(str(run.home), wt, str(run.tmpdir), cx, str(run.tmpdir / "audit"))
-    return state.Prepared(paths, credentials.Delivery({}, None, None), None)
 
 
 @pytest.mark.parametrize(
@@ -105,6 +98,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
+    preparation: _Preparation,
     hook_tools: str,
 ) -> None:
     run = make_run(tmp_path)
@@ -194,7 +188,11 @@ def test_preflight_prepares_and_stops_signing_without_launch(
 
 @pytest.mark.parametrize("phase", ["fetch", "secret"])
 def test_startup_deadline_stops_the_recorded_setup_group(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, phase: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    preparation: _Preparation,
+    phase: str,
 ) -> None:
     run = make_run(tmp_path)
     _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")
@@ -338,7 +336,7 @@ def test_claude_review_reaches_preparation(
 
 
 def test_failed_launch_still_records_completion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
 ) -> None:
     run = make_run(tmp_path)
     run.files.receive(run.request)
@@ -406,7 +404,11 @@ def test_execute_preserves_path_for_unsandboxed_runs(
     ],
 )
 def test_exec_removes_its_pytest_tree_after_each_outcome(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str, rc: int
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preparation: _Preparation,
+    outcome: str,
+    rc: int,
 ) -> None:
     run = make_run(tmp_path, timeout=1)
     other_tree = tmp_path / "pytest-of-another-run"
@@ -486,12 +488,13 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
         (False, False, 7),
     ],
 )
-def test_run_builds_required_shims_before_harness(
+def test_run_builds_required_shims_before_harness(  # noqa: PLR0913, PLR0917
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     case: tuple[bool, bool, int],
     bazel_run: _BazelRun,
+    host_runtime: _HostRuntime,
 ) -> None:
     hook_reference, enabled, expected = case
     run, prepared = bazel_run(tmp_path, create_base=True)
@@ -501,7 +504,7 @@ def test_run_builds_required_shims_before_harness(
     workspace = Path(prepared.paths.worktree)
     if hook_reference:
         (workspace / "prek.toml").write_text(".bazel_env/bin/cog")
-    runtime = install_host_runtime(HostRuntime(run, prepared, None), mocker)
+    runtime = host_runtime(HostRuntime(run, prepared, None))
     mocker.patch.object(host_preflight, "preflight", autospec=True)
     which = mocker.patch.object(
         shutil, "which", autospec=True, return_value="/tools/bazelisk"
@@ -556,11 +559,16 @@ def test_run_builds_required_shims_before_harness(
             assert runtime.phases == ["check", "workspace", "brief", "ended"]
 
 
-def test_preflight_skips_build_shims(tmp_path: Path, mocker: MockerFixture) -> None:
+def test_preflight_skips_build_shims(
+    tmp_path: Path,
+    mocker: MockerFixture,
+    preparation: _Preparation,
+    host_runtime: _HostRuntime,
+) -> None:
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
     run_harness = host_harness.run_harness
-    install_host_runtime(HostRuntime(run, prepared, None), mocker)
+    host_runtime(HostRuntime(run, prepared, None))
     (Path(prepared.paths.worktree) / "prek.toml").write_text(".bazel_env/bin/cog")
 
     def probe(
@@ -585,7 +593,7 @@ def test_preflight_skips_build_shims(tmp_path: Path, mocker: MockerFixture) -> N
 
 
 def test_codex_preflight_without_github_reference(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
 ) -> None:
     run = make_run(tmp_path)
     creds = tuple(dataclasses.replace(c, gh=None) for c in run.settings.credentials)
@@ -758,10 +766,11 @@ def test_go_evaluation_brief(
         ("auth", 1),
     ],
 )
-def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
+def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(  # noqa: PLR0913, PLR0917
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
+    preparation: _Preparation,
+    host_runtime: _HostRuntime,
     failure: str | None,
     code: int,
 ) -> None:
@@ -771,7 +780,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
         auth_before="example-before",
         delivery=credentials.Delivery({}, "example-key", claude_profile=None),
     )
-    runtime = install_host_runtime(HostRuntime(run, prepared, failure), mocker)
+    runtime = host_runtime(HostRuntime(run, prepared, failure))
     observed = Mock()
 
     def publish(*_args: object) -> None:
@@ -839,7 +848,7 @@ def test_bazel_shims_use_the_configured_tool_path(
 
 
 def test_auth_skip_reason_is_logged_with_failure_status(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
@@ -854,7 +863,7 @@ def test_auth_skip_reason_is_logged_with_failure_status(
 
 
 def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)

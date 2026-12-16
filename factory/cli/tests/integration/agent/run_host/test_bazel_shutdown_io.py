@@ -1,6 +1,8 @@
 """Stop Bazel servers that belong to a finished run."""
 
 import dataclasses
+import getpass
+import hashlib
 import os
 import signal
 import subprocess
@@ -26,7 +28,6 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host import state
 
     type _BazelRun = Callable[..., tuple[state.Run, state.Prepared]]
-    type _BazelBase = Callable[[state.Run, Path], Path]
 
 __all__ = ["pytestmark"]
 
@@ -46,12 +47,18 @@ def server_row(base: Path, workspace: Path, pid: int, parent: int, group: int) -
     )
 
 
+def bazel_base(run: state.Run, worktree: Path) -> Path:
+    name = hashlib.md5(
+        os.path.realpath(worktree).encode(), usedforsecurity=False
+    ).hexdigest()
+    return run.home / ".cache/bazel" / f"_bazel_{getpass.getuser()}" / name
+
+
 def test_shutdown_bazel_discovers_and_stops_only_the_runs_servers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     bazel_run: _BazelRun,
-    bazel_base: _BazelBase,
 ) -> None:
     run, prepared = bazel_run(tmp_path)
     worktree = Path(prepared.paths.worktree).resolve()
