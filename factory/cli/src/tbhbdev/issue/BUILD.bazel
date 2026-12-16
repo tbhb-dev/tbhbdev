@@ -30,6 +30,7 @@ cli_py_library(
     deps = [
         ":edit",
         ":help",
+        ":plan",
         ":rehearse",
         ":title",
         "//factory/cli/src/tbhbdev:issue_check",
@@ -75,6 +76,19 @@ cli_py_library(
     srcs = ["help.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "plan",
+    srcs = ["plan.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
+        "//factory/cli/src/tbhbdev/content/issue:plan_members",
+        "//factory/cli/src/tbhbdev/content/issue:read",
+    ],
 )
 
 cli_py_library(

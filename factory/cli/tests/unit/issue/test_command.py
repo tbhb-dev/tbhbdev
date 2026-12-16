@@ -13,6 +13,201 @@ from tbhbdev.content.issue_client import Client, IssueRef
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Literal
+
+
+PLAN_REF = "example/demo#1"
+PLAN_MEMBER = "example/demo#4"
+
+
+def run_plan(*args: str) -> int:
+    return cli.main(["issue", "plan", *args])
+
+
+class PlanGitHub:
+    """Serve an ordered list of members and apply mutations to it."""
+
+    def __init__(self) -> None:
+        self.order = [102, 103]
+        self.writes: list[str] = []
+        self.lose_link_reply = False
+
+    def rest(
+        self,
+        method: Literal["GET", "POST", "DELETE", "PATCH"],
+        path: str,
+        payload: dict[str, int] | None = None,
+    ) -> list[dict[str, int]] | dict[str, object]:
+        if path == "/repos/example/demo":
+            return {"full_name": "example/demo", "visibility": "public"}
+        number, _, tail = path.split("/issues/")[1].partition("/")
+        if method == "GET":
+            match number, tail:
+                case "1", "sub_issues?per_page=100":
+                    return [{"id": member} for member in self.order]
+                case "5", "":
+                    return {"id": 105, "pull_request": {}}
+                case "999", "":
+                    return {}
+                case _:
+                    kind = "Plan" if number == "1" else "Task"
+                    return {"id": 100 + int(number), "type": {"name": kind}}
+
+        assert payload is not None
+        member = payload["sub_issue_id"]
+        self.writes.append(method)
+        match method:
+            case "POST":
+                assert tail == "sub_issues"
+                self.order.append(member)
+                if self.lose_link_reply:
+                    message = "lost reply"
+                    raise TimeoutError(message)
+            case "DELETE":
+                assert tail == "sub_issue"
+                self.order.remove(member)
+            case "PATCH":
+                assert tail == "sub_issues/priority"
+                self.order.remove(member)
+                key = "before_id" if "before_id" in payload else "after_id"
+                anchor = self.order.index(payload[key])
+                self.order.insert(anchor + (key == "after_id"), member)
+        return {}
+
+
+@pytest.fixture
+def plan_github(mocker: MockerFixture) -> PlanGitHub:
+    github = PlanGitHub()
+    api = mocker.patch("tbhbdev.issue.plan.GitHubClient", autospec=True).return_value
+    api.rest.side_effect = github.rest
+    return github
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_plan_writes_return_receipts_and_read_back_the_order(
+    plan_github: PlanGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_plan("members", PLAN_REF) == 0
+    original = json.loads(capsys.readouterr().out)
+    assert original["members"] == plan_github.order == [102, 103]
+    guard = original["revision"]
+    changes: list[tuple[str, list[str], list[int], list[str]]] = [
+        (
+            "append",
+            ["--rank", "1"],
+            [104, 102, 103],
+            ["link_sub_issue", "reorder_sub_issue"],
+        ),
+        ("reorder", ["--rank", "2"], [102, 104, 103], ["reorder_sub_issue"]),
+        ("drop", [], [102, 103], ["unlink_sub_issue"]),
+    ]
+    for op, flags, expected, steps in changes:
+        assert run_plan(op, PLAN_REF, PLAN_MEMBER, "--if-revision", guard, *flags) == 0
+        result = json.loads(capsys.readouterr().out)
+        receipt = result["receipt"]
+        assert receipt["request_id"]
+        assert receipt["opaque_marker"]
+        assert receipt["completed_steps"] == ["resolve_member", *steps]
+        assert receipt["status"] == "completed"
+        assert result["members"] == plan_github.order == expected
+        guard = result["revision"]
+    assert run_plan("members", PLAN_REF) == 0
+    assert json.loads(capsys.readouterr().out) == original
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(
+    ("arguments", "code", "message"),
+    [
+        (["append", PLAN_REF, "invalid"], 64, "owner/repo#N"),
+        (["append", PLAN_REF, "example/demo#5"], 1, "is a pull request"),
+        (
+            ["append", PLAN_REF, "example/demo#999"],
+            1,
+            "cannot read example/demo#999: no numeric issue ID",
+        ),
+        (["append", PLAN_REF, "example/demo#2"], 1, "already a member"),
+        (["append", PLAN_REF, PLAN_MEMBER, "--rank", "4"], 1, "rank 4 is outside"),
+        (["drop", PLAN_REF, "example/demo#2"], 64, "--if-revision"),
+        (
+            ["drop", PLAN_REF, "example/demo#2", "--if-revision", "stale"],
+            1,
+            "stale membership",
+        ),
+        (
+            [
+                "reorder",
+                PLAN_REF,
+                "example/demo#2",
+                "--if-revision",
+                "stale",
+                "--rank",
+                "2",
+            ],
+            1,
+            "stale membership",
+        ),
+    ],
+)
+def test_plan_refuses_bad_writes(
+    arguments: list[str],
+    code: int,
+    message: str,
+    plan_github: PlanGitHub,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert run_plan(*arguments, "--request-id", "bad") == code
+    assert message in capsys.readouterr().err
+    assert plan_github.order == [102, 103]
+    assert plan_github.writes == []
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_plan_append_defaults_to_the_end_and_can_preview(
+    plan_github: PlanGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_plan("members", PLAN_MEMBER) == 1
+    assert "must be a Plan" in capsys.readouterr().err
+    argv = ["append", PLAN_REF, PLAN_MEMBER, "--request-id", "preview"]
+    assert run_plan(*argv, "--dry-run") == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["dry_run"] is True
+    assert result["steps"] == ["resolve_member", "link_sub_issue"]
+    assert "receipt" not in result
+    assert plan_github.writes == []
+    assert run_plan(*argv) == 0
+    assert (
+        json.loads(capsys.readouterr().out)["members"]
+        == plan_github.order
+        == [102, 103, 104]
+    )
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+def test_plan_append_resumes_after_a_lost_link_reply(
+    plan_github: PlanGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plan_github.lose_link_reply = True
+    argv = [
+        "append",
+        PLAN_REF,
+        PLAN_MEMBER,
+        "--rank",
+        "1",
+        "--request-id",
+        "retry",
+    ]
+    assert run_plan(*argv) == 2
+    assert "request ID retry" in capsys.readouterr().err
+    assert run_plan(*argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["members"] == plan_github.order == [104, 102, 103]
+    assert result["receipt"]["request_id"] == "retry"
+    assert result["receipt"]["pending_steps"] == []
+    plan_github.order.append(107)
+    assert run_plan(*argv) == 0
+    assert json.loads(capsys.readouterr().out) == result
+    assert plan_github.writes == ["POST", "PATCH"]
 
 
 @pytest.mark.parametrize("flag", ["--help", "-h"])
@@ -21,7 +216,7 @@ def test_issue_help_lists_every_dispatched_command(
 ) -> None:
     expected = (
         "amend block check close comment create decision edit expire "
-        "link link-sub list lint move refresh rehearse relations-audit render "
+        "link link-sub list lint move plan refresh rehearse relations-audit render "
         "reopen show supersede transition unblock unlink-sub update view withdraw"
     )
     with pytest.raises(SystemExit) as exc:

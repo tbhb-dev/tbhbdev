@@ -25,11 +25,20 @@ from tbhbdev.issue import title as issue_title
 from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
+lazy from tbhbdev.issue import plan as issue_plan
 lazy from tbhbdev.pull_request import close, issue_creation
 lazy from tbhbdev.support.json import JSON
 
 READ_VERBS = frozenset({"list", "show", "render"})
-NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "transition", "view", "move"}
+NEW_VERBS = READ_VERBS | {
+    "update",
+    "comment",
+    "reopen",
+    "transition",
+    "view",
+    "move",
+    "plan",
+}
 
 
 class _UsageError(Exception):
@@ -118,6 +127,7 @@ def _build_new_parser(prog: str) -> _Parser:
     for command in (update, comment, reopen):
         command.add_argument("--if-version", type=_positive_int, default=None)
 
+    issue_plan.add_arguments(sub.add_parser("plan"), _non_blank)
     ruling.add_arguments(sub.add_parser, _non_blank)
     return parser
 
