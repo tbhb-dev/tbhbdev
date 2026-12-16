@@ -27,12 +27,18 @@ from tbhbdev.testing.builders.identity import (
     make_ident,
 )
 from tbhbdev.testing.fixtures.identity import (
-    CLAUDE_COMMIT_ENV,
     init_repo,
     msg_file,
     returning,
     run_git,
 )
+
+CLAUDE_COMMIT_ENV = {
+    "CLAUDE_CODE_SESSION_ID": "session-raw",
+    "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
+    "CLAUDE_CODE_ENTRYPOINT": "cli",
+    "CLAUDE_EFFORT": "low",
+}
 
 
 @pytest.mark.usefixtures("repo")

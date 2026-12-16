@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Isolated repositories and harness fixtures for identity hook tests."""
+"""Isolated repositories and generic helpers for identity hook tests."""
 
 import io
 import json
@@ -18,29 +18,22 @@ import pytest
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import (
-    dispatcher,
     models,
     receipts,
     records,
-    sessions,
     storage,
 )
-from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.identity.commit import policy as commit_policy
 from tbhbdev.support import git as git_repo
 from tbhbdev.testing.builders.identity import (
-    EARLIER,
-    OPUS,
     ROOT,
     SESSION_HASH,
-    SONNET,
     document,
     make_receipt,
 )
-from tbhbdev.testing.fixtures.fake_tool import pythonpath
 lazy from tbhbdev.support.json import JSON
 
-SRC = Path(dispatcher.__file__).parents[2]
+SRC = Path(git_repo.__file__).parents[2]
 
 
 ORIGIN = "git@github.com:tbhb-dev/example.git"
@@ -137,87 +130,12 @@ def returning[T](value: T) -> Callable[..., T]:
     return fake
 
 
-CLAUDE_HOOK_ENV = {
-    "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
-    "CLAUDE_CODE_ENTRYPOINT": "cli",
-}
-
-
-AGENT = records.sha256_64("agent-raw")
-
-
-def claude_data(
-    data_dir: Path,
-    repo: Path,
-    name: str = "claude-pretooluse-bash-main.json",
-    **kw: object,
-) -> JSON:
-    (repo / "session-raw.jsonl").write_text(
-        json.dumps({"message": {"model": "claude-opus-5-5"}}) + "\n", encoding="utf-8"
-    )
-    return stdin_fixture(
-        data_dir,
-        name,
-        cwd=str(repo),
-        transcript_path=str(repo / "session-raw.jsonl"),
-        **kw,
-    )
-
-
 def receipts_of(repo: Path, root: str) -> list[JSON]:
     store = storage.Repo(
         repo, repo / ".git" / "tbhbdev-state", repo / ".git" / "tbhbdev-state"
     )
     return sorted(
         (r for _, r in receipts.load_edits(store, root)), key=lambda r: str(r["path"])
-    )
-
-
-ROOT_THREAD = "01a19ebf-adec-7210-8ba8-550921c2b924"
-
-
-CHILD_THREAD = "01a19ebf-e15a-7612-a93f-033e919906de"
-
-
-def write_rollout(home: Path, thread: str, lines: list[object]) -> Path:
-    folder = home / "sessions" / "2026" / "11" / "02"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"rollout-2026-11-02T19-12-17-{thread}.jsonl"
-    text = ""
-    for line in lines:
-        text += (line if isinstance(line, str) else json.dumps(line)) + "\n"
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
-def turn(model: str | None, effort: str | None) -> JSON:
-    return {"type": "turn_context", "payload": {"model": model, "effort": effort}}
-
-
-def meta(**payload: object) -> JSON:
-    return {"type": "session_meta", "payload": payload}
-
-
-def patch_paths_of(path: Path, offset: int = 0, skip: int = 0) -> list[str]:
-    return codex_rollout.rollout_patch_edits(path, offset, skip)[0]
-
-
-CONV = "conv-raw"
-
-
-CLAUDE_COMMIT_ENV = {
-    "CLAUDE_CODE_SESSION_ID": "session-raw",
-    "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
-    "CLAUDE_CODE_ENTRYPOINT": "cli",
-    "CLAUDE_EFFORT": "low",
-}
-
-
-def seed_claude(repo: Path) -> None:
-    sessions.write_record(
-        SESSION_HASH,
-        {"version": "2.1.316", "model": "claude-opus-5-5", "effort": "high"},
-        repo,
     )
 
 
@@ -259,25 +177,6 @@ needs_prek = pytest.mark.skipif(
 )
 
 
-def install_test_hooks(repo: Path) -> None:
-    """Install the hooks in a test checkout without downloading a release."""
-    install = (
-        "import runpy\n"
-        "from unittest.mock import patch\n"
-        "with patch('tbhbdev.install.command.install_next_shim', return_value=0):\n"
-        "    runpy.run_module('tbhbdev', run_name='__main__')\n"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", install, "install"],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=repo,
-        env=hook_env({"PYTHONPATH": pythonpath(SRC)}),
-    )
-    assert done.returncode == 0, done.stderr
-
-
 def hook_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(AGENT_VARS[1:])}
     # Mutmut's marker would make the child look up mutmut's config from the
@@ -301,7 +200,7 @@ def record(
         cwd=repo,
         env=hook_env(extra),
     )
-    assert (done.returncode, done.stderr) == (0, "")
+    assert (done.returncode, done.stderr) == (0, ""), done.stderr
 
 
 def git_commit(
@@ -333,56 +232,7 @@ def trailers(repo: Path) -> list[str]:
     ]
 
 
-CLAUDE_E2E = {
-    "CLAUDE_CODE_SESSION_ID": "session-raw",
-    "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
-    "CLAUDE_CODE_ENTRYPOINT": "cli",
-}
-
-
-def claude_turn(data_dir: Path, repo: Path) -> None:
-    """A main-agent turn: its transcript has an opus reply, and a hook saw it."""
-    (repo / "t.jsonl").write_text(
-        json.dumps({"message": {"model": "claude-opus-5-5"}}) + "\n", encoding="utf-8"
-    )
-    data = stdin_fixture(
-        data_dir,
-        "claude-pretooluse-bash-main.json",
-        cwd=str(repo),
-        transcript_path=str(repo / "t.jsonl"),
-    )
-    record(repo, "claude", data, CLAUDE_E2E)
-
-
-def claude_write(
-    data_dir: Path, repo: Path, name: str, content: str | None = None, **kw: object
-) -> None:
-    (repo / "t.jsonl").write_text(
-        json.dumps({"message": {"model": "claude-opus-5-5"}}) + "\n", encoding="utf-8"
-    )
-    if "agent_id" in kw:
-        write_transcript(
-            repo / "t" / "subagents" / f"agent-{kw['agent_id']}.jsonl",
-            {"message": {"model": "claude-haiku-5-5"}},
-        )
-    data = stdin_fixture(
-        data_dir,
-        "claude-posttooluse-write.json",
-        cwd=str(repo),
-        transcript_path=str(repo / "t.jsonl"),
-        tool_input={"file_path": name},
-        **kw,
-    )
-    (repo / name).write_text(
-        f"{name}\n" if content is None else content, encoding="utf-8"
-    )
-    record(repo, "claude", data, CLAUDE_E2E)
-
-
 NOREPLY = "tbhb.dev Agent <334376894+tbhb-agent@users.noreply.github.com>"
-
-
-SUB_E2E = records.sha256_64("agent-raw")
 
 
 def generated_subagents(repo: Path) -> list[str | None]:
@@ -422,71 +272,8 @@ def staged_text(repo: Path, rel: str) -> bytes:
     ).stdout
 
 
-def hook_data(
-    data_dir: Path, name: str, repo: Path, rollout: Path | None, **kw: object
-) -> JSON:
-    data = stdin_fixture(data_dir, name, cwd=str(repo), **kw)
-    if rollout:
-        data["transcript_path"] = str(rollout)
-    return data
-
-
-def hook_rollouts(home: Path, repo: Path) -> tuple[Path, Path]:
-    """(root rollout, child rollout) shaped like Codex 0.166.0's."""
-    root = write_rollout(
-        home,
-        ROOT_THREAD,
-        [
-            meta(
-                id=ROOT_THREAD,
-                session_id=ROOT_THREAD,
-                cwd=str(repo),
-                source="exec",
-                cli_version="0.166.0",
-            ),
-            turn("gpt-5.6-sol", "high"),
-        ],
-    )
-    child = write_rollout(
-        home,
-        CHILD_THREAD,
-        [
-            child_meta(repo, cli_version="0.166.0"),
-            turn("gpt-5.6-terra", "low"),
-        ],
-    )
-    return root, child
-
-
-def run_hook(mocker: MockerFixture, data: object) -> None:
-    feed(mocker, data)
-    assert dispatcher.cmd_record("codex", {}) == 0
-
-
-def reply(model: str, timestamp: str | None = EARLIER) -> JSON:
-    entry: JSON = {"type": "assistant", "message": {"model": model}}
-    if timestamp is not None:
-        entry["timestamp"] = timestamp
-    return entry
-
-
-def switch_data(data_dir: Path, repo: Path, to_model: object = SONNET) -> JSON:
-    return claude_data(
-        data_dir,
-        repo,
-        hook_event_name="PostModelSwitch",
-        tool_name=None,
-        tool_input=None,
-        from_model=OPUS,
-        to_model=to_model,
-    )
-
-
 def session_file(store: Path) -> Path:
     return store / "sessions" / f"{records.hx(SESSION_HASH)}.json"
-
-
-SESSION_RAW = records.sha256_64("session-raw")
 
 
 NOW = 1_794_614_400.0
@@ -529,14 +316,3 @@ def spy_dirs(mocker: MockerFixture) -> list[Path]:
 
         spy.side_effect = wrap
     return seen
-
-
-def child_meta(cwd: Path, **payload: object) -> JSON:
-    """Metadata for a Codex child thread belonging to the example root."""
-    return meta(
-        id=CHILD_THREAD,
-        session_id=ROOT_THREAD,
-        cwd=str(cwd),
-        source={"subagent": 1},
-        **payload,
-    )

@@ -5,6 +5,7 @@
 
 import subprocess
 from pathlib import Path
+lazy from types import SimpleNamespace
 
 import pytest
 lazy from pytest_mock import MockerFixture
@@ -30,15 +31,9 @@ from tbhbdev.testing.builders.identity import (
     make_receipt,
 )
 from tbhbdev.testing.fixtures.identity import (
-    CLAUDE_COMMIT_ENV,
-    CLAUDE_E2E,
     NOREPLY,
-    SESSION_RAW,
-    SUB_E2E,
     add_worktree,
     claims_of,
-    claude_turn,
-    claude_write,
     commit,
     generated_subagents,
     git_commit,
@@ -72,7 +67,7 @@ def test_amended_trailers_reads_head_only_when_amending(
 
 
 def test_cmd_trailer_amend_keeps_the_amended_commits_trailers(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claude: SimpleNamespace
 ) -> None:
     """Regression: ``--amend -m`` dropped a subagent's consumed Generated-by."""
     session = records.sha256_64("session-raw")
@@ -83,7 +78,7 @@ def test_cmd_trailer_amend_keeps_the_amended_commits_trailers(
         claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
     )
     path = msg_file(tmp_path, "reworded\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     # Message only: no new edit, so no committer fallback either.
     assert path.read_text(encoding="utf-8") == (
         f"reworded\n\nGenerated-by: {sub}\nAssisted-by: {ASSIST_OTHER[1]}\n"
@@ -94,7 +89,7 @@ def test_cmd_trailer_amend_keeps_the_amended_commits_trailers(
         repo, "b.json", make_receipt("b.txt", make_ident(root=session)), session
     )
     path = msg_file(tmp_path, "reworded\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[2] == f"Generated-by: {sub}"
     assert lines[3] == (
@@ -121,10 +116,12 @@ def test_cmd_trailer_human_amend_keeps_trailers_and_adds_none(
 
 
 @needs_prek
-def test_e2e_an_agent_amend_keeps_a_wrong_author_and_fails(wired: Path) -> None:
+def test_e2e_an_agent_amend_keeps_a_wrong_author_and_fails(
+    wired: Path, claude: SimpleNamespace
+) -> None:
     stage(wired, "a.txt")
     run_git(wired, "commit", "-q", "--no-verify", f"--author={NOREPLY}", "-m", "a")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E, "--amend")
+    done = git_commit(wired, "feat: a", claude.E2E, "--amend")
     assert done.returncode != 0
     assert f"author is {NOREPLY!r}" in done.stderr
 
@@ -132,37 +129,39 @@ def test_e2e_an_agent_amend_keeps_a_wrong_author_and_fails(wired: Path) -> None:
 @needs_prek
 @pytest.mark.parametrize("flags", [("--amend",), ("--amend", "--no-edit")])
 def test_e2e_amend_keeps_the_subagent_trailer(
-    wired: Path, flags: tuple[str, ...]
+    wired: Path, flags: tuple[str, ...], claude: SimpleNamespace
 ) -> None:
     """Regression: an amend after post-commit dropped the subagent's credit."""
-    claude_write(DATA, wired, "a.txt")
-    claude_write(DATA, wired, "b.txt", agent_id="agent-raw")
+    claude.write(DATA, wired, "a.txt")
+    claude.write(DATA, wired, "b.txt", agent_id="agent-raw")
     run_git(wired, "add", "a.txt", "b.txt")
-    assert git_commit(wired, "feat: ab", CLAUDE_E2E).returncode == 0
+    assert git_commit(wired, "feat: ab", claude.E2E).returncode == 0
     before = trailers(wired)
     args = ["git", "commit", "-q", *flags]
     if "--no-edit" not in flags:
         args += ["-m", "feat: reworded"]
     done = subprocess.run(
         args, capture_output=True, text=True, check=False, cwd=wired,
-        env=hook_env(CLAUDE_E2E),
+        env=hook_env(claude.E2E),
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert trailers(wired) == before
 
 
 @needs_prek
-def test_e2e_amend_with_new_root_edit_orders_generated_first(wired: Path) -> None:
-    claude_turn(DATA, wired)
-    claude_write(DATA, wired, "b.txt", agent_id="agent-raw")
+def test_e2e_amend_with_new_root_edit_orders_generated_first(
+    wired: Path, claude: SimpleNamespace
+) -> None:
+    claude.turn(DATA, wired)
+    claude.write(DATA, wired, "b.txt", agent_id="agent-raw")
     run_git(wired, "add", "b.txt")
-    assert git_commit(wired, "feat: b", CLAUDE_E2E).returncode == 0
+    assert git_commit(wired, "feat: b", claude.E2E).returncode == 0
     assert [t.split(":")[0] for t in trailers(wired)] == ["Generated-by", "Assisted-by"]
-    claude_write(DATA, wired, "a.txt")
+    claude.write(DATA, wired, "a.txt")
     run_git(wired, "add", "a.txt")
-    done = git_commit(wired, "feat: ab", CLAUDE_E2E, "--amend", "--no-edit")
+    done = git_commit(wired, "feat: ab", claude.E2E, "--amend", "--no-edit")
     assert done.returncode == 0, done.stderr
-    assert sorted(generated_subagents(wired), key=str) == [None, SUB_E2E]
+    assert sorted(generated_subagents(wired), key=str) == [None, claude.SUB_E2E]
     assert not any(t.startswith("Assisted-by") for t in trailers(wired))
 
 
@@ -211,13 +210,13 @@ def test_picked_commit_reads_a_trailer_in_the_first_paragraph(repo: Path) -> Non
 
 
 def test_cmd_trailer_pick_by_x_line_without_cherry_pick_head(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, claude: SimpleNamespace
 ) -> None:
     stage(repo, "a.txt")
     commit(repo, f"s\n\nGenerated-by: {SRC_GEN}\n")
     sha = run_git(repo, "rev-parse", "HEAD").strip()
     path = msg_file(tmp_path, f"s\n\n(cherry picked from commit {sha})\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     text = path.read_text(encoding="utf-8")
     assert identity_trailers.llm_trailers(text) == [
         (identity_trailers.KEY_GEN, SRC_GEN)
@@ -226,11 +225,11 @@ def test_cmd_trailer_pick_by_x_line_without_cherry_pick_head(
 
 
 def test_cmd_trailer_x_line_naming_a_missing_commit_is_not_a_pick(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, claude: SimpleNamespace
 ) -> None:
     stage(repo, "a.txt")
     path = msg_file(tmp_path, f"s\n\n(cherry picked from commit {SHA_A})\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     (line,) = identity_trailers.llm_trailers(path.read_text(encoding="utf-8"))
     assert (
         line[0] == identity_trailers.KEY_GEN
@@ -263,8 +262,17 @@ def conflicting_source(repo: Path, message: str, author: str | None = None) -> s
     return sha
 
 
+CLAUDE_E2E = {
+    "CLAUDE_CODE_SESSION_ID": "session-raw",
+    "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
+    "CLAUDE_CODE_ENTRYPOINT": "cli",
+}
+
+
 def git_run(
-    repo: Path, *args: str, extra: dict[str, str] | None = None
+    repo: Path,
+    *args: str,
+    extra: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-c", "core.editor=true", *args],
@@ -276,8 +284,8 @@ def git_run(
     )
 
 
-def resolve(repo: Path) -> None:
-    claude_write(DATA, repo, "base.txt", "resolved\n")
+def resolve(repo: Path, claude: SimpleNamespace) -> None:
+    claude.write(DATA, repo, "base.txt", "resolved\n")
     run_git(repo, "add", "base.txt")
 
 
@@ -314,10 +322,12 @@ def test_e2e_multi_commit_pick_keeps_each_sources_trailer(wired: Path) -> None:
 
 
 @needs_prek
-def test_e2e_conflict_resolution_credits_the_picker_as_assisted(wired: Path) -> None:
+def test_e2e_conflict_resolution_credits_the_picker_as_assisted(
+    wired: Path, claude: SimpleNamespace
+) -> None:
     sha = conflicting_source(wired, f"feat: s\n\nGenerated-by: {SRC_GEN}")
     assert git_run(wired, "cherry-pick", sha).returncode != 0
-    resolve(wired)
+    resolve(wired, claude)
     done = git_run(wired, "cherry-pick", "--continue")
     assert done.returncode == 0, done.stderr
     session = records.sha256_64("session-raw")
@@ -333,11 +343,11 @@ def test_e2e_conflict_resolution_credits_the_picker_as_assisted(wired: Path) -> 
 @needs_prek
 @pytest.mark.parametrize("how", ["commit-m", "commit-F", "merge-msg"])
 def test_e2e_a_pick_whose_message_lost_its_trailer_gets_it_back(
-    wired: Path, tmp_path: Path, how: str
+    wired: Path, tmp_path: Path, how: str, claude: SimpleNamespace
 ) -> None:
     sha = conflicting_source(wired, f"feat: s\n\nGenerated-by: {SRC_GEN}")
     assert git_run(wired, "cherry-pick", sha).returncode != 0
-    resolve(wired)
+    resolve(wired, claude)
     if how == "commit-m":
         done = git_run(wired, "commit", "-q", "-m", "feat: reworded")
     elif how == "commit-F":
@@ -385,13 +395,13 @@ def test_e2e_pick_of_an_agent_commit_without_a_model_is_refused(
 @needs_prek
 @pytest.mark.parametrize("receipts", [False, True], ids=["no-receipts", "receipts"])
 def test_e2e_pick_of_a_humans_commit_is_never_generated_by_the_picker(
-    wired: Path, receipts: bool
+    wired: Path, receipts: bool, claude: SimpleNamespace
 ) -> None:
     """A human's commit carries no trailer, so the pick adds none unless assisted."""
     sha = conflicting_source(wired, "feat: h", HUMAN)
     assert git_run(wired, "cherry-pick", sha).returncode != 0
     if receipts:
-        resolve(wired)
+        resolve(wired, claude)
     else:
         stage(wired, "base.txt", "resolved\n")
     # The author is the human's, which an agent commit may not keep.
@@ -421,49 +431,56 @@ def test_cmd_trailer_refuses_our_agents_pick_without_a_model(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     message: str,
+    claude: SimpleNamespace,
 ) -> None:
     sha = picking(repo, message)
     text = "s\n"
     path = msg_file(tmp_path, text)
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 1
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 1
     assert capsys.readouterr().err == refusal(sha) + "\n"
     assert path.read_text(encoding="utf-8") == text
     assert claims_of(repo) == {}
     # A model-bearing Generated-by the picker adds by hand satisfies it, and the
     # source's own model-less line is not brought back next to it.
     path = msg_file(tmp_path, f"s\n\nGenerated-by: {SRC_GEN}\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     assert identity_trailers.llm_trailers(path.read_text(encoding="utf-8")) == [
         (identity_trailers.KEY_GEN, SRC_GEN)
     ]
 
 
 def test_cmd_trailer_refuses_by_the_x_line_too(
-    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    repo: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    claude: SimpleNamespace,
 ) -> None:
     sha = picking(repo, "s")
     (repo / ".git" / "CHERRY_PICK_HEAD").unlink()
     path = msg_file(tmp_path, f"s\n\n(cherry picked from commit {sha})\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 1
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 1
     assert capsys.readouterr().err == refusal(sha) + "\n"
 
 
 def test_cmd_trailer_pick_of_another_authors_commit_is_not_refused(
-    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    repo: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    claude: SimpleNamespace,
 ) -> None:
     picking(repo, "s", HUMAN)
     path = msg_file(tmp_path, "s\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     assert capsys.readouterr().err == ""
     assert path.read_text(encoding="utf-8") == "s\n"
 
 
 def test_cmd_trailer_pick_restores_the_source_trailers(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, claude: SimpleNamespace
 ) -> None:
     picking(repo, f"s\n\nGenerated-by: {SRC_GEN}\nAssisted-by: {ASSIST_OTHER[1]}\n")
     path = msg_file(tmp_path, "hand\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     assert path.read_text(encoding="utf-8") == (
         f"hand\n\nGenerated-by: {SRC_GEN}\nAssisted-by: {ASSIST_OTHER[1]}\n"
     )
@@ -474,18 +491,18 @@ def test_cmd_trailer_pick_restores_the_source_trailers(
 
 @pytest.mark.parametrize("source", ["message", "merge"])
 def test_cmd_trailer_pick_credits_the_picker_only_as_assisted(
-    repo: Path, tmp_path: Path, source: str
+    repo: Path, tmp_path: Path, source: str, claude: SimpleNamespace
 ) -> None:
     picking(repo, f"s\n\nGenerated-by: {SRC_GEN}\n")
     put_receipt(
         repo,
         "a.json",
-        make_receipt("a.txt", make_ident(root=SESSION_RAW)),
-        SESSION_RAW,
+        make_receipt("a.txt", make_ident(root=claude.SESSION_RAW)),
+        claude.SESSION_RAW,
     )
     path = msg_file(tmp_path, f"s\n\nGenerated-by: {SRC_GEN}\n")
-    assert commit_hooks.cmd_trailer(str(path), source, CLAUDE_COMMIT_ENV) == 0
-    committer = attribution.committer_identity(CLAUDE_COMMIT_ENV)
+    assert commit_hooks.cmd_trailer(str(path), source, claude.COMMIT_ENV) == 0
+    committer = attribution.committer_identity(claude.COMMIT_ENV)
     assert committer is not None
     assert identity_trailers.llm_trailers(path.read_text(encoding="utf-8")) == [
         (identity_trailers.KEY_GEN, SRC_GEN),
@@ -503,6 +520,7 @@ def test_cmd_trailer_pick_asks_git_in_the_repository_top(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
+    claude: SimpleNamespace,
 ) -> None:
     """The exact CHERRY_PICK_HEAD lookup, and every other call anchored at the top."""
     picking(repo, f"s\n\nGenerated-by: {SRC_GEN}\n")
@@ -513,7 +531,7 @@ def test_cmd_trailer_pick_asks_git_in_the_repository_top(
     )
     calls = observe_git(mocker)
     path = msg_file(tmp_path, "hand\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     assert calls[1] == (("rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD"), None)
     anchored = [cwd for args, cwd in calls if args[0] in {"log", "var"}]
     assert anchored == [repo, repo, repo]  # amend's HEAD, the source, the committer
@@ -559,12 +577,14 @@ def test_e2e_rebase_replays_are_not_picks(
 
 @needs_prek
 @pytest.mark.parametrize("backend", ["--merge", "--apply"])
-def test_e2e_rebase_continues_after_a_conflict(wired: Path, backend: str) -> None:
+def test_e2e_rebase_continues_after_a_conflict(
+    wired: Path, backend: str, claude: SimpleNamespace
+) -> None:
     base = run_git(wired, "branch", "--show-current").strip()
     conflicting_source(wired, "feat: s")
     run_git(wired, "switch", "-q", "side")
     assert git_run(wired, "rebase", backend, base, extra=ISOLATED_GIT).returncode != 0
-    resolve(wired)
+    resolve(wired, claude)
     done = git_run(wired, "rebase", "--continue", extra=ISOLATED_GIT)
     assert done.returncode == 0, done.stderr
     assert "cherry-pick" not in done.stderr
@@ -645,7 +665,8 @@ def test_cmd_trailer_in_a_rebase_is_never_a_pick(
     (repo / ".git" / name).mkdir()
     text = f"s\n\n(cherry picked from commit {sha})\n"
     path = msg_file(tmp_path, text)
-    assert commit_hooks.cmd_trailer(str(path), source, CLAUDE_COMMIT_ENV) == 0
+    commit_env = {**CLAUDE_E2E, "CLAUDE_EFFORT": "low"}
+    assert commit_hooks.cmd_trailer(str(path), source, commit_env) == 0
     assert capsys.readouterr().err == ""
     after = path.read_text(encoding="utf-8")
     if source == "merge":  # the early return, as without any pick
@@ -657,7 +678,7 @@ def test_cmd_trailer_in_a_rebase_is_never_a_pick(
 
 
 def test_cmd_trailer_amend_takes_the_start_from_the_record(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claude: SimpleNamespace
 ) -> None:
     session = records.sha256_64("session-raw")
     base = f"harness=claude-code:2.1.316;model=anthropic:m;session={session}"
@@ -676,12 +697,12 @@ def test_cmd_trailer_amend_takes_the_start_from_the_record(
         repo, "b.json", make_receipt("b.txt", make_ident(root=session)), session
     )
     path = msg_file(tmp_path, "reworded\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     # The hook's line replaces the amended line of its own agent.
     assert path.read_text(encoding="utf-8") == f"reworded\n\n{hook}"
     # With no receipt the amended line still takes the record's fields.
     commit(repo, f"s\n\nGenerated-by: LLM {base};surface=cli\n")
     path = msg_file(tmp_path, "reworded\n")
-    assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), "message", claude.COMMIT_ENV) == 0
     assert path.read_text(encoding="utf-8") == f"reworded\n\n{hook}"
     assert commit_grammar.check_message(path.read_text(encoding="utf-8")) == []

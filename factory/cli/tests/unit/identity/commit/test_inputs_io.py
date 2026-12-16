@@ -9,11 +9,13 @@ lazy from pathlib import Path
 
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev.identity import models, sessions
+from tbhbdev.identity import models, records, sessions
 from tbhbdev.identity.commit import inputs as commit_inputs
 from tbhbdev.support import git as git_repo
 from tbhbdev.testing.builders.identity import OTHER, SESSION_HASH, committed_as
-from tbhbdev.testing.fixtures.identity import AGENT, run_git, stage
+from tbhbdev.testing.fixtures.identity import run_git, stage
+
+AGENT = records.sha256_64("agent-raw")
 
 
 def test_staged_info(repo: Path, plain_checkout: Path) -> None:

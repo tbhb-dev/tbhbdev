@@ -5,6 +5,7 @@
 
 from pathlib import Path
 from typing import cast
+lazy from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -22,12 +23,7 @@ from tbhbdev.testing.builders.identity import (
     make_receipt,
 )
 from tbhbdev.testing.fixtures.identity import (
-    CLAUDE_COMMIT_ENV,
-    CLAUDE_E2E,
-    SUB_E2E,
     claims_of,
-    claude_turn,
-    claude_write,
     commit,
     edits_dir,
     generated_subagents,
@@ -64,7 +60,9 @@ def test_write_claim_writes_nothing_when_the_index_has_no_tree(
     assert not (repo / ".git" / "tbhbdev-state").exists()
 
 
-def test_cmd_trailer_claims_what_it_credits(repo: Path, tmp_path: Path) -> None:
+def test_cmd_trailer_claims_what_it_credits(
+    repo: Path, tmp_path: Path, claude: SimpleNamespace
+) -> None:
     stage(repo, "a.txt")
     stage(repo, "b.txt")
     blob = run_git(repo, "rev-parse", ":b.txt").strip()
@@ -79,7 +77,7 @@ def test_cmd_trailer_claims_what_it_credits(repo: Path, tmp_path: Path) -> None:
     put_receipt(repo, "b2.json", make_receipt("b.txt", child, later), session)
     put_receipt(repo, "c.json", make_receipt("c.txt", child), session)
     path = msg_file(tmp_path)
-    assert commit_hooks.cmd_trailer(str(path), None, CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), None, claude.COMMIT_ENV) == 0
     tree = run_git(repo, "write-tree").strip()
     assert claims_of(repo) == {
         tree: {"root": session, "receipts": ["a.json", "b1.json"]}
@@ -87,7 +85,7 @@ def test_cmd_trailer_claims_what_it_credits(repo: Path, tmp_path: Path) -> None:
     # The edit made after staging is not this commit's: no credit from it alone.
     storage.write_json(edits_dir(repo, session) / "b1.json", {})
     other = msg_file(tmp_path, "s\n")
-    assert commit_hooks.cmd_trailer(str(other), None, CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(other), None, claude.COMMIT_ENV) == 0
     assert f"subagent={CHILD}" not in other.read_text(encoding="utf-8")
 
 
@@ -132,7 +130,7 @@ def test_cmd_consume_outside_a_repository(plain_checkout: Path) -> None:
 
 
 def test_failed_attempt_then_retry_keeps_and_then_consumes_every_receipt(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, claude: SimpleNamespace
 ) -> None:
     """Regression: a failed commit attempt must not consume or drop receipts."""
     session = records.sha256_64("session-raw")
@@ -148,11 +146,11 @@ def test_failed_attempt_then_retry_keeps_and_then_consumes_every_receipt(
     stage(repo, "a.txt")
     stage(repo, "b.txt")
     first = msg_file(tmp_path)
-    assert commit_hooks.cmd_trailer(str(first), None, CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(first), None, claude.COMMIT_ENV) == 0
     # commit-msg rejects the attempt: no commit, so no post-commit.
     assert [loaded(p)["consumed"] for p in (root, sub)] == [False, False]
     retry = msg_file(tmp_path)
-    assert commit_hooks.cmd_trailer(str(retry), None, CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(retry), None, claude.COMMIT_ENV) == 0
     assert retry.read_text(encoding="utf-8") == first.read_text(encoding="utf-8")
     assert retry.read_text(encoding="utf-8").count("Generated-by:") == 2
     commit(repo)
@@ -161,7 +159,7 @@ def test_failed_attempt_then_retry_keeps_and_then_consumes_every_receipt(
 
 
 def test_a_receipt_recorded_during_the_commit_is_left_for_the_next(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, claude: SimpleNamespace
 ) -> None:
     """Regression: post-commit consumed edits recorded after the trailers ran."""
     session = records.sha256_64("session-raw")
@@ -169,7 +167,7 @@ def test_a_receipt_recorded_during_the_commit_is_left_for_the_next(
     first = put_receipt(repo, "1.json", make_receipt("b.txt", child), session)
     stage(repo, "b.txt")
     assert (
-        commit_hooks.cmd_trailer(str(msg_file(tmp_path)), None, CLAUDE_COMMIT_ENV) == 0
+        commit_hooks.cmd_trailer(str(msg_file(tmp_path)), None, claude.COMMIT_ENV) == 0
     )
     late = put_receipt(repo, "2.json", make_receipt("b.txt", child), session)
     commit(repo)
@@ -177,26 +175,27 @@ def test_a_receipt_recorded_during_the_commit_is_left_for_the_next(
     assert [loaded(p)["consumed"] for p in (first, late)] == [True, False]
     stage(repo, "b.txt", "second edit\n")
     path = msg_file(tmp_path)
-    assert commit_hooks.cmd_trailer(str(path), None, CLAUDE_COMMIT_ENV) == 0
+    assert commit_hooks.cmd_trailer(str(path), None, claude.COMMIT_ENV) == 0
     assert f"subagent={CHILD}" in path.read_text(encoding="utf-8")
 
 
 @needs_prek
 def test_e2e_failed_commit_then_retry_keeps_the_subagent_trailer(
     wired: Path,
+    claude: SimpleNamespace,
 ) -> None:
-    claude_write(DATA, wired, "a.txt")
-    claude_write(DATA, wired, "b.txt", agent_id="agent-raw")
+    claude.write(DATA, wired, "a.txt")
+    claude.write(DATA, wired, "b.txt", agent_id="agent-raw")
     run_git(wired, "add", "a.txt", "b.txt")
     head = run_git(wired, "rev-parse", "HEAD")
     failed = git_commit(
-        wired, "feat: ab", CLAUDE_E2E, "--trailer", "Generated-by: robot"
+        wired, "feat: ab", claude.E2E, "--trailer", "Generated-by: robot"
     )
     assert failed.returncode != 0
     assert run_git(wired, "rev-parse", "HEAD") == head
-    done = git_commit(wired, "feat: ab", CLAUDE_E2E)
+    done = git_commit(wired, "feat: ab", claude.E2E)
     assert done.returncode == 0, done.stderr
-    assert sorted(generated_subagents(wired), key=str) == [None, SUB_E2E]
+    assert sorted(generated_subagents(wired), key=str) == [None, claude.SUB_E2E]
     receipts = list((wired / ".git" / "tbhbdev-state" / "edits").rglob("*.json"))
     assert [loaded(p)["consumed"] for p in receipts] == [True, True]
 
@@ -204,7 +203,7 @@ def test_e2e_failed_commit_then_retry_keeps_the_subagent_trailer(
 @needs_prek
 @pytest.mark.parametrize("hook", ["prepare-commit-msg", "commit-msg"])
 def test_e2e_a_concurrent_edit_during_a_hook_does_not_fail_the_commit(
-    wired: Path, hook: str
+    wired: Path, hook: str, claude: SimpleNamespace
 ) -> None:
     """Regression: under prek these stages failed on a concurrent edit.
 
@@ -217,9 +216,9 @@ def test_e2e_a_concurrent_edit_during_a_hook_does_not_fail_the_commit(
     # Another agent's edit lands while the hook runs, and sees the real file.
     lines.insert(1, "cat base.txt > seen.txt; echo concurrent >> base.txt\n")
     shim.write_text("".join(lines), encoding="utf-8")
-    claude_write(DATA, wired, "a.txt")
+    claude.write(DATA, wired, "a.txt")
     run_git(wired, "add", "a.txt")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E)
+    done = git_commit(wired, "feat: a", claude.E2E)
     assert done.returncode == 0, done.stderr
     assert (wired / "seen.txt").read_text(encoding="utf-8") == "unstaged\n"
     base = (wired / "base.txt").read_text(encoding="utf-8")
@@ -228,7 +227,9 @@ def test_e2e_a_concurrent_edit_during_a_hook_does_not_fail_the_commit(
 
 
 @needs_prek
-def test_e2e_a_formatter_rewrite_keeps_the_subagent_trailer(wired: Path) -> None:
+def test_e2e_a_formatter_rewrite_keeps_the_subagent_trailer(
+    wired: Path, claude: SimpleNamespace
+) -> None:
     config = wired / ".pre-commit-config.yaml"
     loaded_config = cast("dict[str, list[object]]", yaml.safe_load(config.read_text()))
     loaded_config["repos"].append(
@@ -236,16 +237,16 @@ def test_e2e_a_formatter_rewrite_keeps_the_subagent_trailer(wired: Path) -> None
     )
     config.write_text(yaml.safe_dump(loaded_config), encoding="utf-8")
     run_git(wired, "add", ".pre-commit-config.yaml")
-    claude_turn(DATA, wired)
-    claude_write(DATA, wired, "b.txt", "sub   \n", agent_id="agent-raw")
+    claude.turn(DATA, wired)
+    claude.write(DATA, wired, "b.txt", "sub   \n", agent_id="agent-raw")
     run_git(wired, "add", "b.txt")
-    failed = git_commit(wired, "feat: b", CLAUDE_E2E)
+    failed = git_commit(wired, "feat: b", claude.E2E)
     assert failed.returncode != 0
     assert (wired / "b.txt").read_text(encoding="utf-8") == "sub\n"
     run_git(wired, "add", "b.txt")
-    done = git_commit(wired, "feat: b", CLAUDE_E2E)
+    done = git_commit(wired, "feat: b", claude.E2E)
     assert done.returncode == 0, done.stderr
-    assert generated_subagents(wired) == [SUB_E2E]
+    assert generated_subagents(wired) == [claude.SUB_E2E]
     (receipt,) = (wired / ".git" / "tbhbdev-state" / "edits").rglob("*.json")
     assert loaded(receipt)["consumed"] is True
 
@@ -253,17 +254,18 @@ def test_e2e_a_formatter_rewrite_keeps_the_subagent_trailer(wired: Path) -> None
 @needs_prek
 def test_e2e_an_edit_after_staging_is_credited_to_the_commit_that_has_it(
     wired: Path,
+    claude: SimpleNamespace,
 ) -> None:
-    claude_write(DATA, wired, "a.txt")
+    claude.write(DATA, wired, "a.txt")
     run_git(wired, "add", "a.txt")
-    claude_write(DATA, wired, "a.txt", "a.txt\nsub\n", agent_id="agent-raw")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E)
+    claude.write(DATA, wired, "a.txt", "a.txt\nsub\n", agent_id="agent-raw")
+    done = git_commit(wired, "feat: a", claude.E2E)
     assert done.returncode == 0, done.stderr
     assert generated_subagents(wired) == [None]
     run_git(wired, "add", "a.txt")
-    done = git_commit(wired, "feat: sub", CLAUDE_E2E)
+    done = git_commit(wired, "feat: sub", claude.E2E)
     assert done.returncode == 0, done.stderr
-    assert generated_subagents(wired) == [SUB_E2E]
+    assert generated_subagents(wired) == [claude.SUB_E2E]
 
 
 def test_cmd_consume_asks_git_exact_questions(

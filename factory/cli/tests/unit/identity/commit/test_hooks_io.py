@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 from typing import cast
+lazy from collections.abc import Callable
+lazy from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -35,41 +37,38 @@ from tbhbdev.testing.builders.identity import (
     patch_call,
 )
 from tbhbdev.testing.fixtures.identity import (
-    CHILD_THREAD,
-    CLAUDE_COMMIT_ENV,
-    CLAUDE_E2E,
-    CLAUDE_HOOK_ENV,
     HUMAN_COMMIT_ENV,
     NO_SESSION_MESSAGE,
     NOREPLY,
-    ROOT_THREAD,
-    SESSION_RAW,
-    claude_turn,
-    claude_write,
     commit,
     feed,
     generated_subagents,
     git_commit,
-    hook_data,
-    hook_rollouts,
     init_repo,
-    install_test_hooks,
     last_message,
-    meta,
     msg_file,
     needs_prek,
     no_start,
     put_receipt,
-    reply,
     returning,
     run_git,
-    run_hook,
-    seed_claude,
     stage,
-    turn,
-    write_rollout,
     write_transcript,
 )
+
+CLAUDE_COMMIT_ENV = {
+    "CLAUDE_CODE_SESSION_ID": "session-raw",
+    "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
+    "CLAUDE_CODE_ENTRYPOINT": "cli",
+    "CLAUDE_EFFORT": "low",
+}
+ROOT_THREAD = "01a19ebf-adec-7210-8ba8-550921c2b924"
+
+
+def run_hook(mocker: MockerFixture, data: object) -> None:
+    feed(mocker, data)
+    assert dispatcher.cmd_record("codex", {}) == 0
+
 
 DATA = Path(__file__).resolve().parents[1] / "testdata"
 
@@ -77,15 +76,17 @@ DATA = Path(__file__).resolve().parents[1] / "testdata"
 def test_foreign_root_session_supplies_the_commit_trailer_model(
     repo: Path,
     plain_checkout: Path,
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
+    claude: SimpleNamespace,
 ) -> None:
-    seed_claude(plain_checkout)
-    foreign = init_repo(tmp_path / "foreign")
+    claude.seed(plain_checkout)
+    foreign = init_repo(repo.parent / "foreign")
     run_git(foreign, "remote", "set-url", "origin", "git@github.com:someone/x.git")
     transcript = write_transcript(
-        tmp_path / "session.jsonl", reply(OPUS, None), reply(SONNET, None)
+        repo.parent / "session.jsonl",
+        claude.reply(OPUS, None),
+        claude.reply(SONNET, None),
     )
     feed(
         mocker,
@@ -95,10 +96,10 @@ def test_foreign_root_session_supplies_the_commit_trailer_model(
             "transcript_path": str(transcript),
         },
     )
-    assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
+    assert dispatcher.cmd_record("claude", claude.HOOK_ENV) == 0
     monkeypatch.chdir(repo)
     stage(repo, "a.txt")
-    path = msg_file(tmp_path, "fix: record foreign session\n")
+    path = msg_file(repo.parent, "fix: record foreign session\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
     assert no_start(
         identity_trailers.llm_trailers(path.read_text(encoding="utf-8"))
@@ -141,19 +142,21 @@ def test_cmd_trailer_does_nothing_outside_harness_or_repo(tmp_path: Path) -> Non
     assert path.read_text(encoding="utf-8") == "subject\n\nbody\n"
 
 
-def test_cmd_trailer_scans_codex_rollouts(repo: Path, tmp_path: Path) -> None:
+def test_cmd_trailer_scans_codex_rollouts(
+    repo: Path, tmp_path: Path, codex: SimpleNamespace
+) -> None:
     home = tmp_path / "codex"
     env = {
         "CODEX_HOME": str(home),
         "CODEX_SESSION_ID": ROOT_THREAD,
         "CODEX_VERSION": "1",
     }
-    write_rollout(
+    codex.write_rollout(
         home,
         ROOT_THREAD,
         [
-            meta(id=ROOT_THREAD, cwd=str(repo)),
-            turn("gpt-5.6-sol", "high"),
+            codex.meta(id=ROOT_THREAD, cwd=str(repo)),
+            codex.turn("gpt-5.6-sol", "high"),
             patch_call("a.txt"),
         ],
     )
@@ -173,9 +176,12 @@ def test_cmd_trailer_scans_codex_rollouts(repo: Path, tmp_path: Path) -> None:
 
 
 def test_check_warns_about_a_missing_start_whatever_the_gap(
-    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    repo: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    claude: SimpleNamespace,
 ) -> None:
-    seed_claude(repo)
+    claude.seed(repo)
     path = msg_file(tmp_path)
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
     path.write_text(
@@ -296,9 +302,12 @@ def test_check_human_without_session_is_unchanged(
 
 
 def test_check_agent_session_keeps_existing_trailer_rules(
-    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    repo: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    claude: SimpleNamespace,
 ) -> None:
-    seed_claude(repo)
+    claude.seed(repo)
     path = msg_file(tmp_path)
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
     before = path.read_bytes()
@@ -344,20 +353,24 @@ def test_e2e_agent_identity_requires_session(
 
 
 @needs_prek
-def test_e2e_an_agent_signoff_fails_the_check(wired: Path) -> None:
+def test_e2e_an_agent_signoff_fails_the_check(
+    wired: Path, claude: SimpleNamespace
+) -> None:
     """`git commit -s` by an agent is rejected; the operator signs off."""
-    claude_turn(DATA, wired)
+    claude.turn(DATA, wired)
     stage(wired, "a.txt")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E, "-s")
+    done = git_commit(wired, "feat: a", claude.E2E, "-s")
     assert done.returncode != 0
     assert SIGNOFF_BASE in done.stderr
 
 
 @needs_prek
-def test_e2e_an_agent_commit_as_the_agent_identity_passes(wired: Path) -> None:
-    claude_turn(DATA, wired)
+def test_e2e_an_agent_commit_as_the_agent_identity_passes(
+    wired: Path, claude: SimpleNamespace
+) -> None:
+    claude.turn(DATA, wired)
     stage(wired, "a.txt")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E)
+    done = git_commit(wired, "feat: a", claude.E2E)
     assert done.returncode == 0, done.stderr
     who = run_git(wired, "log", "-1", "--format=%an <%ae>%n%cn <%ce>")
     assert who == f"{commit_policy.AGENT_IDENT}\n{commit_policy.AGENT_IDENT}\n"
@@ -378,10 +391,19 @@ def test_e2e_an_agent_commit_as_the_agent_identity_passes(wired: Path) -> None:
     ids=["noreply-author", "wrong-committer"],
 )
 def test_e2e_an_agent_commit_with_another_identity_fails(
-    wired: Path, flags: list[str], extra: dict[str, str], role: str, who: str
+    wired: Path,
+    flags: list[str],
+    extra: dict[str, str],
+    role: str,
+    who: str,
 ) -> None:
     stage(wired, "a.txt")
-    done = git_commit(wired, "feat: a", {**CLAUDE_E2E, **extra}, *flags)
+    claude_e2e = {
+        "CLAUDE_CODE_SESSION_ID": "session-raw",
+        "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
+        "CLAUDE_CODE_ENTRYPOINT": "cli",
+    }
+    done = git_commit(wired, "feat: a", {**claude_e2e, **extra}, *flags)
     assert done.returncode != 0
     assert (
         f"tbhbdev identity: {role} is {who!r}; "
@@ -511,9 +533,13 @@ def test_e2e_a_codex_commit_with_a_noreply_signoff_fails(wired: Path) -> None:
 
 
 @needs_prek
-def test_e2e_a_codex_commit_as_the_agent_passes(wired: Path) -> None:
+def test_e2e_a_codex_commit_as_the_agent_passes(
+    wired: Path, codex: SimpleNamespace
+) -> None:
     home = wired.parent / "codex"
-    write_rollout(home, ROOT_THREAD, [meta(id=ROOT_THREAD), turn("gpt-5.6-sol", None)])
+    codex.write_rollout(
+        home, ROOT_THREAD, [codex.meta(id=ROOT_THREAD), codex.turn("gpt-5.6-sol", None)]
+    )
     stage(wired, "a.txt")
     done = git_commit(wired, "feat: a", {**CODEX_E2E, "CODEX_HOME": str(home)})
     assert done.returncode == 0, done.stderr
@@ -531,7 +557,7 @@ exit 1
 
 
 @pytest.fixture
-def with_msg_linter(wired: Path) -> Path:
+def with_msg_linter(wired: Path, install_hooks: Callable[[Path], None]) -> Path:
     """``wired`` plus a prek commit-msg hook (a cog-like linter), reinstalled."""
     (wired / "cog.sh").write_text(COG_LIKE, encoding="utf-8")
     config = wired / ".pre-commit-config.yaml"
@@ -551,7 +577,7 @@ def with_msg_linter(wired: Path) -> Path:
         }
     )
     config.write_text(yaml.safe_dump(loaded_config), encoding="utf-8")
-    install_test_hooks(wired)
+    install_hooks(wired)
     run_git(wired, "add", "cog.sh", ".pre-commit-config.yaml")
     done = git_commit(wired, "chore: linter", HUMAN_COMMIT_ENV)
     assert done.returncode == 0, done.stderr
@@ -562,14 +588,15 @@ def with_msg_linter(wired: Path) -> Path:
 @needs_prek
 def test_e2e_prek_commit_msg_hook_still_rejects_a_message(
     with_msg_linter: Path,
+    claude: SimpleNamespace,
 ) -> None:
     """Regression: the plain commit-msg hook stopped running prek's hooks."""
     repo = with_msg_linter
     assert (repo / ".git" / "hooks" / "commit-msg.prek").is_file()
-    claude_write(DATA, repo, "a.txt")
+    claude.write(DATA, repo, "a.txt")
     run_git(repo, "add", "a.txt")
     head = run_git(repo, "rev-parse", "HEAD")
-    done = git_commit(repo, "not conventional", CLAUDE_E2E)
+    done = git_commit(repo, "not conventional", claude.E2E)
     assert done.returncode != 0
     assert "cog: not a conventional commit" in done.stdout + done.stderr
     assert run_git(repo, "rev-parse", "HEAD") == head
@@ -578,11 +605,12 @@ def test_e2e_prek_commit_msg_hook_still_rejects_a_message(
 @needs_prek
 def test_e2e_prek_commit_msg_hook_passes_and_trailers_land(
     with_msg_linter: Path,
+    claude: SimpleNamespace,
 ) -> None:
     repo = with_msg_linter
-    claude_write(DATA, repo, "a.txt")
+    claude.write(DATA, repo, "a.txt")
     run_git(repo, "add", "a.txt")
-    done = git_commit(repo, "feat: a", CLAUDE_E2E)
+    done = git_commit(repo, "feat: a", claude.E2E)
     assert done.returncode == 0, done.stderr
     assert generated_subagents(repo) == [None]
     assert (repo / "cog.log").read_text(encoding="utf-8") == "ran\n"
@@ -591,10 +619,11 @@ def test_e2e_prek_commit_msg_hook_passes_and_trailers_land(
 @needs_prek
 def test_e2e_identity_check_fails_even_when_prek_passes(
     with_msg_linter: Path,
+    claude: SimpleNamespace,
 ) -> None:
     repo = with_msg_linter
     stage(repo, "a.txt")
-    done = git_commit(repo, "feat: a", CLAUDE_E2E, "--trailer", "Generated-by: robot")
+    done = git_commit(repo, "feat: a", claude.E2E, "--trailer", "Generated-by: robot")
     assert done.returncode != 0
     assert "must start with literal LLM" in done.stderr
     # prek's hooks still ran after the identity step failed.
@@ -664,13 +693,14 @@ def test_run_trailer_preserves_a_hook_failure(
 
 
 def test_trailers_mix_hooked_edits_and_a_rollout_only_thread(
-    repo: Path, tmp_path: Path, mocker: MockerFixture
+    repo: Path, tmp_path: Path, mocker: MockerFixture, codex: SimpleNamespace
 ) -> None:
     home = tmp_path / "codex"
-    root, child = hook_rollouts(home, repo)
+    root, child = codex.hook_rollouts(home, repo)
     (repo / "root.txt").write_text("root\n", encoding="utf-8")
     run_hook(
-        mocker, hook_data(DATA, "codex-hook-posttooluse-apply-patch.json", repo, root)
+        mocker,
+        codex.hook_data(DATA, "codex-hook-posttooluse-apply-patch.json", repo, root),
     )
     # The child never fired a hook (untrusted, say): only its rollout shows it.
     (repo / "sub.txt").write_text("sub\n", encoding="utf-8")
@@ -697,7 +727,7 @@ def test_trailers_mix_hooked_edits_and_a_rollout_only_thread(
         (
             "Generated-by: LLM effort=low;harness=codex:0.166.0;"
             f"model=openai:gpt-5.6-terra;session={session};"
-            f"subagent={records.sha256_64(CHILD_THREAD)};surface=exec"
+            f"subagent={records.sha256_64(codex.CHILD_THREAD)};surface=exec"
         ),
     ]
 
@@ -716,7 +746,11 @@ def test_cmd_trailer_unstamped_merge_without_cherry_pick_head_returns_early(
 
 @pytest.mark.parametrize("operation", ["rm", "mv", "mode", "empty"])
 def test_cmd_trailer_no_receipt_commit_cannot_suppress_committer(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    operation: str,
+    claude: SimpleNamespace,
 ) -> None:
     stage(repo, "a.txt")
     commit(repo)
@@ -732,6 +766,6 @@ def test_cmd_trailer_no_receipt_commit_cannot_suppress_committer(
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
     found = identity_trailers.llm_trailers(path.read_text())
     assert any(
-        identity_trailers.trailer_agent(value) == (SESSION_RAW, None)
+        identity_trailers.trailer_agent(value) == (claude.SESSION_RAW, None)
         for _, value in found
     )

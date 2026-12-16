@@ -27,7 +27,6 @@ from tbhbdev.testing.builders.identity import (
     LAUNCH,
 )
 from tbhbdev.testing.fixtures.identity import (
-    CONV,
     NOW,
     feed,
     git_commit,
@@ -45,6 +44,9 @@ from tbhbdev.testing.fixtures.identity import (
     trailers,
 )
 lazy from tbhbdev.support.json import JSON
+
+CONV = "conv-raw"
+
 
 SUB = "sub-raw"
 

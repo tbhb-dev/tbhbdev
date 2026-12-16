@@ -26,11 +26,17 @@ from tbhbdev.testing.fixtures.identity import (
     hook_env,
     init_repo,
     loaded,
-    patch_paths_of,
-    turn,
 )
 
 DATA = Path(__file__).resolve().parent / "testdata"
+
+
+def patch_paths_of(path: Path, offset: int = 0, skip: int = 0) -> list[str]:
+    return codex_rollout.rollout_patch_edits(path, offset, skip)[0]
+
+
+def turn(model: str | None, effort: str | None) -> dict[str, object]:
+    return {"type": "turn_context", "payload": {"model": model, "effort": effort}}
 
 
 def test_read_hash_vectors_from_json() -> None:
