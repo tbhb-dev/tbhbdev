@@ -26,6 +26,7 @@ from tbhbdev.support.gh_command import GHCommandError
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
 lazy from tbhbdev.issue import plan as issue_plan
+lazy from tbhbdev.issue import verify as issue_verify
 lazy from tbhbdev.pull_request import close, issue_creation
 lazy from tbhbdev.support.json import JSON
 
@@ -38,6 +39,7 @@ NEW_VERBS = READ_VERBS | {
     "view",
     "move",
     "plan",
+    "verify",
 }
 
 
@@ -128,6 +130,10 @@ def _build_new_parser(prog: str) -> _Parser:
         command.add_argument("--if-version", type=_positive_int, default=None)
 
     issue_plan.add_arguments(sub.add_parser("plan"), _non_blank)
+    issue_verify.add_arguments(
+        sub.add_parser("verify", help="Verify a Defect with reproduction evidence."),
+        _non_blank,
+    )
     ruling.add_arguments(sub.add_parser, _non_blank)
     return parser
 

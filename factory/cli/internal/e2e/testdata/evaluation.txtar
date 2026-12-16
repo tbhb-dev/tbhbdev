@@ -12,41 +12,49 @@ stdin aborted.json
 exec $CLI_BINARY evaluation record-run $WORK/state/eval.json
 stdout '"attempt":1'
 
-exec $CLI_BINARY evaluation pending $WORK/state/eval.json
+exec $CLI_BINARY evaluation export $WORK/state/eval.json
+mkdir $WORK/resumed
+cp stdout $WORK/resumed/eval.json
+
+exec $CLI_BINARY evaluation pending $WORK/resumed/eval.json
 stdout '"id":"a1"'
 stdout '"id":"a2"'
 
 stdin completed.json
-exec $CLI_BINARY evaluation record-run $WORK/state/eval.json
+exec $CLI_BINARY evaluation record-run $WORK/resumed/eval.json
 stdout '"attempt":2'
 
-exec $CLI_BINARY evaluation pending $WORK/state/eval.json
+exec $CLI_BINARY evaluation pending $WORK/resumed/eval.json
 ! stdout '"id":"a1"'
 stdout '"id":"a2"'
 
+stdin bad-rep.json
+! exec $CLI_BINARY evaluation record-repeat $WORK/resumed/eval.json
+stderr 'decode evaluation input'
+
 stdin rep1.json
-exec $CLI_BINARY evaluation record-repeat $WORK/state/eval.json
+exec $CLI_BINARY evaluation record-repeat $WORK/resumed/eval.json
 
 stdin rep2.json
-exec $CLI_BINARY evaluation record-repeat $WORK/state/eval.json
+exec $CLI_BINARY evaluation record-repeat $WORK/resumed/eval.json
 
-exec $CLI_BINARY evaluation judge $WORK/state/eval.json r2
+exec $CLI_BINARY evaluation judge $WORK/resumed/eval.json r2
 stdout '"passed":true'
 
 stdin second.json
-exec $CLI_BINARY evaluation record-run $WORK/state/eval.json
+exec $CLI_BINARY evaluation record-run $WORK/resumed/eval.json
 stdout '"attempt":1'
 
 stdin second-rep1.json
-exec $CLI_BINARY evaluation record-repeat $WORK/state/eval.json
+exec $CLI_BINARY evaluation record-repeat $WORK/resumed/eval.json
 
 stdin second-rep2.json
-exec $CLI_BINARY evaluation record-repeat $WORK/state/eval.json
+exec $CLI_BINARY evaluation record-repeat $WORK/resumed/eval.json
 
-exec $CLI_BINARY evaluation judge $WORK/state/eval.json r3
+exec $CLI_BINARY evaluation judge $WORK/resumed/eval.json r3
 stdout '"passed":false'
 
-exec $CLI_BINARY evaluation export $WORK/state/eval.json
+exec $CLI_BINARY evaluation export $WORK/resumed/eval.json
 stdout '"referenceId": "ref"'
 stdout '"threshold": 0.1'
 stdout '"rawScore": 0.2'
@@ -66,6 +74,8 @@ stderr 'does not reproduce'
 {"runId":"r2","assignmentId":"a1","status":"completed"}
 -- rep1.json --
 {"assignmentId":"a1","runId":"r2","judgeVersion":"jv1","blindId":"b1","rawScore":0.9,"repeat":1,"blinded":true}
+-- bad-rep.json --
+{"assignmentId":"a1","runId":"r2","judgeVersion":"jv1","blindId":"b1","raw_score":0.9,"repeat":1,"blinded":true}
 -- rep2.json --
 {"assignmentId":"a1","runId":"r2","judgeVersion":"jv1","blindId":"b1","rawScore":0.7,"repeat":2,"blinded":true}
 -- second.json --

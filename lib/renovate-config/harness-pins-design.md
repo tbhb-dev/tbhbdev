@@ -49,7 +49,7 @@ Other Ansible-pinned host tools (`cue_cli`, `gitleaks` in `agent_workspace`, and
 
 ## 3. Host installation after merge (AC3)
 
-Merging a Renovate PR into `main` updates the repository pins only. `ops/ansible/playbooks/pull-linux.yml` runs the `host_pull` role alone and doesn't invoke the harness roles. An operator installs and activates a bumped pin on the hosts by running the Ansible playbooks from `ops/ansible/` (previewing with `--check --diff`, then applying with `--limit <node>`). On existing hosts where `~/.local/bin/agy` already exists, `agy_cli` preserves the existing file or symlink instead of replacing it, so the operator must remove `~/.local/bin/agy` before re-running the playbook (or update the symlink as `agent` with `ln -sfn ~/.local/share/agy/<version>/antigravity ~/.local/bin/agy`) to activate the new version:
+Merging a Renovate PR into `main` updates the repository pins. `ops/ansible/playbooks/pull-linux.yml` and `ops/ansible/playbooks/pull-macos.yml` apply the agent-account harness and adapter roles from the promoted host-pull ref, and an operator can also install and activate a bumped pin directly with the Ansible playbooks under `ops/ansible/` (previewing with `--check --diff`, then applying with `--limit <node>`). On existing hosts where `~/.local/bin/agy` already exists, `agy_cli` preserves the existing file or symlink instead of replacing it, so the operator must remove `~/.local/bin/agy` before re-running the playbook (or update the symlink as `agent` with `ln -sfn ~/.local/share/agy/<version>/antigravity ~/.local/bin/agy`) to activate the new version:
 
 | Harness | Playbooks that install it | Activation behavior on run |
 | --- | --- | --- |

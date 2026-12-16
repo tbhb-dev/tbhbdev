@@ -37,6 +37,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("unblock", "Remove a blocker between issues."),
     ("unlink-sub", "Unlink a child issue from a parent."),
     ("update", "Update an existing issue."),
+    ("verify", "Verify a Defect with reproduction evidence."),
     ("view", "View a GitHub issue."),
     ("withdraw", "End a Decision ruling by withdrawing it."),
 )
