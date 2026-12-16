@@ -262,7 +262,7 @@ def test_run_is_recorded_before_starting_harness(
             "0.171.0",
         )
         assert (bool(start_ok(rec["started_at"])), "session" in rec) == (True, False)
-        started(child := Child(code=0))
+        started(child := Child())
         return child
 
     set_attr(process_group, "launch_owned", launch)
