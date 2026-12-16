@@ -30,6 +30,9 @@ exports_files(
 )
 
 GO_TARGETS = [
+    "//factory/mcp/cmd/tbhbdev-mcp:tbhbdev-mcp_lib",
+    "//factory/mcp/internal/cli",
+    "//factory/mcp/internal/cli:cli_test",
     "//factory/mcp/internal/debounce",
     "//factory/mcp/internal/debounce:debounce_test",
     "//factory/mcp/internal/channel",
