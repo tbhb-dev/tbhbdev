@@ -6,13 +6,13 @@ reads the order back.
 """
 
 import hashlib
-import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef, audit
 from tbhbdev.content.model import Refused
+from tbhbdev.support.gh_command import GHCommandError
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
@@ -231,7 +231,7 @@ def _read_back(
 ) -> list[int]:
     try:
         after = _members(api, plan)
-    except subprocess.CalledProcessError as exc:
+    except GHCommandError as exc:
         # A refused read is not a refused write: keep the journal from releasing
         # the receipt of a mutation GitHub already applied.
         msg = f"read-back of {plan.issue_id} failed after the {change.operation}"
