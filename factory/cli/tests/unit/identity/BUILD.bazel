@@ -201,8 +201,11 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/testing/fixtures:identity_env",
+        "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
     ],
 )
 

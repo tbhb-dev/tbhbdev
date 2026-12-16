@@ -173,17 +173,3 @@ cli_py_library(
         "@cli_pip//pytest_mock",
     ],
 )
-
-cli_py_library(
-    name = "identity_env",
-    srcs = ["identity_env.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        ":fake_tool",
-        ":identity",
-        "//factory/cli/src/tbhbdev/testing/builders:identity",
-        "@cli_pip//pytest",
-        "@cli_pip//pyyaml",
-    ],
-)
