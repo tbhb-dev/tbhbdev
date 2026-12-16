@@ -201,9 +201,9 @@ def run_outcome(run: Run, rc: int) -> JSON:
             out_path = run.files.path("out")
             if not out_path.is_file():
                 out_path = run.files.path("plan.out")
-            out = _read_tail(out_path, OUTPUT_LIMIT)
+            out = read_tail(out_path, OUTPUT_LIMIT)
         want_tail = rc not in _RC_REASONS
-        log = _read_tail(
+        log = read_tail(
             run.files.path("log"),
             _ERROR_TAIL_BYTES if want_tail else run_usage.LOG_TAIL_BYTES,
         )
@@ -224,9 +224,9 @@ def run_outcome(run: Run, rc: int) -> JSON:
     published: JSON = {"branch": None, "pr": None, "publication": None}
     with suppress(Exception):
         published = {
-            "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
-            "pr": _pr_number(_read_tail(run.files.path("pr"), 256)),
-            "publication": _read_tail(run.files.path("publication"), 256).strip()
+            "branch": read_tail(run.files.path("branch"), 256).strip() or None,
+            "pr": _pr_number(read_tail(run.files.path("pr"), 256)),
+            "publication": read_tail(run.files.path("publication"), 256).strip()
             or None,
         }
     bazel = dict.fromkeys(build_events.COUNT_KEYS, 0)
@@ -282,7 +282,7 @@ def _end_reason(
     return tail[-1] if tail else f"exit {rc}"
 
 
-def _read_tail(path: Path, limit: int) -> str:
+def read_tail(path: Path, limit: int) -> str:
     """The last LIMIT bytes of PATH, or "" when it cannot be read."""
     try:
         with path.open("rb") as stream:

@@ -949,3 +949,33 @@ def test_split_local_kill(tmp_path: Path, mocker: MockerFixture) -> None:
         rc, run, inv = _run_split(tmp_path, mocker)
     assert (futs[0].result(), rc, [c["mode"] for c in inv]) == (0, 143, ["plan"])
     assert run.files.path("exit_code").read_text() == "143\n"
+
+
+def test_split_sub_run_reads_bounded_tail_and_survives_oserror(tmp_path: Path) -> None:
+    run = make_run(tmp_path, plan_model=_P[1], model=_B[1], **_SP)
+    plan_out = run.files.path("plan.out")
+    plan_out.write_text("x")
+    plan_out.chmod(0o000)
+    try:
+        entry = host_execution._sub_run(run, "plan", _P[1], 0, 0.0)  # noqa: SLF001
+    finally:
+        plan_out.chmod(0o600)
+    assert (entry["phase"], entry["model"]) == ("plan", _P[1])
+    assert entry["usage"] == {
+        "input_tokens": "not reported",
+        "output_tokens": "not reported",
+        "total_tokens": "not reported",
+        "cost_usd": "not reported",
+        "source": "not reported",
+    }
+    payload = json.dumps({"usage": {"input_tokens": 10, "output_tokens": 5}})
+    pad = " " * (host_completion.OUTPUT_LIMIT - len(payload))
+    plan_out.write_text("x" * 64 + pad + payload)
+    bounded = host_execution._sub_run(run, "plan", _P[1], 0, 0.0)  # noqa: SLF001
+    assert bounded["usage"] == {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "total_tokens": 15,
+        "cost_usd": "not reported",
+        "source": "claude result",
+    }

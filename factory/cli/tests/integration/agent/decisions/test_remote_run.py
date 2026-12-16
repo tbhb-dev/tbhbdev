@@ -89,6 +89,7 @@ def test_session_is_checked_before_exit_code(host: Path, suffix: str) -> None:
         (".exit_code", b"256", False, None),
         (".exit_code", b"x", False, None),
         (".out", b"answer\xff", True, "answer\ufffd"),
+        (".plan.out", None, True, None),
         (".log", b"\x1b[31m hello\x07", False, "[31m hello"),
         (".log", None, False, None),
     ],
@@ -147,6 +148,23 @@ def test_read_defaults_to_bounded_log(host: Path) -> None:
     result = execute(remote_run.read("sample", settings().sockets_dir, answer=True))
     assert result.returncode == 0
     assert result.stdout.split(b"\n", 4)[4] == b"O" * 65536
+
+
+def test_read_split_plan_output_and_reason(host: Path) -> None:
+    no_session(host)
+    state = host / "state/tbhbdev/agent-runs"
+    (state / "sample.plan.out").write_bytes(b"P" * 70000)
+    plan_ans = execute(remote_run.read("sample", settings().sockets_dir, answer=True))
+    assert plan_ans.returncode == 0
+    assert plan_ans.stdout.split(b"\n", 4)[4] == b"P" * 65536
+    (state / "sample.out").write_bytes(b"build answer\n")
+    build_ans = execute(remote_run.read("sample", settings().sockets_dir, answer=True))
+    assert build_ans.returncode == 0
+    assert build_ans.stdout.split(b"\n", 4)[4] == b"build answer\n"
+    (state / "sample.log").write_text("split build: 0 plan files\n")
+    reason = execute(remote_run.read("sample", settings().sockets_dir, reason=True))
+    assert reason.returncode == 0
+    assert reason.stdout.split(b"\n", 4)[4] == b"split build: 0 plan files\n"
 
 
 def test_session_target_never_matches_another_runs_prefix(host: Path) -> None:

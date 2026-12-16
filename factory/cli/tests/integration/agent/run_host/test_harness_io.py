@@ -889,3 +889,37 @@ def test_wait_harness_logs_limit_notice(tmp_path: Path) -> None:
     run.files.write("out", "normal output\n")
     assert host_harness.wait_harness(run, child) == 1
     assert log.read_text() == "harness exited 1\n"
+
+
+def test_plan_harness_command_omits_build_schema(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path,
+        harness="claude",
+        claude_profile="primary",
+        reason="split",
+        plan_model="claude-opus-4-6",
+    )
+    prepared = preparation(run)
+    run.files.write("prompt", "example")
+    run.files.write("schema.json", '{"type":"object"}')
+    plans_dir = runfiles.private_dir(run.files.path("plans"))
+    plan_paths = dataclasses.replace(prepared.paths, plans_dir=str(plans_dir))
+    plan_policy = host_environment.build(
+        run.settings, run.host, run.request, plan_paths, "/bin"
+    )
+    plan_cmd = host_harness.harness_command(
+        run, prepared, plan_policy, "/bin/claude", plan=("claude-opus-4-6", plans_dir)
+    )
+    assert "--json-schema" not in plan_cmd
+    assert "--output-format" not in plan_cmd
+    assert plan_cmd[plan_cmd.index("--permission-mode") + 1] == "plan"
+    build_policy = host_environment.build(
+        run.settings, run.host, run.request, prepared.paths, "/bin"
+    )
+    build_cmd = host_harness.harness_command(run, prepared, build_policy, "/bin/claude")
+    assert build_cmd[-4:] == (
+        "--output-format",
+        "json",
+        "--json-schema",
+        '{"type":"object"}',
+    )
