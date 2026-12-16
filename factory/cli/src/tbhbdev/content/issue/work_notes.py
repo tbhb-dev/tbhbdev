@@ -106,24 +106,37 @@ def post_marked_comment(
     return cast("int", created["id"])
 
 
-def _lookup_work_note(
+def _pending_work_note(
     api: Client,
     ref: IssueRef,
+    existing: issue_journal.IssueReceipt | None,
     marked_body: object,
-    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt, str],
-    prior_status: str,
 ) -> Json | None:
-    journal, receipt, step = state
-    try:
-        result = find_comment_by_marker(api, ref, marked_body)
-    except Exception:
-        if prior_status == "failed":
-            journal.fail(receipt, step, ref.issue_id)
-        raise
-    if result is None and prior_status != "failed":
+    if existing is None or existing.status != "pending":
+        return None
+    result = find_comment_by_marker(api, ref, marked_body)
+    if result is None:
         message = "work note outcome is uncertain because its marker was not found"
         raise RuntimeError(message)
     return result
+
+
+def _resume_failed_work_note(
+    api: Client,
+    ref: IssueRef,
+    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt, str],
+    digest: str,
+    payload: Callable[..., Json],
+) -> tuple[issue_journal.IssueReceipt, Json, Json | None]:
+    journal, existing, step = state
+    journal.check_failed(existing, digest, ref.issue_id)
+    outgoing = payload(existing.opaque_marker, check_correction=False)
+    result = find_comment_by_marker(api, ref, outgoing["body"])
+    if result is not None:
+        return existing, outgoing, result
+    with journal.reservation(digest, (step,), ref.issue_id) as receipt:
+        pass
+    return receipt, outgoing, None
 
 
 def _send_work_note(
@@ -132,14 +145,9 @@ def _send_work_note(
     outgoing: Json,
     state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt, str],
     *,
-    prior_status: str | None,
+    result: Json | None = None,
 ) -> int:
     journal, receipt, step = state
-    result = (
-        None
-        if prior_status is None
-        else _lookup_work_note(api, ref, outgoing["body"], state, prior_status)
-    )
     if result is None:
         try:
             result = api.rest("POST", f"{ref.path}/comments", outgoing)
@@ -190,16 +198,24 @@ def add_work_note(
         journal.lock_ids([f"request:{request_id}", ref.issue_id]),
     ):
         existing = journal.receipt(request_id)
-        with journal.reservation(digest, (step,), ref.issue_id) as receipt:
-            if receipt.status == "completed":
-                return {"id": receipt.data["comment_id"]}
-            outgoing = payload(receipt.opaque_marker, check_correction=existing is None)
+        if existing is not None and existing.status == "failed":
+            receipt, outgoing, result = _resume_failed_work_note(
+                api, ref, (journal, existing, step), digest, payload
+            )
+        else:
+            with journal.reservation(digest, (step,), ref.issue_id) as receipt:
+                if receipt.status == "completed":
+                    return {"id": receipt.data["comment_id"]}
+                outgoing = payload(
+                    receipt.opaque_marker, check_correction=existing is None
+                )
+            result = _pending_work_note(api, ref, existing, outgoing["body"])
         number = _send_work_note(
             api,
             ref,
             outgoing,
             (journal, receipt, step),
-            prior_status=None if existing is None else existing.status,
+            result=result,
         )
         _audit(ref, step, "pass", caller=caller)
         journal.advance(receipt, step, ref.issue_id, data={"comment_id": number})

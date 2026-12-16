@@ -355,6 +355,26 @@ def test_comment_resume_failed_lookup_error_stays_failed_and_unlocked(
     assert done["receipt"]["failed_steps"] == []
 
 
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_lookup_cancel_stays_failed_and_unlocked(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _comment_api(
+        mocker,
+        [_PRIVATE, _FORBIDDEN, _PRIVATE, KeyboardInterrupt(), _PRIVATE, {"id": 113}],
+    )
+    argv = _comment(13, "c-cancel")
+    assert issue.main(argv, _ISSUE) == 2
+    capsys.readouterr()
+    with pytest.raises(KeyboardInterrupt):
+        issue.main(argv, _ISSUE)
+    assert _receipt_state("c-cancel") == ("failed", ("add_comment",), ())
+
+    other = ["comment", "example/demo#13", "--body", "Other write."]
+    assert issue.main(other, _ISSUE) == 0
+    assert json.loads(capsys.readouterr().out)["id"] == 113
+
+
 def test_run_accepts_published_titled_change_issue(
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],

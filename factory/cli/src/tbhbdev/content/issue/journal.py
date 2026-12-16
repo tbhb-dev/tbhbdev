@@ -164,6 +164,24 @@ class IssueJournal:
         with self.reservation(digest, steps, issue_id) as receipt:
             return receipt
 
+    def check_failed(
+        self, existing: IssueReceipt, digest: str, issue_id: str | None
+    ) -> int:
+        """Verify a failed receipt can be resumed without changing journal state."""
+        spec = current_request.get()
+        if spec is None:
+            message = "no active journal request"
+            raise JournalConflict(message)
+        if existing.request_digest != digest:
+            message = f"request_id {spec.request_id!r} reused with different input"
+            raise JournalConflict(message)
+        key = self._key("issue", issue_id) if issue_id is not None else None
+        state = (self._load(key) if key is not None else None) or {}
+        _check_pending_conflict(issue_id, state)
+        current = cast("int", state.get("revision", 0))
+        _check_revision(issue_id, spec.expected_revision, current)
+        return current
+
     @contextmanager
     def reservation(
         self, digest: str, steps: Sequence[str], issue_id: str | None
@@ -179,12 +197,8 @@ class IssueJournal:
         current = cast("int", state.get("revision", 0))
         expected = spec.expected_revision
         if existing is not None:
-            if existing.request_digest != digest:
-                message = f"request_id {spec.request_id!r} reused with different input"
-                raise JournalConflict(message)
             if existing.status == "failed":
-                _check_pending_conflict(issue_id, state)
-                _check_revision(issue_id, expected, current)
+                current = self.check_failed(existing, digest, issue_id)
                 revisions = {"base": current, "current": current}
                 if expected is not None:
                     revisions["expected"] = expected
@@ -200,6 +214,9 @@ class IssueJournal:
                 yield reopened
                 self.update_receipt(existing, reopened)
                 return
+            if existing.request_digest != digest:
+                message = f"request_id {spec.request_id!r} reused with different input"
+                raise JournalConflict(message)
             _check_revision(issue_id, expected, existing.revisions["base"])
             yield existing
             return
