@@ -461,7 +461,7 @@ def test_go_bytes_that_miss_the_manifest_are_not_cached(
 
 
 # The release gate: stale pins, mismatched commits, incomplete drafts.
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SIZES = dict.fromkeys(sorted(release_gate.ASSETS), 7)
 
 

@@ -25,6 +25,8 @@ from tbhbdev.testing.builders.install_world import make_repo
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
     from tbhbdev.testing.builders.install_world import World
 
 
@@ -201,7 +203,21 @@ def test_hooks_only_installs_harnesses_without_running_git(
     assert (world.home / ".claude" / "settings.json").is_file()
     assert (world.home / ".codex" / "hooks.json").is_file()
     assert world.prek_calls() == []
-    assert not gh_shim.bin_dir().exists()
+    assert [path.name for path in gh_shim.bin_dir().iterdir()] == ["tbhbdev-next"]
+
+
+def test_hooks_only_still_refreshes_hooks_when_the_go_release_is_missing(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+) -> None:
+    monkeypatch.chdir(world.home)
+    install_next = mocker.patch.object(
+        command, "install_next_shim", autospec=True, return_value=1
+    )
+    assert command.main(["--hooks-only"], "tbhbdev install") == 0
+    install_next.assert_called_once_with(dry_run=False)
+    assert (world.home / ".claude" / "settings.json").is_file()
 
 
 def test_main_hook_installs_only_the_payloads_git_hooks(

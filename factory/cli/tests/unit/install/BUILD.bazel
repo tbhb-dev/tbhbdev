@@ -61,6 +61,7 @@ cli_py_test(
     name = "test_command_io",
     srcs = ["test_command_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/gh_app:shim",

@@ -18,7 +18,7 @@ from tbhbdev.install.model import InstallError
 if TYPE_CHECKING:
     from pathlib import Path
 
-GO_RELEASE = "0.1.0"
+GO_RELEASE = "0.2.0"
 PROBE = ("uname", "-sm")
 REMOTE_ROOT = PurePosixPath(".local/share/tbhbdev/go")
 

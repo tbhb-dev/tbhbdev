@@ -121,7 +121,7 @@ def test_install_skips_an_unreachable_release(
     assert not gh_shim.bin_dir().exists()
 
 
-def test_install_fails_on_a_missing_release_and_keeps_the_binary(
+def test_install_skips_a_missing_release_and_keeps_the_binary(
     world: World, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     del world
@@ -138,9 +138,9 @@ def test_install_fails_on_a_missing_release_and_keeps_the_binary(
         ),
     )
 
-    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 1
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
 
-    assert "release file missing" in capsys.readouterr().err
+    assert "not published yet" in capsys.readouterr().err
     assert path.read_bytes() == b"old"
 
 
