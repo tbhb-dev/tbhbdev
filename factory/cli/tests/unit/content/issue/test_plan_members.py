@@ -105,7 +105,6 @@ def test_append_reorder_and_drop_read_the_order_back() -> None:
         ("reorder", 2, None, "needs a rank"),
         ("reorder", 5, 1, "is not a member"),
         ("drop", 5, None, "is not a member"),
-        ("append", 2, 1, "already a member"),
     ],
 )
 def test_bad_changes_are_refused_without_writing(
@@ -177,6 +176,13 @@ def test_ranked_append_at_the_requested_rank_skips_the_reorder_call() -> None:
     assert project.order == [2, 3, 4]
     assert result["members"] == [102, 103, 104]
     assert project.writes == [("POST", "sub_issues")]
+
+
+def test_link_of_a_member_that_is_already_linked_sends_nothing() -> None:
+    project = FakeProject(order=[2])
+    change = pm.PlanChange("append", _ref(2))
+    pm._send(project, PLAN, change, "link_sub_issue", 102)  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert project.writes == []
 
 
 def test_dry_run_checks_and_names_the_steps() -> None:
