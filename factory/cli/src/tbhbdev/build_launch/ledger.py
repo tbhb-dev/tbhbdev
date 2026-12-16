@@ -62,8 +62,7 @@ def _review_severities(body: str) -> tuple[str, ...]:
 
 
 def _login(node: JSON) -> str:
-    author = cast("JSON | None", node.get("author"))
-    return cast("str", author["login"]).casefold() if author else ""
+    return cast("str", cast("JSON", node["author"])["login"]).casefold()
 
 
 def _parse_pull(node: JSON) -> outcome.Pull:
@@ -80,11 +79,7 @@ def _parse_pull(node: JSON) -> outcome.Pull:
     for item in review_nodes:
         state = cast("str", item["state"])
         body = cast("str", item["body"])
-        if (
-            state == "PENDING"
-            or not body.strip()
-            or (pr_author and _login(item) == pr_author)
-        ):
+        if state == "PENDING" or not body.strip() or _login(item) == pr_author:
             continue
         reviews.append(outcome.Review(_review_severities(body)))
     return outcome.Pull(
