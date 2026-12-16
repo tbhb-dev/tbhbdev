@@ -247,9 +247,6 @@ def test_comment_resume_failed_blocked_by_active_pending(
     journal = IssueJournal()
     with journal.request("other"):
         journal.reserve("other-digest", ("update_issue",), "example/demo#9")
-    failed = journal.receipt("c-blocked")
-    assert failed is not None
-    journal.fail(failed, "add_comment", "example/demo#9")
     assert issue.main(argv, _ISSUE) == 1
     assert "has pending steps from other" in capsys.readouterr().err
 
@@ -279,18 +276,17 @@ def test_comment_resume_failed_rejects_stale_if_version(
         if m == "GET":
             return _PRIVATE if p == "/repos/example/demo" else posted
         assert (m, p) == ("POST", "/repos/example/demo/issues/11/comments")
-        if not failed_once and "Read the report." in str(body):
+        if not failed_once and len(posted) == 1:
             failed_once = True
             raise _FORBIDDEN
         posted.append(body or {})
         return {"id": 111}
 
     _comment_api(mocker, rest)
-    base = ["comment", "example/demo#11"]
-    assert issue.main([*base, "--body", "Initial write."], _ISSUE) == 0
+    assert issue.main(_comment(11), _ISSUE) == 0
     stale = _comment(11, "c-stale", "--if-version", "1")
     assert issue.main(stale, _ISSUE) == 2
-    assert issue.main([*base, "--body", "Other write."], _ISSUE) == 0
+    assert issue.main(_comment(11), _ISSUE) == 0
     capsys.readouterr()
     assert issue.main(stale, _ISSUE) == 1
     assert "expected 1, got 2" in capsys.readouterr().err
