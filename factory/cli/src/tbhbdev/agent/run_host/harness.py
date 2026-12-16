@@ -263,7 +263,8 @@ def harness_command(
         _agy_project(run, prepared) if isinstance(value.detail, AgyPolicy) else None
     )
     schema = run.files.path("schema.json")
-    schema_text = schema.read_text() if schema.is_file() else None
+    has_schema = schema.is_file()
+    schema_text = None if plan else (schema.read_text() if has_schema else None)
     return command_line.harness(
         req,
         value,
@@ -277,6 +278,7 @@ def harness_command(
         agy_brief=text,
         schema_file=str(schema) if schema_text is not None else None,
         schema_text=schema_text,
+        json_output=has_schema,
         permission_mode="plan" if plan else "bypassPermissions",
     )
 
