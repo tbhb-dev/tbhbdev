@@ -135,6 +135,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

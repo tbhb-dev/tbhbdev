@@ -31,6 +31,7 @@ components:
   machine: {in: internal/machine}
   issue_machine: {in: issue/machine}
   pr_machine: {in: pr/machine}
+  pr_workflow: {in: pr/workflow}
   wftest: {in: internal/wftest}
 
 deps:
@@ -47,4 +48,5 @@ deps:
   machine: {mayDependOn: [machine]}  # External tests import the package under test.
   issue_machine: {mayDependOn: [issue_machine, machine], canUse: [cedar]}
   pr_machine: {mayDependOn: [pr_machine, machine]}
+  pr_workflow: {mayDependOn: [pr_workflow, contracts, ids], canUse: [temporal, testify]}
   wftest: {mayDependOn: [wftest, contracts], canUse: [temporal, testify]}

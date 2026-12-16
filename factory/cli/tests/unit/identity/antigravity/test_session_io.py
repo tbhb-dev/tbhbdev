@@ -39,6 +39,7 @@ from tbhbdev.testing.fixtures.identity import (
     record,
     returning,
     run_git,
+    spy_dirs,
     stage,
     stdin_fixture,
     trailers,
@@ -329,16 +330,9 @@ def test_e2e_agy_edit_then_commit(wired: Path) -> None:
 
 
 def test_agy_parent_reads_the_documented_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    seen: list[Path] = []
-    real_iterdir = Path.iterdir
-
-    def iterdir(self: Path) -> object:
-        seen.append(self)
-        return real_iterdir(self)
-
-    monkeypatch.setattr(Path, "iterdir", iterdir)
+    seen = spy_dirs(mocker)
     antigravity_session.agy_parent(tmp_path, SUB)
     assert seen == [tmp_path / SUB / ".system_generated" / "messages"]
 

@@ -8,6 +8,7 @@ import subprocess
 lazy from pathlib import Path
 
 lazy import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import models, receipts, records, sessions, storage
 from tbhbdev.identity.claude import commands as claude_commands
@@ -26,6 +27,7 @@ from tbhbdev.testing.fixtures.identity import (
     receipts_of,
     returning,
     run_git,
+    spy_dirs,
 )
 lazy from tbhbdev.support.json import JSON
 
@@ -136,31 +138,13 @@ def test_load_edits_skips_consumed_and_unreadable(repo: Path) -> None:
     assert receipts.load_edits(store, OTHER) == []
 
 
-def spy_dirs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
-    """Record every directory that is globbed or listed."""
-    seen: list[Path] = []
-    real_glob, real_iterdir = Path.glob, Path.iterdir
-
-    def glob(self: Path, pattern: str) -> object:
-        seen.append(self)
-        return real_glob(self, pattern)
-
-    def iterdir(self: Path) -> object:
-        seen.append(self)
-        return real_iterdir(self)
-
-    monkeypatch.setattr(Path, "glob", glob)
-    monkeypatch.setattr(Path, "iterdir", iterdir)
-    return seen
-
-
 def test_store_is_read_from_the_same_names(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     store = repo / ".git" / "tbhbdev-state"
     info = storage.repo_info()
     assert info is not None
-    seen = spy_dirs(monkeypatch)
+    seen = spy_dirs(mocker)
     list(claude_commands.command_records(store, ROOT))
     receipts.load_edits(info, ROOT)
     assert seen == [
