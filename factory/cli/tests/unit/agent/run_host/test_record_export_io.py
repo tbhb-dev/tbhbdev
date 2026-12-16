@@ -216,3 +216,63 @@ def test_append_ended_requires_every_identifier(tmp_path: Path, missing: str) ->
 
     with pytest.raises(KeyError, match=missing):
         record_export.append_ended(tmp_path, "http://127.0.0.1:9", entry)
+
+
+def test_append_ended_populates_or_preserves_usage_slices(
+    tmp_path: Path,
+    collector: tuple[str, list[tuple[str, str, bytes]], threading.Event],
+) -> None:
+    endpoint, received, answer = collector
+    answer.set()
+    base_entry: dict[str, object] = {
+        "run": "lost",
+        "host": "example-host",
+        "account": "example-account",
+        "exit_code": 137,
+        "ended": 1001,
+    }
+    record_export.append_ended(tmp_path, endpoint, base_entry)
+    [resource] = json.loads(received[-1][2])["resourceLogs"]
+    [log] = resource["scopeLogs"][0]["logRecords"]
+    exported_missing = json.loads(log["body"]["stringValue"])
+    expected_unmeasured = [
+        dict.fromkeys(("units", "allowance", "reset_start", "reset_end"))
+        | {"run_id": "lost", "account": "example-account", "basis": "unmeasured"}
+    ]
+    assert exported_missing["usage_slices"] == expected_unmeasured
+    row_missing = json.loads((tmp_path / "index.jsonl").read_text().splitlines()[-1])
+    assert row_missing["usage_slices"] == expected_unmeasured
+
+    receipt = {
+        "run_id": "lost-measured",
+        "account": "example-account",
+        "started_at": 100,
+        "ended_at": 200,
+        "charged_units": 42,
+        "windows": [{"reset_start": 0, "reset_end": 1000, "allowance": 500}],
+    }
+    (tmp_path / "lost-measured.provider-usage.json").write_text(json.dumps(receipt))
+    measured_entry = {**base_entry, "run": "lost-measured"}
+    record_export.append_ended(tmp_path, endpoint, measured_entry)
+    [resource] = json.loads(received[-1][2])["resourceLogs"]
+    [log] = resource["scopeLogs"][0]["logRecords"]
+    exported_measured = json.loads(log["body"]["stringValue"])
+    expected_measured = [
+        {
+            "run_id": "lost-measured",
+            "account": "example-account",
+            "units": 42,
+            "allowance": 500,
+            "reset_start": 0.0,
+            "reset_end": 1000.0,
+            "basis": "measured",
+        }
+    ]
+    assert exported_measured["usage_slices"] == expected_measured
+    row_measured = json.loads((tmp_path / "index.jsonl").read_text().splitlines()[-1])
+    assert row_measured["usage_slices"] == expected_measured
+
+    preset = [{"run_id": "lost", "account": "example-account", "basis": "custom"}]
+    record_export.append_ended(tmp_path, None, {**base_entry, "usage_slices": preset})
+    row_preset = json.loads((tmp_path / "index.jsonl").read_text().splitlines()[-1])
+    assert row_preset["usage_slices"] == preset

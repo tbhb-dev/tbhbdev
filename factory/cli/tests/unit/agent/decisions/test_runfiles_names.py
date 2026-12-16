@@ -8,6 +8,7 @@ from tbhbdev.agent.decisions import runfiles_names as files
 
 def test_file_names() -> None:
     assert files.DIRECTORY == "tbhbdev/agent-runs"
+    assert files.PROVIDER_USAGE == ".provider-usage.json"
     assert files.SUFFIXES == (
         ".request.json",
         ".prompt",
@@ -30,6 +31,7 @@ def test_file_names() -> None:
         ".publication",
         ".exit_producer",
         ".terminal.json",
+        ".provider-usage.json",
         ".review",
         ".base",
         ".fetched_bases",

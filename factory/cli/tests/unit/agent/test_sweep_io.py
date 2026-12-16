@@ -175,6 +175,45 @@ def test_lost_run_end_record_is_sent(env: _Env) -> None:
     ]
     body = json.loads(record["body"]["stringValue"])
     assert (body["run"], body["end_reason"]) == ("lost", "process gone")
+    assert body["usage_slices"] == [
+        {
+            "run_id": "lost",
+            "account": "example-account",
+            "basis": "unmeasured",
+            **dict.fromkeys(("units", "allowance", "reset_start", "reset_end")),
+        }
+    ]
+
+
+def test_lost_run_end_record_exports_provider_usage_slice(env: _Env) -> None:
+    post = Mock()
+    _lost_run(env, post)
+    receipt = {
+        "run_id": "lost",
+        "account": "example-account",
+        "started_at": 10,
+        "ended_at": 20,
+        "charged_units": 15,
+        "windows": [{"reset_start": 0, "reset_end": 100, "allowance": 200}],
+    }
+    (env.r / "lost.provider-usage.json").write_text(json.dumps(receipt))
+
+    rc, _, _ = env.run()
+
+    assert rc == 0
+    [resource] = json.loads(post.call_args.kwargs["content"])["resourceLogs"]
+    body = json.loads(resource["scopeLogs"][0]["logRecords"][0]["body"]["stringValue"])
+    assert body["usage_slices"] == [
+        {
+            "run_id": "lost",
+            "account": "example-account",
+            "units": 15,
+            "allowance": 200,
+            "reset_start": 0.0,
+            "reset_end": 100.0,
+            "basis": "measured",
+        }
+    ]
 
 
 def test_lost_run_with_unusable_config_sends_nothing(env: _Env) -> None:
