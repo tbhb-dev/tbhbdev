@@ -156,13 +156,15 @@ def write_members(
     api = client if client is not None else GitHubClient()
     plan_issue = api.rest("GET", plan.path)
     member_issue = api.rest("GET", change.member.path)
-    before = _ids(_members(api, plan))
     steps = _steps(change)
     resolved: dict[str, int] = {}
+    validated: list[int] = []
 
     def validate(pending: Sequence[str]) -> None:
         if "resolve_member" in pending:
-            _check(change, plan_issue, member_issue, _ids(_members(api, plan)))
+            current = _ids(_members(api, plan))
+            _check(change, plan_issue, member_issue, current)
+            validated[:] = current
             resolved["github_id"] = cast("int", member_issue["id"])
 
     out: Json = {"plan": plan.issue_id, "member": change.member.issue_id}
@@ -172,7 +174,7 @@ def write_members(
             **out,
             "dry_run": True,
             "steps": list(steps),
-            "revision": revision(before),
+            "revision": revision(validated),
         }
     _Run(api, plan, change, caller).write(steps, validate, resolved)
     after = _read_back(api, plan, change, cast("int", member_issue["id"]))
@@ -193,9 +195,11 @@ class _Run:
         resolved: dict[str, int],
     ) -> None:
         plan, change = self.plan, self.change
+        # The journal releases a rejected request while its first write is pending.
+        first_write = (*steps[1:], steps[0])[0]
         inputs = {"member": change.member.issue_id, "rank": change.rank}
         with issue_journal.write_request(
-            (plan, change.member), f"plan_{change.operation}", inputs, steps, validate
+            (plan, change.member), first_write, inputs, steps, validate
         ) as state:
             self._apply(state, steps, resolved)
 

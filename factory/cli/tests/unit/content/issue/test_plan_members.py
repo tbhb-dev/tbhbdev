@@ -187,6 +187,44 @@ def test_dry_run_checks_and_names_the_steps() -> None:
     assert project.writes == []
 
 
+def test_dry_run_revision_names_the_order_that_validation_read() -> None:
+    project = RacingProject(order=[2, 3])
+    guard = pm.revision([102, 103])
+    change = pm.PlanChange("append", _ref(4), expected_revision=guard)
+    result = pm.write_members(PLAN, change, client=project, dry_run=True)
+    assert result["revision"] == guard
+
+
+@dataclass
+class RejectingProject(FakeProject):
+    """A project whose link write GitHub rejects."""
+
+    @override
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
+        if method == "POST":
+            raise subprocess.CalledProcessError(
+                1, "gh", stderr="gh: Unprocessable Entity (HTTP 422)"
+            )
+        return super().rest(method, path, payload)
+
+
+def test_rejected_link_releases_the_reservation_for_the_next_write(
+    tmp_path: Path,
+) -> None:
+    journal = IssueJournal(root=tmp_path / "journal")
+    with (
+        journal.request("r1", release_rejected=True),
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        _write(RejectingProject(order=[2]), "append", 4)
+    assert journal.receipt("r1") is None
+
+    project = FakeProject(order=[2])
+    with journal.request("r2"):
+        _write(project, "append", 4)
+    assert project.order == [2, 4]
+
+
 def test_crashed_write_resumes_at_its_first_unfinished_step(tmp_path: Path) -> None:
     project = FakeProject(order=[2, 3])
     journal = IssueJournal(root=tmp_path / "journal")
