@@ -24,6 +24,7 @@ from unit.identity.identity_fixtures import (
     turn,
     write_rollout,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import models, receipts, records, storage
 from tbhbdev.identity.codex import rollout as codex_rollout
@@ -464,7 +465,11 @@ def test_codex_scan_credits_a_forks_replayed_patches_to_the_parent_only(
 
 @pytest.mark.parametrize("hooked", ["root", "child"])
 def test_codex_scan_takes_nothing_from_a_hooked_thread(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hooked: str
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    hooked: str,
 ) -> None:
     home = tmp_path / "codex"
     root, child = hook_rollouts(home, repo)
@@ -476,7 +481,7 @@ def test_codex_scan_takes_nothing_from_a_hooked_thread(
         if hooked == "root"
         else ("codex-hook-subagentstart.json", child)
     )
-    run_hook(monkeypatch, hook_data(start, repo, rollout))
+    run_hook(mocker, hook_data(start, repo, rollout))
     for path, name in ((root, "root.txt"), (child, "sub.txt")):
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(patch_call(name)) + "\n")

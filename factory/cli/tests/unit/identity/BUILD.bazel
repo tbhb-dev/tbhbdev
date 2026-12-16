@@ -67,6 +67,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "//factory/cli/src/tbhbdev/testing/fixtures:fake_tool",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
         "@cli_pip//pyyaml",
     ],
 )
@@ -116,6 +117,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -161,6 +163,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

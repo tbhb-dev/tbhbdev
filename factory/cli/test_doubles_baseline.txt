@@ -82,7 +82,6 @@ factory/cli/tests/unit/identity/commit/test_message_io.py
 factory/cli/tests/unit/identity/commit/test_replay_io.py
 factory/cli/tests/unit/identity/documents/test_hooks_io.py
 factory/cli/tests/unit/identity/documents/test_staging_io.py
-factory/cli/tests/unit/identity/identity_fixtures.py
 factory/cli/tests/unit/identity/test_dispatcher_io.py
 factory/cli/tests/unit/identity/test_process.py
 factory/cli/tests/unit/identity/test_receipts_io.py

@@ -27,6 +27,7 @@ from unit.identity.identity_fixtures import (
     stdin_fixture,
     trailers,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import (
     attribution,
@@ -164,7 +165,7 @@ def agy_post(**overrides: object) -> JSON:
     return stdin_fixture("agy-posttooluse-write.json", **overrides)
 
 
-def test_cmd_record_agy_edit(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cmd_record_agy_edit(repo: Path, mocker: MockerFixture) -> None:
     (repo / "hello.txt").write_text("hi\n", encoding="utf-8")
     env = {"ANTIGRAVITY_LS_VERSION": "cli-1.4.12"}
     brain = repo.parent / "brain"
@@ -172,7 +173,7 @@ def test_cmd_record_agy_edit(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     data = agy_post(
         workspacePaths=[str(repo)], artifactDirectoryPath=f"{brain / CONV}/"
     )
-    feed(monkeypatch, data)
+    feed(mocker, data)
     assert dispatcher.cmd_record("antigravity", env) == 0
     rec = sessions.load_record(records.sha256_64(CONV))
     assert rec["harness"] == "antigravity:1.4.12"
@@ -196,12 +197,12 @@ def test_cmd_record_agy_edit(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_child_record_names_its_resolved_root(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     brain = repo.parent / "brain"
     write_message(brain, SUB, "m.json", invoke(CONV, SUB))
     feed(
-        monkeypatch,
+        mocker,
         {
             "conversationId": SUB,
             "workspacePaths": [str(repo)],
@@ -217,9 +218,7 @@ def test_child_record_names_its_resolved_root(
     assert rec["harness"] == "antigravity:1.4.12"
 
 
-def test_cmd_record_agy_ignores_non_edits(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_cmd_record_agy_ignores_non_edits(repo: Path, mocker: MockerFixture) -> None:
     (repo / "hello.txt").write_text("hi\n", encoding="utf-8")
     base = agy_post(workspacePaths=[str(repo)])
     cases = [
@@ -229,28 +228,28 @@ def test_cmd_record_agy_ignores_non_edits(
         {k: v for k, v in base.items() if k != "error"},
     ]
     for case in cases:
-        feed(monkeypatch, case)
+        feed(mocker, case)
         assert dispatcher.cmd_record("antigravity", {}) == 0
     assert receipts_of(repo, records.sha256_64(CONV)) == []
     assert sessions.load_record(records.sha256_64(CONV))["harness"] == "antigravity"
 
 
 def test_cmd_record_agy_without_workspace_uses_cwd(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     (repo / "hello.txt").write_text("hi\n", encoding="utf-8")
     data = {k: v for k, v in agy_post().items() if k != "workspacePaths"}
-    feed(monkeypatch, data)
+    feed(mocker, data)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert len(receipts_of(repo, records.sha256_64(CONV))) == 1
 
 
 @pytest.mark.usefixtures("repo")
-def test_cmd_record_brain_root_only_when_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    feed(monkeypatch, {"session_id": "s"})
+def test_cmd_record_brain_root_only_when_given(mocker: MockerFixture) -> None:
+    feed(mocker, {"session_id": "s"})
     dispatcher.cmd_record("antigravity", {})
     assert "brain_root" not in sessions.load_record(records.sha256_64("s"))
-    feed(monkeypatch, {"session_id": "s", "artifactDirectoryPath": "/x/brain/s"})
+    feed(mocker, {"session_id": "s", "artifactDirectoryPath": "/x/brain/s"})
     dispatcher.cmd_record("antigravity", {})
     assert sessions.load_record(records.sha256_64("s"))["brain_root"] == "/x/brain"
 
@@ -328,9 +327,9 @@ def test_e2e_agy_edit_then_commit(wired: Path) -> None:
 
 
 def test_agy_parent_reads_the_documented_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    seen = spy_dirs(monkeypatch)
+    seen = spy_dirs(mocker)
     antigravity_session.agy_parent(tmp_path, SUB)
     assert seen == [tmp_path / SUB / ".system_generated" / "messages"]
 
@@ -344,7 +343,7 @@ def test_agy_root_remembers_every_conversation_it_visited(tmp_path: Path) -> Non
 
 
 def test_cmd_record_agy_child_follows_the_hook_cwd_and_brain(
-    repo: Path, plain_checkout: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    repo: Path, plain_checkout: Path, mocker: MockerFixture, tmp_path: Path
 ) -> None:
     brain = tmp_path / "brain"
     write_message(brain, SUB, "m.json", invoke(CONV, SUB))
@@ -352,7 +351,7 @@ def test_cmd_record_agy_child_follows_the_hook_cwd_and_brain(
     data = agy_post(
         conversationId=SUB, cwd=str(repo), artifactDirectoryPath=f"{brain / SUB}/"
     )
-    feed(monkeypatch, data)
+    feed(mocker, data)
     env = {"ANTIGRAVITY_LS_VERSION": "cli-1.4.12"}
     assert dispatcher.cmd_record("antigravity", env) == 0
     assert sessions.load_record(records.sha256_64(SUB), repo)["brain_root"] == str(
@@ -382,7 +381,7 @@ def test_agy_committer_keys_and_roots(tmp_path: Path) -> None:
 
 
 def test_agy_1_5_7_session_record_renders_the_spike_trailer(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     """Spike S-000001 (agy 1.5.7): a hook with no version or surface in its env.
 
@@ -390,7 +389,7 @@ def test_agy_1_5_7_session_record_renders_the_spike_trailer(
     version and surface, and the trailer maps the model and effort.
     """
     data = agy_post(workspacePaths=[str(repo)], modelName="gemini-4-argon-high")
-    feed(monkeypatch, data)
+    feed(mocker, data)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     rec = sessions.load_record(records.sha256_64(CONV))
     assert rec["model"] == "gemini-4-argon-high"
@@ -404,11 +403,11 @@ def test_agy_1_5_7_session_record_renders_the_spike_trailer(
 
 
 def test_agy_1_5_7_commit_path_stamps_the_spike_trailer(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    repo: Path, mocker: MockerFixture, tmp_path: Path
 ) -> None:
     (repo / "hello.txt").write_text("hi\n", encoding="utf-8")
     data = agy_post(workspacePaths=[str(repo)], modelName="gemini-4-argon-high")
-    feed(monkeypatch, data)
+    feed(mocker, data)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     stage(repo, "hello.txt", "hi\n")
     env = {
@@ -426,7 +425,10 @@ def test_agy_1_5_7_commit_path_stamps_the_spike_trailer(
 
 
 def test_cmd_record_agy_claims_the_launch_and_keeps_the_start(
-    repo: Path, launch_file: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path,
+    launch_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     (repo / "hello.txt").write_text("hi\n", encoding="utf-8")
     brain = repo.parent / "brain"
@@ -435,14 +437,14 @@ def test_cmd_record_agy_claims_the_launch_and_keeps_the_start(
         workspacePaths=[str(repo)], artifactDirectoryPath=f"{brain / CONV}/"
     )
     monkeypatch.setattr(time, "time", returning(NOW))
-    feed(monkeypatch, data)
+    feed(mocker, data)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     sid = records.sha256_64(CONV)
     want = {"run": LAUNCH, "started_at": EARLY}
     assert {k: sessions.load_record(sid).get(k) for k in want} == want
     assert loaded(launch_file)["session"] == sid
     monkeypatch.setattr(time, "time", returning(NOW + 60))
-    feed(monkeypatch, data)
+    feed(mocker, data)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert {k: sessions.load_record(sid).get(k) for k in want} == want
     name = f"{records.hx(sid)}.json"
@@ -454,7 +456,11 @@ def test_cmd_record_agy_claims_the_launch_and_keeps_the_start(
 
 
 def test_cmd_record_agy_subagent_never_claims_the_launch(
-    repo: Path, launch_file: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    repo: Path,
+    launch_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    tmp_path: Path,
 ) -> None:
     """A child can run its hook first, so only the root conversation claims."""
     brain = tmp_path / "brain"
@@ -464,7 +470,7 @@ def test_cmd_record_agy_subagent_never_claims_the_launch(
     child = agy_post(
         conversationId=SUB, cwd=str(repo), artifactDirectoryPath=f"{brain / SUB}/"
     )
-    feed(monkeypatch, child)
+    feed(mocker, child)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     kid = sessions.load_record(
         records.sha256_64(SUB), repo, root=records.sha256_64(CONV)
@@ -475,7 +481,7 @@ def test_cmd_record_agy_subagent_never_claims_the_launch(
     root = agy_post(
         conversationId=CONV, cwd=str(repo), artifactDirectoryPath=f"{brain / CONV}/"
     )
-    feed(monkeypatch, root)
+    feed(mocker, root)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert loaded(launch_file)["session"] == records.sha256_64(CONV)
     assert sessions.load_record(records.sha256_64(CONV), repo)["run"] == LAUNCH

@@ -32,6 +32,7 @@ from unit.identity.identity_fixtures import (
     stage,
     trailers,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import attribution, records, sessions
 from tbhbdev.identity import trailers as identity_trailers
@@ -496,7 +497,10 @@ def test_cmd_trailer_pick_credits_the_picker_only_as_assisted(
 
 
 def test_cmd_trailer_pick_asks_git_in_the_repository_top(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     """The exact CHERRY_PICK_HEAD lookup, and every other call anchored at the top."""
     picking(repo, f"s\n\nGenerated-by: {SRC_GEN}\n")
@@ -505,7 +509,7 @@ def test_cmd_trailer_pick_asks_git_in_the_repository_top(
     monkeypatch.setattr(
         claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
     )
-    calls = observe_git(monkeypatch)
+    calls = observe_git(mocker)
     path = msg_file(tmp_path, "hand\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
     assert calls[1] == (("rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD"), None)

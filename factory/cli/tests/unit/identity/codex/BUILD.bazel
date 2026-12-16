@@ -43,6 +43,7 @@ cli_py_test(
         "//factory/cli/tests/unit/identity:conftest",
         "//factory/cli/tests/unit/identity:identity_fixtures",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -75,5 +76,6 @@ cli_py_test(
         "//factory/cli/tests/unit/identity:conftest",
         "//factory/cli/tests/unit/identity:identity_fixtures",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )

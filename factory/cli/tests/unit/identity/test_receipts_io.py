@@ -16,6 +16,7 @@ from unit.identity.identity_fixtures import (
     spy_dirs,
 )
 lazy import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import models, receipts, records, sessions, storage
 from tbhbdev.identity.claude import commands as claude_commands
@@ -138,12 +139,12 @@ def test_load_edits_skips_consumed_and_unreadable(repo: Path) -> None:
 
 
 def test_store_is_read_from_the_same_names(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     store = repo / ".git" / "tbhbdev-state"
     info = storage.repo_info()
     assert info is not None
-    seen = spy_dirs(monkeypatch)
+    seen = spy_dirs(mocker)
     list(claude_commands.command_records(store, ROOT))
     receipts.load_edits(info, ROOT)
     assert seen == [

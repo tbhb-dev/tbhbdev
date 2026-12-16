@@ -28,6 +28,7 @@ from unit.identity.identity_fixtures import (
     run_git,
     stage,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import records, storage
 from tbhbdev.identity.commit import claims as commit_claims
@@ -264,10 +265,10 @@ def test_e2e_an_edit_after_staging_is_credited_to_the_commit_that_has_it(
 
 
 def test_cmd_consume_asks_git_exact_questions(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     stage(repo, "a.txt")
     commit(repo)
-    calls = observe_git(monkeypatch)
+    calls = observe_git(mocker)
     assert commit_claims.cmd_consume() == 0
     assert calls[-1] == (("rev-parse", "HEAD^{tree}"), repo)

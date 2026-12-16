@@ -17,6 +17,7 @@ lazy from collections.abc import Callable
 
 import pytest
 import yaml
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import (
     dispatcher,
@@ -150,9 +151,9 @@ def stdin_fixture(name: str, **overrides: object) -> JSON:
     return {**loaded(DATA / name), **overrides}
 
 
-def feed(monkeypatch: pytest.MonkeyPatch, data: object) -> None:
+def feed(mocker: MockerFixture, data: object) -> None:
     text = data if isinstance(data, str) else json.dumps(data)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(text))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(text)})
 
 
 def no_start[T](value: T) -> T:
@@ -507,24 +508,6 @@ def generated_subagents(repo: Path) -> list[str | None]:
     ]
 
 
-def spy_dirs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
-    """Record every directory that is globbed or listed."""
-    seen: list[Path] = []
-    real_glob, real_iterdir = Path.glob, Path.iterdir
-
-    def glob(self: Path, pattern: str) -> object:
-        seen.append(self)
-        return real_glob(self, pattern)
-
-    def iterdir(self: Path) -> object:
-        seen.append(self)
-        return real_iterdir(self)
-
-    monkeypatch.setattr(Path, "glob", glob)
-    monkeypatch.setattr(Path, "iterdir", iterdir)
-    return seen
-
-
 def edit_by(who: models.Ident, path: str, ts: float, repo: Path | None = None) -> None:
     info = storage.repo_info(repo)
     assert info is not None
@@ -587,8 +570,8 @@ def hook_rollouts(home: Path, repo: Path) -> tuple[Path, Path]:
     return root, child
 
 
-def run_hook(monkeypatch: pytest.MonkeyPatch, data: object) -> None:
-    feed(monkeypatch, data)
+def run_hook(mocker: MockerFixture, data: object) -> None:
+    feed(mocker, data)
     assert dispatcher.cmd_record("codex", {}) == 0
 
 
@@ -638,7 +621,7 @@ def loaded(path: Path) -> JSON:
 
 
 def observe_git(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> list[tuple[tuple[str, ...], Path | None]]:
     """Collect Git calls while allowing them to run."""
     calls: list[tuple[tuple[str, ...], Path | None]] = []
@@ -648,8 +631,28 @@ def observe_git(
         calls.append((args, cwd))
         return real(*args, cwd=cwd)
 
-    monkeypatch.setattr(git_repo, "git", spy)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=spy)
     return calls
+
+
+def spy_dirs(mocker: MockerFixture) -> list[Path]:
+    """Record every directory that is globbed or listed."""
+    seen: list[Path] = []
+    for name in ("glob", "iterdir"):
+        real: Callable[..., object] = getattr(Path, name)
+        spy = mocker.spy(Path, name)
+
+        def wrap(
+            self: Path,
+            *args: object,
+            _real: Callable[..., object] = real,
+            **kwargs: object,
+        ) -> object:
+            seen.append(self)
+            return _real(self, *args, **kwargs)
+
+        spy.side_effect = wrap
+    return seen
 
 
 def child_meta(cwd: Path, **payload: object) -> JSON:

@@ -46,6 +46,7 @@ from unit.identity.identity_fixtures import (
     write_rollout,
     write_transcript,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import dispatcher, records, sessions, storage
 from tbhbdev.identity import trailers as identity_trailers
@@ -72,7 +73,11 @@ from tbhbdev.testing.builders.identity import (
 
 
 def test_foreign_root_session_supplies_the_commit_trailer_model(
-    repo: Path, plain_checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path,
+    plain_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     seed_claude(plain_checkout)
     foreign = init_repo(tmp_path / "foreign")
@@ -81,7 +86,7 @@ def test_foreign_root_session_supplies_the_commit_trailer_model(
         tmp_path / "session.jsonl", reply(OPUS, None), reply(SONNET, None)
     )
     feed(
-        monkeypatch,
+        mocker,
         {
             "session_id": "session-raw",
             "cwd": str(foreign),
@@ -657,14 +662,12 @@ def test_run_trailer_preserves_a_hook_failure(
 
 
 def test_trailers_mix_hooked_edits_and_a_rollout_only_thread(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     home = tmp_path / "codex"
     root, child = hook_rollouts(home, repo)
     (repo / "root.txt").write_text("root\n", encoding="utf-8")
-    run_hook(
-        monkeypatch, hook_data("codex-hook-posttooluse-apply-patch.json", repo, root)
-    )
+    run_hook(mocker, hook_data("codex-hook-posttooluse-apply-patch.json", repo, root))
     # The child never fired a hook (untrusted, say): only its rollout shows it.
     (repo / "sub.txt").write_text("sub\n", encoding="utf-8")
     with child.open("a", encoding="utf-8") as handle:

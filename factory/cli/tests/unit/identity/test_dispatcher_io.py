@@ -42,6 +42,7 @@ from unit.identity.identity_fixtures import (
     trailers,
     write_transcript,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import dispatcher, records, sessions, storage
 from tbhbdev.identity.commit import claims as commit_claims
@@ -62,11 +63,11 @@ from tbhbdev.testing.builders.identity import (
 def test_record_outside_tbhb_dev_keeps_the_repository_untouched(
     repo: Path,
     harness: str,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     run_git(repo, "remote", "set-url", "origin", "git@github.com:someone/x.git")
-    feed(monkeypatch, {"session_id": "s", "model": "m", "cwd": str(repo)})
+    feed(mocker, {"session_id": "s", "model": "m", "cwd": str(repo)})
     assert dispatcher.cmd_record(harness, {"CODEX_SESSION_ID": "s"}) == 0
     assert capsys.readouterr() == ("", "")
     assert not (repo / ".git" / "tbhbdev-state").exists()
@@ -77,30 +78,28 @@ def test_record_outside_tbhb_dev_keeps_the_repository_untouched(
         assert not user_record.exists()
 
 
-def test_cmd_record_claude_dispatch(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_cmd_record_claude_dispatch(repo: Path, mocker: MockerFixture) -> None:
     assert dispatcher.cmd_record("nonsense", {}) == 0
-    feed(monkeypatch, claude_data(repo))
+    feed(mocker, claude_data(repo))
     assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
     assert sessions.load_record(SESSION_HASH)["harness"] == "claude-code:2.1.316"
     assert len(pending(repo)) == 1
     # Without a session ID nothing is recorded.
-    feed(monkeypatch, {"hook_event_name": "PreToolUse", "tool_name": "Bash"})
+    feed(mocker, {"hook_event_name": "PreToolUse", "tool_name": "Bash"})
     assert dispatcher.cmd_record("claude", {}) == 0
     assert len(pending(repo)) == 1
     # session_id spellings are normalized.
     data = claude_data(repo)
     del data["session_id"]
-    feed(monkeypatch, {**data, "sessionId": "session-raw"})
+    feed(mocker, {**data, "sessionId": "session-raw"})
     assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
     assert len(pending(repo)) == 2
 
 
 def test_cmd_record_session_from_env_and_filters(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
-    feed(monkeypatch, {"model": "<synthetic>", "effort": {"level": "high"}})
+    feed(mocker, {"model": "<synthetic>", "effort": {"level": "high"}})
     assert (
         dispatcher.cmd_record("antigravity", {"ANTIGRAVITY_CONVERSATION_ID": CONV}) == 0
     )
@@ -110,7 +109,7 @@ def test_cmd_record_session_from_env_and_filters(
         "root": records.sha256_64(CONV),
         "effort": "high",
     }
-    feed(monkeypatch, {"model": "gpt-5.6-sol", "session_id": CONV})
+    feed(mocker, {"model": "gpt-5.6-sol", "session_id": CONV})
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert no_start(sessions.load_record(records.sha256_64(CONV))) == {
         "harness": "antigravity",
@@ -119,34 +118,34 @@ def test_cmd_record_session_from_env_and_filters(
         "model": "gpt-5.6-sol",
     }
     # No session anywhere, or no repository: nothing is written.
-    feed(monkeypatch, {"model": "m"})
+    feed(mocker, {"model": "m"})
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert len(list((repo / ".git" / "tbhbdev-state" / "sessions").glob("*"))) == 1
 
 
 def test_cmd_record_outside_a_repository(
-    plain_checkout: Path, monkeypatch: pytest.MonkeyPatch
+    plain_checkout: Path, mocker: MockerFixture
 ) -> None:
-    feed(monkeypatch, {"session_id": "s", "model": "m"})
+    feed(mocker, {"session_id": "s", "model": "m"})
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert list(plain_checkout.iterdir()) == []
 
 
 def test_cmd_record_claude_outside_a_repository_keeps_a_user_record(
-    plain_checkout: Path, monkeypatch: pytest.MonkeyPatch
+    plain_checkout: Path, mocker: MockerFixture
 ) -> None:
-    feed(monkeypatch, {"session_id": "s", "model": "m", "cwd": str(plain_checkout)})
+    feed(mocker, {"session_id": "s", "model": "m", "cwd": str(plain_checkout)})
     assert dispatcher.cmd_record("claude", {}) == 0
     assert list(plain_checkout.iterdir()) == []
     assert sessions.load_record(records.sha256_64("s"))["payload_model"] == "m"
 
 
 def test_cmd_record_uses_the_hook_cwd_outside_a_repository(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
-    feed(monkeypatch, {"session_id": "s", "model": "m", "cwd": str(outside)})
+    feed(mocker, {"session_id": "s", "model": "m", "cwd": str(outside)})
     assert dispatcher.cmd_record("claude", {}) == 0
     assert not (repo / ".git" / "tbhbdev-state" / "sessions").exists()
     assert (
@@ -156,7 +155,11 @@ def test_cmd_record_uses_the_hook_cwd_outside_a_repository(
 
 @pytest.mark.parametrize("event", ["SessionStart", "PostModelSwitch"])
 def test_cmd_record_uses_the_hook_cwd_in_another_owners_repository(
-    plain_checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
+    plain_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    event: str,
 ) -> None:
     foreign = init_repo(tmp_path / "foreign")
     run_git(foreign, "remote", "set-url", "origin", "git@github.com:someone/x.git")
@@ -173,7 +176,7 @@ def test_cmd_record_uses_the_hook_cwd_in_another_owners_repository(
         "hook_event_name": event,
         "to_model": SONNET,
     }
-    feed(monkeypatch, data)
+    feed(mocker, data)
     assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
     expected: dict[str, object] = {
         "harness": "claude-code:2.1.316",
@@ -189,7 +192,7 @@ def test_cmd_record_uses_the_hook_cwd_in_another_owners_repository(
     user_record = storage.user_store() / f"{records.hx(records.sha256_64('s'))}.json"
     assert no_start(loaded(user_record)) == expected
     # Missing values in later hooks must preserve a known model and switch.
-    feed(monkeypatch, {"session_id": "s", "cwd": str(foreign)})
+    feed(mocker, {"session_id": "s", "cwd": str(foreign)})
     assert dispatcher.cmd_record("claude", {}) == 0
     assert no_start(loaded(user_record)) == expected
     assert not (foreign / ".git" / "tbhbdev-state").exists()
@@ -199,7 +202,7 @@ def test_cmd_record_uses_the_hook_cwd_in_another_owners_repository(
 
 
 def test_git_init_in_a_plain_directory_finishes_its_user_record(
-    plain_checkout: Path, monkeypatch: pytest.MonkeyPatch
+    plain_checkout: Path, mocker: MockerFixture
 ) -> None:
     # The directory is no repository before the command and another owner's
     # repository after it: the finish must still reach the user's store alone.
@@ -209,11 +212,11 @@ def test_git_init_in_a_plain_directory_finishes_its_user_record(
         "tool_name": "Bash",
         "tool_input": {"command": "git init"},
     }
-    feed(monkeypatch, {**data, "hook_event_name": "PreToolUse"})
+    feed(mocker, {**data, "hook_event_name": "PreToolUse"})
     assert dispatcher.cmd_record("claude", {}) == 0
     subprocess.run(["git", "init", "-q", str(plain_checkout)], check=True)
     before = sorted((plain_checkout / ".git").iterdir())
-    feed(monkeypatch, {**data, "hook_event_name": "PostToolUse"})
+    feed(mocker, {**data, "hook_event_name": "PostToolUse"})
     assert dispatcher.cmd_record("claude", {}) == 0
     (path,) = (storage.user_store() / "cmds" / records.hx(records.sha256_64("s"))).glob(
         "*.json"
@@ -225,7 +228,7 @@ def test_git_init_in_a_plain_directory_finishes_its_user_record(
 @pytest.mark.parametrize("agent", [None, "child"])
 @pytest.mark.parametrize("post", ["PostToolUse", "PostToolUseFailure"])
 def test_git_init_in_a_plain_directory_finishes_each_agents_record(
-    plain_checkout: Path, monkeypatch: pytest.MonkeyPatch, agent: str | None, post: str
+    plain_checkout: Path, mocker: MockerFixture, agent: str | None, post: str
 ) -> None:
     data = {
         "session_id": "s",
@@ -234,10 +237,10 @@ def test_git_init_in_a_plain_directory_finishes_each_agents_record(
         "tool_name": "Bash",
         "tool_input": {"command": "git init"},
     }
-    feed(monkeypatch, {**data, "hook_event_name": "PreToolUse"})
+    feed(mocker, {**data, "hook_event_name": "PreToolUse"})
     assert dispatcher.cmd_record("claude", {}) == 0
     subprocess.run(["git", "init", "-q", str(plain_checkout)], check=True)
-    feed(monkeypatch, {**data, "hook_event_name": post})
+    feed(mocker, {**data, "hook_event_name": post})
     assert dispatcher.cmd_record("claude", {}) == 0
     (path,) = (storage.user_store() / "cmds" / records.hx(records.sha256_64("s"))).glob(
         "*.json"
@@ -252,7 +255,7 @@ def test_git_init_in_a_plain_directory_finishes_each_agents_record(
 @pytest.mark.parametrize("agent", [None, "child"])
 def test_foreign_hooks_keep_no_commands_edits_or_subagent_records(
     repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tool: str,
     event: str,
     agent: str | None,
@@ -262,7 +265,7 @@ def test_foreign_hooks_keep_no_commands_edits_or_subagent_records(
     target = repo / "edited.txt"
     target.write_text("edit\n", encoding="utf-8")
     feed(
-        monkeypatch,
+        mocker,
         {
             "session_id": "s",
             "agent_id": agent,
@@ -321,12 +324,13 @@ def test_check_refuses_agent_email_without_session(
 def test_main_dispatch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "human@example.invalid")
     path = msg_file(tmp_path)
-    feed(monkeypatch, {"session_id": "s", "model": "m"})
+    feed(mocker, {"session_id": "s", "model": "m"})
     assert dispatcher.main(["record", "codex"], {}) == 0
     assert dispatcher.main(["record", "antigravity", "extra"], {}) == 0
     assert dispatcher.main(["trailer", str(path)], {}) == 0
@@ -563,18 +567,16 @@ def test_e2e_two_sessions_in_two_worktrees_commit_apart(
 
 
 def test_cmd_record_writes_the_sessions_directory(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
-    feed(monkeypatch, {"session_id": "s", "model": "m"})
+    feed(mocker, {"session_id": "s", "model": "m"})
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert sorted(os.listdir(repo / ".git" / "tbhbdev-state")) == ["lock", "sessions"]  # noqa: PTH208 -- exact on-disk names
 
 
 @pytest.mark.usefixtures("repo")
-def test_main_runs_each_command_for_real(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    feed(monkeypatch, {"session_id": "s", "model": "m"})
+def test_main_runs_each_command_for_real(tmp_path: Path, mocker: MockerFixture) -> None:
+    feed(mocker, {"session_id": "s", "model": "m"})
     assert dispatcher.main(["record", "antigravity"], {}) == 0
     assert sessions.load_record(records.sha256_64("s"))["harness"] == "antigravity"
     path = msg_file(tmp_path)
@@ -609,7 +611,7 @@ def test_main_dispatches_stamp_docs(repo: Path) -> None:
 def test_cmd_record_uses_launch_harness_version_when_env_lacks_it(
     repo: Path,
     launch_file: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     case: tuple[str, str, dict[str, object]],
 ) -> None:
@@ -617,7 +619,7 @@ def test_cmd_record_uses_launch_harness_version_when_env_lacks_it(
     launch_file.write_text(
         json.dumps({**loaded(launch_file), "harness_version": "1.2.3"})
     )
-    feed(monkeypatch, {**payload, "cwd": str(repo)})
+    feed(mocker, {**payload, "cwd": str(repo)})
     assert dispatcher.cmd_record(harness, {}) == 0
     assert capsys.readouterr() == ("", "")
     rec = sessions.load_record(records.sha256_64("s"), repo)
@@ -636,12 +638,12 @@ def test_cmd_record_uses_launch_harness_version_when_env_lacks_it(
 )
 def test_cmd_record_reports_missing_session_id_for_launch_run(
     repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     harness: str,
     payload: dict[str, object],
 ) -> None:
-    feed(monkeypatch, {**payload, "cwd": str(repo)})
+    feed(mocker, {**payload, "cwd": str(repo)})
     assert dispatcher.cmd_record(harness, {}) == 0
     assert capsys.readouterr().err == (
         f"tbhbdev identity record: missing session id for run {LAUNCH}\n"
@@ -663,12 +665,12 @@ def test_cmd_record_reports_missing_session_id_for_launch_run(
 )
 def test_cmd_record_reports_missing_harness_version_for_launch_run(
     repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     case: tuple[str, str, dict[str, object]],
 ) -> None:
     harness, slug, payload = case
-    feed(monkeypatch, {**payload, "cwd": str(repo)})
+    feed(mocker, {**payload, "cwd": str(repo)})
     assert dispatcher.cmd_record(harness, {}) == 0
     assert capsys.readouterr().err == (
         f"tbhbdev identity record: missing {slug} harness version for run {LAUNCH}\n"
@@ -700,11 +702,11 @@ def test_cmd_record_reports_missing_harness_version_for_launch_run(
 )
 def test_cmd_record_skips_version_warning_for_non_root_or_ignored_events(
     repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     harness: str,
     payload: dict[str, object],
 ) -> None:
-    feed(monkeypatch, {**payload, "cwd": str(repo)})
+    feed(mocker, {**payload, "cwd": str(repo)})
     assert dispatcher.cmd_record(harness, {}) == 0
     assert capsys.readouterr().err == ""
