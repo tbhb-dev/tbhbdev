@@ -362,6 +362,72 @@ def test_comment_resume_failed_then_uncertain_stays_pending(
     assert "has pending steps from c-reopen" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("private_issue_scans")
+def test_comment_resume_failed_rejects_stale_if_version(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posted: list[dict[str, object]] = []
+    api = mocker.patch(
+        "tbhbdev.content.issues.GitHubClient", autospec=True
+    ).return_value
+    api.graphql.return_value = {"data": {"viewer": {"login": "build-duty[bot]"}}}
+
+    def rest(
+        method: str, path: str, payload: dict[str, object] | None = None
+    ) -> dict[str, object]:
+        if method == "GET" and path == "/repos/example/demo":
+            return {"full_name": "example/demo", "visibility": "private"}
+        assert (method, path) == ("POST", "/repos/example/demo/issues/11/comments")
+        assert payload is not None
+        if "Read the report." in str(payload.get("body", "")):
+            raise GHCommandError(
+                1,
+                ["gh", "api"],
+                "",
+                "gh: Resource not accessible by integration (HTTP 403)\n",
+            )
+        posted.append(payload)
+        return {"id": 111}
+
+    api.rest.side_effect = rest
+    check = mocker.patch("tbhbdev.content.issues.check", autospec=True)
+    check.return_value.refusals = ()
+
+    assert (
+        issue.main(
+            ["comment", "example/demo#11", "--body", "Initial write."],
+            "tbhbdev issue",
+        )
+        == 0
+    )
+    capsys.readouterr()
+    stale_argv = [
+        "comment",
+        "example/demo#11",
+        "--body",
+        "Read the report.",
+        "--request-id",
+        "c-stale",
+        "--if-version",
+        "1",
+    ]
+    assert issue.main(stale_argv, "tbhbdev issue") == 2
+    capsys.readouterr()
+    assert (
+        issue.main(
+            ["comment", "example/demo#11", "--body", "Other write."],
+            "tbhbdev issue",
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert issue.main(stale_argv, "tbhbdev issue") == 1
+    assert "revision conflict for example/demo#11: expected 1, got 2" in (
+        capsys.readouterr().err
+    )
+    assert len(posted) == 2
+
+
 def test_run_accepts_published_titled_change_issue(
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],

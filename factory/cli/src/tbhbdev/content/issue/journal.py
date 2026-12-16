@@ -176,18 +176,21 @@ class IssueJournal:
         key = self._key("issue", issue_id) if issue_id is not None else None
         state = (self._load(key) if key is not None else None) or {}
         existing = self.receipt(spec.request_id)
+        current = cast("int", state.get("revision", 0))
+        expected = spec.expected_revision
         if existing is not None:
             if existing.request_digest != digest:
                 message = f"request_id {spec.request_id!r} reused with different input"
                 raise JournalConflict(message)
             if existing.status == "failed":
                 _check_pending_conflict(issue_id, state)
-            _check_revision(
-                issue_id, spec.expected_revision, existing.revisions["base"]
-            )
-            if existing.status == "failed":
+                _check_revision(issue_id, expected, current)
+                revisions = {"base": current, "current": current}
+                if expected is not None:
+                    revisions["expected"] = expected
                 reopened = replace(
                     existing,
+                    revisions=revisions,
                     pending_steps=tuple(steps),
                     failed_steps=tuple(
                         s for s in existing.failed_steps if s not in steps
@@ -197,11 +200,10 @@ class IssueJournal:
                 yield reopened
                 self.update_receipt(existing, reopened)
                 return
+            _check_revision(issue_id, expected, existing.revisions["base"])
             yield existing
             return
-        current = cast("int", state.get("revision", 0))
         _check_pending_conflict(issue_id, state)
-        expected = spec.expected_revision
         _check_revision(issue_id, expected, current)
         revisions = {"base": current, "current": current}
         if expected is not None:
