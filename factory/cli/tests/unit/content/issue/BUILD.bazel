@@ -27,26 +27,14 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
+        "//factory/cli/src/tbhbdev/content/issue:plan_members",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/support:vale",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
-    name = "test_plan_members",
-    srcs = ["test_plan_members.py"],
-    imports = ["../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/content/issue:journal",
-        "//factory/cli/src/tbhbdev/content/issue:plan_members",
-        "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
