@@ -43,8 +43,8 @@ def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
     labels = current.get("labels")
     names = (
         [
-            label.get("name") if isinstance(label, dict) else None
-            for label in cast("list[object]", labels)
+            x.get("name") if isinstance(x, dict) else None
+            for x in cast("list[object]", labels)
         ]
         if isinstance(labels, list)
         else None
@@ -98,9 +98,7 @@ def _write_created_fields(
     _finish(receipt, "set_fields")
     stored = org_fields.read_org_fields(ref, client=api)
     if mismatch := ", ".join(
-        key
-        for key, value in values.items()
-        if stored.get(key) != org_fields.OrgFieldValue(value)
+        k for k, v in values.items() if stored.get(k) != org_fields.OrgFieldValue(v)
     ):
         msg = f"GitHub issue read-back failed for {mismatch}"
         raise content.Refused(msg)
@@ -174,37 +172,15 @@ def _payload(args: argparse.Namespace, marker: str | None) -> Json:
 
 
 def _has_parent(current: Json, parent: IssueRef) -> bool:
-    parent_url = current.get("parent_issue_url")
+    url = current.get("parent_issue_url")
     return (
-        isinstance(parent_url, str)
-        and urlparse(parent_url).path.casefold() == parent.path.casefold()
+        isinstance(url, str) and urlparse(url).path.casefold() == parent.path.casefold()
     )
-
-
-def _complete_parent_link(
-    parent: IssueRef,
-    ref: IssueRef,
-    journal: issue_journal.IssueJournal,
-    receipt: Json,
-) -> None:
-    request_id = receipt["request_id"]
-    legacy = f"{request_id}:parent"
-    key = (
-        legacy
-        if journal.receipt(legacy) is not None
-        else f"{request_id}:parent:{ref.issue_id}"
-    )
-    with journal.lock_ids([f"request:{key}", parent.issue_id, ref.issue_id]):
-        existing = journal.receipt(key)
-        if existing is None or not existing.pending_steps:
-            return
-        for step in existing.pending_steps:
-            existing = journal.advance(existing, step, parent.issue_id)
 
 
 def _link_created_issue(
     refs: tuple[IssueRef, IssueRef],
-    kind: Literal["parent", "blocker"],
+    kind: Literal["parent", "blocker", "restored_parent"],
     context: tuple[GitHubClient, str, issue_journal.IssueJournal | None],
     receipt: Json | None,
     *,
@@ -212,14 +188,21 @@ def _link_created_issue(
 ) -> None:
     api, caller, journal = context
     request_id = receipt["request_id"] if receipt is not None else None
-    link = content.link_sub_issue if kind == "parent" else content.link_dependency
-    key = f"{request_id}:{kind}:{refs[1].issue_id}"
-    legacy = f"{request_id}:{kind}"
+    link = content.link_dependency if kind == "blocker" else content.link_sub_issue
+    base = "parent" if kind == "restored_parent" else kind
+    key = f"{request_id}:{base}:{refs[1].issue_id}"
+    legacy = f"{request_id}:{base}"
     # Earlier CLIs kept one link of each kind (the last --blocked-by value) and
     # journaled it under the bare key. Resume that receipt for that link instead
     # of stranding its steps.
     if legacy_candidate and journal is not None and journal.receipt(legacy) is not None:
         key = legacy
+    if kind == "restored_parent" and journal is not None:
+        with journal.lock_ids([f"request:{key}", refs[0].issue_id, refs[1].issue_id]):
+            if (existing := journal.receipt(key)) is not None:
+                for step in existing.pending_steps:
+                    existing = journal.advance(existing, step, refs[0].issue_id)
+        return
     with journal.request(key, release_rejected=True) if journal else nullcontext():
         link(*refs, client=api if journal else None, caller=caller)
 
@@ -356,11 +339,10 @@ def _create_on_github(args: argparse.Namespace, receipt: Json | None) -> None:
     current = _verify_and_print(api, ref, payload, receipt, as_json=args.json)
     link_context = (api, caller, journal)
     if parent is not None:
-        if _has_parent(current, parent):
-            if journal is not None and receipt is not None:
-                _complete_parent_link(parent, ref, journal, receipt)
-        else:
-            _link_created_issue((parent, ref), "parent", link_context, receipt)
+        kind: Literal["parent", "restored_parent"] = (
+            "restored_parent" if _has_parent(current, parent) else "parent"
+        )
+        _link_created_issue((parent, ref), kind, link_context, receipt)
         _finish(receipt, "link_parent")
     if journal is not None and receipt is not None:
         _write_created_fields(
@@ -444,6 +426,9 @@ def main(argv: list[str], prog: str, *, env: Mapping[str, str] | None = None) ->
     return _run(args, receipt)
 
 
+_RUN_ERRORS = (OSError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError)
+
+
 def _run(args: argparse.Namespace, receipt: Json | None) -> int:
     try:
         if receipt is not None and args.type in _SEPARATE_TYPES:
@@ -457,13 +442,7 @@ def _run(args: argparse.Namespace, receipt: Json | None) -> int:
     except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         return exc.returncode
-    except (
-        OSError,
-        RuntimeError,
-        TypeError,
-        ValueError,
-        subprocess.SubprocessError,
-    ) as exc:
+    except _RUN_ERRORS as exc:
         print(exc, file=sys.stderr)
         return 1
     finally:
