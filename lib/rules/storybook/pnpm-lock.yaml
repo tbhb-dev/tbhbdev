@@ -15,8 +15,8 @@ importers:
         specifier: 1.19.1
         version: 1.19.1(@storybook/react@11.0.5(storybook@11.0.5)(typescript@7.0.2))(storybook@11.0.5)(typescript@7.0.2)(vite@8.4.2(esbuild@0.28.2))(vitest@5.1.2)
       '@storybook/addon-a11y':
-        specifier: 11.0.4
-        version: 11.0.4(storybook@11.0.5)
+        specifier: 11.0.5
+        version: 11.0.5(storybook@11.0.5)
       '@storybook/addon-vitest':
         specifier: 11.0.5
         version: 11.0.5(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2(vite@8.4.2(esbuild@0.28.2))(vitest@5.1.2))(storybook@11.0.5)(vitest@5.1.2)
@@ -653,10 +653,10 @@ packages:
       '@storybook/react':
         optional: true
 
-  '@storybook/addon-a11y@11.0.4':
-    resolution: {integrity: sha512-8xfQd7OPnVwWCCWOaGKn3vkIHttHJZ9Y+5Vbq16yxNcQ6IV9jhiAmvnni6kMSki+EfvDSA8q3GdeibmhplpFWA==}
+  '@storybook/addon-a11y@11.0.5':
+    resolution: {integrity: sha512-8jO/Y4x1JMP+gEIFRFx+dus85Iq1Jf/bPrdK8YvO3a1Hk/bhDBd2fR8cQX78kG3KeHMKNdaWCSA5Mw8n4KaMqQ==}
     peerDependencies:
-      storybook: ^11.0.4
+      storybook: ^11.0.5
 
   '@storybook/addon-vitest@11.0.5':
     resolution: {integrity: sha512-ANsStCmNJu7fNRXvRPWS/wefB/YWmBhW7/nH9+U5Q7XZZJXd/qDR+PauusMz8d/bJiGSbUEH91eiVAD4Mqv2lg==}
@@ -1659,7 +1659,7 @@ snapshots:
     optionalDependencies:
       '@storybook/react': 11.0.5(storybook@11.0.5)(typescript@7.0.2)
 
-  '@storybook/addon-a11y@11.0.4(storybook@11.0.5)':
+  '@storybook/addon-a11y@11.0.5(storybook@11.0.5)':
     dependencies:
       axe-core: 4.14.0
       storybook: 11.0.5
