@@ -3,8 +3,7 @@
 <!-- cspell:words toolset toolsets -->
 
 The module builds `tbhbdev-mcp`, a stdio server for the Model Context Protocol (MCP) that sends channel notifications to Claude Code.
-Its `internal/channel` package holds the channel core. The binary and its `--toolset` option follow in a later change.
-Run the tests with `bazelisk test --config=ci //factory/mcp/...`.
+Its `internal/channel` package holds the channel core. Run the tests with `bazelisk test --config=ci //factory/mcp/...`.
 
 `channel.Serve` runs one session over a transport and declares `claude/channel` under the experimental capabilities.
 `channel.Select` returns the toolsets that a list of names lists and refuses an unknown name with the known toolsets.
@@ -28,5 +27,9 @@ The NATS consumer, the tools, the `awrel` import and `check_delivery` follow in 
 `Store.Subscribe` and `Store.Unsubscribe` manage per-session filters on event, action, repository, conclusion, name, and workflow path.
 `Compact` drops URL and metadata fields while reducing user and repository objects. It trims strings past 2 KiB on a character boundary.
 `NewToolset` binds a durable JetStream pull consumer per session key, `ChannelToolset` registers the `subscribe` and `unsubscribe` tools, and `Run` compacts matching envelopes into channel notifications. Per-event keep-lists follow in a later change.
+
+`cmd/tbhbdev-mcp` serves the `github` toolset over stdio through `internal/cli`.
+It reads `--nats-url`, `--nats-creds` and `--session-key`, or `TBHBDEV_MCP_NATS_URL`, `TBHBDEV_MCP_NATS_CREDS` and `TBHBDEV_MCP_SESSION_KEY`. `--toolset` picks toolsets by name. The default is all.
+Wiring the `escalations` and events batching toolsets in follows later.
 
 Licensed under the [Apache License 2.0](../../LICENSE).

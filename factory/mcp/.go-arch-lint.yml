@@ -11,6 +11,8 @@ allow:
 
 components:
   channel: {in: internal/channel}
+  cli: {in: internal/cli}
+  cmd: {in: cmd/**}
   debounce: {in: internal/debounce}
   escalations: {in: internal/escalations}
   github: {in: internal/github}
@@ -26,6 +28,11 @@ vendors:
   support_files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
 
 deps:
+  cmd:
+    mayDependOn: [cli]
+  cli:
+    mayDependOn: [channel, cli, github]
+    canUse: [mcp, nats]
   debounce:
     mayDependOn: [debounce]
   channel:

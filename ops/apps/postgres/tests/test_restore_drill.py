@@ -14,13 +14,13 @@ LATEST = "20261213T000000Z"
 
 
 @pytest.mark.parametrize(
-    "failure", ["", "vault", "missing", "decrypt", "restore", "count"]
+    "failure", ["", "vault", "missing", "checksum", "decrypt", "restore", "count"]
 )
 def test_restore_drill(tmp_path: Path, failure: str) -> None:
     stubs = {
         "op": """
-[[ "$*" == 'read op://backup/postgres-dump-key/private_key' ]]
-[[ "$FAILURE" != vault ]]
+[[ "$*" == 'read op://backup/postgres-dump-key/private_key' ]] || exit 1
+[[ "$FAILURE" != vault ]] || exit 1
 printf 'identity\\n'
 """,
         "aws": """
@@ -33,13 +33,22 @@ fi
 case "${@: -2:1}" in
     */COMPLETE) printf '%s\\n' roles.sql.age appdb.dump.age >"${@: -1}" ;;
     */roles.sql.age) printf 'CREATE ROLE postgres;\\nCREATE ROLE app;\\n' >"${@: -1}" ;;
-    */appdb.dump.age) [[ "$FAILURE" != missing ]]; echo fixture >"${@: -1}" ;;
+    */appdb.dump.age)
+        [[ "$FAILURE" != missing ]] || exit 1
+        if [[ "$FAILURE" == checksum ]]; then echo stale; else echo fixture; fi >"${@: -1}"
+        ;;
+    */SHA256SUMS)
+        {
+            printf 'CREATE ROLE postgres;\\nCREATE ROLE app;\\n' | sha256sum | sed 's/-$/roles.sql.age/'
+            echo fixture | sha256sum | sed 's/-$/appdb.dump.age/'
+        } >"${@: -1}"
+        ;;
     *) exit 1 ;;
 esac
 """,
         "age": """
 [[ "$1" == --decrypt && "$(cat "$3")" == identity ]]
-[[ "$FAILURE" != decrypt ]]
+[[ "$FAILURE" != decrypt ]] || exit 1
 cp "$6" "$5"
 """,
         "docker": """
@@ -52,8 +61,12 @@ case "$1" in
         case "$3" in
             pg_isready) ;;
             pg_restore)
-                [[ "$FAILURE" != restore && "$*" == *'--create'* ]]
-                [[ "$(cat)" == fixture ]]
+                [[ "$FAILURE" != restore && "$*" == *'--create'* ]] || exit 1
+                if [[ "$FAILURE" == checksum ]]; then
+                    [[ "$(cat)" == stale ]]
+                else
+                    [[ "$(cat)" == fixture ]]
+                fi
                 ;;
             psql)
                 if [[ "$*" == *'--dbname=appdb'* ]]; then
@@ -109,9 +122,12 @@ esac
     if failure == "vault":
         assert "vault backup" in result.stderr
         assert len(calls) == 1
-    elif failure in {"missing", "decrypt"}:
+    elif failure in {"missing", "checksum", "decrypt"}:
         assert all(not line.startswith("docker ") for line in calls)
-        if failure == "decrypt":
+        if failure == "checksum":
+            assert f"Checksum mismatch for PostgreSQL dump {LATEST}" in result.stderr
+            assert all(not line.startswith("age ") for line in calls)
+        elif failure == "decrypt":
             assert "vault backup" in result.stderr
     else:
         assert calls[-1] == "docker rm -fv scratch"
