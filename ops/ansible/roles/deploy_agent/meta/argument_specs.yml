@@ -57,18 +57,18 @@ argument_specs:
       deploy_agent_database_password_ref:
         type: str
         description: >-
-          Controller op:// reference for the factory_app password. Required with an api component,
+          Controller op:// reference for the factory_app password. Required with an api or db component,
           which gets database_url, owned by 65532, built from it.
       deploy_agent_lookup_command:
         type: str
         description: >-
           Controller command invoked with the quoted reference; it prints the secret.
-          Required with an api component.
+          Required with an api or db component.
       deploy_agent_database_address:
         type: str
         description: >-
-          Host and port of PgBouncer as the api container reaches it, such as pgbouncer:6432.
-          Required with an api component.
+          Host and port of PgBouncer as the api and db containers reach it, such as pgbouncer:6432.
+          Required with an api or db component.
       deploy_agent_web_origin:
         type: str
         description: >-

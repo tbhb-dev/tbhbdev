@@ -34,6 +34,14 @@ services:
   check:
     <<: *hardening
     command: [check]
+    environment:
+      - APP_DATABASE_URL_FILE=/run/secrets/database_url
+    secrets:
+      - source: database_url
+        target: database_url
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
     depends_on:
       db:
         condition: service_completed_successfully
@@ -41,6 +49,10 @@ services:
       driver: journald
       options:
         tag: db-check
+
+secrets:
+  database_url:
+    file: ${DB_APP_DATABASE_URL_FILE:-./.secrets/database_url}
 
 networks:
   # The default network of the shared Postgres project, which the postgres
