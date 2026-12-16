@@ -281,14 +281,17 @@ func saveEvalState(path string, state evaluation.State) error {
 
 func publishEvalFile(temp *os.File, data []byte, path string) error {
 	_, err := temp.Write(data)
+	if err == nil {
+		err = temp.Chmod(evalFileMode)
+	}
+
+	if err == nil {
+		err = temp.Sync()
+	}
 
 	closeErr := temp.Close()
 	if err == nil {
 		err = closeErr
-	}
-
-	if err == nil {
-		err = os.Chmod(temp.Name(), evalFileMode)
 	}
 
 	if err == nil {
@@ -303,9 +306,19 @@ func publishEvalFile(temp *os.File, data []byte, path string) error {
 }
 
 func decodeEvalJSON[T any](in io.Reader, dst *T) error {
-	err := json.NewDecoder(in).Decode(dst)
+	dec := json.NewDecoder(in)
+	dec.DisallowUnknownFields()
+
+	err := dec.Decode(dst)
 	if err != nil {
 		return fmt.Errorf("decode evaluation input: %w", err)
+	}
+
+	var extra any
+
+	err = dec.Decode(&extra)
+	if !errors.Is(err, io.EOF) {
+		return fmt.Errorf("decode evaluation input: %w", evaluation.ErrInvalid)
 	}
 
 	return nil

@@ -13,13 +13,15 @@ import (
 )
 
 const (
-	evalCommand   = "evaluation"
-	evalFreeze    = "freeze"
-	evalPending   = "pending"
-	evalRerun     = "rerun"
-	evalRecordRun = "record-run"
-	evalExport    = "export"
-	evalPlan      = `{"suiteId":"s1","suiteVersion":"v1","frozenAt":"2026-01-15T00:00:00Z",` +
+	evalCommand      = "evaluation"
+	evalFreeze       = "freeze"
+	evalPending      = "pending"
+	evalRerun        = "rerun"
+	evalRecordRun    = "record-run"
+	evalRecordRepeat = "record-repeat"
+	evalJudge        = "judge"
+	evalExport       = "export"
+	evalPlan         = `{"suiteId":"s1","suiteVersion":"v1","frozenAt":"2026-01-15T00:00:00Z",` +
 		`"calibration":{"judgeId":"j1","judgeVersion":"jv1","rubricDigest":"rsha",` +
 		`"referenceId":"ref","referenceScore":0.7,"threshold":0.1,"repeats":2,"blinded":true},` +
 		`"assignments":[{"id":"a1","taskId":"t1","taskVersion":"tv1","systemId":"sys","systemVersion":"sv1"},` +
@@ -144,4 +146,78 @@ func TestEvaluationKeepsConcurrentAttempts(t *testing.T) {
 	runEval(t, true, []string{evalRecordRun, resumed},
 		`{"runId":"retry","assignmentId":"a1","status":"completed"}`,
 		fmt.Sprintf(`"attempt":%d`, attempts+1))
+}
+
+func TestEvaluationRejectsBadInputAndTamperedState(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "state.json")
+	runEval(t, true, []string{evalFreeze, statePath}, evalPlan, `"digest":"`)
+
+	runEval(t, false, []string{evalRecordRun, statePath},
+		`{"runId":"r1","assignmentId":"a1","status":"completed","extra":1}`, "decode evaluation input")
+	runEval(t, false, []string{evalRecordRun, statePath},
+		`{"runId":"r1","assignmentId":"a1","status":"completed"}{}`, "decode evaluation input")
+
+	runEval(t, true, []string{evalRecordRun, statePath},
+		`{"runId":"r1","assignmentId":"a1","status":"completed"}`, `"attempt":1`)
+	runEval(
+		t,
+		false,
+		[]string{evalRecordRepeat, statePath},
+		`{"assignmentId":"a1","runId":"r1","judgeVersion":"jv1","blindId":"b1","raw_score":0.9,"repeat":1,"blinded":true}`,
+		"decode evaluation input",
+	)
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		closeErr := root.Close()
+		if closeErr != nil {
+			t.Fatal(closeErr)
+		}
+	})
+
+	raw, err := root.ReadFile("state.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tampered := strings.Replace(string(raw), `"threshold": 0.1`, `"threshold": 0.9`, 1)
+	if tampered == string(raw) {
+		t.Fatal("failed to tamper state threshold")
+	}
+
+	tamperedPath := filepath.Join(dir, "tampered.json")
+
+	err = root.WriteFile("tampered.json", []byte(tampered), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runEval(t, false, []string{evalPending, tamperedPath}, "", "does not reproduce")
+	runEval(t, false, []string{evalExport, tamperedPath}, "", "does not reproduce")
+	runEval(t, false, []string{evalRecordRun, tamperedPath},
+		`{"runId":"r2","assignmentId":"a2","status":"completed"}`, "does not reproduce")
+	runEval(
+		t,
+		false,
+		[]string{evalRecordRepeat, tamperedPath},
+		`{"assignmentId":"a1","runId":"r1","judgeVersion":"jv1","blindId":"b1","rawScore":0.9,"repeat":1,"blinded":true}`,
+		"does not reproduce",
+	)
+	runEval(t, false, []string{evalJudge, tamperedPath, "r1"}, "", "does not reproduce")
+
+	after, err := root.ReadFile("tampered.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if string(after) != tampered {
+		t.Fatal("tampered state file was modified")
+	}
 }
