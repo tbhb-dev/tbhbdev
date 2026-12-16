@@ -38,30 +38,28 @@ class FakeProject:
         tail = tail.partition("?")[0]
         if method != "GET":
             self.writes.append((method, tail))
-        if method == "GET" and tail == "sub_issues":
+            return self._write(tail, cast("Json", payload))
+        if tail == "sub_issues":
             return cast("Json", cast("object", [{"id": 100 + n} for n in self.order]))
-        if method == "GET":
-            if not 1 <= int(number) <= 9:
-                raise subprocess.CalledProcessError(1, "gh", output='{"status":404}')
-            kind = {"type": {"name": self.issue_type}}
-            parent = {"parent_issue_url": "x"} if self.parents.get(int(number)) else {}
-            return {"id": 100 + int(number), **(kind if number == "1" else parent)}
-        member = cast("int", (payload or {})["sub_issue_id"]) - 100
+        if not 1 <= int(number) <= 9:
+            raise subprocess.CalledProcessError(1, "gh", output='{"status":404}')
+        kind = {"type": {"name": self.issue_type}}
+        parent = {"parent_issue_url": "x"} if self.parents.get(int(number)) else {}
+        return {"id": 100 + int(number), **(kind if number == "1" else parent)}
+
+    def _write(self, tail: str, payload: Json) -> Json:
+        member = cast("int", payload["sub_issue_id"]) - 100
         if tail == "sub_issues":
             self.order.append(member)
         elif tail == "sub_issue":
             self.order.remove(member)
         else:
             self.order.remove(member)
-            assert payload is not None
             if "before_id" in payload:
-                self.order.insert(
-                    self.order.index(cast("int", payload["before_id"]) - 100), member
-                )
+                anchor = self.order.index(cast("int", payload["before_id"]) - 100)
             else:
-                self.order.insert(
-                    self.order.index(cast("int", payload["after_id"]) - 100) + 1, member
-                )
+                anchor = self.order.index(cast("int", payload["after_id"]) - 100) + 1
+            self.order.insert(anchor, member)
         return {}
 
     def graphql(self, query: str, variables: Json) -> Json:

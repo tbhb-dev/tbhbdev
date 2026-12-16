@@ -197,19 +197,33 @@ class _Run:
         with issue_journal.write_request(
             (plan, change.member), f"plan_{change.operation}", inputs, steps, validate
         ) as state:
-            journal, receipt = state or (None, None)
-            if receipt is None or receipt.pending_steps:
-                if journal is not None and receipt is not None and resolved:
-                    receipt = journal.advance(
-                        receipt, "resolve_member", plan.issue_id, data=resolved
-                    )
-                data = receipt.data if receipt is not None else resolved
-                member_id = cast("int", data["github_id"])
-                for step in receipt.pending_steps if receipt is not None else steps[1:]:
-                    _send(self.api, plan, change, step, member_id)
-                    audit(plan, step, caller=self.caller)
-                    if journal is not None and receipt is not None:
-                        receipt = journal.advance(receipt, step, plan.issue_id)
+            self._apply(state, steps, resolved)
+
+    def _apply(
+        self,
+        state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
+        steps: Sequence[str],
+        resolved: dict[str, int],
+    ) -> None:
+        if state is None:
+            for step in steps[1:]:
+                self._step(step, resolved["github_id"])
+            return
+        journal, receipt = state
+        if not receipt.pending_steps:
+            return
+        if resolved:
+            receipt = journal.advance(
+                receipt, "resolve_member", self.plan.issue_id, data=resolved
+            )
+        member_id = cast("int", receipt.data["github_id"])
+        for step in receipt.pending_steps:
+            self._step(step, member_id)
+            receipt = journal.advance(receipt, step, self.plan.issue_id)
+
+    def _step(self, step: str, member_id: int) -> None:
+        _send(self.api, self.plan, self.change, step, member_id)
+        audit(self.plan, step, caller=self.caller)
 
 
 def _read_back(
