@@ -227,29 +227,25 @@ def test_comment_retry_after_failed_write_posts_once(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-def test_comment_resume_when_marker_absent_posts_once(
+def test_comment_resume_when_marker_absent_stays_pending(
     mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    posted: dict[int, list[dict[str, object]]] = {7: [], 8: []}
-    should_fail = True
+    posted: list[dict[str, object]] = []
+    attempted: list[dict[str, object]] = []
 
     def rest(
         method: str, path: str, payload: dict[str, object] | None = None
     ) -> list[dict[str, object]] | dict[str, object]:
         if method == "GET" and path == "/repos/example/demo":
             return _PRIVATE_REPO
-        for issue_num in (7, 8):
-            prefix = f"/repos/example/demo/issues/{issue_num}/comments"
-            if path == f"{prefix}?per_page=100&page=1":
-                return posted[issue_num]
-            if path == prefix:
-                assert method == "POST"
-                if should_fail:
-                    raise GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n")
-                assert payload is not None
-                comment = {"id": 100 + issue_num, **payload}
-                posted[issue_num].append(comment)
-                return comment
+        prefix = "/repos/example/demo/issues/7/comments"
+        if path == f"{prefix}?per_page=100&page=1":
+            return posted
+        if path == prefix:
+            assert method == "POST"
+            assert payload is not None
+            attempted.append(payload)
+            raise GHCommandError(1, ["gh", "api"], "", "gh: HTTP 500\n")
         return pytest.fail(f"unexpected call: {method} {path}")
 
     _comment_api(mocker, rest)
@@ -267,7 +263,22 @@ def test_comment_resume_when_marker_absent_posts_once(
     assert issue.main(_comment(7), "tbhbdev issue") == 1
     assert "has pending steps from c-resume" in capsys.readouterr().err
 
-    should_fail = False
+    assert issue.main(argv7, "tbhbdev issue") == 2
+    assert (
+        "work note outcome is uncertain because its marker was not found"
+        in capsys.readouterr().err
+    )
+    assert posted == []
+    still_pending = IssueJournal().receipt("c-resume")
+    assert still_pending is not None
+    assert (
+        still_pending.status,
+        still_pending.pending_steps,
+        still_pending.failed_steps,
+    ) == ("pending", ("add_comment",), ())
+
+    assert len(attempted) == 1
+    posted.append({"id": 107, **attempted[0]})
     assert issue.main(argv7, "tbhbdev issue") == 0
     done7 = json.loads(capsys.readouterr().out)
     assert (done7["id"], done7["receipt"]["status"]) == (107, "completed")
@@ -275,11 +286,11 @@ def test_comment_resume_when_marker_absent_posts_once(
     assert done7["receipt"]["failed_steps"] == []
     assert done7["receipt"]["pending_steps"] == []
     assert done7["receipt"]["revisions"]["current"] == 1
-    assert len(posted[7]) == 1
+    assert len(posted) == 1
 
     assert issue.main(argv7, "tbhbdev issue") == 0
     assert json.loads(capsys.readouterr().out)["id"] == 107
-    assert len(posted[7]) == 1
+    assert len(posted) == 1
 
 
 @pytest.mark.usefixtures("private_issue_scans")

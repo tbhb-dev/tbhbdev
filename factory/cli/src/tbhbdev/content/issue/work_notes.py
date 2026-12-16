@@ -112,10 +112,15 @@ def _send_work_note(
     outgoing: Json,
     state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt, str],
     *,
-    existing: bool,
+    prior_status: str | None,
 ) -> int:
     journal, receipt, step = state
-    result = find_comment_by_marker(api, ref, outgoing["body"]) if existing else None
+    result: Json | None = None
+    if prior_status is not None:
+        result = find_comment_by_marker(api, ref, outgoing["body"])
+        if result is None and prior_status != "failed":
+            message = "work note outcome is uncertain because its marker was not found"
+            raise RuntimeError(message)
     if result is None:
         try:
             result = api.rest("POST", f"{ref.path}/comments", outgoing)
@@ -171,7 +176,11 @@ def add_work_note(
                 return {"id": receipt.data["comment_id"]}
             outgoing = payload(receipt.opaque_marker, check_correction=existing is None)
         number = _send_work_note(
-            api, ref, outgoing, (journal, receipt, step), existing=existing is not None
+            api,
+            ref,
+            outgoing,
+            (journal, receipt, step),
+            prior_status=None if existing is None else existing.status,
         )
         _audit(ref, step, "pass", caller=caller)
         journal.advance(receipt, step, ref.issue_id, data={"comment_id": number})

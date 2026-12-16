@@ -815,12 +815,21 @@ def test_correction_refuses_a_comment_from_another_issue(
     assert not (tmp_path / "audit.jsonl").exists()
 
 
-def test_unconfirmed_write_recovers_or_posts_on_resume(
+@pytest.mark.parametrize(
+    ("comments", "message"),
+    [
+        ({}, "work note recovery could not read issue comments"),
+        ([], "work note outcome is uncertain because its marker was not found"),
+    ],
+)
+def test_unconfirmed_write_stays_pending(
     note_client: Mock,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
+    comments: object,
+    message: str,
 ) -> None:
-    note_client.rest.side_effect = [REPO, {"id": 0}, REPO, {}]
+    note_client.rest.side_effect = [REPO, {"id": 0}, REPO, comments]
     argv = [*COMMENT, "--request-id", "unconfirmed"]
     assert _run_comment(argv) == 2
     assert "GitHub returned no comment ID" in capsys.readouterr().err
@@ -832,7 +841,7 @@ def test_unconfirmed_write_recovers_or_posts_on_resume(
         ("add_comment",),
     )
     assert _run_comment(argv) == 2
-    assert "work note recovery could not read issue comments" in capsys.readouterr().err
+    assert message in capsys.readouterr().err
     assert note_client.rest.call_args_list == [
         call("GET", "/repos/example/demo"),
         call("POST", f"{ISSUE}/comments", ANY),
@@ -840,22 +849,6 @@ def test_unconfirmed_write_recovers_or_posts_on_resume(
         call("GET", f"{ISSUE}/comments?per_page=100&page=1"),
     ]
     assert not (tmp_path / "audit.jsonl").exists()
-
-    note_client.rest.reset_mock()
-    note_client.rest.side_effect = [REPO, [], {"id": 105}]
-    assert _run_comment(argv) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["id"] == 105
-    assert result["receipt"]["status"] == "completed"
-    assert note_client.rest.call_args_list == [
-        call("GET", "/repos/example/demo"),
-        call("GET", f"{ISSUE}/comments?per_page=100&page=1"),
-        call("POST", f"{ISSUE}/comments", ANY),
-    ]
-    entries = read_jsonl(tmp_path / "audit.jsonl")
-    assert [(entry["verb"], entry["scan"]) for entry in entries] == [
-        ("add_comment", "pass")
-    ]
 
 
 def test_forced_api_error_fails_and_leaves_readiness_alone(
