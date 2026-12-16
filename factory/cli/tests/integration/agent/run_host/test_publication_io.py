@@ -47,6 +47,11 @@ PUSH_RUN = push.run
 pytestmark = pytest.mark.usefixtures("host_run")
 
 
+def with_worktree(prepared: state.Prepared, worktree: Path) -> state.Prepared:
+    paths = dataclasses.replace(prepared.paths, worktree=str(worktree))
+    return dataclasses.replace(prepared, paths=paths)
+
+
 @pytest.mark.parametrize("from_launch", [False, True])
 @pytest.mark.parametrize(
     "configuration",
@@ -213,7 +218,7 @@ def test_execute_posts_only_after_a_successful_review(  # noqa: PLR0913
 
 
 @pytest.mark.parametrize(
-    ("failure", "rc", "log"),
+    "case",
     [
         (None, 10, "review not posted: the draft frontmatter is nested too deeply\n"),
         (RuntimeError("private"), 10, "review not posted: RuntimeError\n"),
@@ -227,14 +232,13 @@ def test_execute_posts_only_after_a_successful_review(  # noqa: PLR0913
     ],
     ids=["nested-yaml", "unexpected", "timeout", "subprocess-timeout", "signal"],
 )
-def test_review_post_failure_sets_the_completion_status(  # noqa: PLR0913, PLR0917
+def test_review_post_failure_sets_the_completion_status(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     preparation: _Preparation,
-    failure: Exception | None,
-    rc: int,
-    log: str | None,
+    case: tuple[Exception | None, int, str | None],
 ) -> None:
+    failure, rc, log = case
     run = make_run(tmp_path, profile=Profile.REVIEW.value, commit="a" * 40)
     prepared = preparation(run)
     monkeypatch.setattr(host_preflight, "preflight", Mock())
@@ -263,11 +267,8 @@ def test_review_post_failure_sets_the_completion_status(  # noqa: PLR0913, PLR09
             nested_yaml = "[" * 1000 + "]" * 1000
             draft = draft.replace("pr: 7", f"pr: {nested_yaml}")
         (directory / "review-7.md").write_text(draft)
-        monkeypatch.setattr(
-            credentials,
-            "review_post_token",
-            Mock(return_value="fake", side_effect=failure),
-        )
+        token = Mock(return_value="fake", side_effect=failure)
+        monkeypatch.setattr(credentials, "review_post_token", token)
     else:
         monkeypatch.setattr(review_post, "posted", Mock(side_effect=failure))
 
@@ -396,9 +397,8 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     ],
     ids=["offline", "forbidden", "mint-failed", "no-token", "draft"],
 )
-def test_execute_reports_pull_request_verification_failure(  # noqa: PLR0913, PLR0917
+def test_execute_reports_pull_request_verification_failure(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     preparation: _Preparation,
     host_runtime: _HostRuntime,
@@ -415,15 +415,14 @@ def test_execute_reports_pull_request_verification_failure(  # noqa: PLR0913, PL
         draft.write_text("# Example draft\n")
     commit = "a" * 40
     mint = Mock(side_effect=["earlier", "read-only", fresh])
-    monkeypatch.setattr(credentials, "github_token", mint)
+    mocker.patch.object(credentials, "github_token", mint)
 
     def prepare(*_args: object) -> state.Prepared:
         credentials.deliver(run.request, run.settings, run.tmpdir)
         return prepared
 
-    mocker.patch.object(
-        process_group, "prepare", autospec=prepare_group, side_effect=prepare
-    )
+    patch = mocker.patch.object
+    patch(process_group, "prepare", autospec=prepare_group, side_effect=prepare)
 
     def publish(*_args: object) -> int:
         mint.assert_called_once_with(run.request, run.settings.credentials[0])
@@ -444,7 +443,7 @@ def test_execute_reports_pull_request_verification_failure(  # noqa: PLR0913, PL
     lookup = Mock(
         side_effect=[httpx2.Response(200, json=ref, request=ref_request), response]
     )
-    monkeypatch.setattr(httpx2, "get", lookup)
+    mocker.patch.object(httpx2, "get", lookup)
 
     assert host_execution.execute(run, "example") == 11
     assert run.files.path("exit_code").read_text() == "11\n"
@@ -516,23 +515,19 @@ def test_execute_rejects_a_stale_head_when_requiring_a_commit(
     _, clone = repository(tmp_path / "repo")
     git(clone, "switch", "-c", "agent/example")
     prepared = dataclasses.replace(
-        preparation(run),
-        paths=dataclasses.replace(preparation(run).paths, worktree=str(clone)),
-        auth_before="example-before",
+        with_worktree(preparation(run), clone), auth_before="example-before"
     )
     run_harness = host_harness.run_harness
     host_runtime(HostRuntime(run, prepared, None))
-    mocker.patch.object(
-        host_harness, "run_harness", autospec=run_harness, return_value=0
-    )
-    mocker.patch.object(push, "run", autospec=PUSH_RUN, side_effect=PUSH_RUN)
+    patch = mocker.patch.object
+    patch(host_harness, "run_harness", autospec=run_harness, return_value=0)
+    patch(push, "run", autospec=PUSH_RUN, side_effect=PUSH_RUN)
     run.files.write("head", "a" * 40)
 
     assert host_execution.execute(run, "example") == 6
     assert run.files.path("exit_code").read_text() == "6\n"
-    assert "no new commit: the build required one (--expect-commit)" in (
-        run.files.path("log").read_text().splitlines()
-    )
+    msg = "no new commit: the build required one (--expect-commit)"
+    assert msg in run.files.path("log").read_text().splitlines()
     assert not run.files.path("head").exists()
 
 
@@ -572,9 +567,8 @@ def test_a_scratch_run_that_commits_nothing_ends_with_exit_code_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
 ) -> None:
     run = make_run(tmp_path, profile="scratch", repo="")
-    monkeypatch.setattr(
-        host_publication, "origin_contains", Mock(side_effect=AssertionError)
-    )
+    set_attr = monkeypatch.setattr
+    set_attr(host_publication, "origin_contains", Mock(side_effect=AssertionError))
     assert host_publication.require_commit(run, preparation(run), 0) == 0
     assert not run.files.path("head").exists()
 
@@ -637,17 +631,13 @@ def test_require_commit_allows_only_clean_ci_fix_with_stated_reason(
     role, suffix, content, edited_file, expected = case
     run = make_run(tmp_path, role=role, expect_commit=True)
     _, clone = repository(tmp_path / "repo")
-    prepared = preparation(run)
-    prepared = dataclasses.replace(
-        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
-    )
+    prepared = with_worktree(preparation(run), clone)
     if edited_file is not None:
         (clone / edited_file).write_text("unfinished edits\n")
     if suffix is not None and content is not None:
         run.files.write(suffix, content)
-    monkeypatch.setattr(
-        host_publication, "origin_contains", Mock(side_effect=AssertionError)
-    )
+    set_attr = monkeypatch.setattr
+    set_attr(host_publication, "origin_contains", Mock(side_effect=AssertionError))
     assert host_publication.require_commit(run, prepared, 0) == expected
     assert not run.files.path("head").exists()
     if edited_file is not None:
@@ -660,18 +650,12 @@ def test_require_commit_rejects_ci_fix_when_worktree_head_is_missing(
     run = make_run(tmp_path, role="ci_fix", expect_commit=True)
     _, clone = repository(tmp_path / "repo")
     (clone / ".git" / "HEAD").write_text("ref: refs/heads/missing\n")
-    base_prepared = preparation(run)
-    prepared = dataclasses.replace(
-        base_prepared,
-        paths=dataclasses.replace(base_prepared.paths, worktree=str(clone)),
-    )
+    prepared = with_worktree(preparation(run), clone)
     run.files.write("out.final", "Runner mirror is unreachable; stopping.\n")
-    monkeypatch.setattr(
-        host_publication, "origin_contains", Mock(side_effect=AssertionError)
-    )
-    assert (
-        host_publication.require_commit(run, prepared, 0) == host_publication.NO_COMMIT
-    )
+    set_attr = monkeypatch.setattr
+    set_attr(host_publication, "origin_contains", Mock(side_effect=AssertionError))
+    rc = host_publication.NO_COMMIT
+    assert host_publication.require_commit(run, prepared, 0) == rc
     assert "cannot check for unfinished edits" in run.files.path("log").read_text()
 
 
@@ -753,18 +737,14 @@ def test_require_commit_checks_the_commit_the_run_pushed(
     git(clone, "reset", "--hard", base)
     (clone / "tracked").write_text("fix\n")
     pushed = commit(clone, "fix").strip()
-    prepared = preparation(run)
-    prepared = dataclasses.replace(
-        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
-    )
+    prepared = with_worktree(preparation(run), clone)
 
     def contains(_run: state.Run, commit: str) -> bool:
         return landed and commit == pushed
 
-    monkeypatch.setattr(host_publication, "origin_contains", contains)
-    monkeypatch.setattr(
-        host_publication, "require_pull_request", constant(0), raising=True
-    )
+    set_attr = monkeypatch.setattr
+    set_attr(host_publication, "origin_contains", contains)
+    set_attr(host_publication, "require_pull_request", constant(0), raising=True)
 
     assert host_publication.require_commit(run, prepared, 0) == (0 if landed else 9)
     assert run.files.path("head").read_text().strip() == (pushed if landed else built)
@@ -787,10 +767,7 @@ def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
     git(clone, "switch", "-c", "agent/example")
     git(clone, "branch", "topic")
     git(clone, "push", "origin", "topic")
-    prepared = preparation(run)
-    prepared = dataclasses.replace(
-        prepared, paths=dataclasses.replace(prepared.paths, worktree=str(clone))
-    )
+    prepared = with_worktree(preparation(run), clone)
 
     def harness(*_args: object) -> int:
         git(clone, "switch", "topic")

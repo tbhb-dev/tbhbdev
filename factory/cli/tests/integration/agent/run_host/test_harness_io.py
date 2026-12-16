@@ -27,13 +27,7 @@ from tbhbdev.agent import (
     runfiles,
 )
 from tbhbdev.agent import host_tools as agent_host_tools
-from tbhbdev.agent.model import (
-    OS,
-    Harness,
-    Invalid,
-    Profile,
-    RunPaths,
-)
+from tbhbdev.agent.model import OS, Harness, Invalid, Profile, RunPaths
 from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import environment as host_environment
@@ -155,12 +149,8 @@ def test_launch_uses_the_policy_and_marks_only_after_spawn(
         if harness is Harness.CLAUDE
         else {}
     )
-    prepared = dataclasses.replace(
-        prepared,
-        delivery=credentials.Delivery(
-            env, None, claude_profile="primary" if env else None
-        ),
-    )
+    dlv = credentials.Delivery(env, None, claude_profile="primary" if env else None)
+    prepared = dataclasses.replace(prepared, delivery=dlv)
     run.files.write("prompt", render.brief("example task"))
     metadata: list[tuple[str, str]] = []
     real_write = run.files.write
@@ -295,7 +285,7 @@ def test_run_is_recorded_before_starting_harness(
             "0.171.0",
         )
         assert (bool(start_ok(rec["started_at"])), "session" in rec) == (True, False)
-        started(child := Child())
+        started(child := Child(code=0))
         return child
 
     set_attr(process_group, "launch_owned", launch)
@@ -597,19 +587,10 @@ def test_codex_argv_is_logged_without_environment_values(
     prepared = preparation(run)
     value, _ = host_preflight.resolve_harness(run, prepared.paths)
 
-    class Child:
-        pid = 99124
-
-        def poll(self) -> int:
-            return 0
-
-        def wait(self, **_kwargs: object) -> int:
-            return 0
-
     def launch(
         _spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
-        started(child := Child())
+        started(child := Child(code=0))
         return child
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
@@ -672,20 +653,11 @@ def test_driver_schema_file_reaches_harness(
     prepared = preparation(run)
     commands: list[tuple[str, ...]] = []
 
-    class Child:
-        pid = 99123
-
-        def poll(self) -> int:
-            return 0
-
-        def wait(self, **_kwargs: object) -> int:
-            return 0
-
     def launch(
         spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
         commands.append(spec.command)
-        started(child := Child())
+        started(child := Child(code=0))
         return child
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
@@ -798,17 +770,16 @@ def test_stop_harness_shuts_servers_down_after_stopping_the_group(
 
 
 @pytest.mark.parametrize(
-    ("timeout", "max_run_minutes", "expected"),
+    "case",
     [(1800, None, 1800), (1800, 10, 600), (300, 10, 300)],
 )
-def test_agy_launch_uses_run_timeout_and_survives_export_failure(  # noqa: PLR0913, PLR0917
+def test_agy_launch_uses_run_timeout_and_survives_export_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     preparation: _Preparation,
-    timeout: int,
-    max_run_minutes: int | None,
-    expected: int,
+    case: tuple[int, int | None, int],
 ) -> None:
+    timeout, max_run_minutes, expected = case
     run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
     run.settings = dataclasses.replace(
         run.settings, max_run_minutes=max_run_minutes, otel_endpoint="http://collector"

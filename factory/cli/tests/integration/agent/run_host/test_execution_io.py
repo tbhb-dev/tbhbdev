@@ -60,8 +60,8 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     type _BazelRun = Callable[..., tuple[state.Run, state.Prepared]]
-    type _HostRuntime = Callable[[HostRuntime], HostRuntime]
-    type _Preparation = Callable[[state.Run], state.Prepared]
+    type _Runtime = Callable[[HostRuntime], HostRuntime]
+    type _Prep = Callable[[state.Run], state.Prepared]
 
 __all__ = ["pytestmark"]
 
@@ -81,10 +81,9 @@ def test_execute_records_slot_refusal(
     run = make_run(tmp_path)
     message = f"{run.host.name}: {reason}"
     error = host_execution.admission.SlotFullError(message)
-    mocker.patch.object(
-        host_execution.admission, "reserve", autospec=True, side_effect=error
-    )
-    mocker.patch.object(host_execution.sweep_first, "run_sweep", autospec=True)
+    patch = mocker.patch.object
+    patch(host_execution.admission, "reserve", autospec=True, side_effect=error)
+    patch(host_execution.sweep_first, "run_sweep", autospec=True)
 
     assert host_execution.execute(run, "example") == rc
     assert run.files.path("exit_code").read_text() == f"{rc}\n"
@@ -98,7 +97,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
-    preparation: _Preparation,
+    preparation: _Prep,
     hook_tools: str,
 ) -> None:
     run = make_run(tmp_path)
@@ -191,7 +190,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
-    preparation: _Preparation,
+    preparation: _Prep,
     phase: str,
 ) -> None:
     run = make_run(tmp_path)
@@ -229,20 +228,17 @@ def test_startup_deadline_stops_the_recorded_setup_group(
     def read(_reference: str, **_kwargs: object) -> str:
         return hang()
 
-    monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
-    monkeypatch.setattr(worktree_git, "run", git)
-    monkeypatch.setattr(worktree_hooks, "verify_run_hooks", constant(None))
+    set_attr = monkeypatch.setattr
+    set_attr(process_group, "boot_id", constant("example-boot"))
+    set_attr(worktree_git, "run", git)
+    set_attr(worktree_hooks, "verify_run_hooks", constant(None))
     if phase == "secret":
         prepared = preparation(run)
-        monkeypatch.setattr(
-            worktree_checkout, "create", constant(Path(prepared.paths.worktree))
-        )
+        set_attr(worktree_checkout, "create", constant(Path(prepared.paths.worktree)))
         mocker.patch.object(secrets, "read", autospec=True, side_effect=read)
     ready_read, ready_write = os.pipe()
     with os.fdopen(ready_read, "rb") as ready, os.fdopen(ready_write, "wb"):
-        monkeypatch.setattr(
-            process_group, "prepare", partial(process_group.prepare, clock=clock)
-        )
+        set_attr(process_group, "prepare", partial(process_group.prepare, clock=clock))
         assert host_execution.execute(run, "example") == 124
         pid, group = json.loads(ready.readline())
     assert run.files.path("exit_code").read_text() == "124\n"
@@ -336,7 +332,7 @@ def test_claude_review_reaches_preparation(
 
 
 def test_failed_launch_still_records_completion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     run.files.receive(run.request)
@@ -344,9 +340,8 @@ def test_failed_launch_still_records_completion(
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
     monkeypatch.setattr(process_group, "launch_owned", Mock(side_effect=OSError))
     assert host_execution.execute(run, "example") == host_execution.OS_ERROR_EXIT
-    assert (
-        run.files.path("exit_code").read_text() == f"{host_execution.OS_ERROR_EXIT}\n"
-    )
+    rc = host_execution.OS_ERROR_EXIT
+    assert run.files.path("exit_code").read_text() == f"{rc}\n"
     assert not run.files.path("launched").exists()
 
 
@@ -406,7 +401,7 @@ def test_execute_preserves_path_for_unsandboxed_runs(
 def test_exec_removes_its_pytest_tree_after_each_outcome(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
+    preparation: _Prep,
     outcome: str,
     rc: int,
 ) -> None:
@@ -488,13 +483,12 @@ def test_exec_removes_its_pytest_tree_after_each_outcome(
         (False, False, 7),
     ],
 )
-def test_run_builds_required_shims_before_harness(  # noqa: PLR0913, PLR0917
+def test_run_builds_required_shims_before_harness(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     case: tuple[bool, bool, int],
     bazel_run: _BazelRun,
-    host_runtime: _HostRuntime,
+    host_runtime: _Runtime,
 ) -> None:
     hook_reference, enabled, expected = case
     run, prepared = bazel_run(tmp_path, create_base=True)
@@ -505,13 +499,12 @@ def test_run_builds_required_shims_before_harness(  # noqa: PLR0913, PLR0917
     if hook_reference:
         (workspace / "prek.toml").write_text(".bazel_env/bin/cog")
     runtime = host_runtime(HostRuntime(run, prepared, None))
-    mocker.patch.object(host_preflight, "preflight", autospec=True)
-    which = mocker.patch.object(
-        shutil, "which", autospec=True, return_value="/tools/bazelisk"
-    )
+    patch = mocker.patch.object
+    patch(host_preflight, "preflight", autospec=True)
+    which = patch(shutil, "which", autospec=True, return_value="/tools/bazelisk")
     deadline = run.deadline
     ticks = iter([100, 130])
-    monkeypatch.setattr(
+    mocker.patch.object(
         host_execution, "time", SimpleNamespace(monotonic=lambda: next(ticks))
     )
 
@@ -562,8 +555,8 @@ def test_run_builds_required_shims_before_harness(  # noqa: PLR0913, PLR0917
 def test_preflight_skips_build_shims(
     tmp_path: Path,
     mocker: MockerFixture,
-    preparation: _Preparation,
-    host_runtime: _HostRuntime,
+    preparation: _Prep,
+    host_runtime: _Runtime,
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     prepared = dataclasses.replace(preparation(run), auth_before="example-before")
@@ -584,16 +577,15 @@ def test_preflight_skips_build_shims(
         assert preflight_only is True
         return 0
 
-    build = mocker.patch.object(host_execution, "build_shims", autospec=True)
-    mocker.patch.object(
-        host_harness, "run_harness", autospec=run_harness, side_effect=probe
-    )
+    patch = mocker.patch.object
+    build = patch(host_execution, "build_shims", autospec=True)
+    patch(host_harness, "run_harness", autospec=run_harness, side_effect=probe)
     assert host_execution.execute(run, "example", preflight_only=True) == 0
     build.assert_not_called()
 
 
 def test_codex_preflight_without_github_reference(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     creds = tuple(dataclasses.replace(c, gh=None) for c in run.settings.credentials)
@@ -756,7 +748,7 @@ def test_go_evaluation_brief(
 
 
 @pytest.mark.parametrize(
-    ("failure", "code"),
+    "case",
     [
         (None, 7),
         ("timeout", 124),
@@ -766,14 +758,14 @@ def test_go_evaluation_brief(
         ("auth", 1),
     ],
 )
-def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(  # noqa: PLR0913, PLR0917
+def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    preparation: _Preparation,
-    host_runtime: _HostRuntime,
-    failure: str | None,
-    code: int,
+    preparation: _Prep,
+    host_runtime: _Runtime,
+    case: tuple[str | None, int],
 ) -> None:
+    failure, code = case
     run = make_run(tmp_path)
     prepared = dataclasses.replace(
         preparation(run),
@@ -848,30 +840,28 @@ def test_bazel_shims_use_the_configured_tool_path(
 
 
 def test_auth_skip_reason_is_logged_with_failure_status(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
-    monkeypatch.setattr(process_group, "prepare", constant(prepared))
-    monkeypatch.setattr(host_harness, "run_harness", constant(0))
-    monkeypatch.setattr(
-        credentials, "auth_write_back", constant("unsafe auth skipped\n")
-    )
+    set_attr = monkeypatch.setattr
+    set_attr(process_group, "prepare", constant(prepared))
+    set_attr(host_harness, "run_harness", constant(0))
+    set_attr(credentials, "auth_write_back", constant("unsafe auth skipped\n"))
     runfiles.atomic(Path(prepared.paths.codex_home) / "auth.json", "{}")
     assert host_execution.execute(run, "example") == 1
     assert "unsafe auth skipped" in run.files.path("log").read_text()
 
 
 def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Preparation
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preparation: _Prep
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
-    monkeypatch.setattr(process_group, "prepare", constant(prepared))
+    set_attr = monkeypatch.setattr
+    set_attr(process_group, "prepare", constant(prepared))
     policy = host_preflight.resolve_harness(run, prepared.paths)[0]
-    monkeypatch.setattr(
-        host_preflight, "resolve_harness", constant((policy, "/example/harness"))
-    )
+    set_attr(host_preflight, "resolve_harness", constant((policy, "/example/harness")))
     child = Child()
 
     def launch(
@@ -880,9 +870,7 @@ def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
         started(child)
         return child
 
-    monkeypatch.setattr(
-        process_group, "stop_started", Mock(side_effect=PermissionError)
-    )
+    set_attr(process_group, "stop_started", Mock(side_effect=PermissionError))
     monkeypatch.setattr(process_group, "launch_owned", launch)
     monkeypatch.setattr(process_group, "record", constant(None))
     assert host_execution.execute(run, "example") == 7
