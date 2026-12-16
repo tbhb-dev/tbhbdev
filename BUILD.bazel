@@ -69,6 +69,9 @@ exports_files([".github/workflows/mutation-nightly.yml"])
 # @tbhb_rules//repo/tests:release_components_test
 exports_files([".github/workflows/release-components.yml"])
 
+# @tbhb_rules//repo/tests:release_rules_test
+exports_files([".github/workflows/release-rules.yml"])
+
 # @tbhb_rules//repo/tests:root_bazelrc_ci_test
 exports_files([".bazelrc"])
 
