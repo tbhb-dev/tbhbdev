@@ -53,7 +53,7 @@ def test_profile(profile: str | None) -> None:
 
 def test_unknown_profile() -> None:
     run = dataclasses.replace(BUILD, harness=Harness.CLAUDE, claude_profile="Missing")
-    with pytest.raises(Invalid, match="claude profile 'Missing' isn't defined"):
+    with pytest.raises(Invalid, match="Claude capacity source 'Missing' isn't defined"):
         launch.check(run, CONFIG, LINUX, existing_name=None, ref=None)
 
 

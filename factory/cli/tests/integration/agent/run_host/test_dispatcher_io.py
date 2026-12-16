@@ -102,7 +102,7 @@ def test_command_refuses_invalid_input(
         "rc": "run 'example' has already started",
         "pgid": "run 'example' has already started",
         "account": "account 'other' is not enabled on example-linux",
-        "profile": "claude profile 'unknown' is not configured",
+        "profile": "Claude capacity source 'unknown' is not configured",
         "missing": f"[Errno 2] No such file or directory: '{missing_path}'",
     }
     assert capsys.readouterr().err == f"example run-host: {details[case]}\n"

@@ -359,5 +359,5 @@ func logWindows(ctx context.Context, logger *slog.Logger, account string, seen [
 	}
 
 	seenAccounts[account] = seenEntry{loggedAt: now, windows: seen}
-	logger.InfoContext(ctx, "codex windows", "account", account, "windows_seen", seen)
+	logger.InfoContext(ctx, "codex windows", "source", account, "windows_seen", seen)
 }

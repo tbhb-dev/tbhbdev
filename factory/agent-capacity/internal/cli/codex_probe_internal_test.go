@@ -70,7 +70,8 @@ read -r held
 	assert.Equal(t, "work", readings[0].Account)
 	blocked := filepath.Join(t.TempDir(), "file")
 	require.NoError(t, os.WriteFile(blocked, nil, 0o600))
-	_, err = probeCodex(t.Context(), blocked, "work", now, nil)
+	opts := probeOptions{dir: blocked, vendor: "codex", eventsFile: "", source: workAccount, kind: "", interval: 0}
+	_, err = probeCodex(t.Context(), opts, now, nil)
 	require.Error(t, err)
 }
 
@@ -95,14 +96,14 @@ read -r held
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 
 	for _, account := range []string{"probe-short", "probe-short", "probe-other"} {
-		args := []string{probeCommand, "--vendor=codex", "--account=" + account, "--spool-dir=" + dir}
+		args := []string{probeCommand, "--vendor=codex", "--source=" + account, "--spool-dir=" + dir}
 		require.Zero(t, runtime.Run(t.Context(), args, &out, logger))
 	}
 
 	assert.Empty(t, out.String())
 	assert.Len(t, strings.Split(strings.TrimSpace(logs.String()), "\n"), 2)
-	assert.Contains(t, logs.String(), `"msg":"codex windows","account":"probe-short","windows_seen":[60]`)
-	assert.Contains(t, logs.String(), `"msg":"codex windows","account":"probe-other","windows_seen":[60]`)
+	assert.Contains(t, logs.String(), `"msg":"codex windows","source":"probe-short","windows_seen":[60]`)
+	assert.Contains(t, logs.String(), `"msg":"codex windows","source":"probe-other","windows_seen":[60]`)
 
 	snapshots, failures, err := spool.Read(dir, "codex")
 	require.NoError(t, err)
@@ -123,7 +124,8 @@ printf '%s\n' '{"id":2,"result":{"rateLimits":{}}}'
 read -r held
 `)
 
-	_, err := probeCodex(t.Context(), t.TempDir(), "work", time.Now(), nil)
+	opts := probeOptions{dir: t.TempDir(), vendor: "codex", eventsFile: "", source: workAccount, kind: "", interval: 0}
+	_, err := probeCodex(t.Context(), opts, time.Now(), nil)
 	require.ErrorIs(t, err, capacity.ErrInvalidReading)
 
 	args := []string{"--vendor=unknown", workFlag}
@@ -139,7 +141,7 @@ read -r held
 	_, err = runCodexUsage(ctx)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	fakeCodex(t, "read -r init\nexit 3\n")
-	_, err = probeCodex(t.Context(), t.TempDir(), "work", time.Now(), nil)
+	_, err = probeCodex(t.Context(), opts, time.Now(), nil)
 	require.ErrorIs(t, err, io.EOF)
 	fakeCodex(t, "read -r init\nprintf '{\"id\":1,\"result\":%1048576s}\\n' ''\n")
 	_, err = runCodexUsage(t.Context())

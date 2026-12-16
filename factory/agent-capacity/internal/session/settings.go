@@ -41,13 +41,14 @@ func denyList() []string {
 // checkSettings is the launch preflight for the Claude settings file. It refuses a linked file or `config`
 // directory, duplicate or
 // case-variant keys, and any file that differs from what RenderSettings writes in its keys, its `allow` list and its
-// `statusLine` command, which must equal command. The top level accepts only `statusLine` and `permissions`. The
+// `statusLine` command, which must equal one of the rendered commands. The top level accepts only `statusLine` and
+// `permissions`. The
 // `permissions` object accepts only `defaultMode`, `disableBypassPermissionsMode`, `allow` and `deny`. The
 // `statusLine` object accepts only `type`, `command` and `padding`, and it doesn't check `padding`. The `deny` list
 // must include every refused tool, and extra string entries pass. The check is a floor against a stale or
 // mis-rendered file and doesn't defend against a hostile writer. It doesn't check Codex's configuration, and deny
 // support for the `mcp__*` wildcard is unverified. The `dontAsk` mode is the real control.
-func checkSettings(alias *os.Root, command string) error {
+func checkSettings(alias *os.Root, commands ...string) error {
 	// The startup check of the directory ran earlier, so a link made since then is caught here.
 	if realDirectory(alias, "config", true) != nil {
 		return ErrArguments
@@ -74,14 +75,14 @@ func checkSettings(alias *os.Root, command string) error {
 		return ErrArguments
 	}
 
-	if checkStatusLine(statusLine, command) != nil || checkPermissions(permissions) != nil {
+	if checkStatusLine(statusLine, commands) != nil || checkPermissions(permissions) != nil {
 		return ErrArguments
 	}
 
 	return nil
 }
 
-func checkStatusLine(statusLine json.RawMessage, command string) error {
+func checkStatusLine(statusLine json.RawMessage, commands []string) error {
 	var kind, got string
 
 	err := errors.Join(
@@ -89,7 +90,7 @@ func checkStatusLine(statusLine json.RawMessage, command string) error {
 		field(statusLine, "type", &kind),
 		field(statusLine, commandKey, &got),
 	)
-	if err != nil || kind != commandKey || got != command {
+	if err != nil || kind != commandKey || !slices.Contains(commands, got) {
 		return ErrArguments
 	}
 
@@ -242,8 +243,8 @@ func closeContainer(dec *json.Decoder) error {
 func shellQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
 
 // statusCommand is the status line command that RenderSettings writes.
-func statusCommand(binary, account, dir string) string {
-	return shellQuote(binary) + " statusline --vendor=claude " + shellQuote("--account="+account) + " " +
+func statusCommand(binary, source, dir, flagName string) string {
+	return shellQuote(binary) + " statusline --vendor=claude " + shellQuote(flagName+"="+source) + " " +
 		shellQuote("--spool-dir="+dir)
 }
 
@@ -261,7 +262,7 @@ func RenderSettings(vendor, account, binary, dir string) ([]byte, error) {
 		return nil, ErrArguments
 	}
 
-	command := statusCommand(binary, account, dir)
+	command := statusCommand(binary, account, dir, "--source")
 	settings := map[string]any{
 		"statusLine": map[string]any{"type": commandKey, commandKey: command, "padding": 0},
 		"permissions": map[string]any{

@@ -352,11 +352,13 @@ def deliver(request: RunRequest, settings: Settings, tmpdir: Path) -> Delivery:
             settings.claude.profiles, str(request.claude_profile)
         )
         if profile is None:
-            message = f"claude profile {request.claude_profile!r} is not configured"
+            message = (
+                f"Claude capacity source {request.claude_profile!r} is not configured"
+            )
             raise Invalid(message)
         profile_name = profile.name
         env[CLAUDE_TOKEN_ENV] = read(
-            profile.token, label=f"claude profile {profile.name}"
+            profile.token, label=f"Claude capacity source {profile.name}"
         )
     signing = (
         signing_key(references.signing) if request.profile is Profile.BUILD else None

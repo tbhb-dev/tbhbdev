@@ -41,12 +41,12 @@ func (s *running) logEnd(code int, reason string) {
 	}
 
 	if code == 1 {
-		logger.Error("session failed", "vendor", s.status.Vendor, "account", s.status.Alias, "reason", reason)
+		logger.Error("session failed", "vendor", s.status.Vendor, "source", s.status.Alias, "reason", reason)
 
 		return
 	}
 
-	logger.Info("session finished", "vendor", s.status.Vendor, "account", s.status.Alias, "reason", reason)
+	logger.Info("session finished", "vendor", s.status.Vendor, "source", s.status.Alias, "reason", reason)
 }
 
 // begin returns the state of a run and logs its start.
@@ -64,7 +64,7 @@ func (r Runner) begin(ctx context.Context) *running {
 	}
 
 	state.status.Alias, state.status.Vendor = r.Options.Account, r.Options.Vendor
-	state.logger.InfoContext(ctx, "session started", "vendor", r.Options.Vendor, "account", r.Options.Account)
+	state.logger.InfoContext(ctx, "session started", "vendor", r.Options.Vendor, "source", r.Options.Account)
 
 	return state
 }

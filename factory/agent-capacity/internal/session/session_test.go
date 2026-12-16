@@ -967,7 +967,7 @@ func TestStatusLineCommandQuoting(t *testing.T) {
 	}
 	must(t, json.Unmarshal(data, &settings))
 
-	wantCommand := `'/opt/it'"'"'s/agent' statusline --vendor=claude '--account=sample' ` +
+	wantCommand := `'/opt/it'"'"'s/agent' statusline --vendor=claude '--source=sample' ` +
 		`'--spool-dir=/var/spool dir/it'"'"'s'`
 	if settings.StatusLine.Command != wantCommand {
 		t.Fatal(settings.StatusLine.Command)

@@ -192,14 +192,17 @@ def test_claude_empty_or_failed_read_names_profile_and_reference(
             tmp_path,
         )
     assert (
-        str(caught.value) == "claude profile primary cannot read credential reference "
+        str(caught.value)
+        == "Claude capacity source primary cannot read credential reference "
         "example/primary/token"
     )
     assert "marker-value" not in str(caught.value)
 
 
 def test_unknown_claude_profile(tmp_path: Path) -> None:
-    with pytest.raises(Invalid, match=r"^claude profile 'unknown' is not configured$"):
+    with pytest.raises(
+        Invalid, match=r"^Claude capacity source 'unknown' is not configured$"
+    ):
         credentials.deliver(
             run_request(harness="claude", claude_profile="unknown", reason="example"),
             build_settings(),

@@ -131,6 +131,7 @@ func assertMetrics(t *testing.T, metrics []metricdata.Metrics) {
 				attribute.String("agent.plan.vendor", "openai"),
 				attribute.String("agent.plan.window", "7d"),
 				attribute.String("agent.capacity.source", "codex_rollout"),
+				attribute.String("agent.capacity.kind", "subscription"),
 				attribute.String("agent.capacity.freshness", freshness),
 				attribute.String("agent.account", alias),
 			)
@@ -288,6 +289,7 @@ func TestCollectorTokens(t *testing.T) {
 			for key, value := range map[string]string{
 				"agent.account": workAlias, "agent.plan.vendor": "openai", "agent.plan.window": "7d",
 				"agent.capacity.source": "codex_rollout", "agent.capacity.freshness": "fresh",
+				"agent.capacity.kind": "subscription",
 			} {
 				attr, exists := point.Attributes.Value(attribute.Key(key))
 				require.True(t, exists)

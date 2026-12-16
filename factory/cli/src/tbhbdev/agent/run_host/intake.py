@@ -83,7 +83,9 @@ def parse_request(raw: str, host: Host, claude: Claude) -> RunRequest:
     if parsed.claude_profile is not None:
         profile = config.find_profile(claude.profiles, parsed.claude_profile)
         if profile is None:
-            message = f"claude profile {parsed.claude_profile!r} is not configured"
+            message = (
+                f"Claude capacity source {parsed.claude_profile!r} is not configured"
+            )
             raise Invalid(message)
         parsed = dataclasses.replace(parsed, claude_profile=profile.name)
     return parsed

@@ -1503,7 +1503,7 @@ func TestCheckSettingsIsAFloorOfTheRenderedFile(t *testing.T) {
 			defer alias.Close()
 
 			options := fixtureValue.options
-			command := statusCommand(options.Exporter, options.Account, options.SpoolDir)
+			command := statusCommand(options.Exporter, options.Account, options.SpoolDir, "--source")
 
 			if got := checkSettings(alias, command) == nil; got != test.ok {
 				t.Fatalf("checkSettings accepted %v, want %v", got, test.ok)
@@ -1984,7 +1984,7 @@ func TestCheckSettingsNestingLimit(t *testing.T) {
 	must(t, err)
 
 	state := stateFor(t, fixtureValue)
-	command := statusCommand(fixtureValue.options.Exporter, fixtureAlias, fixtureValue.options.SpoolDir)
+	command := statusCommand(fixtureValue.options.Exporter, fixtureAlias, fixtureValue.options.SpoolDir, "--source")
 
 	for levels, want := range map[int]bool{30: true, 31: false} {
 		var document map[string]any
@@ -3816,7 +3816,7 @@ func TestSettingsSizeBound(t *testing.T) {
 	must(t, err)
 
 	state := stateFor(t, fixtureValue)
-	command := statusCommand(fixtureValue.options.Exporter, fixtureAlias, fixtureValue.options.SpoolDir)
+	command := statusCommand(fixtureValue.options.Exporter, fixtureAlias, fixtureValue.options.SpoolDir, "--source")
 
 	for padding, want := range map[int]bool{sizeBound - len(data): true, sizeBound - len(data) + 1: false} {
 		padded := append(bytes.Clone(data), bytes.Repeat([]byte(" "), padding)...)
@@ -3844,12 +3844,12 @@ func TestStatusLineCommandUsesTheExporterNotTheVendor(t *testing.T) {
 		t.Fatal("fixture uses one path for both binaries")
 	}
 
-	vendorCommand := statusCommand(options.Binary, options.Account, options.SpoolDir)
+	vendorCommand := statusCommand(options.Binary, options.Account, options.SpoolDir, "--source")
 	if checkSettings(alias, vendorCommand) == nil {
 		t.Fatal("the vendor path passed as the status line command")
 	}
 
-	exporterCommand := statusCommand(options.Exporter, options.Account, options.SpoolDir)
+	exporterCommand := statusCommand(options.Exporter, options.Account, options.SpoolDir, "--source")
 	err := checkSettings(alias, exporterCommand)
 	must(t, err)
 }
@@ -5260,7 +5260,7 @@ func TestSettingsCheckRefusesAConfigDirectoryLinkedAfterStartup(t *testing.T) {
 	fixtureValue := setup(t, vendorClaude)
 	directory := fixtureValue.options.directory()
 	state := stateFor(t, fixtureValue)
-	command := statusCommand(fixtureValue.options.Exporter, fixtureAlias, fixtureValue.options.SpoolDir)
+	command := statusCommand(fixtureValue.options.Exporter, fixtureAlias, fixtureValue.options.SpoolDir, "--source")
 
 	must(t, checkSettings(state.alias, command))
 	must(t, os.Rename(filepath.Join(directory, "config"), filepath.Join(directory, "work", "moved")))

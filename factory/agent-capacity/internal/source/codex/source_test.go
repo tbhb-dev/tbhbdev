@@ -212,7 +212,7 @@ func TestWindowsSeen(t *testing.T) {
 		var raw map[string]any
 		require.NoError(t, json.Unmarshal(logs.Bytes(), &raw), testCase.name)
 		assert.Len(t, raw, 5, testCase.name)
-		assert.Equal(t, "seen", raw["account"], testCase.name)
+		assert.Equal(t, "seen", raw["source"], testCase.name)
 		assert.NotContains(t, logs.String(), privateMarker, testCase.name)
 
 		var entry struct {

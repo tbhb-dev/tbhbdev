@@ -22,21 +22,21 @@ import (
 const codexProbeTimeout = 30 * time.Second
 
 func probeCodex(
-	ctx context.Context, dir, account string, now time.Time, logger *slog.Logger,
+	ctx context.Context, opts probeOptions, now time.Time, logger *slog.Logger,
 ) ([]capacity.Reading, error) {
 	data, err := runCodexUsage(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	snapshot := spool.Snapshot{Vendor: "codex", Account: account, ObservedAt: now, Data: data}
+	snapshot := spool.Snapshot{Vendor: "codex", Account: opts.source, Kind: opts.kind, ObservedAt: now, Data: data}
 
 	readings, err := codex.Parse(ctx, logger, snapshot, now)
 	if err != nil {
 		return nil, fmt.Errorf("check Codex data: %w", err)
 	}
 
-	err = spool.Write(dir, snapshot)
+	err = spool.Write(opts.dir, snapshot)
 	if err != nil {
 		return nil, fmt.Errorf("write snapshot: %w", err)
 	}

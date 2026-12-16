@@ -781,7 +781,7 @@ def test_agy_launch_refuses_when_gemini_window_reaches_limit(
     _patch(mocker, usage, "read_agy_usage", return_value=(window,))
     _launch_with(mocker, forbid, forbid, forbid)
 
-    with pytest.raises(Invalid, match=expected_reset):
+    with pytest.raises(Invalid, match=f"agy capacity source .*resets {expected_reset}"):
         command.main(_agy_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
 

@@ -38,7 +38,7 @@ const (
 const usageWaitDelay = 5 * time.Second
 
 // usageCommand builds the request to the Antigravity command on PATH for quota, which neither starts an agent turn
-// nor spends quota. It inherits the environment. The caller picks the account through the home directory.
+// nor spends quota. It inherits the environment. The caller picks the capacity source through the home directory.
 func usageCommand(ctx context.Context) *exec.Cmd {
 	command := exec.CommandContext(
 		ctx, "agy", "-p", "/usage", "--output-format", "json", "--print-timeout", "100s",
@@ -93,20 +93,23 @@ type probeOptions struct {
 	dir        string
 	vendor     string
 	eventsFile string
-	account    string
+	source     string
+	kind       capacity.Kind
 	interval   time.Duration
 }
 
-func parseProbe(args []string) (probeOptions, error) {
+func parseProbe(args []string, logger *slog.Logger) (probeOptions, error) {
 	flags := flag.NewFlagSet("probe", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.String(flagSpoolDir, "", "snapshot directory")
 	vendor := flags.String("vendor", "agy", "probe vendor")
 	eventsFile := flags.String("events-file", "", "Claude rate limit events file")
-	account := flags.String("account", "", "account alias")
+	source := sourceFlag(flags, "source", "", "capacity source alias", logger)
+	kind := kindFlag(flags, "source-kind")
 	interval := flags.Duration("interval", 0, "probe repeat interval")
 
-	if flags.Parse(args) != nil || flags.NArg() != 0 || !spool.ValidIdentity(*vendor, *account) || *interval < 0 {
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !spool.ValidIdentity(*vendor, *source) ||
+		*interval < 0 || !capacity.Kind(*kind).Valid() {
 		return probeOptions{}, capacity.ErrInvalidReading
 	}
 
@@ -123,7 +126,8 @@ func parseProbe(args []string) (probeOptions, error) {
 		dir:        values.spoolDir,
 		vendor:     *vendor,
 		eventsFile: *eventsFile,
-		account:    *account,
+		source:     *source,
+		kind:       capacity.Kind(*kind),
 		interval:   *interval,
 	}, nil
 }
@@ -137,7 +141,7 @@ func logProbeFailure(ctx context.Context, opts probeOptions, err error, logger *
 	logger.ErrorContext(
 		ctx,
 		message,
-		"account", opts.account,
+		"source", opts.source,
 		"vendor", opts.vendor,
 		"class", capacity.ErrorClass(err),
 	)
@@ -161,7 +165,7 @@ func (p probeSource) Probe(ctx context.Context, now time.Time) ([]capacity.Readi
 }
 
 func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) int {
-	opts, err := parseProbe(args)
+	opts, err := parseProbe(args, logger)
 	if err != nil {
 		logProbeFailure(ctx, opts, err, logger)
 
@@ -190,9 +194,9 @@ func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) 
 	return 1
 }
 
-// probeUsage captures the selected vendor's usage for one account.
+// probeUsage captures the selected vendor's usage for one capacity source.
 func (r Runtime) probeUsage(ctx context.Context, args []string, now time.Time, logger *slog.Logger) error {
-	opts, err := parseProbe(args)
+	opts, err := parseProbe(args, logger)
 	if err != nil {
 		return err
 	}
@@ -207,15 +211,15 @@ func (r Runtime) probeOnce(
 ) ([]capacity.Reading, error) {
 	switch opts.vendor {
 	case vendorClaude:
-		return r.probeClaude(ctx, opts.eventsFile, opts.account, now)
+		return r.probeClaude(ctx, opts, now)
 	case "codex":
-		return probeCodex(ctx, opts.dir, opts.account, now, logger)
+		return probeCodex(ctx, opts, now, logger)
 	default:
-		return r.probeAgy(ctx, opts.dir, opts.account, now)
+		return r.probeAgy(ctx, opts, now)
 	}
 }
 
-func (r Runtime) probeAgy(ctx context.Context, dir, account string, now time.Time) ([]capacity.Reading, error) {
+func (r Runtime) probeAgy(ctx context.Context, opts probeOptions, now time.Time) ([]capacity.Reading, error) {
 	if r.Usage == nil {
 		return nil, capacity.ErrInvalidReading
 	}
@@ -240,14 +244,16 @@ func (r Runtime) probeAgy(ctx context.Context, dir, account string, now time.Tim
 		return nil, capacity.ErrInvalidReading
 	}
 
-	snapshot := spool.Snapshot{Vendor: "agy", Account: account, ObservedAt: now, Data: payload.Command.Data}
+	snapshot := spool.Snapshot{
+		Vendor: "agy", Account: opts.source, Kind: opts.kind, ObservedAt: now, Data: payload.Command.Data,
+	}
 
 	readings, err := agy.Parse(snapshot)
 	if err != nil {
 		return nil, fmt.Errorf("check usage data: %w", err)
 	}
 
-	err = spool.Write(dir, snapshot)
+	err = spool.Write(opts.dir, snapshot)
 	if err != nil {
 		return nil, fmt.Errorf("write snapshot: %w", err)
 	}
@@ -265,10 +271,8 @@ func runClaudeUsage(ctx context.Context) ([]byte, error) {
 	return runCommand(ctx, command)
 }
 
-func (r Runtime) probeClaude(
-	ctx context.Context, path, account string, now time.Time,
-) ([]capacity.Reading, error) {
-	if path == "" || r.ClaudeUsage == nil {
+func (r Runtime) probeClaude(ctx context.Context, opts probeOptions, now time.Time) ([]capacity.Reading, error) {
+	if opts.eventsFile == "" || r.ClaudeUsage == nil {
 		return nil, capacity.ErrInvalidReading
 	}
 
@@ -303,16 +307,17 @@ func (r Runtime) probeClaude(
 		return nil, capacity.ErrInvalidReading
 	}
 
-	err = files.WriteAtomic(path, events, probeEventsMode)
+	err = files.WriteAtomic(opts.eventsFile, events, probeEventsMode)
 	if err != nil {
 		return nil, fmt.Errorf("write events file: %w", err)
 	}
 
-	registry, err := claude.RegisterTranscripts(path, account)
+	registry, err := claude.RegisterTranscripts(opts.eventsFile, opts.source)
 	if err != nil {
 		return nil, fmt.Errorf("register transcripts: %w", err)
 	}
 
+	registry.SetKind(opts.kind)
 	readings, _ := registry.Read(ctx, now)
 
 	return readings, nil

@@ -57,7 +57,7 @@ def check(
         )
         profile = config.find_profile(settings.claude.profiles, name)
         if profile is None:
-            message = f"claude profile {name!r} isn't defined"
+            message = f"Claude capacity source {name!r} isn't defined"
             raise Invalid(message)
         run = replace(run, claude_profile=profile.name)
     request.validate(run)
