@@ -5,8 +5,8 @@
 
 import dataclasses
 import time
+from pathlib import Path
 from typing import cast
-lazy from pathlib import Path
 
 import jsonschema
 import yaml
@@ -29,7 +29,6 @@ from tbhbdev.testing.builders.identity import (
 from tbhbdev.testing.fixtures.identity import (
     AGENT,
     CLAUDE_COMMIT_ENV,
-    DATA,
     ROOT_THREAD,
     edit_by,
     loaded,
@@ -44,6 +43,8 @@ from tbhbdev.testing.fixtures.identity import (
 )
 lazy from tbhbdev.identity.documents.frontmatter import Entry
 lazy from tbhbdev.support.json import JSON
+
+DATA = Path(__file__).resolve().parents[1] / "testdata"
 
 SCHEMA = loaded(DATA / "frontmatter.schema.json")
 

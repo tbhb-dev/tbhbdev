@@ -5,8 +5,8 @@
 
 import json
 import subprocess
+from pathlib import Path
 from typing import cast
-lazy from pathlib import Path
 
 import pytest
 lazy from pytest_mock import MockerFixture
@@ -40,6 +40,8 @@ from tbhbdev.testing.fixtures.identity import (
 lazy from tbhbdev.support.json import JSON
 
 OTHER_THREAD = "01a19ebf-ffff-7000-8000-0123456789ab"
+
+DATA = Path(__file__).resolve().parents[1] / "testdata"
 
 
 @needs_prek
@@ -83,7 +85,7 @@ def test_codex_sessionstart_records_the_root_thread(
     repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     root, _ = hook_rollouts(tmp_path / "codex", repo)
-    run_hook(mocker, hook_data("codex-hook-sessionstart.json", repo, root))
+    run_hook(mocker, hook_data(DATA, "codex-hook-sessionstart.json", repo, root))
     assert no_start(sessions.load_record(records.sha256_64(ROOT_THREAD))) == {
         "harness": "codex:0.166.0",
         "root": records.sha256_64(ROOT_THREAD),
@@ -98,7 +100,7 @@ def test_codex_subagentstart_records_the_executing_thread(
     repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     _, child = hook_rollouts(tmp_path / "codex", repo)
-    run_hook(mocker, hook_data("codex-hook-subagentstart.json", repo, child))
+    run_hook(mocker, hook_data(DATA, "codex-hook-subagentstart.json", repo, child))
     # Keyed by the subagent; the model is stdin's, effort the rollout's.
     assert no_start(sessions.load_record(records.sha256_64(CHILD_THREAD))) == {
         "harness": "codex:0.166.0",
@@ -112,7 +114,7 @@ def test_codex_subagentstart_records_the_executing_thread(
 
 def test_codex_hook_ident_fallbacks(repo: Path, tmp_path: Path) -> None:
     root, _ = hook_rollouts(tmp_path / "codex", repo)
-    start = hook_data("codex-hook-sessionstart.json", repo, root)
+    start = hook_data(DATA, "codex-hook-sessionstart.json", repo, root)
     ident = codex_hooks.codex_hook_ident(ROOT_THREAD, start, {})
     assert ident.model == "openai:gpt-5.6-sol"
     # Without a usable stdin model the rollout's turn context is used.
@@ -157,7 +159,7 @@ def test_codex_apply_patch_writes_an_edit_time_receipt(
     root, _ = hook_rollouts(tmp_path / "codex", repo)
     (repo / "root.txt").write_text("root\n", encoding="utf-8")
     expected = run_git(repo, "hash-object", "root.txt").strip()
-    data = hook_data("codex-hook-posttooluse-apply-patch.json", repo, root)
+    data = hook_data(DATA, "codex-hook-posttooluse-apply-patch.json", repo, root)
     run_hook(mocker, data)
     # The file changes after the hook: the receipt keeps the edit-time blob.
     (repo / "root.txt").write_text("later\n", encoding="utf-8")
@@ -178,7 +180,9 @@ def test_codex_apply_patch_in_a_subagent_is_attributed_to_it(
 ) -> None:
     _, child = hook_rollouts(tmp_path / "codex", repo)
     (repo / "sub.txt").write_text("sub\n", encoding="utf-8")
-    data = hook_data("codex-hook-posttooluse-subagent-apply-patch.json", repo, child)
+    data = hook_data(
+        DATA, "codex-hook-posttooluse-subagent-apply-patch.json", repo, child
+    )
     run_hook(mocker, data)
     (got,) = receipts_of(repo, records.sha256_64(ROOT_THREAD))
     assert got["root"] == records.sha256_64(ROOT_THREAD)
@@ -199,7 +203,7 @@ def test_codex_apply_patch_covers_every_patch_operation(
     for name in ("a.txt", "sub/c.txt"):
         (repo / name).parent.mkdir(exist_ok=True)
         (repo / name).write_text(name, encoding="utf-8")
-    data = hook_data("codex-hook-posttooluse-apply-patch.json", repo, None)
+    data = hook_data(DATA, "codex-hook-posttooluse-apply-patch.json", repo, None)
     data["tool_input"] = {"command": patch}
     run_hook(mocker, data)
     got = {str(r["path"]): r for r in receipts_of(repo, records.sha256_64(ROOT_THREAD))}
@@ -225,7 +229,9 @@ def test_codex_apply_patch_covers_every_patch_operation(
 def test_codex_ignores_other_events_and_tools(
     repo: Path, mocker: MockerFixture, mutate: JSON
 ) -> None:
-    data = hook_data("codex-hook-posttooluse-apply-patch.json", repo, None, **mutate)
+    data = hook_data(
+        DATA, "codex-hook-posttooluse-apply-patch.json", repo, None, **mutate
+    )
     run_hook(mocker, data)
     assert not store_of(repo).exists()
 
@@ -266,9 +272,14 @@ def test_codex_hook_outside_a_repository(
     (plain_checkout / "root.txt").write_text("root\n", encoding="utf-8")
     run_hook(
         mocker,
-        hook_data("codex-hook-posttooluse-apply-patch.json", plain_checkout, None),
+        hook_data(
+            DATA, "codex-hook-posttooluse-apply-patch.json", plain_checkout, None
+        ),
     )
-    run_hook(mocker, hook_data("codex-hook-sessionstart.json", plain_checkout, None))
+    run_hook(
+        mocker,
+        hook_data(DATA, "codex-hook-sessionstart.json", plain_checkout, None),
+    )
     assert [p.name for p in plain_checkout.iterdir()] == ["root.txt"]
 
 
@@ -283,7 +294,7 @@ def test_installed_codex_command_works_from_a_subdirectory(
     )
     command = handler["command"]
     assert command == "tbhbdev identity record codex # tbhbdev install"
-    data = hook_data("codex-hook-posttooluse-apply-patch.json", repo, root)
+    data = hook_data(DATA, "codex-hook-posttooluse-apply-patch.json", repo, root)
     done = subprocess.run(
         ["sh", "-c", command],
         input=json.dumps(data),
@@ -303,16 +314,18 @@ def test_installed_codex_command_works_from_a_subdirectory(
 def test_e2e_codex_hooks_then_commit(wired: Path, tmp_path: Path) -> None:
     home = tmp_path / "codex"
     root, child = hook_rollouts(home, wired)
-    start = hook_data("codex-hook-sessionstart.json", wired, root)
+    start = hook_data(DATA, "codex-hook-sessionstart.json", wired, root)
     record(wired, "codex", start)
     (wired / "root.txt").write_text("root\n", encoding="utf-8")
     record(
         wired,
         "codex",
-        hook_data("codex-hook-posttooluse-apply-patch.json", wired, root),
+        hook_data(DATA, "codex-hook-posttooluse-apply-patch.json", wired, root),
     )
     (wired / "sub.txt").write_text("sub\n", encoding="utf-8")
-    sub = hook_data("codex-hook-posttooluse-subagent-apply-patch.json", wired, child)
+    sub = hook_data(
+        DATA, "codex-hook-posttooluse-subagent-apply-patch.json", wired, child
+    )
     record(wired, "codex", sub)
     run_git(wired, "add", "root.txt", "sub.txt")
     env = {
@@ -341,9 +354,9 @@ def test_codex_hook_ident_takes_the_thread_from_the_hook_not_the_rollout(
 ) -> None:
     root, child = hook_rollouts(tmp_path / "codex", repo)
     other = write_rollout(tmp_path / "codex", OTHER_THREAD, [meta(id=OTHER_THREAD)])
-    start = hook_data("codex-hook-sessionstart.json", repo, other)
+    start = hook_data(DATA, "codex-hook-sessionstart.json", repo, other)
     assert codex_hooks.codex_hook_ident(ROOT_THREAD, start, {}).subagent is None
-    sub = hook_data("codex-hook-subagentstart.json", repo, other)
+    sub = hook_data(DATA, "codex-hook-subagentstart.json", repo, other)
     got = codex_hooks.codex_hook_ident(ROOT_THREAD, sub, {})
     assert got.subagent == records.sha256_64(CHILD_THREAD)
     assert (root, child) != (other, other)
@@ -357,8 +370,10 @@ def test_codex_hooks_use_the_hook_cwd_not_the_process_cwd(
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
     (repo / "root.txt").write_text("root\n", encoding="utf-8")
-    run_hook(mocker, hook_data("codex-hook-sessionstart.json", repo, root))
-    run_hook(mocker, hook_data("codex-hook-posttooluse-apply-patch.json", repo, root))
+    run_hook(mocker, hook_data(DATA, "codex-hook-sessionstart.json", repo, root))
+    run_hook(
+        mocker, hook_data(DATA, "codex-hook-posttooluse-apply-patch.json", repo, root)
+    )
     assert [r["path"] for r in receipts_of(repo, records.sha256_64(ROOT_THREAD))] == [
         "root.txt"
     ]

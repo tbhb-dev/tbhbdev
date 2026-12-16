@@ -6,7 +6,7 @@
 import itertools
 import json
 import time
-lazy from pathlib import Path
+from pathlib import Path
 
 import pytest
 lazy from pytest_mock import MockerFixture
@@ -160,8 +160,11 @@ def test_agy_ident(tmp_path: Path) -> None:
     assert (top.root, top.subagent) == (records.sha256_64(CONV), None)
 
 
+DATA = Path(__file__).resolve().parents[1] / "testdata"
+
+
 def agy_post(**overrides: object) -> JSON:
-    return stdin_fixture("agy-posttooluse-write.json", **overrides)
+    return stdin_fixture(DATA, "agy-posttooluse-write.json", **overrides)
 
 
 def test_cmd_record_agy_edit(repo: Path, mocker: MockerFixture) -> None:

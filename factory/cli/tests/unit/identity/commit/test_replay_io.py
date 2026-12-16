@@ -55,6 +55,8 @@ from tbhbdev.testing.fixtures.identity import (
     trailers,
 )
 
+DATA = Path(__file__).resolve().parents[1] / "testdata"
+
 
 def test_amended_trailers_reads_head_only_when_amending(
     repo: Path, monkeypatch: pytest.MonkeyPatch
@@ -133,8 +135,8 @@ def test_e2e_amend_keeps_the_subagent_trailer(
     wired: Path, flags: tuple[str, ...]
 ) -> None:
     """Regression: an amend after post-commit dropped the subagent's credit."""
-    claude_write(wired, "a.txt")
-    claude_write(wired, "b.txt", agent_id="agent-raw")
+    claude_write(DATA, wired, "a.txt")
+    claude_write(DATA, wired, "b.txt", agent_id="agent-raw")
     run_git(wired, "add", "a.txt", "b.txt")
     assert git_commit(wired, "feat: ab", CLAUDE_E2E).returncode == 0
     before = trailers(wired)
@@ -151,12 +153,12 @@ def test_e2e_amend_keeps_the_subagent_trailer(
 
 @needs_prek
 def test_e2e_amend_with_new_root_edit_orders_generated_first(wired: Path) -> None:
-    claude_turn(wired)
-    claude_write(wired, "b.txt", agent_id="agent-raw")
+    claude_turn(DATA, wired)
+    claude_write(DATA, wired, "b.txt", agent_id="agent-raw")
     run_git(wired, "add", "b.txt")
     assert git_commit(wired, "feat: b", CLAUDE_E2E).returncode == 0
     assert [t.split(":")[0] for t in trailers(wired)] == ["Generated-by", "Assisted-by"]
-    claude_write(wired, "a.txt")
+    claude_write(DATA, wired, "a.txt")
     run_git(wired, "add", "a.txt")
     done = git_commit(wired, "feat: ab", CLAUDE_E2E, "--amend", "--no-edit")
     assert done.returncode == 0, done.stderr
@@ -275,7 +277,7 @@ def git_run(
 
 
 def resolve(repo: Path) -> None:
-    claude_write(repo, "base.txt", "resolved\n")
+    claude_write(DATA, repo, "base.txt", "resolved\n")
     run_git(repo, "add", "base.txt")
 
 

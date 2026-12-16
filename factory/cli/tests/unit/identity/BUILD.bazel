@@ -11,8 +11,8 @@ filegroup(
     name = "testdata",
     srcs = glob(["testdata/**"]),
     visibility = [
-        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
         "//factory/cli/tests/unit/guard/gh_pr:__pkg__",
+        "//factory/cli/tests/unit/identity:__subpackages__",
     ],
 )
 
@@ -45,6 +45,7 @@ filegroup(
 cli_py_test(
     name = "test_attribution_io",
     srcs = ["test_attribution_io.py"],
+    data = [":testdata"],
     imports = ["../.."],
     deps = [
         ":conftest",
@@ -73,6 +74,7 @@ cli_py_test(
 cli_py_test(
     name = "test_dispatcher_io",
     srcs = ["test_dispatcher_io.py"],
+    data = [":testdata"],
     imports = ["../.."],
     deps = [
         ":conftest",
@@ -170,6 +172,7 @@ cli_py_test(
 cli_py_test(
     name = "test_storage_io",
     srcs = ["test_storage_io.py"],
+    data = [":testdata"],
     imports = ["../.."],
     deps = [
         ":conftest",

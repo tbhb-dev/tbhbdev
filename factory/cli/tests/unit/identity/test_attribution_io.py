@@ -3,7 +3,7 @@
 
 """Tests for identity attribution."""
 
-lazy from pathlib import Path
+from pathlib import Path
 
 import pytest
 
@@ -27,6 +27,8 @@ from tbhbdev.testing.fixtures.identity import (
     write_transcript,
 )
 
+DATA = Path(__file__).resolve().parent / "testdata"
+
 
 def test_committer_identity_outside_harness() -> None:
     assert attribution.committer_identity({}) is None
@@ -38,7 +40,7 @@ def test_a_newer_switch_in_another_worktree_wins(repo: Path, tmp_path: Path) -> 
     transcript = write_transcript(tmp_path / "t.jsonl", reply(OPUS))
     for where, model in ((repo, HAIKU), (tree, SONNET)):
         data = {
-            **switch_data(repo, model),
+            **switch_data(DATA, repo, model),
             "cwd": str(where),
             "transcript_path": str(transcript),
         }

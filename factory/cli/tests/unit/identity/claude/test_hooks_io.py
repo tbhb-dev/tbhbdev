@@ -6,7 +6,7 @@
 import json
 import os
 import time
-lazy from pathlib import Path
+from pathlib import Path
 
 import pytest
 
@@ -43,6 +43,8 @@ from tbhbdev.testing.fixtures.identity import (
 )
 lazy from tbhbdev.support.json import JSON
 
+DATA = Path(__file__).resolve().parents[1] / "testdata"
+
 
 def test_record_child_stores_hashes_only(repo: Path) -> None:
     transcript = write_transcript(
@@ -53,6 +55,7 @@ def test_record_child_stores_hashes_only(repo: Path) -> None:
         {"message": {"model": "claude-haiku-5-5"}},
     )
     data = stdin_fixture(
+        DATA,
         "claude-pretooluse-bash-child.json",
         transcript_path=str(transcript),
         cwd=str(repo),
@@ -77,13 +80,13 @@ EVENT_FAIL = "PostToolUseFailure"
 
 
 def test_claude_ident_main_and_child(repo: Path) -> None:
-    main = claude_data(repo)
+    main = claude_data(DATA, repo)
     assert claude_hooks.claude_ident(main, CLAUDE_HOOK_ENV) == VERSIONED_MAIN
     write_transcript(
         repo / "session-raw" / "subagents" / "agent-agent-raw.jsonl",
         {"message": {"model": "claude-haiku-5-5"}},
     )
-    child = claude_data(repo, "claude-pretooluse-bash-child.json")
+    child = claude_data(DATA, repo, "claude-pretooluse-bash-child.json")
     assert claude_hooks.claude_ident(child, CLAUDE_HOOK_ENV) == models.Ident(
         SESSION_HASH,
         "claude-code:2.1.316",
@@ -106,7 +109,7 @@ def test_claude_ident_main_and_child(repo: Path) -> None:
 def test_claude_ident_main_falls_back_to_the_record_model(
     repo: Path, recorded: JSON, expected: str | None
 ) -> None:
-    data = claude_data(repo)
+    data = claude_data(DATA, repo)
     # A transcript tail with no assistant entry, such as after a large tool result.
     (repo / "session-raw.jsonl").write_text(
         json.dumps({"type": "user", "message": {"content": "x"}}) + "\n",
@@ -118,32 +121,33 @@ def test_claude_ident_main_falls_back_to_the_record_model(
 
 def test_claude_ident_main_prefers_the_transcript_model(repo: Path) -> None:
     sessions.write_record(SESSION_HASH, {"model": "claude-sonnet-5-5"}, repo)
-    got = claude_hooks.claude_ident(claude_data(repo), CLAUDE_HOOK_ENV)
+    got = claude_hooks.claude_ident(claude_data(DATA, repo), CLAUDE_HOOK_ENV)
     assert got.model == "anthropic:claude-opus-5-5"
 
 
 def test_claude_ident_child_never_takes_the_main_record_model(repo: Path) -> None:
     sessions.write_record(SESSION_HASH, {"model": "claude-sonnet-5-5"}, repo)
-    child = claude_data(repo, "claude-pretooluse-bash-child.json")
+    child = claude_data(DATA, repo, "claude-pretooluse-bash-child.json")
     assert claude_hooks.claude_ident(child, CLAUDE_HOOK_ENV).model is None
 
 
 def test_claude_ident_falls_back_to_the_recorded_version(repo: Path) -> None:
     sessions.write_record(SESSION_HASH, {"version": "9.9.9"}, repo)
-    got = claude_hooks.claude_ident(claude_data(repo), {})
+    got = claude_hooks.claude_ident(claude_data(DATA, repo), {})
     assert got.harness == "claude-code:9.9.9"
     assert got.surface is None
-    assert claude_hooks.claude_ident(claude_data(repo), CLAUDE_HOOK_ENV).harness == (
-        "claude-code:2.1.316"
+    assert (
+        claude_hooks.claude_ident(claude_data(DATA, repo), CLAUDE_HOOK_ENV).harness
+        == "claude-code:2.1.316"
     )
-    other = claude_data(repo, session_id="other")
+    other = claude_data(DATA, repo, session_id="other")
     assert claude_hooks.claude_ident(other, {}).harness == "claude-code"
 
 
 def test_main_agent_events_record_the_session_and_commands(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    claude_hooks.handle_claude(claude_data(repo), CLAUDE_HOOK_ENV)
+    claude_hooks.handle_claude(claude_data(DATA, repo), CLAUDE_HOOK_ENV)
     assert no_start(sessions.load_record(SESSION_HASH)) == {
         "harness": "claude-code:2.1.316",
         "root": SESSION_HASH,
@@ -156,7 +160,7 @@ def test_main_agent_events_record_the_session_and_commands(
     assert (rec["agent"], rec["done"]) == (None, None)
     assert rec["cmd"] == cmd_hashes("cd x && git commit -m m")
     claude_hooks.handle_claude(
-        claude_data(repo, hook_event_name=EVENT_FAIL), CLAUDE_HOOK_ENV
+        claude_data(DATA, repo, hook_event_name=EVENT_FAIL), CLAUDE_HOOK_ENV
     )
     assert pending(repo) == [{**rec, "done": pending(repo)[0]["done"]}]
     assert isinstance(pending(repo)[0]["done"], float)
@@ -165,7 +169,7 @@ def test_main_agent_events_record_the_session_and_commands(
 
 
 def test_subagent_events_record_the_child_and_its_commands(repo: Path) -> None:
-    data = claude_data(repo, "claude-pretooluse-bash-child.json")
+    data = claude_data(DATA, repo, "claude-pretooluse-bash-child.json")
     claude_hooks.handle_claude(data, CLAUDE_HOOK_ENV)
     assert sessions.load_record(AGENT)["root"] == SESSION_HASH
     assert sessions.load_record(SESSION_HASH) == {}
@@ -176,7 +180,9 @@ def test_subagent_events_record_the_child_and_its_commands(repo: Path) -> None:
 def test_bash_edit_diffs_become_receipts(repo: Path) -> None:
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
     response = {"bashEditDiff": "diff --git a/x.txt b/x.txt\n+++ b/x.txt\n"}
-    post = claude_data(repo, hook_event_name="PostToolUse", tool_response=response)
+    post = claude_data(
+        DATA, repo, hook_event_name="PostToolUse", tool_response=response
+    )
     claude_hooks.handle_claude(post, CLAUDE_HOOK_ENV)
     (got,) = receipts_of(repo, SESSION_HASH)
     assert (got["path"], got["subagent"], got["harness"]) == (
@@ -228,7 +234,7 @@ REAL_BASH_EDIT_DIFF = {
 )
 def test_git_work_tree_moves_write_no_receipt(repo: Path, command: str) -> None:
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
-    base = claude_data(repo)
+    base = claude_data(DATA, repo)
     pre = {**base, "tool_input": {"command": command}}
     claude_hooks.handle_claude(pre, CLAUDE_HOOK_ENV)
     post = {
@@ -265,7 +271,7 @@ def test_git_work_tree_moves_write_no_receipt(repo: Path, command: str) -> None:
 )
 def test_other_bash_writes_still_get_a_receipt(repo: Path, command: str) -> None:
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
-    base = claude_data(repo)
+    base = claude_data(DATA, repo)
     post = {
         **base,
         "hook_event_name": "PostToolUse",
@@ -279,7 +285,7 @@ def test_other_bash_writes_still_get_a_receipt(repo: Path, command: str) -> None
 def test_edit_tools_become_receipts(repo: Path) -> None:
     for name in ("a.txt", "b.ipynb", "c.txt"):
         (repo / name).write_text("x\n", encoding="utf-8")
-    write = stdin_fixture("claude-posttooluse-write.json")
+    write = stdin_fixture(DATA, "claude-posttooluse-write.json")
     base = {
         **write,
         "cwd": str(repo),
@@ -323,7 +329,7 @@ def test_edit_tools_become_receipts(repo: Path) -> None:
 
 @needs_prek
 def test_e2e_claude_edit_then_commit(wired: Path) -> None:
-    claude_write(wired, "a.txt")
+    claude_write(DATA, wired, "a.txt")
     run_git(wired, "add", "a.txt")
     done = git_commit(wired, "feat: add a", CLAUDE_E2E)
     assert done.returncode == 0, done.stderr
@@ -347,7 +353,7 @@ def test_claude_events_follow_the_hook_cwd_not_the_process_cwd(
     repo: Path, plain_checkout: Path
 ) -> None:
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
-    child = claude_data(repo, "claude-pretooluse-bash-child.json")
+    child = claude_data(DATA, repo, "claude-pretooluse-bash-child.json")
     claude_hooks.handle_claude(child, CLAUDE_HOOK_ENV)
     assert sessions.load_record(AGENT, repo)["effort"] == "high"
     assert sessions.load_record(AGENT, repo)["root"] == SESSION_HASH
@@ -389,7 +395,7 @@ MOVED_TO_BACKGROUND = (
 def test_a_command_moved_to_the_background_stays_pending(
     repo: Path, response: JSON
 ) -> None:
-    child = claude_data(repo, "claude-pretooluse-bash-child.json")
+    child = claude_data(DATA, repo, "claude-pretooluse-bash-child.json")
     claude_hooks.handle_claude(child, CLAUDE_HOOK_ENV)
     post = {**child, "hook_event_name": "PostToolUse", "tool_response": response}
     claude_hooks.handle_claude(post, CLAUDE_HOOK_ENV)
@@ -405,13 +411,13 @@ def test_claude_main_events_follow_the_hook_cwd(
     repo: Path, plain_checkout: Path
 ) -> None:
     (repo / "x.txt").write_text("x\n", encoding="utf-8")
-    main = claude_data(repo, effort="high")
+    main = claude_data(DATA, repo, effort="high")
     claude_hooks.handle_claude(main, CLAUDE_HOOK_ENV)
     response = {"bashEditDiff": "diff --git a/x.txt b/x.txt\n+++ b/x.txt\n"}
     post = {**main, "hook_event_name": "PostToolUse", "tool_response": response}
     claude_hooks.handle_claude(post, CLAUDE_HOOK_ENV)
     write = stdin_fixture(
-        "claude-posttooluse-write.json", cwd=str(repo), transcript_path=""
+        DATA, "claude-posttooluse-write.json", cwd=str(repo), transcript_path=""
     )
     claude_hooks.handle_claude(write, {})
     assert sessions.load_record(SESSION_HASH, repo)["harness"] == "claude-code:2.1.316"
@@ -424,14 +430,14 @@ def test_claude_ident_reads_the_record_in_the_hook_cwd(
     repo: Path, plain_checkout: Path
 ) -> None:
     sessions.write_record(SESSION_HASH, {"version": "9.9"}, repo)
-    got = claude_hooks.claude_ident(claude_data(repo), {})
+    got = claude_hooks.claude_ident(claude_data(DATA, repo), {})
     assert got.harness == "claude-code:9.9"
     assert plain_checkout.is_dir()
 
 
 def test_a_model_switch_is_recorded_with_its_time(repo: Path) -> None:
     before = time.time()
-    claude_hooks.handle_claude(switch_data(repo), CLAUDE_HOOK_ENV)
+    claude_hooks.handle_claude(switch_data(DATA, repo), CLAUDE_HOOK_ENV)
     after = time.time()
     rec = sessions.load_record(SESSION_HASH)
     assert rec["switch_model"] == SONNET
@@ -440,7 +446,7 @@ def test_a_model_switch_is_recorded_with_its_time(repo: Path) -> None:
     assert rec["model"] == OPUS
     # A later hook reads the stale transcript, and leaves the switch alone.
     claude_hooks.handle_claude(
-        claude_data(repo, "claude-posttooluse-write.json"), CLAUDE_HOOK_ENV
+        claude_data(DATA, repo, "claude-posttooluse-write.json"), CLAUDE_HOOK_ENV
     )
     assert sessions.load_record(SESSION_HASH)["switch_model"] == SONNET
     assert sessions.load_record(SESSION_HASH)["switch_at"] == rec["switch_at"]
@@ -454,7 +460,7 @@ def test_a_model_switch_is_recorded_with_its_time(repo: Path) -> None:
 def test_only_a_real_post_switch_is_recorded(
     repo: Path, event: str, to_model: str
 ) -> None:
-    data = {**switch_data(repo, to_model), "hook_event_name": event}
+    data = {**switch_data(DATA, repo, to_model), "hook_event_name": event}
     claude_hooks.handle_claude(data, CLAUDE_HOOK_ENV)
     rec = sessions.load_record(SESSION_HASH)
     assert "switch_model" not in rec
@@ -464,15 +470,15 @@ def test_only_a_real_post_switch_is_recorded(
 
 def test_a_payload_model_is_recorded_apart_from_a_switch(repo: Path) -> None:
     start = claude_data(
-        repo, hook_event_name="SessionStart", tool_name=None, model=HAIKU
+        DATA, repo, hook_event_name="SessionStart", tool_name=None, model=HAIKU
     )
     claude_hooks.handle_claude(start, CLAUDE_HOOK_ENV)
     rec = sessions.load_record(SESSION_HASH)
     assert rec["payload_model"] == HAIKU
     assert "switch_model" not in rec
-    named = claude_data(repo, hook_event_name="SessionStart", modelName=SONNET)
+    named = claude_data(DATA, repo, hook_event_name="SessionStart", modelName=SONNET)
     claude_hooks.handle_claude(named, CLAUDE_HOOK_ENV)
     assert sessions.load_record(SESSION_HASH)["payload_model"] == SONNET
-    fake = claude_data(repo, hook_event_name="SessionStart", model="<synthetic>")
+    fake = claude_data(DATA, repo, hook_event_name="SessionStart", model="<synthetic>")
     claude_hooks.handle_claude(fake, CLAUDE_HOOK_ENV)
     assert sessions.load_record(SESSION_HASH)["payload_model"] == SONNET

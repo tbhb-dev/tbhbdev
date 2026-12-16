@@ -90,8 +90,8 @@ def stage(repo: Path, name: str, text: str | None = None) -> None:
     run_git(repo, "add", "--", name)
 
 
-def stdin_fixture(name: str, **overrides: object) -> JSON:
-    return {**loaded(DATA / name), **overrides}
+def stdin_fixture(data_dir: Path, name: str, **overrides: object) -> JSON:
+    return {**loaded(data_dir / name), **overrides}
 
 
 def feed(mocker: MockerFixture, data: object) -> None:
@@ -147,13 +147,20 @@ AGENT = records.sha256_64("agent-raw")
 
 
 def claude_data(
-    repo: Path, name: str = "claude-pretooluse-bash-main.json", **kw: object
+    data_dir: Path,
+    repo: Path,
+    name: str = "claude-pretooluse-bash-main.json",
+    **kw: object,
 ) -> JSON:
     (repo / "session-raw.jsonl").write_text(
         json.dumps({"message": {"model": "claude-opus-5-5"}}) + "\n", encoding="utf-8"
     )
     return stdin_fixture(
-        name, cwd=str(repo), transcript_path=str(repo / "session-raw.jsonl"), **kw
+        data_dir,
+        name,
+        cwd=str(repo),
+        transcript_path=str(repo / "session-raw.jsonl"),
+        **kw,
     )
 
 
@@ -333,12 +340,13 @@ CLAUDE_E2E = {
 }
 
 
-def claude_turn(repo: Path) -> None:
+def claude_turn(data_dir: Path, repo: Path) -> None:
     """A main-agent turn: its transcript has an opus reply, and a hook saw it."""
     (repo / "t.jsonl").write_text(
         json.dumps({"message": {"model": "claude-opus-5-5"}}) + "\n", encoding="utf-8"
     )
     data = stdin_fixture(
+        data_dir,
         "claude-pretooluse-bash-main.json",
         cwd=str(repo),
         transcript_path=str(repo / "t.jsonl"),
@@ -347,7 +355,7 @@ def claude_turn(repo: Path) -> None:
 
 
 def claude_write(
-    repo: Path, name: str, content: str | None = None, **kw: object
+    data_dir: Path, repo: Path, name: str, content: str | None = None, **kw: object
 ) -> None:
     (repo / "t.jsonl").write_text(
         json.dumps({"message": {"model": "claude-opus-5-5"}}) + "\n", encoding="utf-8"
@@ -358,6 +366,7 @@ def claude_write(
             {"message": {"model": "claude-haiku-5-5"}},
         )
     data = stdin_fixture(
+        data_dir,
         "claude-posttooluse-write.json",
         cwd=str(repo),
         transcript_path=str(repo / "t.jsonl"),
@@ -413,8 +422,10 @@ def staged_text(repo: Path, rel: str) -> bytes:
     ).stdout
 
 
-def hook_data(name: str, repo: Path, rollout: Path | None, **kw: object) -> JSON:
-    data = stdin_fixture(name, cwd=str(repo), **kw)
+def hook_data(
+    data_dir: Path, name: str, repo: Path, rollout: Path | None, **kw: object
+) -> JSON:
+    data = stdin_fixture(data_dir, name, cwd=str(repo), **kw)
     if rollout:
         data["transcript_path"] = str(rollout)
     return data
@@ -459,8 +470,9 @@ def reply(model: str, timestamp: str | None = EARLIER) -> JSON:
     return entry
 
 
-def switch_data(repo: Path, to_model: object = SONNET) -> JSON:
+def switch_data(data_dir: Path, repo: Path, to_model: object = SONNET) -> JSON:
     return claude_data(
+        data_dir,
         repo,
         hook_event_name="PostModelSwitch",
         tool_name=None,
@@ -478,10 +490,6 @@ SESSION_RAW = records.sha256_64("session-raw")
 
 
 NOW = 1_794_614_400.0
-
-
-# Resolve the fixtures from the test root in both source and Bazel runfiles.
-DATA = Path(__file__).resolve().parents[4] / "tests/unit/identity/testdata"
 
 
 def loaded(path: Path) -> JSON:

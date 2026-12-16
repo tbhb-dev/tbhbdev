@@ -7,8 +7,8 @@ import json
 import shlex
 import subprocess
 import time
+from pathlib import Path
 from typing import cast
-lazy from pathlib import Path
 
 import pytest
 
@@ -48,6 +48,8 @@ from tbhbdev.testing.fixtures.identity import (
     write_transcript,
 )
 lazy from tbhbdev.support.json import JSON
+
+DATA = Path(__file__).resolve().parents[1] / "testdata"
 
 
 def test_claude_committer_main_agent(repo: Path) -> None:
@@ -139,8 +141,9 @@ def test_claude_committer_version_falls_back_to_the_record(repo: Path) -> None:
 
 @needs_prek
 def test_e2e_claude_subagent_commits_its_parents_edit(wired: Path) -> None:
-    claude_write(wired, "a.txt")
+    claude_write(DATA, wired, "a.txt")
     child_data = stdin_fixture(
+        DATA,
         "claude-pretooluse-bash-child.json",
         cwd=str(wired),
         transcript_path=str(wired / "t.jsonl"),
@@ -226,7 +229,7 @@ def test_claude_committer_finds_records_only_in_another_clone(
 ) -> None:
     other = init_repo(tmp_path / "other clone")
     seed_claude(other)
-    data = claude_data(other, "claude-pretooluse-bash-child.json")
+    data = claude_data(DATA, other, "claude-pretooluse-bash-child.json")
     data["tool_input"] = {"command": "git commit -m x"}
     claude_hooks.handle_claude(data, CLAUDE_HOOK_ENV)
     sessions.write_record(AGENT, {"model": "claude-haiku-5-5"}, other)
@@ -305,7 +308,7 @@ def test_claude_committer_reads_the_root_project_when_user_state_writes_fail(
     storage.user_store().parent.mkdir(parents=True)
     storage.user_store().write_text("not a directory")
     seed_claude(other)
-    data = claude_data(other, "claude-pretooluse-bash-child.json")
+    data = claude_data(DATA, other, "claude-pretooluse-bash-child.json")
     data["tool_input"] = {"command": "git commit -m x"}
     claude_hooks.handle_claude(data, CLAUDE_HOOK_ENV)
     sessions.write_record(AGENT, {"model": "claude-haiku-5-5"}, other)

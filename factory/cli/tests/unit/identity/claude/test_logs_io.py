@@ -7,7 +7,7 @@ import json
 import os
 import time
 from datetime import UTC, datetime
-lazy from pathlib import Path
+from pathlib import Path
 
 import pytest
 
@@ -176,9 +176,13 @@ def test_a_running_subagent_refuses_a_commit_without_hook_records(
     assert claude_logs.session_model("../session-raw", env) is None
 
 
+DATA = Path(__file__).resolve().parents[1] / "testdata"
+
+
 def main_hook(repo: Path, event: str, transcript: Path, **kw: object) -> JSON:
     """A main-agent hook payload without a model, as Claude Code sends."""
     return stdin_fixture(
+        DATA,
         "claude-pretooluse-bash-main.json",
         cwd=str(repo),
         transcript_path=str(transcript),

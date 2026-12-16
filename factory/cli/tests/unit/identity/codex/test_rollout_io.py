@@ -30,6 +30,8 @@ from tbhbdev.testing.fixtures.identity import (
     write_rollout,
 )
 
+DATA = Path(__file__).resolve().parents[1] / "testdata"
+
 
 def test_codex_home(tmp_path: Path) -> None:
     assert codex_rollout.codex_home({"CODEX_HOME": "/x/y"}) == Path("/x/y")
@@ -481,7 +483,7 @@ def test_codex_scan_takes_nothing_from_a_hooked_thread(
         if hooked == "root"
         else ("codex-hook-subagentstart.json", child)
     )
-    run_hook(mocker, hook_data(start, repo, rollout))
+    run_hook(mocker, hook_data(DATA, start, repo, rollout))
     for path, name in ((root, "root.txt"), (child, "sub.txt")):
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(patch_call(name)) + "\n")

@@ -7,8 +7,8 @@ import json
 import os
 import subprocess
 import time
+from pathlib import Path
 from typing import cast
-lazy from pathlib import Path
 
 import pytest
 lazy from pytest_mock import MockerFixture
@@ -58,6 +58,8 @@ from tbhbdev.testing.fixtures.identity import (
     write_transcript,
 )
 
+DATA = Path(__file__).resolve().parent / "testdata"
+
 
 @pytest.mark.parametrize("harness", ["claude", "codex", "antigravity"])
 def test_record_outside_tbhb_dev_keeps_the_repository_untouched(
@@ -80,7 +82,7 @@ def test_record_outside_tbhb_dev_keeps_the_repository_untouched(
 
 def test_cmd_record_claude_dispatch(repo: Path, mocker: MockerFixture) -> None:
     assert dispatcher.cmd_record("nonsense", {}) == 0
-    feed(mocker, claude_data(repo))
+    feed(mocker, claude_data(DATA, repo))
     assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
     assert sessions.load_record(SESSION_HASH)["harness"] == "claude-code:2.1.316"
     assert len(pending(repo)) == 1
@@ -89,7 +91,7 @@ def test_cmd_record_claude_dispatch(repo: Path, mocker: MockerFixture) -> None:
     assert dispatcher.cmd_record("claude", {}) == 0
     assert len(pending(repo)) == 1
     # session_id spellings are normalized.
-    data = claude_data(repo)
+    data = claude_data(DATA, repo)
     del data["session_id"]
     feed(mocker, {**data, "sessionId": "session-raw"})
     assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
@@ -477,7 +479,7 @@ def test_e2e_human_commit_is_untouched(wired: Path) -> None:
 
 @needs_prek
 def test_e2e_hook_works_from_a_subdirectory(wired: Path) -> None:
-    claude_turn(wired)
+    claude_turn(DATA, wired)
     stage(wired, "sub/x.txt")
     done = git_commit(wired, "feat: x", CLAUDE_E2E, cwd=wired / "sub")
     assert done.returncode == 0, done.stderr
@@ -540,7 +542,7 @@ def test_e2e_two_sessions_in_two_worktrees_commit_apart(
         for raw in ("session-one", "session-two")
     }
     for raw, tree in trees.items():
-        claude_write(tree, "same.txt", f"{raw}\n", session_id=raw)
+        claude_write(DATA, tree, "same.txt", f"{raw}\n", session_id=raw)
     gitdirs = {raw: wired / ".git" / "worktrees" / raw for raw in trees}
     for raw, gitdir in gitdirs.items():
         store = gitdir / "tbhbdev-state"

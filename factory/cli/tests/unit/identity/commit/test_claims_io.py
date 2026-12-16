@@ -42,6 +42,8 @@ from tbhbdev.testing.fixtures.identity import (
     stage,
 )
 
+DATA = Path(__file__).resolve().parents[1] / "testdata"
+
 
 def test_write_claim_keys_the_receipts_by_the_index_tree(repo: Path) -> None:
     stage(repo, "a.txt")
@@ -183,8 +185,8 @@ def test_a_receipt_recorded_during_the_commit_is_left_for_the_next(
 def test_e2e_failed_commit_then_retry_keeps_the_subagent_trailer(
     wired: Path,
 ) -> None:
-    claude_write(wired, "a.txt")
-    claude_write(wired, "b.txt", agent_id="agent-raw")
+    claude_write(DATA, wired, "a.txt")
+    claude_write(DATA, wired, "b.txt", agent_id="agent-raw")
     run_git(wired, "add", "a.txt", "b.txt")
     head = run_git(wired, "rev-parse", "HEAD")
     failed = git_commit(
@@ -215,7 +217,7 @@ def test_e2e_a_concurrent_edit_during_a_hook_does_not_fail_the_commit(
     # Another agent's edit lands while the hook runs, and sees the real file.
     lines.insert(1, "cat base.txt > seen.txt; echo concurrent >> base.txt\n")
     shim.write_text("".join(lines), encoding="utf-8")
-    claude_write(wired, "a.txt")
+    claude_write(DATA, wired, "a.txt")
     run_git(wired, "add", "a.txt")
     done = git_commit(wired, "feat: a", CLAUDE_E2E)
     assert done.returncode == 0, done.stderr
@@ -234,8 +236,8 @@ def test_e2e_a_formatter_rewrite_keeps_the_subagent_trailer(wired: Path) -> None
     )
     config.write_text(yaml.safe_dump(loaded_config), encoding="utf-8")
     run_git(wired, "add", ".pre-commit-config.yaml")
-    claude_turn(wired)
-    claude_write(wired, "b.txt", "sub   \n", agent_id="agent-raw")
+    claude_turn(DATA, wired)
+    claude_write(DATA, wired, "b.txt", "sub   \n", agent_id="agent-raw")
     run_git(wired, "add", "b.txt")
     failed = git_commit(wired, "feat: b", CLAUDE_E2E)
     assert failed.returncode != 0
@@ -252,9 +254,9 @@ def test_e2e_a_formatter_rewrite_keeps_the_subagent_trailer(wired: Path) -> None
 def test_e2e_an_edit_after_staging_is_credited_to_the_commit_that_has_it(
     wired: Path,
 ) -> None:
-    claude_write(wired, "a.txt")
+    claude_write(DATA, wired, "a.txt")
     run_git(wired, "add", "a.txt")
-    claude_write(wired, "a.txt", "a.txt\nsub\n", agent_id="agent-raw")
+    claude_write(DATA, wired, "a.txt", "a.txt\nsub\n", agent_id="agent-raw")
     done = git_commit(wired, "feat: a", CLAUDE_E2E)
     assert done.returncode == 0, done.stderr
     assert generated_subagents(wired) == [None]

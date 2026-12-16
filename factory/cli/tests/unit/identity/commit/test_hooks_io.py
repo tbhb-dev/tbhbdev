@@ -5,8 +5,8 @@
 
 import json
 import os
+from pathlib import Path
 from typing import cast
-lazy from pathlib import Path
 
 import pytest
 import yaml
@@ -70,6 +70,8 @@ from tbhbdev.testing.fixtures.identity import (
     write_rollout,
     write_transcript,
 )
+
+DATA = Path(__file__).resolve().parents[1] / "testdata"
 
 
 def test_foreign_root_session_supplies_the_commit_trailer_model(
@@ -344,7 +346,7 @@ def test_e2e_agent_identity_requires_session(
 @needs_prek
 def test_e2e_an_agent_signoff_fails_the_check(wired: Path) -> None:
     """`git commit -s` by an agent is rejected; the operator signs off."""
-    claude_turn(wired)
+    claude_turn(DATA, wired)
     stage(wired, "a.txt")
     done = git_commit(wired, "feat: a", CLAUDE_E2E, "-s")
     assert done.returncode != 0
@@ -353,7 +355,7 @@ def test_e2e_an_agent_signoff_fails_the_check(wired: Path) -> None:
 
 @needs_prek
 def test_e2e_an_agent_commit_as_the_agent_identity_passes(wired: Path) -> None:
-    claude_turn(wired)
+    claude_turn(DATA, wired)
     stage(wired, "a.txt")
     done = git_commit(wired, "feat: a", CLAUDE_E2E)
     assert done.returncode == 0, done.stderr
@@ -564,7 +566,7 @@ def test_e2e_prek_commit_msg_hook_still_rejects_a_message(
     """Regression: the plain commit-msg hook stopped running prek's hooks."""
     repo = with_msg_linter
     assert (repo / ".git" / "hooks" / "commit-msg.prek").is_file()
-    claude_write(repo, "a.txt")
+    claude_write(DATA, repo, "a.txt")
     run_git(repo, "add", "a.txt")
     head = run_git(repo, "rev-parse", "HEAD")
     done = git_commit(repo, "not conventional", CLAUDE_E2E)
@@ -578,7 +580,7 @@ def test_e2e_prek_commit_msg_hook_passes_and_trailers_land(
     with_msg_linter: Path,
 ) -> None:
     repo = with_msg_linter
-    claude_write(repo, "a.txt")
+    claude_write(DATA, repo, "a.txt")
     run_git(repo, "add", "a.txt")
     done = git_commit(repo, "feat: a", CLAUDE_E2E)
     assert done.returncode == 0, done.stderr
@@ -667,7 +669,9 @@ def test_trailers_mix_hooked_edits_and_a_rollout_only_thread(
     home = tmp_path / "codex"
     root, child = hook_rollouts(home, repo)
     (repo / "root.txt").write_text("root\n", encoding="utf-8")
-    run_hook(mocker, hook_data("codex-hook-posttooluse-apply-patch.json", repo, root))
+    run_hook(
+        mocker, hook_data(DATA, "codex-hook-posttooluse-apply-patch.json", repo, root)
+    )
     # The child never fired a hook (untrusted, say): only its rollout shows it.
     (repo / "sub.txt").write_text("sub\n", encoding="utf-8")
     with child.open("a", encoding="utf-8") as handle:

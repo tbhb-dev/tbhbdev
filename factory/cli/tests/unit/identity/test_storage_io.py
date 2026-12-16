@@ -22,7 +22,6 @@ from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.support import git as git_repo
 from tbhbdev.testing.builders.identity import CHILD, OTHER, ROOT, patch_call
 from tbhbdev.testing.fixtures.identity import (
-    DATA,
     add_worktree,
     hook_env,
     init_repo,
@@ -30,6 +29,8 @@ from tbhbdev.testing.fixtures.identity import (
     patch_paths_of,
     turn,
 )
+
+DATA = Path(__file__).resolve().parent / "testdata"
 
 
 def test_read_hash_vectors_from_json() -> None:
