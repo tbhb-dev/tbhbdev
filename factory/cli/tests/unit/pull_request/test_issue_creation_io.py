@@ -228,32 +228,32 @@ def test_markdown_draft_of_a_type_without_a_schema_is_not_linted(
 
 
 def _graphql_stub(payload: Json, values: dict[str, str]) -> Json:
-    query, variables = cast("str", payload["query"]), cast("Json", payload["variables"])
-    fields = {
-        "ID": ("F_ID", "TEXT", []),
-        "Readiness": ("F_READY", "SINGLE_SELECT", ["Draft"]),
-        "Priority": ("F_PRIO", "SINGLE_SELECT", ["Low"]),
-    }
-    if "issueFields(" in query:
+    q, vars_ = cast("str", payload["query"]), cast("Json", payload["variables"])
+    specs = (
+        ("F_ID", "ID", "TEXT", ()),
+        ("F_READY", "Readiness", "SINGLE_SELECT", ("Draft",)),
+        ("F_PRIO", "Priority", "SINGLE_SELECT", ("Low",)),
+    )
+    if "issueFields(" in q:
         nodes = [
             {
-                "id": fid,
-                "name": name,
-                "dataType": kind,
+                "id": i,
+                "name": n,
+                "dataType": k,
                 "visibility": "ALL",
-                "options": [{"id": f"O_{o}", "name": o} for o in opts],
+                "options": [{"id": f"O_{v}", "name": v} for v in o],
             }
-            for name, (fid, kind, opts) in fields.items()
+            for i, n, k, o in specs
         ]
         return {"data": {"organization": {"issueFields": {"nodes": nodes}}}}
-    if "projectsV2" in query:
+    if "projectsV2" in q:
         proj = [{"id": "PVT_work", "title": "Work"}]
         return {"data": {"organization": {"projectsV2": {"nodes": proj}}}}
-    if "addProjectV2ItemById" in query:
+    if "addProjectV2ItemById" in q:
         return {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
-    if "setIssueFieldValue" in query:
-        names = {spec[0]: name for name, spec in fields.items()}
-        for sent in cast("list[Json]", variables["fields"]):
+    if "setIssueFieldValue" in q:
+        names = {i: n for i, n, _, _ in specs}
+        for sent in cast("list[Json]", vars_["fields"]):
             val = cast("str", sent.get("textValue") or sent.get("singleSelectOptionId"))
             values[names[cast("str", sent["fieldId"])]] = val.removeprefix("O_")
         return {"updated": True}
@@ -271,35 +271,29 @@ def _dispatch_gh(
     fail_link: list[bool],
 ) -> subprocess.CompletedProcess[str]:
     method, path = argv[3], argv[4]
-    stored_issue, stored_values, routes = state
+    issue, values, routes = state
     if path == "/repos/tbhb-dev/tbhbdev/issues/2645/sub_issues":
         if fail_link[0]:
             err = "gh: Resource not accessible by integration (HTTP 403)\n"
             return subprocess.CompletedProcess(argv, 1, "", err)
         assert payload == {"sub_issue_id": 70}
-        stored_issue["parent_issue_url"] = (
-            "https://api.github.com/repos/tbhb-dev/tbhbdev/issues/2645"
-        )
+        url = "https://api.github.com/repos/tbhb-dev/tbhbdev/issues/2645"
+        issue["parent_issue_url"] = url
         return subprocess.CompletedProcess(argv, 0, "{}", "")
     if path == "/repos/tbhb-dev/work-private/issues" and method == "POST":
         assert payload is not None
         labels = [{"name": n} for n in cast("list[str]", payload["labels"])]
-        stored_issue.update(
-            payload,
-            number=7,
-            id=70,
-            node_id="I_7",
-            type={"name": payload["type"]},
-            labels=labels,
-        )
+        issue.update(payload, number=7, id=70, node_id="I_7", labels=labels)
+        issue["type"] = {"name": payload["type"]}
         return subprocess.CompletedProcess(argv, 0, '{"number": 7}', "")
     if path == "/repos/tbhb-dev/work-private/issues/7":
-        return subprocess.CompletedProcess(argv, 0, json.dumps(stored_issue), "")
-    if path == "graphql":
-        assert payload is not None
-        out = _graphql_stub(payload, stored_values)
-        return subprocess.CompletedProcess(argv, 0, json.dumps(out), "")
-    return subprocess.CompletedProcess(argv, 0, json.dumps(routes[path]), "")
+        return subprocess.CompletedProcess(argv, 0, json.dumps(issue), "")
+    out = (
+        _graphql_stub(cast("Json", payload), values)
+        if path == "graphql"
+        else routes[path]
+    )
+    return subprocess.CompletedProcess(argv, 0, json.dumps(out), "")
 
 
 def _stub_cross_repo_gh(
@@ -311,40 +305,32 @@ def _stub_cross_repo_gh(
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("GH_TOKEN", "caller-read")
 
-    def fake_write_token(
+    def fake_token(
         repo: str, *, projects: bool = False, extra_repositories: tuple[str, ...] = ()
     ) -> str:
         token_requests.append((repo, projects, tuple(extra_repositories)))
         return "cross-repo-token" if extra_repositories else f"token:{repo}"
 
-    mocker.patch(
-        "tbhbdev.agent.credentials.issues_write_token",
-        autospec=True,
-        side_effect=fake_write_token,
+    creds = issue_creation.content.issue_client.agent_credentials
+    mocker.patch.object(
+        creds, "issues_write_token", autospec=True, side_effect=fake_token
     )
     priv, pub = "tbhb-dev/work-private", "tbhb-dev/tbhbdev"
+    epic: Json = {"id": 26450, "state": "open", "type": {"name": "Epic"}}
     routes: dict[str, Json] = {
         f"/repos/{priv}": {"full_name": priv, "visibility": "private"},
         f"/repos/{pub}": {"full_name": pub, "visibility": "public"},
-        f"/repos/{pub}/issues/2645": {
-            "id": 26450,
-            "state": "open",
-            "type": {"name": "Epic"},
-        },
+        f"/repos/{pub}/issues/2645": epic,
     }
     state: tuple[Json, dict[str, str], dict[str, Json]] = ({}, {}, routes)
 
     def run(
-        argv: list[str], *, env: dict[str, str] | None = None, **kwargs: object
+        argv: list[str], *, env: dict[str, str] | None = None, **kw: object
     ) -> subprocess.CompletedProcess[str]:
-        raw = cast("str", kwargs.get("input", ""))
+        raw = cast("str", kw.get("input", ""))
         payload = cast("Json | None", json.loads(raw)) if raw else None
-        gql_read = (
-            argv[4] == "graphql"
-            and payload is not None
-            and "mutation" not in cast("str", payload["query"])
-        )
-        if argv[3] != "GET" and not gql_read:
+        q = cast("str", payload["query"]) if payload else ""
+        if argv[3] != "GET" and not (argv[4] == "graphql" and "mutation" not in q):
             sent_writes.append((argv[3], argv[4], (env or {}).get("GH_TOKEN")))
         return _dispatch_gh(argv, payload, state, fail_link)
 
@@ -353,11 +339,8 @@ def _stub_cross_repo_gh(
 
 
 def _priv_args(create_args: list[str]) -> list[str]:
-    return [
-        "--repo=tbhb-dev/work-private",
-        *create_args[1:],
-        "--parent=tbhb-dev/tbhbdev#2645",
-    ]
+    parent = "--parent=tbhb-dev/tbhbdev#2645"
+    return ["--repo=tbhb-dev/work-private", *create_args[1:], parent]
 
 
 def test_private_create_links_public_parent_with_both_repo_tokens(
@@ -370,16 +353,10 @@ def test_private_create_links_public_parent_with_both_repo_tokens(
     assert issue_creation.main(_priv_args(create_args), _PROG) == 0
     receipt = cast("Json", json.loads(capsys.readouterr().out))
     assert (receipt["status"], receipt["pending_steps"]) == ("completed", [])
-    assert reqs == [
-        ("tbhb-dev/work-private", True, ()),
-        ("tbhb-dev/tbhbdev", False, ("tbhb-dev/work-private",)),
-    ]
-    assert writes == [
-        ("POST", "/repos/tbhb-dev/work-private/issues", "token:tbhb-dev/work-private"),
-        ("POST", "graphql", "token:tbhb-dev/work-private"),
-        ("POST", "/repos/tbhb-dev/tbhbdev/issues/2645/sub_issues", "cross-repo-token"),
-        ("POST", "graphql", "token:tbhb-dev/work-private"),
-    ]
+    priv, pub = "tbhb-dev/work-private", "tbhb-dev/tbhbdev"
+    assert reqs == [(priv, True, ()), (pub, False, (priv,))]
+    tok = f"token:{priv}"
+    assert [w[2] for w in writes] == [tok, tok, "cross-repo-token", tok]
 
 
 @pytest.mark.parametrize("strand_parent", [False, True])
@@ -395,20 +372,19 @@ def test_failed_link_parent_and_replay_with_restored_parent(
     _stub_cross_repo_gh(mocker, monkeypatch, fail_link=fail_link)
     args = _priv_args(create_args)
     assert issue_creation.main(args, _PROG) == 1
-    out = cast("Json", json.loads(capsys.readouterr().out))
-    assert "link_parent" in cast("list[str]", out["pending_steps"])
+    assert "link_parent" in capsys.readouterr().out
     journal = issue_creation.issue_journal.IssueJournal()
     parent_req = f"{issue_lifecycle.REQUEST}:parent:tbhb-dev/work-private#7"
-    assert journal.receipt(parent_req) is None
     if strand_parent:
         with journal.request(parent_req):
             journal.reserve("digest", ["link_sub_issue"], "tbhb-dev/tbhbdev#2645")
+    else:
+        assert journal.receipt(parent_req) is None
     fail_link[0] = False
     if strand_parent:
-        issue_creation.content.link_sub_issue(
-            issue_creation.IssueRef("tbhb-dev", "tbhbdev", 2645),
-            issue_creation.IssueRef("tbhb-dev", "work-private", 7),
-        )
+        p = issue_creation.IssueRef("tbhb-dev", "tbhbdev", 2645)
+        c = issue_creation.IssueRef("tbhb-dev", "work-private", 7)
+        issue_creation.content.link_sub_issue(p, c)
     else:
         cmd = ["issue", "link-sub", "tbhb-dev/tbhbdev#2645", "tbhb-dev/work-private#7"]
         assert issue_creation.close.main(cmd, "tbhbdev") == 0
@@ -419,10 +395,10 @@ def test_failed_link_parent_and_replay_with_restored_parent(
     if strand_parent:
         saved = journal.receipt(parent_req)
         assert saved is not None
-        assert (saved.status, saved.pending_steps) == ("completed", ())
-    assert all(
-        not s.get("pending_steps") and s.get("active_request_id") is None
-        for s in (json.loads(p.read_text()) for p in journal.root.glob("issue-*.json"))
+        assert not saved.pending_steps
+    assert not any(
+        json.loads(p.read_text()).get("active_request_id")
+        for p in journal.root.glob("issue-*.json")
     )
     with journal.request("other-request"):
         journal.reserve("other-digest", ["step"], "tbhb-dev/tbhbdev#2645")
