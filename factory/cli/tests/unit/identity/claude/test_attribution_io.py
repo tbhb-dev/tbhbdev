@@ -11,24 +11,7 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-
-from tbhbdev.identity import attribution, models, records, sessions, storage
-from tbhbdev.identity.claude import ancestry as claude_ancestry
-from tbhbdev.identity.claude import commands as claude_commands
-from tbhbdev.identity.claude import hooks as claude_hooks
-from tbhbdev.identity.claude import logs as claude_logs
-from tbhbdev.identity.claude import matching as claude_matching
-from tbhbdev.identity.commit import grammar as commit_grammar
-from tbhbdev.testing.builders.identity import (
-    CHILD,
-    HAIKU,
-    OPUS,
-    OTHER,
-    SESSION_HASH,
-    SONNET,
-    VERSIONED_MAIN,
-)
-from tbhbdev.testing.fixtures.identity import (
+from unit.identity.identity_fixtures import (
     AGENT,
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
@@ -46,6 +29,23 @@ from tbhbdev.testing.fixtures.identity import (
     stdin_fixture,
     trailers,
     write_transcript,
+)
+
+from tbhbdev.identity import attribution, models, records, sessions, storage
+from tbhbdev.identity.claude import ancestry as claude_ancestry
+from tbhbdev.identity.claude import commands as claude_commands
+from tbhbdev.identity.claude import hooks as claude_hooks
+from tbhbdev.identity.claude import logs as claude_logs
+from tbhbdev.identity.claude import matching as claude_matching
+from tbhbdev.identity.commit import grammar as commit_grammar
+from tbhbdev.testing.builders.identity import (
+    CHILD,
+    HAIKU,
+    OPUS,
+    OTHER,
+    SESSION_HASH,
+    SONNET,
+    VERSIONED_MAIN,
 )
 lazy from tbhbdev.support.json import JSON
 

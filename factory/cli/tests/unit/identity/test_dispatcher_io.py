@@ -11,22 +11,7 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-lazy from pytest_mock import MockerFixture
-
-from tbhbdev.identity import dispatcher, records, sessions, storage
-from tbhbdev.identity.commit import claims as commit_claims
-from tbhbdev.identity.commit import hooks as commit_hooks
-from tbhbdev.identity.commit import policy as commit_policy
-from tbhbdev.testing.builders.identity import (
-    GOOD,
-    HAIKU,
-    LAUNCH,
-    MAIN,
-    OPUS,
-    SESSION_HASH,
-    SONNET,
-)
-from tbhbdev.testing.fixtures.identity import (
+from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
     CLAUDE_HOOK_ENV,
@@ -56,6 +41,21 @@ from tbhbdev.testing.fixtures.identity import (
     staged_text,
     trailers,
     write_transcript,
+)
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.identity import dispatcher, records, sessions, storage
+from tbhbdev.identity.commit import claims as commit_claims
+from tbhbdev.identity.commit import hooks as commit_hooks
+from tbhbdev.identity.commit import policy as commit_policy
+from tbhbdev.testing.builders.identity import (
+    GOOD,
+    HAIKU,
+    LAUNCH,
+    MAIN,
+    OPUS,
+    SESSION_HASH,
+    SONNET,
 )
 
 

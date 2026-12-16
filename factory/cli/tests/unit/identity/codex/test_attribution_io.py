@@ -5,14 +5,15 @@
 
 lazy from pathlib import Path
 
-from tbhbdev.identity import attribution, models, records
-from tbhbdev.testing.fixtures.identity import (
+from unit.identity.identity_fixtures import (
     CHILD_THREAD,
     ROOT_THREAD,
     meta,
     turn,
     write_rollout,
 )
+
+from tbhbdev.identity import attribution, models, records
 
 
 def test_codex_committer(tmp_path: Path) -> None:

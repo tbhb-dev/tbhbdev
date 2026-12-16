@@ -8,11 +8,7 @@ lazy from pathlib import Path
 
 import jsonschema
 import yaml
-lazy import pytest
-
-from tbhbdev.identity.documents import staging as documents_staging
-from tbhbdev.testing.builders.identity import document, entry, listing
-from tbhbdev.testing.fixtures.identity import (
+from unit.identity.identity_fixtures import (
     DATA,
     commit,
     loaded,
@@ -20,6 +16,10 @@ from tbhbdev.testing.fixtures.identity import (
     stage_doc,
     staged_text,
 )
+lazy import pytest
+
+from tbhbdev.identity.documents import staging as documents_staging
+from tbhbdev.testing.builders.identity import document, entry, listing
 
 
 def test_git_bytes_returns_raw_stdout_and_feeds_stdin(repo: Path) -> None:

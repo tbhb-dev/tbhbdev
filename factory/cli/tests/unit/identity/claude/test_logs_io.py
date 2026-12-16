@@ -10,18 +10,7 @@ from datetime import UTC, datetime
 lazy from pathlib import Path
 
 import pytest
-
-from tbhbdev.identity import attribution, records, sessions
-from tbhbdev.identity.claude import logs as claude_logs
-from tbhbdev.identity.claude import matching as claude_matching
-from tbhbdev.testing.builders.identity import (
-    EARLIER_TS,
-    HAIKU,
-    OPUS,
-    SESSION_HASH,
-    SONNET,
-)
-from tbhbdev.testing.fixtures.identity import (
+from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
     git_commit,
@@ -33,6 +22,17 @@ from tbhbdev.testing.fixtures.identity import (
     stdin_fixture,
     trailers,
     write_transcript,
+)
+
+from tbhbdev.identity import attribution, records, sessions
+from tbhbdev.identity.claude import logs as claude_logs
+from tbhbdev.identity.claude import matching as claude_matching
+from tbhbdev.testing.builders.identity import (
+    EARLIER_TS,
+    HAIKU,
+    OPUS,
+    SESSION_HASH,
+    SONNET,
 )
 lazy from tbhbdev.support.json import JSON
 

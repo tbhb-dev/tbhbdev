@@ -9,20 +9,7 @@ import time
 lazy from pathlib import Path
 
 import pytest
-
-from tbhbdev.identity import models, records, sessions
-from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.identity.claude import commands as claude_commands
-from tbhbdev.identity.claude import hooks as claude_hooks
-from tbhbdev.identity.commands import cmd_hashes
-from tbhbdev.testing.builders.identity import (
-    HAIKU,
-    OPUS,
-    SESSION_HASH,
-    SONNET,
-    VERSIONED_MAIN,
-)
-from tbhbdev.testing.fixtures.identity import (
+from unit.identity.identity_fixtures import (
     AGENT,
     CLAUDE_E2E,
     CLAUDE_HOOK_ENV,
@@ -40,6 +27,19 @@ from tbhbdev.testing.fixtures.identity import (
     switch_data,
     trailers,
     write_transcript,
+)
+
+from tbhbdev.identity import models, records, sessions
+from tbhbdev.identity import trailers as identity_trailers
+from tbhbdev.identity.claude import commands as claude_commands
+from tbhbdev.identity.claude import hooks as claude_hooks
+from tbhbdev.identity.commands import cmd_hashes
+from tbhbdev.testing.builders.identity import (
+    HAIKU,
+    OPUS,
+    SESSION_HASH,
+    SONNET,
+    VERSIONED_MAIN,
 )
 lazy from tbhbdev.support.json import JSON
 

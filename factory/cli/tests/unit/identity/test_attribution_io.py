@@ -6,6 +6,15 @@
 lazy from pathlib import Path
 
 import pytest
+from unit.identity.identity_fixtures import (
+    CLAUDE_COMMIT_ENV,
+    CLAUDE_HOOK_ENV,
+    add_worktree,
+    reply,
+    session_file,
+    switch_data,
+    write_transcript,
+)
 
 from tbhbdev.identity import attribution, sessions, storage
 from tbhbdev.identity.claude import hooks as claude_hooks
@@ -16,15 +25,6 @@ from tbhbdev.testing.builders.identity import (
     OPUS,
     SESSION_HASH,
     SONNET,
-)
-from tbhbdev.testing.fixtures.identity import (
-    CLAUDE_COMMIT_ENV,
-    CLAUDE_HOOK_ENV,
-    add_worktree,
-    reply,
-    session_file,
-    switch_data,
-    write_transcript,
 )
 
 

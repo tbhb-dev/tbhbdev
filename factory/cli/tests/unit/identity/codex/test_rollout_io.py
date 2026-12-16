@@ -9,12 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
-lazy from pytest_mock import MockerFixture
-
-from tbhbdev.identity import models, receipts, records, storage
-from tbhbdev.identity.codex import rollout as codex_rollout
-from tbhbdev.testing.builders.identity import MAIN, committed_as, patch_call
-from tbhbdev.testing.fixtures.identity import (
+from unit.identity.identity_fixtures import (
     CHILD_THREAD,
     ROOT_THREAD,
     child_meta,
@@ -29,6 +24,11 @@ from tbhbdev.testing.fixtures.identity import (
     turn,
     write_rollout,
 )
+lazy from pytest_mock import MockerFixture
+
+from tbhbdev.identity import models, receipts, records, storage
+from tbhbdev.identity.codex import rollout as codex_rollout
+from tbhbdev.testing.builders.identity import MAIN, committed_as, patch_call
 
 
 def test_codex_home(tmp_path: Path) -> None:
