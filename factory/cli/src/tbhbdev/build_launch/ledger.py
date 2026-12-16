@@ -34,8 +34,9 @@ _INLINE_PAIR = re.compile(r"\b(P[0-3])[ \t]+[a-z]+[ \t]+(\d+)\b")
 _BULLET_FINDING = re.compile(r"^[ \t]*[-+*][ \t]+F[1-8]:[ \t]+(P[0-3])\b")
 _PR_FIELDS = (
     "state "
+    "author { login } "
     "commits(first: 100) { nodes { commit { messageBody parents { totalCount } } } } "
-    "reviews(first: 100) { nodes { state body } }"
+    "reviews(first: 100) { nodes { state body author { login } } }"
 )
 
 
@@ -60,6 +61,11 @@ def _review_severities(body: str) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _login(node: JSON) -> str:
+    author = cast("JSON | None", node.get("author"))
+    return cast("str", author["login"]).casefold() if author else ""
+
+
 def _parse_pull(node: JSON) -> outcome.Pull:
     commit_nodes = cast("JSON", node["commits"])["nodes"]
     runs: set[str] = set()
@@ -68,12 +74,17 @@ def _parse_pull(node: JSON) -> outcome.Pull:
         if cast("int", cast("JSON", commit["parents"])["totalCount"]) > 1:
             continue
         runs.update(_RUN_TRAILER.findall(cast("str", commit["messageBody"])))
+    pr_author = _login(node)
     review_nodes = cast("list[JSON]", cast("JSON", node["reviews"])["nodes"])
     reviews: list[outcome.Review] = []
     for item in review_nodes:
         state = cast("str", item["state"])
         body = cast("str", item["body"])
-        if state == "PENDING" or (state == "COMMENTED" and not body.strip()):
+        if (
+            state == "PENDING"
+            or not body.strip()
+            or (pr_author and _login(item) == pr_author)
+        ):
             continue
         reviews.append(outcome.Review(_review_severities(body)))
     return outcome.Pull(
