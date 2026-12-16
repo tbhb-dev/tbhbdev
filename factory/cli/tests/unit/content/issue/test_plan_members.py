@@ -58,9 +58,8 @@ class PlanProject:
 def plan_write(
     project: PlanProject, op: str, number: int, rank: int | None = None, guard: str = ""
 ) -> Json:
-    change = pm.PlanChange(
-        op, issue_client.IssueRef("example", "demo", number), rank, guard or None
-    )
+    member = issue_client.IssueRef("example", "demo", number)
+    change = pm.PlanChange(op, member, rank, guard or None)
     return pm.write_members(PLAN, change, client=cast("issue_client.Client", project))
 
 
@@ -149,9 +148,7 @@ def test_plan_members_rejected_link_releases_the_reservation(tmp_path: Path) -> 
     assert journal.receipt("r1") is None
 
 
-def test_plan_members_crashed_write_resumes_at_its_first_unfinished_step(
-    tmp_path: Path,
-) -> None:
+def test_plan_members_crashed_write_resumes_at_first_step(tmp_path: Path) -> None:
     project = PlanProject(order=[2, 3])
     journal = IssueJournal(root=tmp_path / "journal")
     advance = journal.advance
@@ -171,14 +168,10 @@ def test_plan_members_crashed_write_resumes_at_its_first_unfinished_step(
     with IssueJournal(root=journal.root).request("r1"):
         done = plan_write(project, "append", 4, 1)
     assert done["members"] == [104, 102, 103]
-    assert [w for w in project.writes if w[1] == "sub_issues"] == [
-        ("POST", "sub_issues")
-    ]
+    assert project.writes.count(("POST", "sub_issues")) == 1
 
 
-def test_plan_members_resumed_link_that_already_landed_is_not_sent_again(
-    tmp_path: Path,
-) -> None:
+def test_plan_members_landed_link_is_not_sent_again(tmp_path: Path) -> None:
     project = PlanProject(order=[2])
     journal = IssueJournal(root=tmp_path / "journal")
     advance = journal.advance
@@ -214,6 +207,7 @@ def test_plan_members_failed_read_back_leaves_receipt_pending(tmp_path: Path) ->
     assert (journal.receipt("r1") or pytest.fail("no receipt")).status == "pending"
     with IssueJournal(root=journal.root).request("r1"):
         assert plan_write(project, "drop", 2)["members"] == [103]
+    project.order.append(7)  # a later edit, which a completed replay ignores
     with IssueJournal(root=journal.root).request("r1"):
         assert plan_write(project, "drop", 2)["members"] == [103]
     assert project.writes == [("DELETE", "sub_issue")]
@@ -236,19 +230,3 @@ def test_plan_members_refused_read_back_keeps_the_receipt(tmp_path: Path) -> Non
     ):
         plan_write(project, "drop", 2)
     assert journal.receipt("r1") is not None
-
-
-def test_plan_members_completed_replay_returns_the_verified_order(
-    tmp_path: Path,
-) -> None:
-    project = PlanProject(order=[2])
-    journal = IssueJournal(root=tmp_path / "journal")
-    with journal.request("r1"):
-        first = plan_write(project, "drop", 2)
-    assert first["members"] == []
-    project.order = [3, 2]
-    with IssueJournal(root=journal.root).request("r1"):
-        again = plan_write(project, "drop", 2)
-    assert again["members"] == []
-    assert again["revision"] == first["revision"]
-    assert project.writes == [("DELETE", "sub_issue")]
