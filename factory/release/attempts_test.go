@@ -4,6 +4,7 @@
 package release_test
 
 import (
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -147,6 +148,51 @@ func TestRecordPersistsReleaseTimeReceiptsWithdrawalsDecisionsAndRepairs(t *test
 		release.ErrInvalidInput,
 	)
 	checkErr(t, store.LinkRepair("missing", defect, repair), release.ErrIntentMissing)
+	checkErr(t, store.SetReleaseTime(cutID, time.Time{}), release.ErrInvalidInput)
+	checkErr(
+		t,
+		store.DecideDefect(cutID, release.Decision{Defect: " ", Verdict: "accepted", Time: stamp}),
+		release.ErrInvalidInput,
+	)
+	checkErr(t, store.LinkRepair(cutID, defect, " "), release.ErrInvalidInput)
+}
+
+func TestRecordAttemptReturnsZeroOnSaveError(t *testing.T) {
+	t.Parallel()
+
+	store, dir, cutID := openWithIntent(t)
+	start := time.Date(2026, 12, 13, 19, 0, 0, 0, time.UTC)
+
+	info, statErr := os.Stat(dir)
+	if statErr != nil || info == nil {
+		t.Fatalf("Stat() = %v, error = %v", info, statErr)
+
+		return
+	}
+
+	origMode := info.Mode().Perm()
+
+	err := os.Chmod(dir, origMode&^0o200)
+	if err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+
+	t.Cleanup(func() {
+		chmodErr := os.Chmod(dir, origMode)
+		if chmodErr != nil {
+			t.Errorf("restore Chmod() error = %v", chmodErr)
+		}
+	})
+
+	got, recErr := store.RecordAttempt(cutID, sampleAttempt("signing", "initial", "succeeded", start))
+	if recErr == nil {
+		t.Fatalf("RecordAttempt() = %+v, want save error", got)
+	}
+
+	var wantZero release.Attempt
+	if got != wantZero {
+		t.Fatalf("RecordAttempt() on save error = %+v, want zero Attempt", got)
+	}
 }
 
 func recordAttemptWant(
