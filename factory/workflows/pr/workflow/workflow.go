@@ -54,14 +54,17 @@ func PR(ctx workflow.Context, intake contracts.PRIntake) (contracts.PREnd, error
 	activityOptions.RetryPolicy = &retryPolicy
 	ctx = workflow.WithActivityOptions(ctx, activityOptions)
 
-	// Signals leave the periodic timer armed.
+	// Signals leave the timer armed, and late reads do not shift the polling schedule.
+	pollStart := workflow.Now(ctx)
 	pollDue, decisionPending := true, true
 
 	for ; ctx.Err() == nil; selector.Select(ctx) {
 		if pollDue {
 			pollDue = false
 
-			selector.AddFuture(workflow.NewTimer(ctx, reconcileInterval), func(workflow.Future) {
+			elapsed := workflow.Now(ctx).Sub(pollStart)
+			delay := reconcileInterval - elapsed%reconcileInterval
+			selector.AddFuture(workflow.NewTimer(ctx, delay), func(workflow.Future) {
 				pollDue = true
 			})
 		}
