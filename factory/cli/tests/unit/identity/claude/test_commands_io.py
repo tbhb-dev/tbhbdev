@@ -9,21 +9,9 @@ import os
 import time
 from typing import cast
 lazy from pathlib import Path
+lazy from types import SimpleNamespace
 
 import pytest
-from unit.identity.identity_fixtures import (
-    AGENT,
-    CLAUDE_COMMIT_ENV,
-    ROOT_THREAD,
-    init_repo,
-    loaded,
-    meta,
-    msg_file,
-    pending,
-    seed_claude,
-    stage,
-    write_rollout,
-)
 
 from tbhbdev.identity import (
     attribution,
@@ -46,6 +34,13 @@ from tbhbdev.testing.builders.identity import (
     H,
     make_ident,
     patch_call,
+)
+from tbhbdev.testing.fixtures.identity import (
+    init_repo,
+    loaded,
+    msg_file,
+    pending,
+    stage,
 )
 lazy from tbhbdev.support.json import JSON
 
@@ -220,17 +215,21 @@ def test_command_records_skip_done_and_unreadable(repo: Path) -> None:
     assert list(claude_commands.command_records(store, OTHER)) == []
 
 
-def test_store_directory_names(repo: Path, tmp_path: Path) -> None:
+def test_store_directory_names(
+    repo: Path, tmp_path: Path, codex: SimpleNamespace
+) -> None:
     store = repo / ".git" / "tbhbdev-state"
     (repo / "a.txt").write_text("a\n", encoding="utf-8")
     sessions.write_record(ROOT, {"model": "m"})
     claude_commands.record_command(ROOT, None, "ls")
     receipts.write_edit(make_ident(), str(repo / "a.txt"))
     home = tmp_path / "codex"
-    write_rollout(home, ROOT_THREAD, [meta(id=ROOT_THREAD), patch_call("a.txt")])
+    codex.write_rollout(
+        home, codex.ROOT_THREAD, [codex.meta(id=codex.ROOT_THREAD), patch_call("a.txt")]
+    )
     info = storage.repo_info()
     assert info is not None
-    codex_rollout.codex_scan(ROOT_THREAD, info, {"CODEX_HOME": str(home)})
+    codex_rollout.codex_scan(codex.ROOT_THREAD, info, {"CODEX_HOME": str(home)})
     assert sorted(os.listdir(store)) == [  # noqa: PTH208 -- exact on-disk names
         "cmds",
         "edits",
@@ -280,17 +279,17 @@ def test_match_command_agent_window_is_exclusive(repo: Path) -> None:
 @pytest.mark.parametrize("command", ["trailer", "stamp-docs"])
 def test_unresolved_child_commit_is_blocked_with_exact_recovery_message(
     repo: Path,
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     command: str,
+    claude: SimpleNamespace,
 ) -> None:
-    seed_claude(repo)
+    claude.seed(repo)
     stage(repo, "f.txt")
-    claude_commands.record_command(SESSION_HASH, AGENT, "git commit -m x", repo)
+    claude_commands.record_command(SESSION_HASH, claude.AGENT, "git commit -m x", repo)
     monkeypatch.setattr(claude_ancestry, "ancestry", lambda: ["unmatched"])
-    message = msg_file(tmp_path, "fix: example\n")
-    assert dispatcher.run([command, str(message)], CLAUDE_COMMIT_ENV) == 1
+    message = msg_file(repo.parent, "fix: example\n")
+    assert dispatcher.run([command, str(message)], claude.COMMIT_ENV) == 1
     assert capsys.readouterr() == (
         "",
         (
@@ -305,12 +304,13 @@ def test_unresolved_child_commit_is_blocked_with_exact_recovery_message(
 
 def test_matching_main_command_is_safe_while_a_child_command_overlaps(
     repo: Path,
+    claude: SimpleNamespace,
 ) -> None:
-    seed_claude(repo)
-    claude_commands.record_command(SESSION_HASH, AGENT, "ls", repo)
+    claude.seed(repo)
+    claude_commands.record_command(SESSION_HASH, claude.AGENT, "ls", repo)
     claude_commands.record_command(SESSION_HASH, None, "git commit -m x", repo)
     got = attribution.committer_identity(
-        CLAUDE_COMMIT_ENV, ["sh -c eval 'git commit -m x'"]
+        claude.COMMIT_ENV, ["sh -c eval 'git commit -m x'"]
     )
     assert got is not None
     assert got.ident.subagent is None
@@ -318,12 +318,14 @@ def test_matching_main_command_is_safe_while_a_child_command_overlaps(
 
 
 @pytest.mark.parametrize("agent", [None, OTHER])
-def test_ambiguous_child_commit_is_refused(repo: Path, agent: str | None) -> None:
-    claude_commands.record_command(SESSION_HASH, AGENT, "git commit -m x", repo)
+def test_ambiguous_child_commit_is_refused(
+    repo: Path, agent: str | None, claude: SimpleNamespace
+) -> None:
+    claude_commands.record_command(SESSION_HASH, claude.AGENT, "git commit -m x", repo)
     claude_commands.record_command(SESSION_HASH, agent, "git commit -m x", repo)
     with pytest.raises(records.AttributionError):
         attribution.committer_identity(
-            CLAUDE_COMMIT_ENV, ["sh -c eval 'git commit -m x'"]
+            claude.COMMIT_ENV, ["sh -c eval 'git commit -m x'"]
         )
 
 

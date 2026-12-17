@@ -7,41 +7,11 @@ import json
 import os
 import subprocess
 import time
+from pathlib import Path
 from typing import cast
-lazy from pathlib import Path
+lazy from types import SimpleNamespace
 
 import pytest
-from unit.identity.identity_fixtures import (
-    CLAUDE_COMMIT_ENV,
-    CLAUDE_E2E,
-    CLAUDE_HOOK_ENV,
-    CONV,
-    HUMAN_COMMIT_ENV,
-    NO_SESSION_MESSAGE,
-    add_worktree,
-    claude_data,
-    claude_turn,
-    claude_write,
-    edit_by,
-    feed,
-    git_commit,
-    hook_env,
-    init_repo,
-    last_message,
-    loaded,
-    msg_file,
-    needs_prek,
-    no_start,
-    pending,
-    reply,
-    returning,
-    run_git,
-    stage,
-    stage_doc,
-    staged_text,
-    trailers,
-    write_transcript,
-)
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import dispatcher, records, sessions, storage
@@ -57,6 +27,32 @@ from tbhbdev.testing.builders.identity import (
     SESSION_HASH,
     SONNET,
 )
+from tbhbdev.testing.fixtures.identity import (
+    HUMAN_COMMIT_ENV,
+    NO_SESSION_MESSAGE,
+    add_worktree,
+    edit_by,
+    feed,
+    git_commit,
+    hook_env,
+    init_repo,
+    last_message,
+    loaded,
+    msg_file,
+    needs_prek,
+    no_start,
+    pending,
+    returning,
+    run_git,
+    stage,
+    stage_doc,
+    staged_text,
+    trailers,
+    write_transcript,
+)
+
+DATA = Path(__file__).resolve().parent / "testdata"
+CONV = "conv-raw"
 
 
 @pytest.mark.parametrize("harness", ["claude", "codex", "antigravity"])
@@ -78,10 +74,12 @@ def test_record_outside_tbhb_dev_keeps_the_repository_untouched(
         assert not user_record.exists()
 
 
-def test_cmd_record_claude_dispatch(repo: Path, mocker: MockerFixture) -> None:
+def test_cmd_record_claude_dispatch(
+    repo: Path, mocker: MockerFixture, claude: SimpleNamespace
+) -> None:
     assert dispatcher.cmd_record("nonsense", {}) == 0
-    feed(mocker, claude_data(repo))
-    assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
+    feed(mocker, claude.data(DATA, repo))
+    assert dispatcher.cmd_record("claude", claude.HOOK_ENV) == 0
     assert sessions.load_record(SESSION_HASH)["harness"] == "claude-code:2.1.316"
     assert len(pending(repo)) == 1
     # Without a session ID nothing is recorded.
@@ -89,10 +87,10 @@ def test_cmd_record_claude_dispatch(repo: Path, mocker: MockerFixture) -> None:
     assert dispatcher.cmd_record("claude", {}) == 0
     assert len(pending(repo)) == 1
     # session_id spellings are normalized.
-    data = claude_data(repo)
+    data = claude.data(DATA, repo)
     del data["session_id"]
     feed(mocker, {**data, "sessionId": "session-raw"})
-    assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
+    assert dispatcher.cmd_record("claude", claude.HOOK_ENV) == 0
     assert len(pending(repo)) == 2
 
 
@@ -163,7 +161,9 @@ def test_cmd_record_uses_the_hook_cwd_in_another_owners_repository(
 ) -> None:
     foreign = init_repo(tmp_path / "foreign")
     run_git(foreign, "remote", "set-url", "origin", "git@github.com:someone/x.git")
-    transcript = write_transcript(tmp_path / "session.jsonl", reply(OPUS, None))
+    transcript = write_transcript(
+        tmp_path / "session.jsonl", {"type": "assistant", "message": {"model": OPUS}}
+    )
     status = run_git(foreign, "status", "--porcelain")
     entries = sorted((foreign / ".git").iterdir())
     monkeypatch.setattr(time, "time", returning(123.0))
@@ -177,7 +177,11 @@ def test_cmd_record_uses_the_hook_cwd_in_another_owners_repository(
         "to_model": SONNET,
     }
     feed(mocker, data)
-    assert dispatcher.cmd_record("claude", CLAUDE_HOOK_ENV) == 0
+    hook_env_vars = {
+        "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
+        "CLAUDE_CODE_ENTRYPOINT": "cli",
+    }
+    assert dispatcher.cmd_record("claude", hook_env_vars) == 0
     expected: dict[str, object] = {
         "harness": "claude-code:2.1.316",
         "root": records.sha256_64("s"),
@@ -326,6 +330,7 @@ def test_main_dispatch(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
+    claude: SimpleNamespace,
 ) -> None:
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "human@example.invalid")
@@ -335,7 +340,7 @@ def test_main_dispatch(
     assert dispatcher.main(["record", "antigravity", "extra"], {}) == 0
     assert dispatcher.main(["trailer", str(path)], {}) == 0
     assert dispatcher.main(["trailer", str(path), "message", "sha"], {}) == 0
-    assert dispatcher.main(["trailer", str(path), "squash"], CLAUDE_COMMIT_ENV) == 0
+    assert dispatcher.main(["trailer", str(path), "squash"], claude.COMMIT_ENV) == 0
     assert path.read_text(encoding="utf-8") == "subject\n\nbody\n"
     assert dispatcher.main(["consume"], {}) == 0
     assert dispatcher.main(["consume", "x"], {}) == 0
@@ -476,10 +481,12 @@ def test_e2e_human_commit_is_untouched(wired: Path) -> None:
 
 
 @needs_prek
-def test_e2e_hook_works_from_a_subdirectory(wired: Path) -> None:
-    claude_turn(wired)
+def test_e2e_hook_works_from_a_subdirectory(
+    wired: Path, claude: SimpleNamespace
+) -> None:
+    claude.turn(DATA, wired)
     stage(wired, "sub/x.txt")
-    done = git_commit(wired, "feat: x", CLAUDE_E2E, cwd=wired / "sub")
+    done = git_commit(wired, "feat: x", claude.E2E, cwd=wired / "sub")
     assert done.returncode == 0, done.stderr
     assert len(trailers(wired)) == 1
 
@@ -496,7 +503,15 @@ def test_e2e_malformed_trailer_is_rejected(wired: Path) -> None:
 @pytest.mark.parametrize(
     ("env", "stamped"),
     [
-        (CLAUDE_E2E | {commit_policy.RUN_MODEL_ENV: "claude-opus-5-5"}, True),
+        (
+            {
+                "CLAUDE_CODE_SESSION_ID": "session-raw",
+                "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
+                "CLAUDE_CODE_ENTRYPOINT": "cli",
+                commit_policy.RUN_MODEL_ENV: "claude-opus-5-5",
+            },
+            True,
+        ),
         (
             {
                 f"GIT_{role}_{field}": value
@@ -532,7 +547,7 @@ def test_e2e_merge_commits_get_trailers_only_from_an_agent(
 
 @needs_prek
 def test_e2e_two_sessions_in_two_worktrees_commit_apart(
-    wired: Path, tmp_path: Path
+    wired: Path, tmp_path: Path, claude: SimpleNamespace
 ) -> None:
     """Each worktree keeps its own records, and its commit credits its own session."""
     trees = {
@@ -540,7 +555,7 @@ def test_e2e_two_sessions_in_two_worktrees_commit_apart(
         for raw in ("session-one", "session-two")
     }
     for raw, tree in trees.items():
-        claude_write(tree, "same.txt", f"{raw}\n", session_id=raw)
+        claude.write(DATA, tree, "same.txt", f"{raw}\n", session_id=raw)
     gitdirs = {raw: wired / ".git" / "worktrees" / raw for raw in trees}
     for raw, gitdir in gitdirs.items():
         store = gitdir / "tbhbdev-state"
@@ -552,7 +567,7 @@ def test_e2e_two_sessions_in_two_worktrees_commit_apart(
     for raw, tree in trees.items():
         run_git(tree, "add", "same.txt")
         done = git_commit(
-            tree, "feat: x", {**CLAUDE_E2E, "CLAUDE_CODE_SESSION_ID": raw}
+            tree, "feat: x", {**claude.E2E, "CLAUDE_CODE_SESSION_ID": raw}
         )
         assert done.returncode == 0, done.stderr
         assert no_start(trailers(tree)) == [
@@ -575,12 +590,14 @@ def test_cmd_record_writes_the_sessions_directory(
 
 
 @pytest.mark.usefixtures("repo")
-def test_main_runs_each_command_for_real(tmp_path: Path, mocker: MockerFixture) -> None:
+def test_main_runs_each_command_for_real(
+    tmp_path: Path, mocker: MockerFixture, claude: SimpleNamespace
+) -> None:
     feed(mocker, {"session_id": "s", "model": "m"})
     assert dispatcher.main(["record", "antigravity"], {}) == 0
     assert sessions.load_record(records.sha256_64("s"))["harness"] == "antigravity"
     path = msg_file(tmp_path)
-    env = CLAUDE_COMMIT_ENV | {
+    env = claude.COMMIT_ENV | {
         commit_policy.RUN_HOOK_ENV: "1",
         commit_policy.RUN_MODEL_ENV: "claude-opus-5-5",
     }

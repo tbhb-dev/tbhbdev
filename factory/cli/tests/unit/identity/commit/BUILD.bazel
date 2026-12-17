@@ -15,6 +15,7 @@ filegroup(
 cli_py_test(
     name = "test_claims_io",
     srcs = ["test_claims_io.py"],
+    data = ["//factory/cli/tests/unit/identity:testdata"],
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/identity:records",
@@ -23,9 +24,9 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/commit:hooks",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/identity:conftest",
-        "//factory/cli/tests/unit/identity:identity_fixtures",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
         "@cli_pip//pyyaml",
@@ -49,7 +50,10 @@ cli_py_test(
 cli_py_test(
     name = "test_hooks_io",
     srcs = ["test_hooks_io.py"],
-    data = ["@tbhb_rules//lint/private:commit_messages/check_subject.py"],
+    data = [
+        "//factory/cli/tests/unit/identity:testdata",
+        "@tbhb_rules//lint/private:commit_messages/check_subject.py",
+    ],
     env = {"COMMIT_SUBJECT_CHECKER": "$(rootpath @tbhb_rules//lint/private:commit_messages/check_subject.py)"},
     imports = ["../../.."],
     deps = [
@@ -64,9 +68,9 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/identity:conftest",
-        "//factory/cli/tests/unit/identity:identity_fixtures",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
         "@cli_pip//pyyaml",
@@ -79,13 +83,14 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity/commit:inputs",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/identity:conftest",
-        "//factory/cli/tests/unit/identity:identity_fixtures",
         "@cli_pip//pytest_mock",
     ],
 )
@@ -105,9 +110,9 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/commit:message",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/identity:conftest",
-        "//factory/cli/tests/unit/identity:identity_fixtures",
         "@cli_pip//pytest",
     ],
 )
@@ -137,6 +142,7 @@ cli_py_test(
 cli_py_test(
     name = "test_replay_io",
     srcs = ["test_replay_io.py"],
+    data = ["//factory/cli/tests/unit/identity:testdata"],
     imports = ["../../.."],
     shard_count = 3,
     deps = [
@@ -150,9 +156,9 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/commit:replay",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
+        "//factory/cli/src/tbhbdev/testing/fixtures:identity",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/identity:conftest",
-        "//factory/cli/tests/unit/identity:identity_fixtures",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],

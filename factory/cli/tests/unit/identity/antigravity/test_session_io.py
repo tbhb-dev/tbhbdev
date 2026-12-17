@@ -6,27 +6,9 @@
 import itertools
 import json
 import time
-lazy from pathlib import Path
+from pathlib import Path
 
 import pytest
-from unit.identity.identity_fixtures import (
-    CONV,
-    NOW,
-    feed,
-    git_commit,
-    loaded,
-    msg_file,
-    needs_prek,
-    no_start,
-    receipts_of,
-    record,
-    returning,
-    run_git,
-    spy_dirs,
-    stage,
-    stdin_fixture,
-    trailers,
-)
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import (
@@ -44,7 +26,27 @@ from tbhbdev.testing.builders.identity import (
     EARLY,
     LAUNCH,
 )
+from tbhbdev.testing.fixtures.identity import (
+    NOW,
+    feed,
+    git_commit,
+    loaded,
+    msg_file,
+    needs_prek,
+    no_start,
+    receipts_of,
+    record,
+    returning,
+    run_git,
+    spy_dirs,
+    stage,
+    stdin_fixture,
+    trailers,
+)
 lazy from tbhbdev.support.json import JSON
+
+CONV = "conv-raw"
+
 
 SUB = "sub-raw"
 
@@ -161,8 +163,11 @@ def test_agy_ident(tmp_path: Path) -> None:
     assert (top.root, top.subagent) == (records.sha256_64(CONV), None)
 
 
+DATA = Path(__file__).resolve().parents[1] / "testdata"
+
+
 def agy_post(**overrides: object) -> JSON:
-    return stdin_fixture("agy-posttooluse-write.json", **overrides)
+    return stdin_fixture(DATA, "agy-posttooluse-write.json", **overrides)
 
 
 def test_cmd_record_agy_edit(repo: Path, mocker: MockerFixture) -> None:

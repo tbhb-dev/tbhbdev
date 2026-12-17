@@ -7,22 +7,10 @@ import json
 import os
 import time
 from datetime import UTC, datetime
-lazy from pathlib import Path
+from pathlib import Path
+lazy from types import SimpleNamespace
 
 import pytest
-from unit.identity.identity_fixtures import (
-    CLAUDE_COMMIT_ENV,
-    CLAUDE_E2E,
-    git_commit,
-    needs_prek,
-    record,
-    reply,
-    run_git,
-    stage,
-    stdin_fixture,
-    trailers,
-    write_transcript,
-)
 
 from tbhbdev.identity import attribution, records, sessions
 from tbhbdev.identity.claude import logs as claude_logs
@@ -33,6 +21,16 @@ from tbhbdev.testing.builders.identity import (
     OPUS,
     SESSION_HASH,
     SONNET,
+)
+from tbhbdev.testing.fixtures.identity import (
+    git_commit,
+    needs_prek,
+    record,
+    run_git,
+    stage,
+    stdin_fixture,
+    trailers,
+    write_transcript,
 )
 lazy from tbhbdev.support.json import JSON
 
@@ -72,16 +70,17 @@ def test_transcript_model_only_reads_the_tail(tmp_path: Path) -> None:
 
 def test_transcript_entry_reads_the_last_real_reply_and_its_time(
     tmp_path: Path,
+    claude: SimpleNamespace,
 ) -> None:
     path = write_transcript(
         tmp_path / "t.jsonl",
-        reply(OPUS, "2026-11-06T09:00:00Z"),
-        reply(SONNET),
-        reply("<synthetic>", "2026-11-06T11:00:00Z"),
+        claude.reply(OPUS, "2026-11-06T09:00:00Z"),
+        claude.reply(SONNET),
+        claude.reply("<synthetic>", "2026-11-06T11:00:00Z"),
         {"type": "system", "timestamp": "2026-11-06T12:00:00Z"},
     )
     assert claude_logs.transcript_entry(str(path)) == (SONNET, EARLIER_TS)
-    no_time = write_transcript(tmp_path / "u.jsonl", reply(OPUS, None))
+    no_time = write_transcript(tmp_path / "u.jsonl", claude.reply(OPUS, None))
     assert claude_logs.transcript_entry(str(no_time)) == (OPUS, 0.0)
     assert claude_logs.transcript_entry(str(tmp_path / "missing")) is None
     assert claude_logs.transcript_entry(None) is None
@@ -90,8 +89,8 @@ def test_transcript_entry_reads_the_last_real_reply_and_its_time(
     assert claude_logs.transcript_entry(str(empty)) is None
 
 
-def test_main_model_order(tmp_path: Path) -> None:
-    transcript = str(write_transcript(tmp_path / "t.jsonl", reply(OPUS)))
+def test_main_model_order(tmp_path: Path, claude: SimpleNamespace) -> None:
+    transcript = str(write_transcript(tmp_path / "t.jsonl", claude.reply(OPUS)))
     switch: JSON = {"switch_model": SONNET, "switch_at": EARLIER_TS + 1}
     # The newer of the switch and the transcript's last reply.
     assert claude_logs.main_model({"transcript": transcript, **switch}) == SONNET
@@ -107,7 +106,7 @@ def test_main_model_order(tmp_path: Path) -> None:
     int_time = {"switch_model": SONNET, "switch_at": 1}
     assert claude_logs.main_model({"transcript": transcript, **int_time}) == OPUS
     # A reply without a readable time is older than any switch.
-    bare = str(write_transcript(tmp_path / "b.jsonl", reply(OPUS, None)))
+    bare = str(write_transcript(tmp_path / "b.jsonl", claude.reply(OPUS, None)))
     assert claude_logs.main_model({"transcript": bare, **switch}) == SONNET
     # Only a switch, then the transcript, then what hooks recorded.
     assert claude_logs.main_model(switch) == SONNET
@@ -128,12 +127,12 @@ def finished(stop: str | None = "end_turn") -> JSON:
 
 @pytest.mark.usefixtures("repo")
 def test_a_running_subagent_refuses_a_commit_without_hook_records(
-    tmp_path: Path,
+    tmp_path: Path, claude: SimpleNamespace
 ) -> None:
     config = tmp_path / "config"
     project = config / "projects" / "example-project"
-    write_transcript(project / "session-raw.jsonl", reply(SONNET))
-    env = {**CLAUDE_COMMIT_ENV, "CLAUDE_CONFIG_DIR": str(config)}
+    write_transcript(project / "session-raw.jsonl", claude.reply(SONNET))
+    env = {**claude.COMMIT_ENV, "CLAUDE_CONFIG_DIR": str(config)}
     folder = project / "session-raw" / "subagents"
     now = time.time()
     # No subagent, then only finished ones: the main model is right.
@@ -176,9 +175,13 @@ def test_a_running_subagent_refuses_a_commit_without_hook_records(
     assert claude_logs.session_model("../session-raw", env) is None
 
 
+DATA = Path(__file__).resolve().parents[1] / "testdata"
+
+
 def main_hook(repo: Path, event: str, transcript: Path, **kw: object) -> JSON:
     """A main-agent hook payload without a model, as Claude Code sends."""
     return stdin_fixture(
+        DATA,
         "claude-pretooluse-bash-main.json",
         cwd=str(repo),
         transcript_path=str(transcript),
@@ -190,66 +193,73 @@ def main_hook(repo: Path, event: str, transcript: Path, **kw: object) -> JSON:
 @needs_prek
 def test_e2e_a_headless_first_turn_commit_gets_the_transcript_model(
     wired: Path,
+    claude: SimpleNamespace,
 ) -> None:
     transcript = wired.parent / "session.jsonl"
     write_transcript(transcript, {"type": "user", "message": {"content": "go"}})
     for event in ("SessionStart", "UserPromptSubmit", "PreToolUse"):
-        record(wired, "claude", main_hook(wired, event, transcript), CLAUDE_E2E)
+        record(wired, "claude", main_hook(wired, event, transcript), claude.E2E)
     assert "model" not in sessions.load_record(SESSION_HASH, wired)
     # The reply that runs the Bash call lands before its git hooks run.
     with transcript.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(reply(OPUS)) + "\n")
+        handle.write(json.dumps(claude.reply(OPUS)) + "\n")
     stage(wired, "a.txt")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E)
+    done = git_commit(wired, "feat: a", claude.E2E)
     assert done.returncode == 0, done.stderr
     (line,) = trailers(wired)
     assert f";model=anthropic:{OPUS};" in line
 
 
-def switch_then_turn(wired: Path, transcript: Path) -> None:
+def switch_then_turn(wired: Path, transcript: Path, claude: SimpleNamespace) -> None:
     """The measured /model sequence: a switch, then a turn the transcript trails."""
-    write_transcript(transcript, reply(OPUS))
-    record(wired, "claude", main_hook(wired, "SessionStart", transcript), CLAUDE_E2E)
+    write_transcript(transcript, claude.reply(OPUS))
+    record(wired, "claude", main_hook(wired, "SessionStart", transcript), claude.E2E)
     for event in ("PreModelSwitch", "PostModelSwitch"):
         data = main_hook(wired, event, transcript, from_model=OPUS, to_model=SONNET)
-        record(wired, "claude", data, CLAUDE_E2E)
+        record(wired, "claude", data, claude.E2E)
     for event in ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"):
-        record(wired, "claude", main_hook(wired, event, transcript), CLAUDE_E2E)
+        record(wired, "claude", main_hook(wired, event, transcript), claude.E2E)
 
 
 @needs_prek
-def test_e2e_a_commit_after_a_model_switch_gets_the_new_model(wired: Path) -> None:
+def test_e2e_a_commit_after_a_model_switch_gets_the_new_model(
+    wired: Path, claude: SimpleNamespace
+) -> None:
     transcript = wired.parent / "session.jsonl"
-    switch_then_turn(wired, transcript)
+    switch_then_turn(wired, transcript, claude)
     assert claude_logs.transcript_model(str(transcript)) == OPUS
     stage(wired, "a.txt")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E)
+    done = git_commit(wired, "feat: a", claude.E2E)
     assert done.returncode == 0, done.stderr
     (line,) = trailers(wired)
     assert f";model=anthropic:{SONNET};" in line
 
 
 @needs_prek
-def test_e2e_a_reply_newer_than_the_switch_wins(wired: Path) -> None:
+def test_e2e_a_reply_newer_than_the_switch_wins(
+    wired: Path, claude: SimpleNamespace
+) -> None:
     transcript = wired.parent / "session.jsonl"
-    switch_then_turn(wired, transcript)
+    switch_then_turn(wired, transcript, claude)
     later = datetime.fromtimestamp(time.time() + 60, UTC).isoformat()
     with transcript.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(reply(HAIKU, later)) + "\n")
+        handle.write(json.dumps(claude.reply(HAIKU, later)) + "\n")
     stage(wired, "a.txt")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E)
+    done = git_commit(wired, "feat: a", claude.E2E)
     assert done.returncode == 0, done.stderr
     (line,) = trailers(wired)
     assert f";model=anthropic:{HAIKU};" in line
 
 
 @needs_prek
-def test_e2e_a_commit_without_any_model_fails(wired: Path) -> None:
+def test_e2e_a_commit_without_any_model_fails(
+    wired: Path, claude: SimpleNamespace
+) -> None:
     transcript = wired.parent / "session.jsonl"
     write_transcript(transcript, {"type": "user", "message": {"content": "go"}})
-    record(wired, "claude", main_hook(wired, "SessionStart", transcript), CLAUDE_E2E)
+    record(wired, "claude", main_hook(wired, "SessionStart", transcript), claude.E2E)
     stage(wired, "a.txt")
-    done = git_commit(wired, "feat: a", CLAUDE_E2E)
+    done = git_commit(wired, "feat: a", claude.E2E)
     assert done.returncode != 0
     assert ": model required" in done.stderr
     assert run_git(wired, "log", "-1", "--format=%s") == "init\n"

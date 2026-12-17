@@ -10,16 +10,6 @@ import time
 from pathlib import Path
 
 import pytest
-from unit.identity.identity_fixtures import (
-    NOW,
-    SRC,
-    add_worktree,
-    hook_env,
-    init_repo,
-    loaded,
-    returning,
-    session_file,
-)
 
 from tbhbdev.identity import records, sessions, storage
 from tbhbdev.identity.claude import hooks as claude_hooks
@@ -31,6 +21,16 @@ from tbhbdev.testing.builders.identity import (
     OTHER,
     ROOT,
     SESSION_HASH,
+)
+from tbhbdev.testing.fixtures.identity import (
+    NOW,
+    SRC,
+    add_worktree,
+    hook_env,
+    init_repo,
+    loaded,
+    returning,
+    session_file,
 )
 lazy from tbhbdev.support.json import JSON
 
