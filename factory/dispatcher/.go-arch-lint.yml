@@ -27,7 +27,6 @@ vendors:
       - go.temporal.io/api/**
       - go.temporal.io/sdk/**
       - google.golang.org/grpc/codes
-  yaml: {in: go.yaml.in/yaml/v3}
 
 components:
   main: {in: cmd/tbhbdev-dispatcher}
@@ -45,7 +44,7 @@ deps:
   main: {mayDependOn: [cli]}
   cli:
     mayDependOn: [leaf, parked, httpserver, jetstream, temporal, route]
-    canUse: [cobra, command, errs, output, yaml]
+    canUse: [cobra, command, errs, output]
   leaf: {canUse: [cobra, output]}
   parked: {mayDependOn: [parked, route], canUse: [cobra, output]}
   httpserver: {mayDependOn: [httpserver]}

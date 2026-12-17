@@ -6,14 +6,13 @@ package cli
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
 	"os"
 	"path/filepath"
-
-	"go.yaml.in/yaml/v3"
 
 	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/adapters/httpserver"
 	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/adapters/jetstream"
@@ -41,11 +40,11 @@ func serve(ctx context.Context, addr netip.AddrPort, getenv func(string) string)
 	}
 
 	var table struct {
-		Rules      []route.Rule `yaml:"rules"`
-		PlanEvents bool         `yaml:"plan_events"` //nolint:tagliatelle // Match the routing table.
+		Rules      []route.Rule `json:"rules"`
+		PlanEvents bool         `json:"planEvents"`
 	}
 
-	err = yaml.Unmarshal(data, &table)
+	err = json.Unmarshal(data, &table)
 	if err != nil {
 		return fmt.Errorf("read dispatcher rules: %w", err)
 	}

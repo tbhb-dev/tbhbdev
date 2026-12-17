@@ -25,6 +25,5 @@ go_library(
         "//factory/support/errs",
         "//factory/support/output",
         "@com_github_spf13_cobra//:cobra",
-        "@in_yaml_go_yaml_v3//:yaml",
     ],
 )

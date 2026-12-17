@@ -177,7 +177,7 @@ func startDispatcher(ctx context.Context, t *testing.T, listen, natsURL, tempora
 	args := []string{"serve", "--listen=" + listen}
 	env := map[string]string{
 		"TBHBDEV_DISPATCHER_MODE":               "live",
-		"TBHBDEV_DISPATCHER_RULES_FILE":         "testdata/routing.yaml",
+		"TBHBDEV_DISPATCHER_RULES_FILE":         "testdata/routing.json",
 		"TBHBDEV_DISPATCHER_NATS_URL":           natsURL,
 		"TBHBDEV_DISPATCHER_TEMPORAL_ADDRESS":   temporalAddress,
 		"TBHBDEV_DISPATCHER_TEMPORAL_NAMESPACE": "default",
