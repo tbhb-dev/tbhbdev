@@ -7,13 +7,7 @@ import dataclasses
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_fixtures import (
-    CLAUDE_COMMIT_ENV,
-    init_repo,
-    msg_file,
-    returning,
-    run_git,
-)
+from unit.identity.identity_fixtures import CLAUDE_COMMIT_ENV
 
 from tbhbdev.identity import records, sessions, trailers
 from tbhbdev.identity.claude import ancestry as claude_ancestry
@@ -32,6 +26,12 @@ from tbhbdev.testing.builders.identity import (
     ROOT,
     line_of,
     make_ident,
+)
+from tbhbdev.testing.fixtures.identity import (
+    init_repo,
+    msg_file,
+    returning,
+    run_git,
 )
 
 

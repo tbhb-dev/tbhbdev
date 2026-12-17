@@ -13,15 +13,8 @@ import pytest
 from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
-    git_commit,
-    needs_prek,
-    record,
     reply,
-    run_git,
-    stage,
     stdin_fixture,
-    trailers,
-    write_transcript,
 )
 
 from tbhbdev.identity import attribution, records, sessions
@@ -33,6 +26,15 @@ from tbhbdev.testing.builders.identity import (
     OPUS,
     SESSION_HASH,
     SONNET,
+)
+from tbhbdev.testing.fixtures.identity import (
+    git_commit,
+    needs_prek,
+    record,
+    run_git,
+    stage,
+    trailers,
+    write_transcript,
 )
 lazy from tbhbdev.support.json import JSON
 

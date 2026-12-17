@@ -18,17 +18,9 @@ from unit.identity.identity_fixtures import (
     CLAUDE_HOOK_ENV,
     claude_data,
     claude_write,
-    hook_env,
-    init_repo,
-    last_message,
-    needs_prek,
-    record,
     reply,
-    run_git,
     seed_claude,
     stdin_fixture,
-    trailers,
-    write_transcript,
 )
 
 from tbhbdev.identity import attribution, models, records, sessions, storage
@@ -46,6 +38,16 @@ from tbhbdev.testing.builders.identity import (
     SESSION_HASH,
     SONNET,
     VERSIONED_MAIN,
+)
+from tbhbdev.testing.fixtures.identity import (
+    hook_env,
+    init_repo,
+    last_message,
+    needs_prek,
+    record,
+    run_git,
+    trailers,
+    write_transcript,
 )
 lazy from tbhbdev.support.json import JSON
 

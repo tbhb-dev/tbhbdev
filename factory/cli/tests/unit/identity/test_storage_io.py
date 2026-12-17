@@ -17,10 +17,6 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from unit.identity.identity_fixtures import (
     DATA,
-    add_worktree,
-    hook_env,
-    init_repo,
-    loaded,
     patch_paths_of,
     turn,
 )
@@ -30,6 +26,12 @@ from tbhbdev.identity.claude import commands as claude_commands
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.support import git as git_repo
 from tbhbdev.testing.builders.identity import CHILD, OTHER, ROOT, patch_call
+from tbhbdev.testing.fixtures.identity import (
+    add_worktree,
+    hook_env,
+    init_repo,
+    loaded,
+)
 
 
 def test_read_hash_vectors_from_json() -> None:

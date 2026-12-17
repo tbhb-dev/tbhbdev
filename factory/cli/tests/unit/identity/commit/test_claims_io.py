@@ -12,21 +12,8 @@ from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
     SUB_E2E,
-    claims_of,
     claude_turn,
     claude_write,
-    commit,
-    edits_dir,
-    generated_subagents,
-    git_commit,
-    loaded,
-    msg_file,
-    needs_prek,
-    observe_git,
-    put_receipt,
-    returning,
-    run_git,
-    stage,
 )
 lazy from pytest_mock import MockerFixture
 
@@ -40,6 +27,21 @@ from tbhbdev.testing.builders.identity import (
     ROOT,
     make_ident,
     make_receipt,
+)
+from tbhbdev.testing.fixtures.identity import (
+    claims_of,
+    commit,
+    edits_dir,
+    generated_subagents,
+    git_commit,
+    loaded,
+    msg_file,
+    needs_prek,
+    observe_git,
+    put_receipt,
+    returning,
+    run_git,
+    stage,
 )
 
 

@@ -27,10 +27,7 @@ filegroup(
         "__init__.py",
         "__main__.py",
     ],
-    visibility = [
-        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
-        "//factory/cli/tests:__subpackages__",
-    ],
+    visibility = ["//factory/cli/tests:__subpackages__"],
 )
 
 filegroup(

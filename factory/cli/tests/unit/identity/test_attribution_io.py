@@ -9,11 +9,8 @@ import pytest
 from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_HOOK_ENV,
-    add_worktree,
     reply,
-    session_file,
     switch_data,
-    write_transcript,
 )
 
 from tbhbdev.identity import attribution, sessions, storage
@@ -25,6 +22,11 @@ from tbhbdev.testing.builders.identity import (
     OPUS,
     SESSION_HASH,
     SONNET,
+)
+from tbhbdev.testing.fixtures.identity import (
+    add_worktree,
+    session_file,
+    write_transcript,
 )
 
 

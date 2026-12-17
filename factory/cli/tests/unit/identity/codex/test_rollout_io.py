@@ -15,11 +15,8 @@ from unit.identity.identity_fixtures import (
     child_meta,
     hook_data,
     hook_rollouts,
-    init_repo,
-    loaded,
     meta,
     patch_paths_of,
-    receipts_of,
     run_hook,
     turn,
     write_rollout,
@@ -29,6 +26,11 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev.identity import models, receipts, records, storage
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.testing.builders.identity import MAIN, committed_as, patch_call
+from tbhbdev.testing.fixtures.identity import (
+    init_repo,
+    loaded,
+    receipts_of,
+)
 
 
 def test_codex_home(tmp_path: Path) -> None:
