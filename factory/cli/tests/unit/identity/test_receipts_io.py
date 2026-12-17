@@ -7,14 +7,6 @@ import dataclasses
 import subprocess
 lazy from pathlib import Path
 
-from unit.identity.identity_fixtures import (
-    edit_by,
-    hook_env,
-    receipts_of,
-    returning,
-    run_git,
-    spy_dirs,
-)
 lazy import pytest
 lazy from pytest_mock import MockerFixture
 
@@ -28,6 +20,13 @@ from tbhbdev.testing.builders.identity import (
     ROOT,
     make_ident,
     make_receipt,
+)
+from tbhbdev.testing.fixtures.identity import (
+    hook_env,
+    receipts_of,
+    returning,
+    run_git,
+    spy_dirs,
 )
 lazy from tbhbdev.support.json import JSON
 
@@ -187,16 +186,22 @@ def test_write_edit_resolves_relative_paths_against_the_base(
 
 
 def test_all_edits_spans_roots_and_skips_consumed(repo: Path) -> None:
-    edit_by(MAIN, "a.md", 1)
-    edit_by(dataclasses.replace(MAIN, root=OTHER), "b.md", 2)
     info = storage.repo_info()
     assert info is not None
-    gone = info.state / "edits" / records.hx(ROOT) / "gone.json"
-    storage.write_json(gone, {**make_receipt("c.md", MAIN), "consumed": True})
-    (info.state / "edits" / records.hx(ROOT) / "junk.json").write_text(
-        "{", encoding="utf-8"
+    edits = info.state / "edits"
+    storage.write_json(
+        edits / records.hx(MAIN.root) / "a.json",
+        make_receipt("a.md", MAIN, None, 1),
     )
-    (info.state / "edits" / "stray.json").write_text("{}", encoding="utf-8")
+    other = dataclasses.replace(MAIN, root=OTHER)
+    storage.write_json(
+        edits / records.hx(OTHER) / "b.json",
+        make_receipt("b.md", other, None, 2),
+    )
+    gone = edits / records.hx(ROOT) / "gone.json"
+    storage.write_json(gone, {**make_receipt("c.md", MAIN), "consumed": True})
+    (edits / records.hx(ROOT) / "junk.json").write_text("{", encoding="utf-8")
+    (edits / "stray.json").write_text("{}", encoding="utf-8")
     assert sorted(str(r["path"]) for r in receipts.all_edits(info)) == ["a.md", "b.md"]
     assert (
         receipts.all_edits(storage.Repo(repo, repo / "nowhere", repo / "nowhere")) == []

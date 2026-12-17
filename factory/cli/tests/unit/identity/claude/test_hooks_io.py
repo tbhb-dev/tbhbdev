@@ -15,18 +15,8 @@ from unit.identity.identity_fixtures import (
     CLAUDE_HOOK_ENV,
     claude_data,
     claude_write,
-    git_commit,
-    loaded,
-    needs_prek,
-    no_start,
-    pending,
-    receipts_of,
-    run_git,
-    stage,
     stdin_fixture,
     switch_data,
-    trailers,
-    write_transcript,
 )
 
 from tbhbdev.identity import models, records, sessions
@@ -40,6 +30,18 @@ from tbhbdev.testing.builders.identity import (
     SESSION_HASH,
     SONNET,
     VERSIONED_MAIN,
+)
+from tbhbdev.testing.fixtures.identity import (
+    git_commit,
+    loaded,
+    needs_prek,
+    no_start,
+    pending,
+    receipts_of,
+    run_git,
+    stage,
+    trailers,
+    write_transcript,
 )
 lazy from tbhbdev.support.json import JSON
 
