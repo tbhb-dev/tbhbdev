@@ -58,17 +58,17 @@ type Event struct {
 type Rule struct {
 	Name             string
 	Provider         string
-	WorkflowID       string
-	WorkflowType     string
+	WorkflowID       string `json:"workflowId"`
+	WorkflowType     string `json:"workflowType"`
 	Signal           string
-	IssueType        string
-	ExcludeAction    string
+	IssueType        string `json:"issueType"`
+	ExcludeAction    string `json:"excludeAction"`
 	Events           []string
 	Actions          []string
-	IDFromWorkflowID bool
-	DropNotFound     bool
-	RejectDuplicate  bool
-	EmptyBuildKey    bool
+	IDFromWorkflowID bool `json:"idFromWorkflowId"`
+	DropNotFound     bool `json:"dropNotFound"`
+	RejectDuplicate  bool `json:"rejectDuplicate"`
+	EmptyBuildKey    bool `json:"emptyBuildKey"`
 	Live             bool
 }
 

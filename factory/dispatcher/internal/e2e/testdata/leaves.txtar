@@ -9,6 +9,9 @@ exec sh -c '"$@"; test "$?" -eq 1' sh $BIN healthcheck --listen=$LISTEN
 exec sh -c '"$@"; test "$?" -eq 1' sh $BIN serve --listen=0.0.0.0:8080
 stderr loopback
 
+env TBHBDEV_DISPATCHER_MODE=off
+env TBHBDEV_DISPATCHER_NATS_URL=nats://127.0.0.1:1
+env TBHBDEV_DISPATCHER_TEMPORAL_ADDRESS=127.0.0.1:1
 exec $BIN serve --listen=$LISTEN &dispatcher&
 healthy http://$LISTEN/healthz
 healthy http://$LISTEN/readyz

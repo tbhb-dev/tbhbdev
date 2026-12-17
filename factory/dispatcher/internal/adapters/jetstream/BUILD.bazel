@@ -15,6 +15,7 @@ go_library(
     deps = [
         "//factory/dispatcher/internal/domain/derive",
         "//factory/dispatcher/internal/domain/route",
+        "//factory/events/envelope",
         "@com_github_nats_io_nats_go//:nats_go",
         "@com_github_nats_io_nats_go//jetstream",
     ],

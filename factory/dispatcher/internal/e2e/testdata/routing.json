@@ -1,0 +1,25 @@
+{
+  "rules": [
+    {
+      "name": "deliver",
+      "provider": "github",
+      "events": [
+        "issues"
+      ],
+      "workflowType": "Delivery",
+      "workflowId": "received",
+      "signal": "received",
+      "live": true
+    },
+    {
+      "name": "park",
+      "provider": "github",
+      "events": [
+        "issues"
+      ],
+      "workflowId": "missing",
+      "signal": "received",
+      "live": true
+    }
+  ]
+}

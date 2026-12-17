@@ -21,6 +21,7 @@ GO_TARGETS = [
     "//factory/dispatcher/internal/adapters/httpserver",
     "//factory/dispatcher/internal/adapters/jetstream",
     "//factory/dispatcher/internal/adapters/jetstream:jetstream_test",
+    "//factory/dispatcher/internal/adapters/temporal",
     "//factory/dispatcher/internal/cli",
     "//factory/dispatcher/internal/cmd",
     "//factory/dispatcher/internal/cmd/parked",

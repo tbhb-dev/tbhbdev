@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package jetstream publishes the dispatcher's derived events on the EVENTS
-// stream of JetStream and reads its park records from the PARKED stream.
+// Package jetstream consumes EVENTS and reads and writes PARKED records.
 package jetstream
 
 import (
@@ -11,12 +10,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"go.tbhb.dev/tbhbdev/factory/events/envelope"
 
 	natsjs "github.com/nats-io/nats.go/jetstream"
 
@@ -32,7 +33,124 @@ const (
 	subjectParts = 4
 
 	publishTimeout = 5 * time.Second
+	consumeTimeout = 10 * time.Second
 )
+
+type parks struct {
+	bus    natsjs.JetStream
+	stream natsjs.Stream
+	name   string
+}
+
+func (p parks) Parked(ctx context.Context, seq uint64, rule string) (bool, error) {
+	_, err := p.stream.GetLastMsgForSubject(ctx, fmt.Sprintf("parked.%s.%d.%s", p.name, seq, rule))
+	if err != nil && !errors.Is(err, natsjs.ErrMsgNotFound) {
+		return false, fmt.Errorf("read park record: %w", err)
+	}
+
+	return err == nil, nil
+}
+
+func (p parks) Park(ctx context.Context, seq uint64, rule, reason string) error {
+	data, err := json.Marshal(map[string]string{"error": reason})
+	if err != nil {
+		return fmt.Errorf("encode park record: %w", err)
+	}
+
+	subject := fmt.Sprintf("parked.%s.%d.%s", p.name, seq, rule)
+
+	_, err = p.bus.Publish(ctx, subject, data, natsjs.WithExpectStream(stream))
+	if err != nil {
+		return fmt.Errorf("write park record: %w", err)
+	}
+
+	return nil
+}
+
+// Start consumes GitHub deliveries and returns a function that drains the consumer.
+func Start(ctx context.Context, url, creds, durable string, dispatcher route.Dispatcher) (_ func(), err error) {
+	opts := []nats.Option{nats.MaxReconnects(-1)}
+	if creds != "" {
+		opts = append(opts, nats.UserCredentials(creds))
+	}
+
+	conn, err := nats.Connect(url, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("connect to NATS: %w", err)
+	}
+
+	defer func() {
+		if err != nil {
+			conn.Close()
+		}
+	}()
+
+	bus, err := natsjs.New(conn)
+	if err != nil {
+		return nil, fmt.Errorf("open JetStream: %w", err)
+	}
+
+	parked, err := bus.Stream(ctx, stream)
+	if err != nil {
+		return nil, fmt.Errorf("open park stream: %w", err)
+	}
+
+	var config natsjs.ConsumerConfig
+
+	config.Durable, config.FilterSubject = durable, "events.github.>"
+	config.AckPolicy, config.MaxAckPending = natsjs.AckExplicitPolicy, 1
+
+	consumer, err := bus.CreateOrUpdateConsumer(ctx, "EVENTS", config)
+	if err != nil {
+		return nil, fmt.Errorf("configure GitHub consumer: %w", err)
+	}
+
+	dispatcher.Parks = parks{bus: bus, stream: parked, name: durable}
+	handle := func(msg natsjs.Msg) { dispatch(ctx, &dispatcher, msg) }
+	onError := func(_ natsjs.ConsumeContext, err error) {
+		dispatcher.Log.ErrorContext(ctx, "consume EVENTS", "error", err)
+	}
+
+	consumption, err := consumer.Consume(handle, natsjs.PullMaxMessages(1), natsjs.ConsumeErrHandler(onError))
+	if err != nil {
+		return nil, fmt.Errorf("consume GitHub deliveries: %w", err)
+	}
+
+	return func() {
+		consumption.Stop()
+		<-consumption.Closed()
+		conn.Close()
+	}, nil
+}
+
+func dispatch(ctx context.Context, dispatcher *route.Dispatcher, msg natsjs.Msg) {
+	ctx, cancel := context.WithTimeout(ctx, consumeTimeout)
+	defer cancel()
+
+	meta, err := msg.Metadata()
+	if err != nil {
+		dispatcher.Log.ErrorContext(ctx, "read delivery metadata", "error", err)
+
+		return
+	}
+
+	headers := msg.Headers()
+	decision := dispatcher.Handle(ctx, route.Event{
+		Provider: headers.Get(envelope.ProviderHeader), Name: headers.Get(envelope.NameHeader),
+		Delivery: headers.Get(envelope.DeliveryHeader), ReceivedAt: headers.Get(envelope.ReceivedAtHeader),
+		Payload: msg.Data(), Seq: meta.Sequence.Stream, Repository: "",
+	}, int(min(meta.NumDelivered, math.MaxInt)))
+
+	if decision.Ack {
+		err = msg.DoubleAck(ctx)
+	} else {
+		err = msg.NakWithDelay(decision.Delay)
+	}
+
+	if err != nil {
+		dispatcher.Log.WarnContext(ctx, "respond to delivery", "seq", meta.Sequence.Stream, "error", err)
+	}
+}
 
 // Publisher returns the derive port that publishes each message with its ID
 // as the message ID. It returns nil once JetStream acknowledged the message,
