@@ -17,7 +17,7 @@ PM = CLI / "src/tbhbdev/pm"
 SM_TESTDATA = CLI / "src/tbhbdev/sm/schemas/testdata"
 
 
-def test_comment_posts_from_an_installed_build(tmp_path: Path) -> None:
+def test_comment_retry_posts_once_from_an_installed_build(tmp_path: Path) -> None:
     source = Path(__file__).absolute().parents[2]
     package = tmp_path / "venv/lib/python3.15/site-packages/tbhbdev"
     shutil.copytree(
@@ -31,6 +31,7 @@ def test_comment_posts_from_an_installed_build(tmp_path: Path) -> None:
 from unittest.mock import patch
 
 from tbhbdev import cli
+from tbhbdev.support.gh_command import GHCommandError
 
 with (
     patch("tbhbdev.content.issues.GitHubClient") as github,
@@ -39,17 +40,22 @@ with (
 ):
     client = github.return_value
     client.graphql.return_value = {"data": {"viewer": {"login": "reviewer"}}}
+    repo = {"full_name": "example/demo", "visibility": "public"}
     client.rest.side_effect = [
-        {"full_name": "example/demo", "visibility": "public"},
+        repo,
+        GHCommandError(1, ["gh", "api"], "", "gh: connection failed\n"),
+        repo,
         {"id": 42},
     ]
     note = "Checked the `schema` in this build."
-    status = cli.main(["issue", "comment", "example/demo#7", "--body", note])
-    if status:
-        raise SystemExit(status)
-    method, path, payload = client.rest.call_args.args
-    assert (method, path) == ("POST", "/repos/example/demo/issues/7/comments")
-    assert f"\n\n{note}\n\n<!-- tbhbdev-note:" in payload["body"]
+    args = ["issue", "comment", "example/demo#7", "--body", note]
+    assert cli.main([*args, "--request-id", "failed-comment"]) == 2
+    assert cli.main(args) == 0
+    posts = [call.args for call in client.rest.call_args_list if call.args[0] == "POST"]
+    assert len(posts) == 2
+    for _, path, payload in posts:
+        assert path == "/repos/example/demo/issues/7/comments"
+        assert f"\n\n{note}\n\n<!-- tbhbdev-note:" in payload["body"]
 """
     env = os.environ | {
         "HOME": str(tmp_path),
@@ -71,6 +77,8 @@ with (
         check=False,
     )
     assert done.returncode == 0, done.stderr
+    assert "gh failed (exit 1) (request ID failed-comment)" in done.stderr
+    assert "gh: connection failed\n" in done.stderr
     result = json.loads(done.stdout)
     assert result["id"] == 42
     assert result["receipt"]["completed_steps"] == ["add_comment"]
