@@ -16,4 +16,6 @@ The role installs `/usr/local/bin/tbhbdev-deploy` from the `tbhbdev-deploy_linux
 
 With a `bff-web` component, set `deploy_agent_web_origin` (the HTTPS origin of the web name) and `deploy_agent_github_client_id`. The unit passes them to Compose as `WEB_ORIGIN` and `GITHUB_CLIENT_ID`, and a missing one fails the run before the role writes anything.
 
+With a `workflows` component, set `deploy_agent_workflows_temporal_address` to the Temporal frontend address. Use the DNS name from the server certificate. In `deploy_agent_secrets`, put the trust bundle in `workflows_temporal_ca`. Store the client certificate and key in `workflows_temporal_cert` and `workflows_temporal_key`. Use Privacy-Enhanced Mail (PEM) format for all three files, with owner `65532` and the default mode `0400`. The version check defaults to `http://127.0.0.1:8080/version`.
+
 The agent pulls the images named in the signed deploy lock. Factory releases use public images from `ghcr.io/tbhb-dev`. If a registry requires credentials, set `deploy_agent_registry`, `deploy_agent_registry_username`, `deploy_agent_registry_password_ref`, and `deploy_agent_lookup_command`. The role writes Docker pull credentials to `/var/lib/tbhbdev-deploy/.docker/config.json` (mode `0600`, hidden from logs) and passes `DOCKER_CONFIG=/var/lib/tbhbdev-deploy/.docker` to the unit.

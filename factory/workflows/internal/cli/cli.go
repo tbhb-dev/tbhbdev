@@ -141,7 +141,7 @@ func serveCommand(ctx context.Context, listen string) *cobra.Command {
 	leaf := new(cobra.Command)
 	leaf.Use = "serve"
 	leaf.Short = "Run the Temporal worker and answer health checks until a signal drains the service"
-	leaf.Long = "Without --deployment-name and --build-id, serve answers HTTP only and runs no worker."
+	leaf.Long = "Serve runs HTTP only by default. With --deployment-name, --build-id defaults to the binary's version."
 	leaf.Args = cobra.NoArgs
 
 	flags := leaf.Flags()
@@ -156,6 +156,10 @@ func serveCommand(ctx context.Context, listen string) *cobra.Command {
 	flags.StringVar(&options.TLSServerName, "tls-server-name", "", "server name to verify in the Temporal certificate")
 
 	leaf.RunE = func(*cobra.Command, []string) error {
+		if options.DeploymentName != "" && !flags.Changed("build-id") {
+			options.BuildID = version
+		}
+
 		if (options.DeploymentName == "") != (options.BuildID == "") {
 			return &errs.FlagError{Err: errNoBuild}
 		}

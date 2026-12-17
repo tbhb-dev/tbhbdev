@@ -41,12 +41,12 @@ func run(ctx context.Context, args ...string) (int, string) {
 }
 
 // promote makes the build the current version of the deployment once its worker has registered.
-func promote(t *testing.T, handle sdk.WorkerDeploymentHandle) {
+func promote(ctx context.Context, t *testing.T, handle sdk.WorkerDeploymentHandle, id string) {
 	t.Helper()
 
 	require.Eventually(t, func() bool {
-		_, promoteErr := handle.SetCurrentVersion(t.Context(), sdk.WorkerDeploymentSetCurrentVersionOptions{
-			BuildID:                 buildID,
+		_, promoteErr := handle.SetCurrentVersion(ctx, sdk.WorkerDeploymentSetCurrentVersionOptions{
+			BuildID:                 id,
 			ConflictToken:           nil,
 			Identity:                "",
 			IgnoreMissingTaskQueues: false,
@@ -104,7 +104,7 @@ func TestVersionCheckFollowsCurrentVersion(t *testing.T) {
 
 	handle := rpc.WorkerDeploymentClient().GetHandle(deployment)
 
-	promote(t, handle)
+	promote(t.Context(), t, handle, buildID)
 
 	require.Equal(t, 0, check(buildID), "current build")
 	require.Equal(t, 1, check("other"), "another build")

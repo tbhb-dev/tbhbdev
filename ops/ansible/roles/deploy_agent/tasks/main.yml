@@ -42,6 +42,21 @@
       deploy_agent_github_client_id, the GitHub App client ID, because its Compose file requires both.
     quiet: true
 
+- name: Require the Temporal settings for the workflows component
+  ansible.builtin.assert:
+    that:
+      - (deploy_agent_workflows_temporal_address | default('')) is match('^[A-Za-z0-9.-]+:[0-9]+\Z')
+      - >-
+        deploy_agent_secrets | default({}) | dict2items
+        | selectattr('key', 'in', ['workflows_temporal_ca', 'workflows_temporal_cert', 'workflows_temporal_key'])
+        | selectattr('value.content', 'defined') | selectattr('value.owner', 'defined')
+        | map(attribute='value.owner') | map('string') | select('eq', '65532') | list | length == 3
+    fail_msg: >-
+      A workflows component needs deploy_agent_workflows_temporal_address and the workflows_temporal_ca,
+      workflows_temporal_cert, and workflows_temporal_key entries in deploy_agent_secrets, owned by 65532.
+    quiet: true
+  when: deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'workflows') | list | length > 0
+
 - name: Require the registry credentials when an internal registry is set
   ansible.builtin.assert:
     that:

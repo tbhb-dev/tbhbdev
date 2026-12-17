@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -63,16 +64,43 @@ type Options struct {
 	TLSServerName string
 }
 
-// Register loads the admission policies before adding activities to the worker.
-func Register(registerActivity func(any), files fs.FS) error {
+// Register loads the admission policies before registering workflows and activities.
+func Register(registerWorkflow, registerActivity func(any), files fs.FS) error {
 	policies, err := engine.Load(files)
 	if err != nil {
 		return fmt.Errorf("initialize admission: %w", err)
 	}
 
+	registerWorkflow(Issue)
+	registerWorkflow(PR)
+	registerWorkflow(Plan)
 	registerActivity(policies.Decide)
 
 	return nil
+}
+
+// Issue records the routing input for an issue opening.
+func Issue(ctx workflow.Context) (json.RawMessage, error) {
+	return recordRoutingInput(ctx, "issue_opened")
+}
+
+// PR records the routing input for a pull request opening.
+func PR(ctx workflow.Context) (json.RawMessage, error) {
+	return recordRoutingInput(ctx, "pr_opened")
+}
+
+// Plan records the routing input for a plan opening.
+func Plan(ctx workflow.Context) (json.RawMessage, error) {
+	return recordRoutingInput(ctx, "plan_opened")
+}
+
+// recordRoutingInput returns the dispatcher's routing projection as sent on the opening signal.
+func recordRoutingInput(ctx workflow.Context, signalName string) (json.RawMessage, error) {
+	var input json.RawMessage
+
+	workflow.GetSignalChannel(ctx, signalName).Receive(ctx, &input)
+
+	return input, nil
 }
 
 // retry calls dial until it succeeds, the attempts run out, or ctx ends. It returns the last dial error.
@@ -259,7 +287,7 @@ func poll(ctx context.Context, options Options, running *atomic.Bool, served <-c
 
 	poller := worker.New(rpc, taskQueue, workerOptions)
 
-	err = Register(poller.RegisterActivity, engine.Embedded)
+	err = Register(poller.RegisterWorkflow, poller.RegisterActivity, engine.Embedded)
 	if err != nil {
 		return err
 	}
