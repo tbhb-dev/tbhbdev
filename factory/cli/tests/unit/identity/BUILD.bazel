@@ -151,7 +151,6 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":identity_fixtures",
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:receipts",
         "//factory/cli/src/tbhbdev/identity:records",
