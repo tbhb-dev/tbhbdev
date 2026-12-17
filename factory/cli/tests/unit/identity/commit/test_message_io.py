@@ -7,6 +7,13 @@ import dataclasses
 lazy from pathlib import Path
 
 import pytest
+from unit.identity.identity_fixtures import (
+    CLAUDE_COMMIT_ENV,
+    init_repo,
+    msg_file,
+    returning,
+    run_git,
+)
 
 from tbhbdev.identity import records, sessions, trailers
 from tbhbdev.identity.claude import ancestry as claude_ancestry
@@ -26,17 +33,6 @@ from tbhbdev.testing.builders.identity import (
     line_of,
     make_ident,
 )
-from tbhbdev.testing.fixtures.identity import (
-    init_repo,
-    msg_file,
-    returning,
-    run_git,
-)
-
-CLAUDE_COMMIT_ENV = {
-    "CLAUDE_CODE_SESSION_ID": "session-raw",
-    "CLAUDE_CODE_EXECPATH": "/x/2.1.316",
-} | {"CLAUDE_CODE_ENTRYPOINT": "cli", "CLAUDE_EFFORT": "low"}
 
 
 @pytest.mark.usefixtures("repo")

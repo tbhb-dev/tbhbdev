@@ -7,6 +7,14 @@ import dataclasses
 import subprocess
 lazy from pathlib import Path
 
+from unit.identity.identity_fixtures import (
+    edit_by,
+    hook_env,
+    receipts_of,
+    returning,
+    run_git,
+    spy_dirs,
+)
 lazy import pytest
 lazy from pytest_mock import MockerFixture
 
@@ -20,14 +28,6 @@ from tbhbdev.testing.builders.identity import (
     ROOT,
     make_ident,
     make_receipt,
-)
-from tbhbdev.testing.fixtures.identity import (
-    edit_by,
-    hook_env,
-    receipts_of,
-    returning,
-    run_git,
-    spy_dirs,
 )
 lazy from tbhbdev.support.json import JSON
 

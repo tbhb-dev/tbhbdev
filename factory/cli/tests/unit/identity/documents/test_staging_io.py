@@ -4,23 +4,22 @@
 """Tests for identity documents staging."""
 
 import subprocess
-from pathlib import Path
+lazy from pathlib import Path
 
 import jsonschema
 import yaml
-lazy import pytest
-
-from tbhbdev.identity.documents import staging as documents_staging
-from tbhbdev.testing.builders.identity import document, entry, listing
-from tbhbdev.testing.fixtures.identity import (
+from unit.identity.identity_fixtures import (
+    DATA,
     commit,
     loaded,
     run_git,
     stage_doc,
     staged_text,
 )
+lazy import pytest
 
-DATA = Path(__file__).resolve().parents[1] / "testdata"
+from tbhbdev.identity.documents import staging as documents_staging
+from tbhbdev.testing.builders.identity import document, entry, listing
 
 
 def test_git_bytes_returns_raw_stdout_and_feeds_stdin(repo: Path) -> None:

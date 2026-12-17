@@ -5,12 +5,27 @@
 
 import dataclasses
 import time
-from pathlib import Path
 from typing import cast
-lazy from types import SimpleNamespace
+lazy from pathlib import Path
 
 import jsonschema
 import yaml
+from unit.identity.identity_fixtures import (
+    AGENT,
+    CLAUDE_COMMIT_ENV,
+    DATA,
+    ROOT_THREAD,
+    edit_by,
+    loaded,
+    meta,
+    receipts_of,
+    reply,
+    stage_doc,
+    staged_text,
+    turn,
+    write_rollout,
+    write_transcript,
+)
 lazy import pytest
 
 from tbhbdev.identity import models, records, sessions, storage, trailers
@@ -27,18 +42,8 @@ from tbhbdev.testing.builders.identity import (
     make_receipt,
     patch_call,
 )
-from tbhbdev.testing.fixtures.identity import (
-    edit_by,
-    loaded,
-    receipts_of,
-    stage_doc,
-    staged_text,
-    write_transcript,
-)
 lazy from tbhbdev.identity.documents.frontmatter import Entry
 lazy from tbhbdev.support.json import JSON
-
-DATA = Path(__file__).resolve().parents[1] / "testdata"
 
 SCHEMA = loaded(DATA / "frontmatter.schema.json")
 
@@ -55,8 +60,6 @@ def front_of(text: str) -> JSON:
     return cast("JSON", data)
 
 
-AGENT = records.sha256_64("agent-raw")
-
 WRITER = models.Ident(
     SESSION_HASH, "claude-code", AGENT, "anthropic:claude-haiku-5-5", "low", "cli"
 )
@@ -65,13 +68,11 @@ WRITER = models.Ident(
 STAMP_AT = trailers.utc(1_800_000_000)
 
 
-def test_delegating_root_prefers_the_committer_of_that_root(
-    repo: Path, claude: SimpleNamespace
-) -> None:
+def test_delegating_root_prefers_the_committer_of_that_root(repo: Path) -> None:
     root = models.Ident(SESSION_HASH, "claude-code:9", None, "anthropic:root-model")
     committer = committed_as(MAIN, root)
     assert documents_hooks.delegating_root(WRITER, committer, repo) is root
-    foreign = models.Ident(OTHER, "claude-code", claude.AGENT)
+    foreign = models.Ident(OTHER, "claude-code", AGENT)
     rebuilt = documents_hooks.delegating_root(foreign, committer, repo)
     assert rebuilt is not None
     assert rebuilt.root == OTHER
@@ -113,9 +114,9 @@ def test_delegating_root_reads_the_record_in_the_given_directory(
     assert plain_checkout.is_dir()
 
 
-def test_delegating_root_knows_only_claude(repo: Path, claude: SimpleNamespace) -> None:
+def test_delegating_root_knows_only_claude(repo: Path) -> None:
     for harness in ("codex", "antigravity:1.4"):
-        child = models.Ident(SESSION_HASH, harness, claude.AGENT)
+        child = models.Ident(SESSION_HASH, harness, AGENT)
         assert documents_hooks.delegating_root(child, None, repo) is None
     assert documents_hooks.delegating_root(
         models.Ident(SESSION_HASH, "claude-code"), None, repo
@@ -143,29 +144,25 @@ def test_stamp_entries_one_agent_latest_edit_wins(repo: Path) -> None:
     assert documents_hooks.stamp_entries(receipts, None, 0, repo) == got
 
 
-def test_stamp_entries_writer_subagent_makes_its_root_assisted(
-    repo: Path, claude: SimpleNamespace
-) -> None:
+def test_stamp_entries_writer_subagent_makes_its_root_assisted(repo: Path) -> None:
     committer = committed_as(MAIN, dataclasses.replace(MAIN, harness="claude-code:2.1"))
     receipts = [receipt_of(WRITER, "d.md", 1_800_000_000)]
     got = documents_hooks.stamp_entries(receipts, committer, 0, repo)
     assert [(e["role"], e.get("subagent"), e["harness"]) for e in got] == [
-        ("generated", claude.AGENT, "claude-code"),
+        ("generated", AGENT, "claude-code"),
         ("assisted", None, "claude-code:2.1"),
     ]
     assert all(e["at"] == trailers.utc(1_800_000_000) for e in got)
 
 
-def test_stamp_entries_root_that_wrote_too_is_not_assisted(
-    repo: Path, claude: SimpleNamespace
-) -> None:
+def test_stamp_entries_root_that_wrote_too_is_not_assisted(repo: Path) -> None:
     receipts = [
         receipt_of(WRITER, "d.md", 1_800_000_000),
         receipt_of(MAIN, "d.md", 1_800_000_500),
     ]
     got = documents_hooks.stamp_entries(receipts, committed_as(MAIN), 0, repo)
     assert [(e["role"], e.get("subagent")) for e in got] == [
-        ("generated", claude.AGENT),
+        ("generated", AGENT),
         ("generated", None),
     ]
     assert [e["at"] for e in got] == [
@@ -221,10 +218,8 @@ def test_stamp_entries_falls_back_to_the_committer_at_commit_time(repo: Path) ->
     ] == [OTHER]
 
 
-def test_cmd_stamp_docs_outside_a_repository(
-    plain_checkout: Path, claude: SimpleNamespace
-) -> None:
-    assert documents_hooks.cmd_stamp_docs(claude.COMMIT_ENV) == 0
+def test_cmd_stamp_docs_outside_a_repository(plain_checkout: Path) -> None:
+    assert documents_hooks.cmd_stamp_docs(CLAUDE_COMMIT_ENV) == 0
     assert not list(plain_checkout.iterdir())
 
 
@@ -251,28 +246,26 @@ def test_cmd_stamp_docs_stamps_a_human_commit_from_receipts(repo: Path) -> None:
     assert len(receipts_of(repo, SESSION_HASH)) == 1
 
 
-def test_cmd_stamp_docs_leaves_testdata_fixtures_byte_identical(
-    repo: Path, claude: SimpleNamespace
-) -> None:
+def test_cmd_stamp_docs_leaves_testdata_fixtures_byte_identical(repo: Path) -> None:
     """Regression: a staged fixture under testdata/ got a ``generated`` block."""
     rel = "tests/unit/pull_request/testdata/passing-draft.md"
     stage_doc(repo, rel)
     before = (repo / rel).read_bytes()
     edit_by(MAIN, rel, 1_800_000_000)
-    assert documents_hooks.cmd_stamp_docs(claude.COMMIT_ENV) == 0
+    assert documents_hooks.cmd_stamp_docs(CLAUDE_COMMIT_ENV) == 0
     assert staged_text(repo, rel) == before
     assert (repo / rel).read_bytes() == before
 
 
 def test_cmd_stamp_docs_credits_a_shell_edit_to_the_committer(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, claude: SimpleNamespace
+    repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sessions.write_record(
         SESSION_HASH, {"model": "claude-opus-5-5", "version": "2.1.316"}, repo
     )
     stage_doc(repo, "docs/a.md")
     monkeypatch.setattr(time, "time", lambda: 1_800_000_000.0)
-    assert documents_hooks.cmd_stamp_docs(claude.COMMIT_ENV) == 0
+    assert documents_hooks.cmd_stamp_docs(CLAUDE_COMMIT_ENV) == 0
     (stamped,) = cast(
         "list[Entry]", front_of(staged_text(repo, "docs/a.md").decode())["generated"]
     )
@@ -281,21 +274,19 @@ def test_cmd_stamp_docs_credits_a_shell_edit_to_the_committer(
     assert stamped["session"] == SESSION_HASH
 
 
-def test_cmd_stamp_docs_scans_codex_rollouts(
-    repo: Path, tmp_path: Path, codex: SimpleNamespace
-) -> None:
+def test_cmd_stamp_docs_scans_codex_rollouts(repo: Path, tmp_path: Path) -> None:
     home = tmp_path / "codex"
-    codex.write_rollout(
+    write_rollout(
         home,
-        codex.ROOT_THREAD,
+        ROOT_THREAD,
         [
-            codex.meta(id=codex.ROOT_THREAD, cwd=str(repo)),
-            codex.turn("gpt-5.6-sol", "low"),
+            meta(id=ROOT_THREAD, cwd=str(repo)),
+            turn("gpt-5.6-sol", "low"),
             patch_call("docs/a.md"),
         ],
     )
     stage_doc(repo, "docs/a.md")
-    env = {"CODEX_HOME": str(home), "CODEX_SESSION_ID": codex.ROOT_THREAD}
+    env = {"CODEX_HOME": str(home), "CODEX_SESSION_ID": ROOT_THREAD}
     assert documents_hooks.cmd_stamp_docs(env) == 0
     (stamped,) = cast(
         "list[Entry]", front_of(staged_text(repo, "docs/a.md").decode())["generated"]
@@ -303,7 +294,7 @@ def test_cmd_stamp_docs_scans_codex_rollouts(
     assert stamped["harness"] == "codex"
     assert stamped["model"] == "openai:gpt-5.6-sol"
     assert stamped["effort"] == "low"
-    assert stamped["session"] == records.sha256_64(codex.ROOT_THREAD)
+    assert stamped["session"] == records.sha256_64(ROOT_THREAD)
 
 
 def test_stamp_entries_reads_the_root_record_from_the_given_base(
@@ -327,10 +318,8 @@ def test_stamp_entries_reads_the_root_record_from_the_given_base(
     ]
 
 
-def test_delegating_root_takes_the_main_model_at_commit_time(
-    repo: Path, claude: SimpleNamespace
-) -> None:
-    transcript = write_transcript(repo / "t.jsonl", claude.reply(OPUS))
+def test_delegating_root_takes_the_main_model_at_commit_time(repo: Path) -> None:
+    transcript = write_transcript(repo / "t.jsonl", reply(OPUS))
     sessions.write_record(
         SESSION_HASH,
         {"transcript": str(transcript), "model": HAIKU, "version": "3.1"},
