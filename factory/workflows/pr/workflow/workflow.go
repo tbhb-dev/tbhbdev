@@ -33,40 +33,43 @@ func PR(ctx workflow.Context, intake contracts.PRIntake) (contracts.PREnd, error
 
 	end.PR = contracts.PRID{Repository: intake.Repository, Number: number}
 	logger := workflow.GetLogger(ctx)
-	selector := workflow.NewSelector(ctx)
-
-	for _, signal := range [...]string{
-		contracts.PROpened, contracts.PRSynchronized, contracts.PRCICompleted, contracts.PRReviewSubmitted,
-		contracts.PRClosed,
-	} {
-		selector.AddReceive(workflow.GetSignalChannel(ctx, signal), func(channel workflow.ReceiveChannel, _ bool) {
-			channel.Receive(ctx, nil)
-		})
-	}
 
 	var retryPolicy temporal.RetryPolicy
 
 	retryPolicy.MaximumAttempts = 1
+	ctx = workflow.WithRetryPolicy(workflow.WithScheduleToCloseTimeout(ctx, time.Minute), retryPolicy)
 
-	var activityOptions workflow.ActivityOptions
-
-	activityOptions.ScheduleToCloseTimeout = time.Minute
-	activityOptions.RetryPolicy = &retryPolicy
-	ctx = workflow.WithActivityOptions(ctx, activityOptions)
-
-	// Signals leave the timer armed, and late reads do not shift the polling schedule.
 	pollStart := workflow.Now(ctx)
-	pollDue, decisionPending := true, true
+	discardSignal := func(channel workflow.ReceiveChannel, _ bool) { channel.Receive(ctx, nil) }
 
-	for ; ctx.Err() == nil; selector.Select(ctx) {
-		if pollDue {
-			pollDue = false
+	var poll workflow.Future
 
-			elapsed := workflow.Now(ctx).Sub(pollStart)
-			delay := reconcileInterval - elapsed%reconcileInterval
-			selector.AddFuture(workflow.NewTimer(ctx, delay), func(workflow.Future) {
-				pollDue = true
+	for decisionPending := true; ; {
+		// A due poll takes priority over signals buffered during the previous read.
+		switch {
+		case poll == nil, poll.IsReady():
+			poll = nil
+		default:
+			selector := workflow.NewSelector(ctx).AddFuture(poll, func(workflow.Future) {
+				poll = nil
 			})
+
+			selector.AddReceive(workflow.GetSignalChannel(ctx, contracts.PROpened), discardSignal)
+			selector.AddReceive(workflow.GetSignalChannel(ctx, contracts.PRSynchronized), discardSignal)
+			selector.AddReceive(workflow.GetSignalChannel(ctx, contracts.PRCICompleted), discardSignal)
+			selector.AddReceive(workflow.GetSignalChannel(ctx, contracts.PRReviewSubmitted), discardSignal)
+			selector.AddReceive(workflow.GetSignalChannel(ctx, contracts.PRClosed), discardSignal)
+			selector.Select(ctx)
+		}
+
+		if ctx.Err() != nil {
+			return end, fmt.Errorf("reconcile PR: %w", ctx.Err())
+		}
+
+		if poll == nil {
+			// Keep subsequent polls anchored to the workflow start.
+			elapsed := workflow.Now(ctx).Sub(pollStart)
+			poll = workflow.NewTimer(ctx, reconcileInterval-elapsed%reconcileInterval)
 		}
 
 		var snapshot PRSnapshot
@@ -89,17 +92,15 @@ func PR(ctx workflow.Context, intake contracts.PRIntake) (contracts.PREnd, error
 			end.Outcome = contracts.PRMerged
 		case snapshot.Closed:
 			end.Outcome = contracts.PRAbandoned
+		default:
+			continue
 		}
 
-		if end.Outcome != "" {
-			execution := workflow.GetInfo(ctx).WorkflowExecution
-			end.ReceiptID = ids.PRReceipt(contracts.PRWorkflowID(execution.ID), execution.RunID)
-			end.HeadSHA = snapshot.HeadSHA
-			logger.Info("pr_ended", "mode", skeleton, "receipt", end)
+		execution := workflow.GetInfo(ctx).WorkflowExecution
+		end.ReceiptID = ids.PRReceipt(contracts.PRWorkflowID(execution.ID), execution.RunID)
+		end.HeadSHA = snapshot.HeadSHA
+		logger.Info("pr_ended", "mode", skeleton, "receipt", end)
 
-			return end, nil
-		}
+		return end, nil
 	}
-
-	return end, fmt.Errorf("reconcile PR: %w", ctx.Err())
 }
