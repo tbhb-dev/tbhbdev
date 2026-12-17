@@ -1,0 +1,9 @@
+[Unit]
+Description=Join build outcomes from GitHub
+
+[Service]
+Type=oneshot
+User={{ build_ledger_account }}
+WorkingDirectory=~
+Environment={{ ('PATH=' ~ build_ledger_path) | replace('%', '%%') | to_json(ensure_ascii=False) }}
+ExecStart=:{{ build_ledger_command | map('replace', '%', '%%') | map('to_json', ensure_ascii=False) | join(' ') }}

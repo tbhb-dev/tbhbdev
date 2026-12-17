@@ -1,0 +1,60 @@
+---
+- name: Schedule the nightly build ledger join
+  hosts: build_ledger
+  become: true
+  vars:
+    build_ledger_command:
+      - "{{ build_ledger_cli }}"
+      - join
+      - --builds
+      - "{{ build_ledger_builds }}"
+      - --ledger
+      - "{{ build_ledger_output }}"
+    build_ledger_path: "{{ build_ledger_cli | dirname }}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+  tasks:
+    - name: Check the build host and ledger inputs
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts.system in ['Linux', 'Darwin']
+          - build_ledger_account is match('^[a-z_][a-z0-9_-]*\Z')
+          - build_ledger_account != 'root'
+          - build_ledger_cli is match('^/[^\r\n]+\Z')
+          - build_ledger_builds is match('^/[^\r\n]+\Z')
+          - build_ledger_output is match('^/[^\r\n]+\Z')
+          - build_ledger_builds != build_ledger_output
+        quiet: true
+
+    - name: Install and enable the Linux build ledger timer
+      when: ansible_facts.system == 'Linux'
+      block:
+        - name: Install the build ledger service
+          ansible.builtin.template:
+            src: build-ledger.service.j2
+            dest: /etc/systemd/system/build-ledger.service
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Install the build ledger timer
+          ansible.builtin.copy:
+            src: templates/build-ledger.timer
+            dest: /etc/systemd/system/build-ledger.timer
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Load and activate the build ledger timer
+          ansible.builtin.systemd_service:
+            name: build-ledger.timer
+            daemon_reload: true
+            enabled: true
+            state: started
+          when: not ansible_check_mode
+
+    - name: Install the macOS build ledger daemon
+      ansible.builtin.include_tasks: ../tasks/launch-daemon.yml
+      vars:
+        launch_daemon_label: dev.tbhb.build-ledger
+        launch_daemon_source: "{{ playbook_dir }}/templates/dev.tbhb.build-ledger.plist.j2"
+      when: ansible_facts.system == 'Darwin'

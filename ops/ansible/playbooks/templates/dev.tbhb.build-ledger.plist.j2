@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.tbhb.build-ledger</string>
+    <key>UserName</key>
+    <string>{{ build_ledger_account | e }}</string>
+    <key>ProgramArguments</key>
+    <array>
+{% for arg in build_ledger_command %}
+        <string>{{ arg | e }}</string>
+{% endfor %}
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>{{ build_ledger_path | e }}</string>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>{{ build_ledger_output | dirname | e }}/build-ledger.log</string>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>2</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+</dict>
+</plist>

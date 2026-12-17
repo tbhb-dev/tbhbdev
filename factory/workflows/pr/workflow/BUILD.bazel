@@ -30,6 +30,7 @@ go_test(
     deps = [
         ":workflow",
         "//factory/workflows/internal/contracts",
+        "@com_github_stretchr_testify//mock",
         "@com_github_stretchr_testify//require",
         "@io_temporal_go_sdk//testsuite",
     ],
