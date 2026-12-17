@@ -7,8 +7,24 @@ services:
   workflows:
     # The deploy receiver validates the interpolated image reference.
     image: ${IMAGE:?Set IMAGE to the workflows image pinned by SHA-256 digest}
-    # The serve leaf answers the deploy agent's HTTP version check.
-    command: [serve]
+    command:
+      - serve
+      - --deployment-name
+      - workflows
+      - --namespace
+      - factory
+      - --address
+      - ${WORKFLOWS_TEMPORAL_ADDRESS:?Set WORKFLOWS_TEMPORAL_ADDRESS to the Temporal frontend address}
+      - --tls-ca
+      - /run/secrets/workflows_temporal_ca
+      - --tls-cert
+      - /run/secrets/workflows_temporal_cert
+      - --tls-key
+      - /run/secrets/workflows_temporal_key
+    secrets:
+      - workflows_temporal_ca
+      - workflows_temporal_cert
+      - workflows_temporal_key
     # The deploy agent's check URL is http://127.0.0.1:8080/version.
     ports: ["127.0.0.1:8080:8080"]
     runtime: runsc
@@ -23,3 +39,11 @@ services:
       driver: journald
       options:
         tag: workflows
+
+secrets:
+  workflows_temporal_ca:
+    file: ./.secrets/workflows_temporal_ca
+  workflows_temporal_cert:
+    file: ./.secrets/workflows_temporal_cert
+  workflows_temporal_key:
+    file: ./.secrets/workflows_temporal_key

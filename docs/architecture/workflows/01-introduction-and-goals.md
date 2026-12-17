@@ -15,14 +15,14 @@ generated:
 
 ## Summary
 
-The `serve` command of `tbhbdev-workflows` in `factory/workflows` runs the Temporal worker of the factory. It polls the `factory` task queue and answers `GET /healthz` and `GET /version` over HTTP. `Register` in `internal/cmd/serve` doesn't register a Temporal workflow or a Temporal activity yet: later packages add theirs there.
+The `serve` command of `tbhbdev-workflows` in `factory/workflows` runs the Temporal worker of the factory. It polls the `factory` task queue and answers `GET /healthz` and `GET /version` over HTTP. `Register` in `internal/cmd/serve` adds the `Issue`, `PR`, and `Plan` workflows and the admission activity. Each workflow returns the routing input from its opening signal.
 
 ## Goals
 
 - Run workflows and Temporal activities on one Temporal task queue, `factory`.
 - Report readiness: `/healthz` answers 200 only while the worker polls.
 - Connect to Temporal in plaintext or over Transport Layer Security (TLS), chosen by flags.
-- Run under a Temporal worker deployment version, set by `--deployment-name` and `--build-id`.
+- Run under a Temporal worker deployment version. Pass `--deployment-name` to use the binary's version as the build ID, or specify a build ID with `--build-id`.
 - Drain the worker and the HTTP server when the process gets a signal.
 
 ## Users

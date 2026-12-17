@@ -45,7 +45,7 @@ argument_specs:
         description: >-
           Every component the lock contains, by name. Each needs app, the directory under ops/apps
           whose compose.yaml it runs. The check field sets the HTTP version check URL.
-          The bff-ios and bff-macos apps default to their loopback version endpoints.
+          The bff-ios, bff-macos, and workflows apps default to their loopback version endpoints.
           The db component has no check.
       deploy_agent_secrets:
         type: dict
@@ -54,6 +54,13 @@ argument_specs:
         description: >-
           Secret files under compose/.secrets, by file name. Each has content, and optionally owner,
           group (both default root) and mode (default 0400). The role writes database_url itself.
+          The workflows app requires workflows_temporal_ca, workflows_temporal_cert, and
+          workflows_temporal_key, each with owner 65532.
+      deploy_agent_workflows_temporal_address:
+        type: str
+        description: >-
+          Temporal frontend DNS name and port as seen by the workflows container. Required with a
+          workflows component. The DNS name must match the server certificate.
       deploy_agent_database_password_ref:
         type: str
         description: >-

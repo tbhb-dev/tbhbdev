@@ -30,7 +30,11 @@ func TestRegisterRejectsInvalidAdmissionPolicy(t *testing.T) {
 
 	files := fstest.MapFS{"admission.cedarschema": schema, "admission.cedar": policy}
 
-	err := Register(func(any) { t.Error("registered an activity with an invalid policy") }, files)
+	err := Register(
+		func(any) { t.Error("registered a workflow with an invalid policy") },
+		func(any) { t.Error("registered an activity with an invalid policy") },
+		files,
+	)
 	if err == nil || !strings.Contains(err.Error(), "unknown") {
 		t.Fatalf("Register = %v, want a validation error for context.unknown", err)
 	}

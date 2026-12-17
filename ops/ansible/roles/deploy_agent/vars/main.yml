@@ -5,3 +5,4 @@ deploy_agent_unit: tbhbdev-deploy.service
 deploy_agent_app_checks:
   bff-ios: http://127.0.0.1:18084/bff/ios/v1/version
   bff-macos: http://127.0.0.1:18083/bff/macos/v1/version
+  workflows: http://127.0.0.1:8080/version

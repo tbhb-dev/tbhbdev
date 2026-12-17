@@ -270,6 +270,31 @@ def test_the_binary_is_installed_before_the_agent_starts() -> None:
     assert restart["name"] == "{{ deploy_agent_unit }}"
 
 
+def test_workflows_gets_its_version_check_and_temporal_settings() -> None:
+    settings = {
+        "deploy_agent_components": {"workflows": {"app": "workflows"}},
+        "deploy_agent_workflows_temporal_address": "temporal.example:7233",
+        "deploy_agent_secrets": {
+            f"workflows_temporal_{kind}": {"content": kind, "owner": "65532"}
+            for kind in ("ca", "cert", "key")
+        },
+    }
+    config = json.loads(_render("config.json.j2", **settings))
+    assert config["checks"] == {"workflows": "http://127.0.0.1:8080/version"}
+    unit = _render("tbhbdev-deploy.service.j2", **settings)
+    assert 'Environment="WORKFLOWS_TEMPORAL_ADDRESS=temporal.example:7233"' in unit
+    checks = _task("Require the Temporal settings for the workflows component")[
+        "ansible.builtin.assert"
+    ]["that"]
+    complete = _templar(**settings)
+    assert all(complete.evaluate_expression(check) for check in checks)
+    for missing in ("deploy_agent_workflows_temporal_address", "deploy_agent_secrets"):
+        partial = _templar(
+            **{key: value for key, value in settings.items() if key != missing}
+        )
+        assert not all(partial.evaluate_expression(check) for check in checks)
+
+
 REGISTRY = {
     "deploy_agent_registry": "registry.example.invalid:5000",
     "deploy_agent_registry_username": "puller",
