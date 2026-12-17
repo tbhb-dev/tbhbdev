@@ -55,20 +55,22 @@ type Event struct {
 
 // Rule is one entry of the routing table. A rule with a WorkflowType signals
 // with start, and one without signals an existing workflow.
+//
+//nolint:tagliatelle // Preserve the existing routing table's field names.
 type Rule struct {
 	Name             string
 	Provider         string
-	WorkflowID       string
-	WorkflowType     string
+	WorkflowID       string `yaml:"workflow_id"`
+	WorkflowType     string `yaml:"workflow_type"`
 	Signal           string
-	IssueType        string
-	ExcludeAction    string
+	IssueType        string `yaml:"issue_type"`
+	ExcludeAction    string `yaml:"exclude_action"`
 	Events           []string
 	Actions          []string
-	IDFromWorkflowID bool
-	DropNotFound     bool
-	RejectDuplicate  bool
-	EmptyBuildKey    bool
+	IDFromWorkflowID bool `yaml:"id_from_workflow_id"`
+	DropNotFound     bool `yaml:"drop_not_found"`
+	RejectDuplicate  bool `yaml:"reject_duplicate"`
+	EmptyBuildKey    bool `yaml:"empty_build_key"`
 	Live             bool
 }
 
