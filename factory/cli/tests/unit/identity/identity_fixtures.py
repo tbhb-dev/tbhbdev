@@ -17,8 +17,10 @@ lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import (
     dispatcher,
+    models,
     records,
     sessions,
+    storage,
 )
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.testing.builders.identity import (
@@ -28,6 +30,7 @@ from tbhbdev.testing.builders.identity import (
     OPUS,
     SESSION_HASH,
     SONNET,
+    make_receipt,
 )
 from tbhbdev.testing.fixtures.fake_tool import pythonpath
 from tbhbdev.testing.fixtures.identity import (
@@ -36,13 +39,11 @@ from tbhbdev.testing.fixtures.identity import (
     feed,
     hook_env,
     init_repo,
+    loaded,
     record,
     run_git,
     stage,
     write_transcript,
-)
-from tbhbdev.testing.fixtures.identity import (
-    stdin_fixture as _stdin_fixture,
 )
 lazy from tbhbdev.support.json import JSON
 
@@ -85,7 +86,15 @@ def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fake_bin: Path) ->
 
 
 def stdin_fixture(name: str, **overrides: object) -> JSON:
-    return _stdin_fixture(DATA, name, **overrides)
+    return {**loaded(DATA / name), **overrides}
+
+
+def edit_by(who: models.Ident, path: str, ts: float, repo: Path | None = None) -> None:
+    info = storage.repo_info(repo)
+    assert info is not None
+    name = f"{path.replace('/', '_')}-{who.root[-4:]}-{who.subagent}-{ts}.json"
+    receipt = make_receipt(path, who, None, ts)
+    storage.write_json(info.state / "edits" / records.hx(who.root) / name, receipt)
 
 
 CLAUDE_HOOK_ENV = {

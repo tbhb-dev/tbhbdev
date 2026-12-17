@@ -17,6 +17,7 @@ factory/cli/tests/unit/identity/documents/test_hooks_io.py
 factory/cli/tests/unit/identity/documents/test_staging_io.py
 factory/cli/tests/unit/identity/test_attribution_io.py
 factory/cli/tests/unit/identity/test_dispatcher_io.py
+factory/cli/tests/unit/identity/test_receipts_io.py
 factory/cli/tests/unit/identity/test_storage_io.py
 factory/cli/tests/unit/pull_request/test_close_issue.py
 factory/cli/tests/unit/pull_request/test_prose_io.py

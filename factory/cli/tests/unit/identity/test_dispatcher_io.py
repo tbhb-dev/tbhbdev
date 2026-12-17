@@ -19,6 +19,7 @@ from unit.identity.identity_fixtures import (
     claude_data,
     claude_turn,
     claude_write,
+    edit_by,
     reply,
 )
 lazy from pytest_mock import MockerFixture
@@ -40,7 +41,6 @@ from tbhbdev.testing.fixtures.identity import (
     HUMAN_COMMIT_ENV,
     NO_SESSION_MESSAGE,
     add_worktree,
-    edit_by,
     feed,
     git_commit,
     hook_env,

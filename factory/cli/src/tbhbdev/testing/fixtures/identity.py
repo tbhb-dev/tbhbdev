@@ -18,7 +18,6 @@ import pytest
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import (
-    models,
     receipts,
     records,
     storage,
@@ -29,7 +28,6 @@ from tbhbdev.testing.builders.identity import (
     ROOT,
     SESSION_HASH,
     document,
-    make_receipt,
 )
 lazy from tbhbdev.support.json import JSON
 
@@ -81,10 +79,6 @@ def stage(repo: Path, name: str, text: str | None = None) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(name + "\n" if text is None else text, encoding="utf-8")
     run_git(repo, "add", "--", name)
-
-
-def stdin_fixture(data_dir: Path, name: str, **overrides: object) -> JSON:
-    return {**loaded(data_dir / name), **overrides}
 
 
 def feed(mocker: MockerFixture, data: object) -> None:
@@ -242,14 +236,6 @@ def generated_subagents(repo: Path) -> list[str | None]:
         for line in trailers(repo)
         if line.startswith("Generated-by")
     ]
-
-
-def edit_by(who: models.Ident, path: str, ts: float, repo: Path | None = None) -> None:
-    info = storage.repo_info(repo)
-    assert info is not None
-    name = f"{path.replace('/', '_')}-{who.root[-4:]}-{who.subagent}-{ts}.json"
-    receipt = make_receipt(path, who, None, ts)
-    storage.write_json(info.state / "edits" / records.hx(who.root) / name, receipt)
 
 
 def stage_doc(repo: Path, rel: str, text: str | bytes | None = None) -> None:

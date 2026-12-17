@@ -15,6 +15,7 @@ from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     DATA,
     ROOT_THREAD,
+    edit_by,
     meta,
     reply,
     turn,
@@ -37,7 +38,6 @@ from tbhbdev.testing.builders.identity import (
     patch_call,
 )
 from tbhbdev.testing.fixtures.identity import (
-    edit_by,
     loaded,
     receipts_of,
     stage_doc,
