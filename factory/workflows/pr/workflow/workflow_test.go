@@ -20,6 +20,7 @@ import (
 
 const (
 	repository = "example/widgets"
+	numberKey  = "number"
 	openPR     = `{"state":"open","merged":false,"head":{"sha":"current"}}`
 	closedPR   = `{"state":"closed","merged":false,"head":{"sha":"final"}}`
 	mergedPR   = `{"state":"closed","merged":true,"head":{"sha":"final"}}`
@@ -89,7 +90,7 @@ func TestPRReconciliation(t *testing.T) {
 			var intake contracts.PRIntake
 
 			intake.Repository = repository
-			intake.Fields = map[string]string{"number": "34", "head_sha": "old"}
+			intake.Fields = map[string]string{numberKey: "34", "head_sha": "old"}
 
 			env.ExecuteWorkflow(workflow.PR, intake)
 			require.NoError(t, env.GetWorkflowError())
@@ -144,7 +145,7 @@ func TestPRPollCadenceWithReadInFlight(t *testing.T) {
 	var intake contracts.PRIntake
 
 	intake.Repository = repository
-	intake.Fields = map[string]string{"number": "34"}
+	intake.Fields = map[string]string{numberKey: "34"}
 	start := env.Now()
 	env.ExecuteWorkflow(workflow.PR, intake)
 
@@ -155,6 +156,49 @@ func TestPRPollCadenceWithReadInFlight(t *testing.T) {
 	require.NoError(t, env.GetWorkflowResult(&got))
 	require.Equal(t, contracts.PRAbandoned, got.Outcome)
 	require.Equal(t, 2*poll, env.Now().Sub(start))
+}
+
+func TestPRPollCadenceWithQueuedSignals(t *testing.T) {
+	t.Parallel()
+
+	var suite testsuite.WorkflowTestSuite
+
+	env := suite.NewTestWorkflowEnvironment()
+	reader := new(workflow.GitHubReader)
+	env.RegisterActivity(reader.ReadPR)
+	env.RegisterWorkflow(workflow.PR)
+
+	const deliveries = 16
+
+	pullRequest := contracts.PRID{Repository: repository, Number: 34}
+	open := workflow.PRSnapshot{HeadSHA: "current", Closed: false, Merged: false}
+	closed := workflow.PRSnapshot{HeadSHA: "final", Closed: true, Merged: false}
+	delay := 59 * time.Second
+	burst := 15*time.Minute - 5*time.Second
+
+	env.OnActivity(reader.ReadPR, mock.Anything, pullRequest).Return(open, nil).Once()
+	env.OnActivity(reader.ReadPR, mock.Anything, pullRequest).After(delay).Return(open, nil).Times(deliveries + 1)
+	env.OnActivity(reader.ReadPR, mock.Anything, pullRequest).Return(closed, nil).Once()
+
+	wake := contracts.PRClosure{PR: pullRequest, Delivery: "duplicate", HeadSHA: "previous", Merged: true}
+
+	env.RegisterDelayedCallback(func() {
+		for range deliveries {
+			env.SignalWorkflow(contracts.PRClosed, wake)
+		}
+	}, burst)
+
+	var intake contracts.PRIntake
+
+	intake.Repository = repository
+	intake.Fields = map[string]string{numberKey: "34"}
+	start := env.Now()
+	env.ExecuteWorkflow(workflow.PR, intake)
+
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertExpectations(t)
+	// Both scheduled polls run before the 45-minute tick, even with all 16 signal reads queued.
+	require.Equal(t, burst+(deliveries+1)*delay, env.Now().Sub(start))
 }
 
 type eventSink struct {
