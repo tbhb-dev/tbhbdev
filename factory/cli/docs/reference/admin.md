@@ -6,7 +6,7 @@ generated:
     model: openai:gpt-6.3-astra
     effort: medium
     surface: exec
-    at: "2026-12-19T22:48:21Z"
+    at: "2026-12-19T23:50:26Z"
 status: stable
 tags: [administration]
 title: GitHub administration
@@ -53,9 +53,11 @@ An archive-only `PATCH` to a repository (`{"archived": true}`) passes unless the
 
 For `tbhb-dev`, use `GET /orgs/{org}/hooks` to list organization webhooks and `DELETE /orgs/{org}/hooks/{id}` to delete one by numeric ID. The policy denies creating or editing webhooks.
 
-To create a public runner group, send a `POST` with `visibility: selected` and `selected_repository_ids: [1500063928]` for `tbhb-dev/afakt`. Include the group name and omit repository IDs in a `PATCH`. Before enabling public access or changing `selected_workflows`, the tool reads the group and its repositories. The group must have `selected` visibility and list only afakt. A concurrent change between the check and the write can escape detection.
+To create a public runner group, send a `POST` with `visibility: selected` and `selected_repository_ids: [1500063928]` for `tbhb-dev/afakt`. Include the group name in a `PATCH`. GitHub rejects repository IDs on this endpoint. A `PATCH` with `visibility: selected` and no repository IDs clears the repository list. Before enabling public access or changing `selected_workflows`, the tool reads the group and its repositories. The group must have `selected` visibility and list only afakt. A concurrent change between the check and the write can escape detection.
 
 To enable public access without replacing the workflow list, the group must already enforce these workflow restrictions. On both methods, a workflow list requires `restricted_to_workflows: true` and at least one entry. Each entry must name a YAML file under `tbhb-dev/afakt/.github/workflows/` at `@refs/heads/main`.
+
+To restore afakt, send a bodyless `PUT` to `/orgs/tbhb-dev/actions/runner-groups/8/repositories/1500063928` or send a `PUT` with `{"selected_repository_ids":[1500063928]}` to `/orgs/tbhb-dev/actions/runner-groups/8/repositories`. Both require a live read that confirms selected visibility and the workflow restrictions above. The first also checks that the group is empty or lists only afakt. The second replaces the entire list.
 
 For the organization and `tbhb-dev/afakt`, the fork pull request contributor approval endpoint accepts `GET` and a `PUT` with exactly `{"approval_policy":"all_external_contributors"}`.
 
