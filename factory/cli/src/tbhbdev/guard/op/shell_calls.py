@@ -177,9 +177,21 @@ def shell_stdin(command: list[str]) -> bool:
     )
 
 
+class Substituted(list[str]):
+    """An invocation from shell text whose substitutions can change argv."""
+
+
 def shell_calls(text: str) -> Iterator[list[str]]:
     """Split shell words while preserving heredocs through recursive scripts."""
-    for command in ShellScanner(text.replace("\\\n", "")).run():
+    text = text.replace("\\\n", "")
+    # Scanning discards substitutions, including ones that supply extra flags.
+    dynamic = any(marker in text for marker in ("$(", "`", "<(", ">("))
+    for words in scanned_calls(text):
+        yield Substituted(words) if dynamic else words
+
+
+def scanned_calls(text: str) -> Iterator[list[str]]:
+    for command in ShellScanner(text).run():
         words = prefix(command)
         if not words:
             continue

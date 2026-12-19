@@ -35,7 +35,10 @@ cli_py_library(
     srcs = ["decision.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/guard:payload"],
+    deps = [
+        ":shell_calls",
+        "//factory/cli/src/tbhbdev/guard:payload",
+    ],
 )
 
 cli_py_library(
