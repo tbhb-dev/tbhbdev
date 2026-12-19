@@ -136,14 +136,14 @@ class AdminCall:
 
     def scoped(self, group: tuple[str, ...], action: str, operands: list[str]) -> bool:
         vaults = self.options.get("--vault", [])
-        if not all(valid_vault(vault, group) for vault in vaults):
+        if not all(valid_vault(vault) for vault in vaults):
             return False
         if group == ("item",):
             return bool(vaults) and self.safe_output(action)
         if group == ("vault",) and action == "list":
             return not operands
         if group[0] == "vault" and (len(group) == 1 or action == "list"):
-            return len(operands) == 1 and valid_vault(operands[0], group)
+            return len(operands) == 1 and valid_vault(operands[0])
         if group[0] == "vault" or group == ("connect", "vault"):
             return bool(vaults) and not operands
         return True
@@ -158,11 +158,8 @@ class AdminCall:
         )
 
 
-def valid_vault(value: str, group: tuple[str, ...]) -> bool:
-    name, comma, permission = value.partition(",")
-    if comma and (group != ("connect", "token") or permission not in {"r", "w", "rw"}):
-        return False
-    return name.startswith(VAULT_PREFIXES)
+def valid_vault(value: str) -> bool:
+    return "," not in value and value.startswith(VAULT_PREFIXES)
 
 
 def audit(argv: list[str], event: str) -> bool:

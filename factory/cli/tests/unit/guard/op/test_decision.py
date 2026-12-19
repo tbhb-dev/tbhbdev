@@ -159,7 +159,7 @@ LOG = ".local/state/tbhb/guard/op-admin.jsonl"
         "connect token get t",
         "connect server create srv",
         "connect vault list",
-        "connect token edit t --vault host-a,r --vault Private",
+        "connect token edit t --vault host-a,r",
         "connect token edit t --vault host-a,Private",
         "connect vault grant --vault Private",
         "connect vault revoke",
