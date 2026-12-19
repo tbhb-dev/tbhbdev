@@ -813,8 +813,13 @@ def test_public_runner_patch_checks_membership(
         "allows_public_repositories": True,
         "selected_repository_ids": [1500063928],
     }
-    fake.by_path["GET", f"{path}/repositories"] = httpx2.Response(
-        status, json={"total_count": count, "repositories": [{"id": i} for i in ids]}
+    fake.by_path["GET", f"{path}/repositories"] = (
+        httpx2.Response(status, text="invalid")
+        if count is None
+        else httpx2.Response(
+            status,
+            json={"total_count": count, "repositories": [{"id": i} for i in ids]},
+        )
     )
     if allowed:
         request.call(fake.runtime, "PATCH", path, body, "test")
