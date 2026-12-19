@@ -810,6 +810,7 @@ def test_public_runner_patch_checks_membership(
 ) -> None:
     path = f"{ORG}/actions/runner-groups/7"
     body = {
+        "name": "afakt",
         "restricted_to_workflows": True,
         "selected_workflows": [
             "tbhb-dev/afakt/.github/workflows/vz.yml@refs/heads/main"
@@ -845,9 +846,10 @@ def test_public_runner_patch_checks_membership(
 @pytest.mark.parametrize(
     "body",
     [
-        {"allows_public_repositories": True},
-        {"allows_public_repositories": False},
+        {"name": "afakt", "allows_public_repositories": True},
+        {"name": "afakt", "allows_public_repositories": False},
         {
+            "name": "afakt",
             "restricted_to_workflows": True,
             "selected_workflows": [
                 "tbhb-dev/afakt/.github/workflows/vz.yml@refs/heads/main"
