@@ -70,6 +70,7 @@ sh_test(
         ]
         for platform, condition in PLATFORMS.items()
     }) + [
+        "$(rlocationpath afakt-previews/versions.tf)",
         "$(rlocationpath awrel/versions.tf)",
         "$(rlocationpath bazel-r2-cache/versions.tf)",
         "$(rlocationpath bootstrap/versions.tf)",
@@ -77,6 +78,7 @@ sh_test(
         "$(rlocationpath go-tbhb-dev/versions.tf)",
     ],
     data = [
+        "afakt-previews/versions.tf",
         "awrel/versions.tf",
         "bazel-r2-cache/versions.tf",
         "bootstrap/versions.tf",
