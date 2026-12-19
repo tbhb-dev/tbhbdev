@@ -24,6 +24,9 @@ SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
 AFAKT_ID = 1500063928
+AFAKT_WORKFLOW = re.compile(
+    r"tbhb-dev/afakt/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml@refs/heads/main"
+)
 RUNNER_GROUP = re.compile(rf"{ORG}/actions/runner-groups/[0-9]+")
 RUNNER_REPOS = re.compile(
     rf"{ORG}/actions/runner-groups/[0-9]+/repositories(?:/[0-9]+)?"
@@ -119,15 +122,25 @@ def afakt_only(text: str) -> bool:
     return False
 
 
+def afakt_workflows(value: object) -> bool:
+    if not isinstance(value, list) or not value:
+        return False
+    workflows: list[object] = value
+    return all(
+        isinstance(item, str) and AFAKT_WORKFLOW.fullmatch(item) for item in workflows
+    )
+
+
 def runner_group_broad(method: str, path: str, body: JSON) -> bool:
     """A new runner group defaults to every repository and every workflow."""
     created = method == "POST" and path.endswith("/runner-groups")
-    if body.get("allows_public_repositories"):
+    selecting = "selected_workflows" in body
+    if body.get("allows_public_repositories") or selecting:
         ids = body.get("selected_repository_ids")
         public_create = (
             method == "POST"
             and path.endswith("/actions/runner-groups")
-            and body["allows_public_repositories"] is True
+            and body.get("allows_public_repositories") is True
         )
         if not (
             (public_create or public_runner_patch(method, path, body))
@@ -137,14 +150,10 @@ def runner_group_broad(method: str, path: str, body: JSON) -> bool:
             and isinstance(ids[0], int)
         ):
             return True
-    return (
-        "selected_workflows" in body
-        or (
-            "restricted_to_workflows" in body
-            and body["restricted_to_workflows"] is not True
-        )
-        or (created and body.get("restricted_to_workflows") is not True)
-    )
+    requires_restriction = created or selecting or "restricted_to_workflows" in body
+    if requires_restriction and body.get("restricted_to_workflows") is not True:
+        return True
+    return selecting and not afakt_workflows(body["selected_workflows"])
 
 
 def sharing_refusal(method: str, path: str, body: JSON) -> str:

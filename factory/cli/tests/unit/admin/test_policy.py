@@ -505,6 +505,45 @@ def test_public_runner_group(method: str, suffix: str) -> None:
     assert not rules.check(method, "/orgs/tbhb-dev/actions/variables", body).allowed
 
 
+@pytest.mark.parametrize(("method", "suffix"), [("POST", ""), ("PATCH", "/7")])
+def test_afakt_runner_workflows(method: str, suffix: str) -> None:
+    path = f"/orgs/tbhb-dev/actions/runner-groups{suffix}"
+    workflow = "tbhb-dev/afakt/.github/workflows/vz.yml@refs/heads/main"
+    body = {
+        "visibility": "selected",
+        "selected_repository_ids": [1500063928],
+        "allows_public_repositories": True,
+        "restricted_to_workflows": True,
+        "selected_workflows": [workflow],
+    }
+    assert rules.check(method, path, body).allowed
+    pair = [workflow, workflow.replace("vz.yml", "test.yaml")]
+    assert rules.check(method, path, body | {"selected_workflows": pair}).allowed
+    for invalid in (
+        workflow.replace("afakt", "other"),
+        workflow.replace("refs/heads/main", "main"),
+        workflow.replace("heads", "tags"),
+        workflow.replace("main", "dev"),
+        workflow.replace("vz", "*"),
+        workflow.replace("vz", "../vz"),
+        workflow.replace(".yml", ".txt"),
+        None,
+    ):
+        mixed = body | {"selected_workflows": [workflow, invalid]}
+        assert rules.check(method, path, mixed).code == "broad_visibility"
+    for change in (
+        {"selected_workflows": workflow},
+        {"selected_workflows": list[str]()},
+        {"selected_repository_ids": [7]},
+        {"allows_public_repositories": False},
+        {"restricted_to_workflows": False},
+    ):
+        assert rules.check(method, path, body | change).code == "broad_visibility"
+    for key in ("allows_public_repositories", "restricted_to_workflows"):
+        incomplete = {k: v for k, v in body.items() if k != key}
+        assert rules.check(method, path, incomplete).code == "broad_visibility"
+
+
 @pytest.mark.parametrize(
     ("prefix", "permission"),
     [
