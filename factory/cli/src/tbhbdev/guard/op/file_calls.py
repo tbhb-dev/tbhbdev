@@ -65,6 +65,13 @@ def argv_call(words: list[object]) -> Argv | None:
     return Argv(str(word) for word in words)
 
 
+def python_argv(node: ast.List | ast.Tuple) -> Argv | None:
+    call = argv_call([argv_word(e) for e in node.elts])
+    if call:
+        call.computed = any(not isinstance(e, ast.Constant) for e in node.elts)
+    return call
+
+
 def python_calls(text: str) -> Iterator[list[str]]:
     """Inspect command argv literals and supported shell=True/system calls."""
     try:
@@ -73,9 +80,8 @@ def python_calls(text: str) -> Iterator[list[str]]:
         return
     for node in ast.walk(tree):
         if isinstance(node, (ast.List, ast.Tuple)):
-            call = argv_call([argv_word(e) for e in node.elts])
+            call = python_argv(node)
             if call:
-                call.computed = any(not isinstance(e, ast.Constant) for e in node.elts)
                 yield call
         script = python_shell(node)
         if script is not None:

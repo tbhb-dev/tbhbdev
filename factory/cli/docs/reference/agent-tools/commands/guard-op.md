@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: exec
     session: sha-256-64:673be75dc103e4b5
-    at: "2026-12-19T22:12:53Z"
+    at: "2026-12-19T22:19:22Z"
 status: stable
 tags: [agent-tools]
 title: Guard op
@@ -18,10 +18,10 @@ type: Reference
 
 With a service account token or a Connect host and token pair, `guard-op` checks the account flag. Generated argument lists can supply the value at runtime.
 
-Without a token, the guard allows the 1Password app to manage Connect tokens, grant or revoke Connect vault access, and list or inspect Connect servers. It also allows vault creation, inspection and listing, user and group access grants, revocations and lists, and item creation, editing, inspection and listing.
-App calls need a literal `--account` value matching the configured account. Each named vault must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault`.
+Without a token, the guard allows the 1Password app to manage Connect tokens and grant or revoke Connect vault access. It can list and inspect Connect servers. The guard allows vault and item creation, inspection, and listing. It also allows item edits and commands to grant, revoke, or list user and group access.
+App calls need a literal `--account` value matching the configured account. Each vault name must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault`.
 The guard blocks `--reveal`, one-time passwords, JSON item details and field selectors other than `--fields type=reference`.
-Each app authorization appends the time, command arguments with values redacted, and working directory to `~/.local/state/tbhb/guard/op-admin.jsonl`. If the guard cannot write the record, it refuses the call.
+Each app authorization appends the time, command arguments with values redacted, and working directory to `~/.local/state/tbhb/guard/op-admin.jsonl`. If the guard can't write the record, it refuses the call.
 
 The guard requires the configured `[op] account` flag on shell calls and proposed writes in every directory.
 `PreToolUse` covers Claude `Bash` and `Write|Edit|MultiEdit|NotebookEdit`, Codex `Bash`/`shell`/`apply_patch` and Antigravity `run_command`/edit tools.

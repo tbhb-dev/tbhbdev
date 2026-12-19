@@ -2,11 +2,12 @@
 description: Environment variable bindings, defaults, owners, secret flags, and planned ports generated from the schema registry.
 generated:
   - role: generated
-    harness: codex:0.177.1
-    model: openai:gpt-6.2-sol
+    harness: codex:0.171.0
+    model: openai:gpt-6.3-astra
+    effort: medium
     surface: exec
-    session: sha-256-64:86f7a8d0e46fa2a3
-    at: "2026-12-14T12:13:56Z"
+    session: sha-256-64:673be75dc103e4b5
+    at: "2026-12-19T22:19:22Z"
 status: stable
 tags: [config, environment]
 title: Environment reference
@@ -40,6 +41,7 @@ type: Reference
 | `NO_COLOR` | `output.no_color` | `setting` | nonempty marker | off | result leaves | `environment` | No | planned |
 | `OP_CONNECT_HOST` | `runtime.op_connect_host` | `runtime` | URL | unset | op guard | `environment` | No | active |
 | `OP_CONNECT_TOKEN` | `runtime.op_connect_token` | `runtime` | sensitive token presence | absent | op guard | `environment` | No (raw) | active |
+| `OP_FORMAT` | `runtime.op_format` | `runtime` | output format | human-readable | op guard | `environment` | No | active |
 | `OP_SERVICE_ACCOUNT_TOKEN` | `runtime.op_service_account_token` | `runtime` | sensitive token presence | absent | op guard | `environment` | No (raw) | active <!-- gitleaks:allow --> |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `telemetry.endpoint` | `setting` | URL | run fallback, then managed/user discovery | agent, instrumented commands | `environment` | No | active |
 | `OTEL_RESOURCE_ATTRIBUTES` | `runtime.resource_attributes` | `runtime` | comma-separated key=value pairs | empty map | agent, Bazel wrapper | `environment` | No | active |
