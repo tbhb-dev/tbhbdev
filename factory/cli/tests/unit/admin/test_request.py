@@ -798,6 +798,7 @@ def test_graphql_request_scope_and_audit(fake: Fake) -> None:
     [
         (200, 1, [1500063928], True),
         (200, 1, [7], False),
+        (200, 2, [1500063928, 7], False),
         (200, 2, [1500063928], False),
         (200, 1, [1500063928, 7], False),
         (200, None, [], False),
@@ -809,10 +810,12 @@ def test_public_runner_patch_checks_membership(
 ) -> None:
     path = f"{ORG}/actions/runner-groups/7"
     body = {
-        "visibility": "selected",
-        "allows_public_repositories": True,
-        "selected_repository_ids": [1500063928],
+        "restricted_to_workflows": True,
+        "selected_workflows": [
+            "tbhb-dev/afakt/.github/workflows/vz.yml@refs/heads/main"
+        ],
     }
+    fake.by_path["GET", path] = httpx2.Response(200, json={"visibility": "selected"})
     fake.by_path["GET", f"{path}/repositories"] = (
         httpx2.Response(status, text="invalid")
         if count is None
@@ -823,8 +826,44 @@ def test_public_runner_patch_checks_membership(
     )
     if allowed:
         request.call(fake.runtime, "PATCH", path, body, "test")
-        assert fake.requests[-1].method == "PATCH"
+        assert [
+            (req.method, req.url.path)
+            for req in fake.requests
+            if req.url.path.startswith(path)
+        ] == [
+            ("GET", path),
+            ("GET", f"{path}/repositories"),
+            ("PATCH", path),
+        ]
+        assert json.loads(fake.requests[-1].content) == body
     else:
         with pytest.raises(RefusedError, match="broad_visibility"):
             request.call(fake.runtime, "PATCH", path, body, "test")
         assert all(req.method != "PATCH" for req in fake.requests)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"allows_public_repositories": True},
+        {"allows_public_repositories": False},
+        {
+            "restricted_to_workflows": True,
+            "selected_workflows": [
+                "tbhb-dev/afakt/.github/workflows/vz.yml@refs/heads/main"
+            ],
+        },
+    ],
+)
+@pytest.mark.parametrize(("status", "visibility"), [(200, "all"), (403, "selected")])
+def test_runner_patch_requires_selected_group(
+    fake: Fake, body: dict[str, object], status: int, visibility: str
+) -> None:
+    path = f"{ORG}/actions/runner-groups/7"
+    fake.by_path["GET", path] = httpx2.Response(status, json={"visibility": visibility})
+    fake.by_path["GET", f"{path}/repositories"] = httpx2.Response(
+        200, json={"total_count": 1, "repositories": [{"id": 1500063928}]}
+    )
+    with pytest.raises(RefusedError, match="broad_visibility"):
+        request.call(fake.runtime, "PATCH", path, body, "test")
+    assert all(req.method != "PATCH" for req in fake.requests)

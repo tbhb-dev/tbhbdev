@@ -474,9 +474,8 @@ def test_other_run_endpoints_stay_denied(tail: str) -> None:
     assert rules.check("POST", path).code == "endpoint_denied"
 
 
-@pytest.mark.parametrize(("method", "suffix"), [("POST", ""), ("PATCH", "/7")])
-def test_public_runner_group(method: str, suffix: str) -> None:
-    path = f"/orgs/tbhb-dev/actions/runner-groups{suffix}"
+def test_public_runner_group() -> None:
+    path = "/orgs/tbhb-dev/actions/runner-groups"
     body = {
         "name": "g",
         "visibility": "selected",
@@ -484,10 +483,10 @@ def test_public_runner_group(method: str, suffix: str) -> None:
         "allows_public_repositories": True,
         "restricted_to_workflows": True,
     }
-    assert rules.check(method, path, body).allowed
+    assert rules.check("POST", path, body).allowed
     for key in ("visibility", "selected_repository_ids"):
         assert (
-            rules.check(method, path, {k: v for k, v in body.items() if k != key}).code
+            rules.check("POST", path, {k: v for k, v in body.items() if k != key}).code
             == "broad_visibility"
         )
     for change in (
@@ -500,9 +499,9 @@ def test_public_runner_group(method: str, suffix: str) -> None:
         {"restricted_to_workflows": False},
         {"selected_workflows": ["other"]},
     ):
-        assert rules.check(method, path, body | change).code == "broad_visibility"
+        assert rules.check("POST", path, body | change).code == "broad_visibility"
     assert not rules.check("PUT", path, body).allowed
-    assert not rules.check(method, "/orgs/tbhb-dev/actions/variables", body).allowed
+    assert not rules.check("POST", "/orgs/tbhb-dev/actions/variables", body).allowed
 
 
 @pytest.mark.parametrize(("method", "suffix"), [("POST", ""), ("PATCH", "/7")])
@@ -516,6 +515,10 @@ def test_afakt_runner_workflows(method: str, suffix: str) -> None:
         "restricted_to_workflows": True,
         "selected_workflows": [workflow],
     }
+    if method == "PATCH":
+        del body["selected_repository_ids"]
+        del body["visibility"]
+        del body["allows_public_repositories"]
     assert rules.check(method, path, body).allowed
     pair = [workflow, workflow.replace("vz.yml", "test.yaml")]
     assert rules.check(method, path, body | {"selected_workflows": pair}).allowed
@@ -535,13 +538,16 @@ def test_afakt_runner_workflows(method: str, suffix: str) -> None:
         {"selected_workflows": workflow},
         {"selected_workflows": list[str]()},
         {"selected_repository_ids": [7]},
-        {"allows_public_repositories": False},
+        {"allows_public_repositories": 1},
         {"restricted_to_workflows": False},
     ):
         assert rules.check(method, path, body | change).code == "broad_visibility"
-    for key in ("allows_public_repositories", "restricted_to_workflows"):
-        incomplete = {k: v for k, v in body.items() if k != key}
-        assert rules.check(method, path, incomplete).code == "broad_visibility"
+    del body["restricted_to_workflows"]
+    assert rules.check(method, path, body).code == "broad_visibility"
+    if method == "POST":
+        body["restricted_to_workflows"] = True
+        del body["allows_public_repositories"]
+        assert rules.check(method, path, body).code == "broad_visibility"
 
 
 @pytest.mark.parametrize(

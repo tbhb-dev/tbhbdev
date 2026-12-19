@@ -224,7 +224,7 @@ REFUSALS: list[tuple[str, str, str, object]] = [
         "broad_visibility",
         "PATCH",
         "/orgs/tbhb-dev/actions/runner-groups/7",
-        {"allows_public_repositories": True},
+        {"allows_public_repositories": "true"},
     ),
     (
         "protection_weakening",
