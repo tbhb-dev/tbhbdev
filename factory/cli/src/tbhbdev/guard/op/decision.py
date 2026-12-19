@@ -165,12 +165,13 @@ def valid_vault(value: str, group: tuple[str, ...]) -> bool:
     return name.startswith(VAULT_PREFIXES)
 
 
-def audit(argv: list[str]) -> bool:
+def audit(argv: list[str], event: str) -> bool:
     """Fail closed when the guard cannot record the authorization."""
     try:
         path = Path.home() / ".local/state/tbhb/guard/op-admin.jsonl"
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         entry = {
+            "event": event,
             "time": datetime.now(UTC).isoformat(),
             "argv": argv,
             "cwd": str(Path.cwd()),
@@ -186,7 +187,9 @@ def audit(argv: list[str]) -> bool:
     return True
 
 
-def allowed(words: list[str], account: str, *, proposed: bool = False) -> bool:
+def allowed(
+    words: list[str], account: str, *, event: str | None = "authorized"
+) -> bool:
     """Require literal account values for every app call, including generated argv."""
     if token_path():
         return (
@@ -203,7 +206,7 @@ def allowed(words: list[str], account: str, *, proposed: bool = False) -> bool:
         and not any(char in word for word in words for char in "$`*?[]{}")
         and call.parse(words)
         and call.permitted()
-        and (proposed or audit(call.redacted))
+        and (event is None or audit(call.redacted, event))
     )
 
 

@@ -27,14 +27,14 @@ class Check:
     account: str = ""
     antigravity: bool = False
     tool: str = "unknown"
-    proposed: bool = False
+    event: str | None = "authorized"
 
     def offenders(self, calls: Iterator[list[str]]) -> set[str]:
         bad: set[str] = set()
         for words in calls:
             self.found = " ".join(words)
             self.account = userconfig.string("op", "account")
-            if not allowed(words, self.account, proposed=self.proposed):
+            if not allowed(words, self.account, event=self.event):
                 bad.add(self.found)
         return bad
 
@@ -51,9 +51,10 @@ def main() -> int:
             if check.tool in {"Bash", "shell", "run_command"}
             else set()
         )
-        check.proposed = True
         for path, before, after in writes(data):
+            check.event = None
             old = check.offenders(file_calls(path, before))
+            check.event = "proposed"
             bad |= check.offenders(file_calls(path, after)) - old
         if not bad:
             return 0

@@ -468,7 +468,7 @@ def test_refusal_record_without_a_readable_tool_is_unknown(
     assert sent == ["unknown"]
 
 
-def test_only_shell_authorizations_are_logged(
+def test_log_proposals_separately_from_shell_authorizations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -483,9 +483,10 @@ def test_only_shell_authorizations_are_logged(
     }
     log = tmp_path / ".local/state/tbhb/guard/op-admin.jsonl"
     assert not invoke(monkeypatch, capsys, payload)
-    assert not log.exists()
+    assert json.loads(log.read_text())["event"] == "proposed"
+    assert ACCOUNT not in log.read_text()
     assert not invoke(monkeypatch, capsys, {"tool_input": {"command": command}})
-    assert len(log.read_text().splitlines()) == 1
+    assert json.loads(log.read_text().splitlines()[1])["event"] == "authorized"
 
 
 @pytest.mark.parametrize(
