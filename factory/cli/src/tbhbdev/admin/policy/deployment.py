@@ -113,11 +113,17 @@ def afakt_runner_patch(method: str, path: str, body: object) -> bool:
     )
 
 
-def afakt_only(group: str, text: str) -> bool:
-    """Require a complete single-repository response, even with pagination."""
+def afakt_only(group: str, text: str, body: object) -> bool:
+    """Check repository membership and any workflow restrictions the PATCH keeps."""
     try:
         data = json.loads(group)
         if not isinstance(data, dict) or data.get("visibility") != "selected":
+            return False
+        # Static policy requires both restriction fields for a replacement.
+        if not (isinstance(body, dict) and "selected_workflows" in body) and (
+            data.get("restricted_to_workflows") is not True
+            or not afakt_workflows(data.get("selected_workflows"))
+        ):
             return False
         match json.loads(text):
             case {"total_count": int(count), "repositories": [{"id": int(repo_id)}]}:

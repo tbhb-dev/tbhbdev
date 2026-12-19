@@ -3,7 +3,7 @@ description: Policy-controlled GitHub administration and audit records.
 generated:
   - role: generated
     harness: codex
-    at: "2026-12-19T22:13:27Z"
+    at: "2026-12-19T22:47:22Z"
 status: stable
 tags: [administration]
 title: GitHub administration
@@ -50,9 +50,9 @@ An archive-only `PATCH` to a repository (`{"archived": true}`) passes unless the
 
 For `tbhb-dev`, use `GET /orgs/{org}/hooks` to list organization webhooks and `DELETE /orgs/{org}/hooks/{id}` to delete one by numeric ID. The policy denies creating or editing webhooks.
 
-To create a public runner group, send a `POST` with `visibility: selected` and `selected_repository_ids: [1500063928]` for `tbhb-dev/afakt`. Omit repository IDs from a `PATCH`. Before changing `allows_public_repositories` or `selected_workflows`, the tool reads the group and its repositories. The group must have `selected` visibility and list only afakt. A concurrent change between the check and the write can escape detection.
+To create a public runner group, send a `POST` with `visibility: selected` and `selected_repository_ids: [1500063928]` for `tbhb-dev/afakt`. Include the group name and omit repository IDs in a `PATCH`. Before enabling public access or changing `selected_workflows`, the tool reads the group and its repositories. The group must have `selected` visibility and list only afakt. A concurrent change between the check and the write can escape detection.
 
-On both methods, a workflow list requires `restricted_to_workflows: true` and at least one entry. Each entry must name a YAML file under `tbhb-dev/afakt/.github/workflows/` at `@refs/heads/main`.
+To enable public access without replacing the workflow list, the group must already enforce these workflow restrictions. On both methods, a workflow list requires `restricted_to_workflows: true` and at least one entry. Each entry must name a YAML file under `tbhb-dev/afakt/.github/workflows/` at `@refs/heads/main`.
 
 For the organization and `tbhb-dev/afakt`, the fork pull request contributor approval endpoint accepts `GET` and a `PUT` with exactly `{"approval_policy":"all_external_contributors"}`.
 

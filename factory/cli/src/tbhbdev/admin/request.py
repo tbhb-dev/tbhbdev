@@ -380,7 +380,7 @@ def check_runner_patch(
     group_status, group = call(runtime, "GET", path, None, reason)
     if group_status == HTTP_OK:
         status, text = call(runtime, "GET", f"{path}/repositories", None, reason)
-        if status == HTTP_OK and deployment.afakt_only(group, text):
+        if status == HTTP_OK and deployment.afakt_only(group, text, body):
             return
     msg = "broad_visibility"
     raise RefusedError(msg)

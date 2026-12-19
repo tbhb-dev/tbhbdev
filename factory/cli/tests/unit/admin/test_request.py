@@ -877,3 +877,46 @@ def test_disable_public_access_on_other_runner_group(fake: Fake) -> None:
     assert [req.method for req in fake.requests if req.url.path.startswith(path)] == [
         "PATCH"
     ]
+
+
+AFAKT_MAIN = "tbhb-dev/afakt/.github/workflows/vz.yml@refs/heads/main"
+
+
+@pytest.mark.parametrize(
+    ("restriction", "allowed"),
+    [
+        ({"restricted_to_workflows": True, "selected_workflows": [AFAKT_MAIN]}, True),
+        ({"restricted_to_workflows": False, "selected_workflows": [AFAKT_MAIN]}, False),
+        ({"restricted_to_workflows": 1, "selected_workflows": [AFAKT_MAIN]}, False),
+        ({"selected_workflows": [AFAKT_MAIN]}, False),
+        ({"restricted_to_workflows": True}, False),
+        ({"restricted_to_workflows": True, "selected_workflows": []}, False),
+        ({"restricted_to_workflows": True, "selected_workflows": AFAKT_MAIN}, False),
+        (
+            {
+                "restricted_to_workflows": True,
+                "selected_workflows": [AFAKT_MAIN, AFAKT_MAIN.replace("main", "dev")],
+            },
+            False,
+        ),
+    ],
+)
+def test_enable_public_access_checks_live_workflows(
+    fake: Fake, restriction: dict[str, object], allowed: bool
+) -> None:
+    path = f"{ORG}/actions/runner-groups/7"
+    body = {"name": "afakt", "allows_public_repositories": True}
+    fake.by_path["GET", path] = httpx2.Response(
+        200, json={"visibility": "selected", **restriction}
+    )
+    fake.by_path["GET", f"{path}/repositories"] = httpx2.Response(
+        200, json={"total_count": 1, "repositories": [{"id": 1500063928}]}
+    )
+    if allowed:
+        request.call(fake.runtime, "PATCH", path, body, "test")
+        assert fake.requests[-1].method == "PATCH"
+        assert json.loads(fake.requests[-1].content) == body
+    else:
+        with pytest.raises(RefusedError, match="broad_visibility"):
+            request.call(fake.runtime, "PATCH", path, body, "test")
+        assert all(req.method != "PATCH" for req in fake.requests)
