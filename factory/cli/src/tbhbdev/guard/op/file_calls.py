@@ -75,6 +75,7 @@ def python_calls(text: str) -> Iterator[list[str]]:
         if isinstance(node, (ast.List, ast.Tuple)):
             call = argv_call([argv_word(e) for e in node.elts])
             if call:
+                call.computed = any(not isinstance(e, ast.Constant) for e in node.elts)
                 yield call
         script = python_shell(node)
         if script is not None:

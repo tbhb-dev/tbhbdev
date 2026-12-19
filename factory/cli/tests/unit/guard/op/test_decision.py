@@ -2,6 +2,10 @@
 # Copyright Tony Burns
 """Exercise account validation for shell and generated argument lists."""
 
+import json
+from datetime import datetime
+from pathlib import Path
+
 import pytest
 
 from tbhbdev.guard.op import decision as guard
@@ -12,7 +16,9 @@ TOKENS = [guard.SERVICE_TOKEN, "OP_CONNECT_HOST", "OP_CONNECT_TOKEN"]
 
 
 @pytest.fixture(autouse=True)
-def no_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+def no_tokens(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("OP_FORMAT", raising=False)
     for name in TOKENS:
         monkeypatch.delenv(name, raising=False)
 
@@ -102,3 +108,142 @@ def test_guard_op_allows_token_paths(
         monkeypatch.setenv(name, value)
     assert guard.allowed(["op", "--account", ACCOUNT], ACCOUNT)
     assert not guard.allowed(["op", "--account", "wrong"], ACCOUNT)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        "connect token create t --server srv --vault host-a,r --vault=ops-b,rw",
+        "connect token delete t --server srv",
+        "connect token edit t --name new",
+        "connect token list",
+        "connect vault grant --server srv --vault host-a",
+        "connect vault revoke --vault=afakt-a --server srv",
+        "connect server list --format json",
+        "connect server get srv",
+        "vault user grant --user joe --vault github-x --permissions view_items",
+        "vault user revoke --vault ops-x --user joe",
+        "vault user list host-x",
+        "vault group grant --vault=afakt-x --group g",
+        "vault group revoke --group g --vault github-x",
+        "vault group list ops-x",
+        "vault create host-x --description example",
+        "vault get --format=json github-x",
+        "vault list",
+        "item create --vault afakt-x --category login password=hidden",
+        "item edit x --vault=ops-x --generate-password",
+        "item get x --vault host-x",
+        "item get x --vault github-x --fields=type=reference",
+        "item list --vault host-x",
+    ],
+)
+def test_app_admin(args: str, tmp_path: Path) -> None:
+    words = next(shell_calls(f"op --account={ACCOUNT} {args}"))
+    assert guard.allowed(words, ACCOUNT)
+    assert guard.allowed(guard.Argv(words), ACCOUNT)
+    assert len((tmp_path / LOG).read_text().splitlines()) == 2
+
+
+LOG = ".local/state/tbhb/guard/op-admin.jsonl"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        "read ref",
+        "inject",
+        "run -- env",
+        "signin",
+        "connect",
+        "vault",
+        "connect token get t",
+        "connect server create srv",
+        "connect vault list",
+        "connect token create t --vault host-a,r --vault Private",
+        "connect token create t --vault host-a,Private",
+        "connect vault grant --vault Private",
+        "connect vault revoke",
+        "vault create Private",
+        "vault get Private --vault host-a",
+        "vault get host-a Private",
+        "vault list Private",
+        "vault delete host-a",
+        "vault user grant --user joe",
+        "vault user revoke --vault Personal",
+        "vault group list Private",
+        "vault group grant --vault host-a --vault Other",
+        "item create --title host-x",
+        "item edit x --vault=Private",
+        "item get x --vault host-a --vault Private",
+        "item list --vault",
+        "item delete x --vault host-x",
+        "item get x --vault host-x --reveal",
+        "item edit x --vault host-x --reveal=true",
+        "vault list --reveal",
+        "item get x --vault host-x --fields password",
+        "item get x --vault host-x --fields=type=reference,password",
+        "item get x --vault host-x --fields=type=reference --fields label=password",
+        "item get x --vault host-x --otp",
+        "item get x --vault host-x --format=json",
+        "item get x --vault host-x --share-link",
+        "item get x --vault host-$name",
+        "item get x --title --vault host-x",
+        "item get x --vault host-x --",
+    ],
+)
+def test_app_refusals(args: str, tmp_path: Path) -> None:
+    words = ["op", *args.split(), "--account", ACCOUNT]
+    assert not guard.allowed(words, ACCOUNT)
+    assert not guard.allowed(guard.Argv(words), ACCOUNT)
+    assert not (tmp_path / LOG).exists()
+
+
+@pytest.mark.parametrize(
+    "flags", ["", "--account expr", f"--account={ACCOUNT} --account=wrong", "--account"]
+)
+def test_app_account(flags: str) -> None:
+    words = ["op", "vault", "list", *flags.split()]
+    assert not guard.allowed(words, ACCOUNT)
+    assert not guard.allowed(guard.Argv(words), ACCOUNT)
+    assert not guard.allowed(["op", "vault", "list", "--account="], "")
+
+
+def test_audit_redaction(tmp_path: Path) -> None:
+    words = [
+        "op",
+        "item",
+        "create",
+        "--account",
+        ACCOUNT,
+        "--vault=host-x",
+        "--title",
+        "private",
+        "password=secret\nline",
+    ]
+    assert guard.allowed(words, ACCOUNT)
+    entry = json.loads((tmp_path / LOG).read_text())
+    assert datetime.fromisoformat(entry["time"]).tzinfo
+    assert entry["cwd"] == str(Path.cwd())
+    assert entry["argv"] == [
+        "op",
+        "item",
+        "create",
+        "--account",
+        "<redacted>",
+        "--vault=<redacted>",
+        "--title",
+        "<redacted>",
+        "<redacted>",
+    ]
+
+
+def test_app_audit_failure(tmp_path: Path) -> None:
+    (tmp_path / ".local").touch()
+    assert not guard.allowed(["op", "vault", "list", "--account", ACCOUNT], ACCOUNT)
+
+
+def test_json_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OP_FORMAT", "json")
+    assert not guard.allowed(
+        ["op", "item", "get", "x", "--vault=host-a", "--account", ACCOUNT], ACCOUNT
+    )

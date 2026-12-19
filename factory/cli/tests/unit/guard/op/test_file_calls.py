@@ -178,3 +178,14 @@ def test_notebook_review_shapes(source: str) -> None:
 )
 def test_notebook_magic_arguments(source: str) -> None:
     assert list(guard.notebook_calls(book(source))) == [["op", "read", "x"]]
+
+
+def test_app_rejects_computed_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (SERVICE_TOKEN, "OP_CONNECT_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    words = next(
+        guard.python_calls(
+            '["op", "item", "get", "x", "--vault=host-a", "--account=acct", *flags]'
+        )
+    )
+    assert not allowed(words, "acct")
