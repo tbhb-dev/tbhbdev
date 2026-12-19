@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: exec
     session: sha-256-64:07dcce4c94879e2c
-    at: "2026-12-19T23:02:40Z"
+    at: "2026-12-19T23:03:15Z"
 status: stable
 tags: [agent-tools]
 title: Guard op
@@ -20,12 +20,12 @@ With a service account token or a Connect host and token pair, `guard-op` checks
 
 Without a token, the 1Password app supports these administrative tasks under `guard-op`:
 
-- List, inspect or create vaults and items, and edit items.
-- Grant, revoke or list user and group access to vaults.
+- List, inspect, or create vaults and items, and edit items.
+- Grant, revoke, or list user and group access to vaults.
 - Grant or revoke Connect vault access and inspect or list Connect servers.
-- List, edit or delete Connect tokens. Token creation prints a bearer token, so the guard refuses it even with output redirection.
+- List, edit, or delete Connect tokens. Because token creation prints a bearer token, the guard refuses it even with output redirection.
 
-App calls need a literal `--account` value matching the configured account. Each vault name must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault` and an explicit `--format human-readable`. Blocked options include `--reveal`, one-time passwords, JSON item details and field selectors other than `--fields type=reference`.
+App calls need a literal `--account` value matching the configured account. Each vault name must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault` and an explicit `--format human-readable`. Blocked options include `--reveal`, one-time passwords, JSON item details, and field selectors other than `--fields type=reference`.
 
 For each shell call it authorizes through the app, `guard-op` appends the time, command arguments with values redacted, and working directory to `~/.local/state/tbhb/guard/op-admin.jsonl`. If the write fails, the guard refuses the call. Proposed file changes undergo the same checks without an audit entry.
 
