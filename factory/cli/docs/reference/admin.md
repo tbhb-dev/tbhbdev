@@ -2,8 +2,11 @@
 description: Policy-controlled GitHub administration and audit records.
 generated:
   - role: generated
-    harness: codex
-    at: "2026-12-19T22:47:22Z"
+    harness: codex:0.171.0
+    model: openai:gpt-6.3-astra
+    effort: medium
+    surface: exec
+    at: "2026-12-19T22:48:21Z"
 status: stable
 tags: [administration]
 title: GitHub administration
