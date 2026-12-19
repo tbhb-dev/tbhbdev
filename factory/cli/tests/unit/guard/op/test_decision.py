@@ -112,7 +112,6 @@ def test_guard_op_allows_token_paths(
 @pytest.mark.parametrize(
     "args",
     [
-        "connect token create t --server srv --vault host-a,r --vault=ops-b,rw",
         "connect token delete t --server srv",
         "connect token edit t --name new",
         "connect token list",
@@ -160,8 +159,8 @@ LOG = ".local/state/tbhb/guard/op-admin.jsonl"
         "connect token get t",
         "connect server create srv",
         "connect vault list",
-        "connect token create t --vault host-a,r --vault Private",
-        "connect token create t --vault host-a,Private",
+        "connect token edit t --vault host-a,r --vault Private",
+        "connect token edit t --vault host-a,Private",
         "connect vault grant --vault Private",
         "connect vault revoke",
         "vault create Private",
@@ -257,3 +256,10 @@ def test_item_requires_explicit_format(prefix: str, action: str) -> None:
     assert not guard.allowed(next(shell_calls(command)), ACCOUNT)
     words = next(shell_calls(command + " --format human-readable"))
     assert guard.allowed(words, ACCOUNT)
+
+
+@pytest.mark.parametrize("suffix", ["", " > token", " | cat"])
+def test_token_creation_refused(suffix: str, tmp_path: Path) -> None:
+    command = f"op connect token create t --account {ACCOUNT} --vault host-a,r"
+    assert not guard.allowed(next(shell_calls(command + suffix)), ACCOUNT)
+    assert not (tmp_path / LOG).exists()

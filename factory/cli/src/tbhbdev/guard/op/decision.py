@@ -49,7 +49,7 @@ def token_path() -> bool:
 
 VAULT_PREFIXES = ("host-", "ops-", "github-", "afakt-")
 ACTIONS = {
-    ("connect", "token"): {"create", "delete", "list", "edit"},
+    ("connect", "token"): {"delete", "list", "edit"},
     ("connect", "vault"): {"grant", "revoke"},
     ("connect", "server"): {"list", "get"},
     ("vault", "user"): {"grant", "revoke", "list"},
@@ -187,7 +187,7 @@ def audit(argv: list[str]) -> bool:
     return True
 
 
-def allowed(words: list[str], account: str) -> bool:
+def allowed(words: list[str], account: str, *, proposed: bool = False) -> bool:
     """Require literal account values for every app call, including generated argv."""
     if token_path():
         return (
@@ -202,7 +202,7 @@ def allowed(words: list[str], account: str) -> bool:
         and not (isinstance(words, Argv) and words.computed)
         and call.parse(words)
         and call.permitted()
-        and audit(call.redacted)
+        and (proposed or audit(call.redacted))
     )
 
 

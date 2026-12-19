@@ -466,3 +466,23 @@ def test_refusal_record_without_a_readable_tool_is_unknown(
     assert guard.main() == 0
     assert "permissionDecision" in capsys.readouterr().out
     assert sent == ["unknown"]
+
+
+def test_only_shell_authorizations_are_logged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv(SERVICE_TOKEN)
+    monkeypatch.delenv("OP_CONNECT_TOKEN", raising=False)
+    command = f"op vault list --account {ACCOUNT}"
+    path = tmp_path / "x.sh"
+    path.write_text(command)
+    payload = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": str(path), "content": command + "\n"},
+    }
+    log = tmp_path / ".local/state/tbhb/guard/op-admin.jsonl"
+    assert not invoke(monkeypatch, capsys, payload)
+    assert not log.exists()
+    assert not invoke(monkeypatch, capsys, {"tool_input": {"command": command}})
+    assert len(log.read_text().splitlines()) == 1

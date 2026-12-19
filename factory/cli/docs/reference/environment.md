@@ -6,8 +6,8 @@ generated:
     model: openai:gpt-6.3-astra
     effort: medium
     surface: exec
-    session: sha-256-64:673be75dc103e4b5
-    at: "2026-12-19T22:19:22Z"
+    session: sha-256-64:07dcce4c94879e2c
+    at: "2026-12-19T23:01:07Z"
 status: stable
 tags: [config, environment]
 title: Environment reference
