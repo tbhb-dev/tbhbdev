@@ -19,7 +19,7 @@ type: Reference
 With a service account token or a Connect host and token pair, `guard-op` checks the account flag. Generated argument lists can supply the value at runtime.
 
 Without a token, the guard allows the 1Password app to manage Connect tokens and grant or revoke Connect vault access. It can list and inspect Connect servers. The guard allows vault and item creation, inspection, and listing. It also allows item edits and commands to grant, revoke, or list user and group access.
-App calls need a literal `--account` value matching the configured account. Each vault name must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault`.
+App calls need a literal `--account` value matching the configured account. Each vault name must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault` and an explicit `--format human-readable`.
 The guard blocks `--reveal`, one-time passwords, JSON item details and field selectors other than `--fields type=reference`.
 Each app authorization appends the time, command arguments with values redacted, and working directory to `~/.local/state/tbhb/guard/op-admin.jsonl`. If the guard can't write the record, it refuses the call.
 

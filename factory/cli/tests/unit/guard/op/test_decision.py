@@ -18,7 +18,6 @@ TOKENS = [guard.SERVICE_TOKEN, "OP_CONNECT_HOST", "OP_CONNECT_TOKEN"]
 @pytest.fixture(autouse=True)
 def no_tokens(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("OP_FORMAT", raising=False)
     for name in TOKENS:
         monkeypatch.delenv(name, raising=False)
 
@@ -138,6 +137,8 @@ def test_guard_op_allows_token_paths(
     ],
 )
 def test_app_admin(args: str, tmp_path: Path) -> None:
+    if args.startswith("item "):
+        args += " --format human-readable"
     words = next(shell_calls(f"op --account={ACCOUNT} {args}"))
     assert guard.allowed(words, ACCOUNT)
     assert guard.allowed(guard.Argv(words), ACCOUNT)
@@ -177,6 +178,7 @@ LOG = ".local/state/tbhb/guard/op-admin.jsonl"
         "item get x --vault host-a --vault Private",
         "item list --vault",
         "item delete x --vault host-x",
+        "item get x --vault host-x $flags",
         "item get x --vault host-x --reveal",
         "item edit x --vault host-x --reveal=true",
         "vault list --reveal",
@@ -193,6 +195,8 @@ LOG = ".local/state/tbhb/guard/op-admin.jsonl"
 )
 def test_app_refusals(args: str, tmp_path: Path) -> None:
     words = ["op", *args.split(), "--account", ACCOUNT]
+    if args.startswith("item "):
+        words.append("--format=human-readable")
     assert not guard.allowed(words, ACCOUNT)
     assert not guard.allowed(guard.Argv(words), ACCOUNT)
     assert not (tmp_path / LOG).exists()
@@ -215,6 +219,7 @@ def test_audit_redaction(tmp_path: Path) -> None:
         "create",
         "--account",
         ACCOUNT,
+        "--format=human-readable",
         "--vault=host-x",
         "--title",
         "private",
@@ -230,6 +235,7 @@ def test_audit_redaction(tmp_path: Path) -> None:
         "create",
         "--account",
         "<redacted>",
+        "--format=<redacted>",
         "--vault=<redacted>",
         "--title",
         "<redacted>",
@@ -242,8 +248,12 @@ def test_app_audit_failure(tmp_path: Path) -> None:
     assert not guard.allowed(["op", "vault", "list", "--account", ACCOUNT], ACCOUNT)
 
 
-def test_json_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("OP_FORMAT", "json")
-    assert not guard.allowed(
-        ["op", "item", "get", "x", "--vault=host-a", "--account", ACCOUNT], ACCOUNT
-    )
+@pytest.mark.parametrize(
+    "prefix", ["", "OP_FORMAT=json ", "env OP_FORMAT=json ", "export OP_FORMAT=json; "]
+)
+@pytest.mark.parametrize("action", ["get", "edit", "create", "list"])
+def test_item_requires_explicit_format(prefix: str, action: str) -> None:
+    command = f"{prefix}op item {action} --vault host-a --account {ACCOUNT}"
+    assert not guard.allowed(next(shell_calls(command)), ACCOUNT)
+    words = next(shell_calls(command + " --format human-readable"))
+    assert guard.allowed(words, ACCOUNT)

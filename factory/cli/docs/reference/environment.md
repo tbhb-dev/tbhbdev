@@ -41,7 +41,6 @@ type: Reference
 | `NO_COLOR` | `output.no_color` | `setting` | nonempty marker | off | result leaves | `environment` | No | planned |
 | `OP_CONNECT_HOST` | `runtime.op_connect_host` | `runtime` | URL | unset | op guard | `environment` | No | active |
 | `OP_CONNECT_TOKEN` | `runtime.op_connect_token` | `runtime` | sensitive token presence | absent | op guard | `environment` | No (raw) | active |
-| `OP_FORMAT` | `runtime.op_format` | `runtime` | output format | human-readable | op guard | `environment` | No | active |
 | `OP_SERVICE_ACCOUNT_TOKEN` | `runtime.op_service_account_token` | `runtime` | sensitive token presence | absent | op guard | `environment` | No (raw) | active <!-- gitleaks:allow --> |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `telemetry.endpoint` | `setting` | URL | run fallback, then managed/user discovery | agent, instrumented commands | `environment` | No | active |
 | `OTEL_RESOURCE_ATTRIBUTES` | `runtime.resource_attributes` | `runtime` | comma-separated key=value pairs | empty map | agent, Bazel wrapper | `environment` | No | active |

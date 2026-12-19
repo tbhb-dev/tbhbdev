@@ -185,7 +185,8 @@ def test_app_rejects_computed_flags(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
     words = next(
         guard.python_calls(
-            '["op", "item", "get", "x", "--vault=host-a", "--account=acct", *flags]'
+            '["op", "item", "get", "x", "--vault=host-a", "--account=acct", '
+            '"--format=human-readable", *flags]'
         )
     )
     assert not allowed(words, "acct")

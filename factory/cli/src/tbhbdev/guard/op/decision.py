@@ -100,6 +100,8 @@ class AdminCall:
 
     def parse(self, words: list[str]) -> bool:
         """Consume only known flags so their values cannot stand in for verbs."""
+        if any(char in word for word in words for char in "$`*?[]{}"):
+            return False
         rest = iter(words[1:])
         for word in rest:
             flag, equals, value = word.partition("=")
@@ -148,15 +150,12 @@ class AdminCall:
         return True
 
     def safe_output(self, action: str) -> bool:
-        # JSON includes concealed values even without --reveal.
-        formats = self.options.get(
-            "--format", [os.getenv("OP_FORMAT", "human-readable")]
-        )
-        fields = self.options.get("--fields", [])
-        return (
-            action == "list" or all(fmt == "human-readable" for fmt in formats)
-        ) and all(
-            action == "get" and selector == "type=reference" for selector in fields
+        # The shell can override the hook's environment. Pin output in argv.
+        if self.options.get("--format") != ["human-readable"]:
+            return False
+        return all(
+            action == "get" and selector == "type=reference"
+            for selector in self.options.get("--fields", [])
         )
 
 
@@ -164,7 +163,7 @@ def valid_vault(value: str, group: tuple[str, ...]) -> bool:
     name, comma, permission = value.partition(",")
     if comma and (group != ("connect", "token") or permission not in {"r", "w", "rw"}):
         return False
-    return name.startswith(VAULT_PREFIXES) and not any(c in name for c in "$`*?[]{}")
+    return name.startswith(VAULT_PREFIXES)
 
 
 def audit(argv: list[str]) -> bool:
