@@ -22,6 +22,7 @@ MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
+AFAKT_ID = 1500063928
 RUNNER_GROUP = re.compile(rf"{ORG}/actions/runner-groups/[0-9]+")
 RUNNER_REPOS = re.compile(
     rf"{ORG}/actions/runner-groups/[0-9]+/repositories(?:/[0-9]+)?"
@@ -97,10 +98,20 @@ def requested_reviewers(body: JSON) -> frozenset[tuple[str, int]]:
 
 def runner_group_broad(method: str, path: str, body: JSON) -> bool:
     """A new runner group defaults to every repository and every workflow."""
-    created = method == "POST" and path.endswith("/runner-groups")
+    created = method == "POST" and path.endswith("/actions/runner-groups")
+    if body.get("allows_public_repositories"):
+        ids = body.get("selected_repository_ids")
+        if not (
+            (created or (method == "PATCH" and RUNNER_GROUP.fullmatch(path)))
+            and body["allows_public_repositories"] is True
+            and body.get("visibility") == "selected"
+            and isinstance(ids, list)
+            and ids == [AFAKT_ID]
+            and isinstance(ids[0], int)
+        ):
+            return True
     return (
-        bool(body.get("allows_public_repositories"))
-        or "selected_workflows" in body
+        "selected_workflows" in body
         or (
             "restricted_to_workflows" in body
             and body["restricted_to_workflows"] is not True

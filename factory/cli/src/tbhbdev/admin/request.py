@@ -371,6 +371,24 @@ def ruleset_decisions(
     return approvals.approved_decisions(path, current, body, entries)
 
 
+def require_afakt_only(runtime: Runtime, path: str, reason: str) -> None:
+    """GitHub's PATCH schema omits selected_repository_ids. Verify membership first."""
+    status, text = call(runtime, "GET", f"{path}/repositories", None, reason)
+    try:
+        data = json.loads(text)
+        if (
+            status == HTTP_OK
+            and whole_number(data["total_count"]) == 1
+            and [whole_number(repo["id"]) for repo in json_list(data["repositories"])]
+            == [deployment.AFAKT_ID]
+        ):
+            return
+    except ValueError, KeyError, TypeError, RecursionError:
+        pass
+    msg = "broad_visibility"
+    raise RefusedError(msg)
+
+
 def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     runtime: Runtime,
     method: str,
@@ -418,6 +436,13 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     if dry_run:
         return 0, ""
     try:
+        if (
+            method == "PATCH"
+            and deployment.RUNNER_GROUP.fullmatch(decision.path)
+            and isinstance(body, dict)
+            and body.get("allows_public_repositories") is True
+        ):
+            require_afakt_only(runtime, decision.path, reason)
         add_main = (
             method == "PUT"
             and bool(deployment.ENVIRONMENT.fullmatch(decision.path))
