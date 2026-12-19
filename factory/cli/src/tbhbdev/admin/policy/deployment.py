@@ -115,15 +115,21 @@ def afakt_runner_patch(method: str, path: str, body: object) -> bool:
     )
 
 
+def afakt_ids(ids: object) -> bool:
+    return isinstance(ids, list) and ids == [AFAKT_ID] and isinstance(ids[0], int)
+
+
 def afakt_repository_put(method: str, path: str, body: object) -> bool:
     if method != "PUT":
         return False
     if path == f"{AFAKT_REPOS}/{AFAKT_ID}":
         return body is None
-    match body:
-        case {"selected_repository_ids": [int(repo_id)]} if len(body) == 1:
-            return path == AFAKT_REPOS and repo_id == AFAKT_ID
-    return False
+    return (
+        path == AFAKT_REPOS
+        and isinstance(body, dict)
+        and len(body) == 1
+        and afakt_ids(body.get("selected_repository_ids"))
+    )
 
 
 def afakt_group(group: str, body: object) -> bool:
@@ -185,9 +191,7 @@ def runner_group_broad(method: str, path: str, body: JSON) -> bool:
             and path.endswith("/actions/runner-groups")
             and body.get("allows_public_repositories") is True
             and body.get("visibility") == "selected"
-            and isinstance(ids, list)
-            and ids == [AFAKT_ID]
-            and isinstance(ids[0], int)
+            and afakt_ids(ids)
         ):
             return True
     requires_restriction = created or selecting or "restricted_to_workflows" in body
