@@ -44,7 +44,7 @@ resource "cloudflare_account_token" "deploy" {
   for_each = local.scripts
 
   account_id = var.account_id
-  name       = "awrel-${each.key}-deploy"
+  name       = "${each.key}-deploy"
 
   policies = [{
     effect = "allow"
