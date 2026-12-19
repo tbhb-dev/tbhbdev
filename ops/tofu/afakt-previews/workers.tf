@@ -1,7 +1,7 @@
 locals {
   scripts = toset([
-    "afakt-storybook-preview",
-    "afakt-docs-preview",
+    "afakt-preview-storybook",
+    "afakt-preview-docs",
     "afakt-preview-spike",
   ])
 }
