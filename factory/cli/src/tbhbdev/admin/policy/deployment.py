@@ -97,9 +97,10 @@ def requested_reviewers(body: JSON) -> frozenset[tuple[str, int]]:
     return frozenset((str(item["type"]), int(str(item["id"]))) for item in items)
 
 
-def public_runner_patch(path: str, body: object) -> bool:
+def public_runner_patch(method: str, path: str, body: object) -> bool:
     return (
-        bool(RUNNER_GROUP.fullmatch(path))
+        method == "PATCH"
+        and bool(RUNNER_GROUP.fullmatch(path))
         and isinstance(body, dict)
         and body.get("allows_public_repositories") is True
     )
@@ -110,7 +111,9 @@ def afakt_only(text: str) -> bool:
     try:
         match json.loads(text):
             case {"total_count": int(count), "repositories": [{"id": int(repo_id)}]}:
-                return count == 1 and count is not True and repo_id == AFAKT_ID
+                return (
+                    not isinstance(count, bool) and count == 1 and repo_id == AFAKT_ID
+                )
     except ValueError, RecursionError:
         return False
     return False
@@ -121,15 +124,13 @@ def runner_group_broad(method: str, path: str, body: JSON) -> bool:
     created = method == "POST" and path.endswith("/runner-groups")
     if body.get("allows_public_repositories"):
         ids = body.get("selected_repository_ids")
+        public_create = (
+            method == "POST"
+            and path.endswith("/actions/runner-groups")
+            and body["allows_public_repositories"] is True
+        )
         if not (
-            (
-                (
-                    created
-                    and path.endswith("/actions/runner-groups")
-                    and body["allows_public_repositories"] is True
-                )
-                or (method == "PATCH" and public_runner_patch(path, body))
-            )
+            (public_create or public_runner_patch(method, path, body))
             and body.get("visibility") == "selected"
             and isinstance(ids, list)
             and ids == [AFAKT_ID]
