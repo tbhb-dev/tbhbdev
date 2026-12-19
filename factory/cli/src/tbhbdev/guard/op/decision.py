@@ -100,8 +100,6 @@ class AdminCall:
 
     def parse(self, words: list[str]) -> bool:
         """Consume only known flags so their values cannot stand in for verbs."""
-        if any(char in word for word in words for char in "$`*?[]{}"):
-            return False
         rest = iter(words[1:])
         for word in rest:
             flag, equals, value = word.partition("=")
@@ -200,6 +198,7 @@ def allowed(words: list[str], account: str, *, proposed: bool = False) -> bool:
         bool(account)
         and valid_account(words, account)
         and not (isinstance(words, Argv) and words.computed)
+        and not any(char in word for word in words for char in "$`*?[]{}")
         and call.parse(words)
         and call.permitted()
         and (proposed or audit(call.redacted))
