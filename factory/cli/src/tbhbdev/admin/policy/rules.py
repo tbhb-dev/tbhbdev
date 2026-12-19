@@ -21,6 +21,11 @@ ORG_HOOKS = {
     "GET": re.compile(rf"{ORG}/hooks"),
     "DELETE": re.compile(rf"{ORG}/hooks/[0-9]+"),
 }
+FORK_APPROVAL = "/actions/permissions/fork-pr-contributor-approval"
+FORK_PERMISSIONS = {
+    f"/repos/{OWNER}/afakt{FORK_APPROVAL}": "administration",
+    f"/orgs/{OWNER}{FORK_APPROVAL}": "organization_administration",
+}
 REPO_SETTINGS = re.compile(rf"{_REPO}|{ORG}/repos")
 # The mutant that swaps a-z for A-Z survives: IGNORECASE makes them one set.
 ROUTABLE = re.compile(r"/[a-z0-9_./-]+", re.IGNORECASE | re.ASCII)  # pragma: no mutate
@@ -237,6 +242,10 @@ def write_refusal(
         return "repository_removal"
     if visibility_refusal(path, body):
         return "public_visibility"
+    if path in FORK_PERMISSIONS and body != {
+        "approval_policy": "all_external_contributors"
+    }:
+        return "protection_weakening"
     if unsafe_setting(path, body) or (
         ("/rulesets" in path or "/protection" in path)
         and not ruleset.protection(method, path, body, release_app_id)
@@ -273,6 +282,8 @@ def explicit_refusal(
 
 
 def permission_for(method: str, path: str) -> str:
+    if path in FORK_PERMISSIONS and method in {"GET", "PUT"}:
+        return FORK_PERMISSIONS[path]
     if (hooks := ORG_HOOKS.get(method)) and hooks.fullmatch(path):
         return "organization_hooks"
     for pattern, permission in FAMILIES:

@@ -1,5 +1,6 @@
 """Pure policy for environments, runner groups, and organization sharing."""
 
+import json
 import re
 from typing import cast
 
@@ -22,6 +23,7 @@ MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
+AFAKT_ID = 1500063928
 RUNNER_GROUP = re.compile(rf"{ORG}/actions/runner-groups/[0-9]+")
 RUNNER_REPOS = re.compile(
     rf"{ORG}/actions/runner-groups/[0-9]+/repositories(?:/[0-9]+)?"
@@ -95,12 +97,48 @@ def requested_reviewers(body: JSON) -> frozenset[tuple[str, int]]:
     return frozenset((str(item["type"]), int(str(item["id"]))) for item in items)
 
 
+def public_runner_patch(method: str, path: str, body: object) -> bool:
+    return (
+        method == "PATCH"
+        and bool(RUNNER_GROUP.fullmatch(path))
+        and isinstance(body, dict)
+        and body.get("allows_public_repositories") is True
+    )
+
+
+def afakt_only(text: str) -> bool:
+    """Require a complete single-repository response, even with pagination."""
+    try:
+        match json.loads(text):
+            case {"total_count": int(count), "repositories": [{"id": int(repo_id)}]}:
+                return (
+                    not isinstance(count, bool) and count == 1 and repo_id == AFAKT_ID
+                )
+    except ValueError, RecursionError:
+        return False
+    return False
+
+
 def runner_group_broad(method: str, path: str, body: JSON) -> bool:
     """A new runner group defaults to every repository and every workflow."""
     created = method == "POST" and path.endswith("/runner-groups")
+    if body.get("allows_public_repositories"):
+        ids = body.get("selected_repository_ids")
+        public_create = (
+            method == "POST"
+            and path.endswith("/actions/runner-groups")
+            and body["allows_public_repositories"] is True
+        )
+        if not (
+            (public_create or public_runner_patch(method, path, body))
+            and body.get("visibility") == "selected"
+            and isinstance(ids, list)
+            and ids == [AFAKT_ID]
+            and isinstance(ids[0], int)
+        ):
+            return True
     return (
-        bool(body.get("allows_public_repositories"))
-        or "selected_workflows" in body
+        "selected_workflows" in body
         or (
             "restricted_to_workflows" in body
             and body["restricted_to_workflows"] is not True

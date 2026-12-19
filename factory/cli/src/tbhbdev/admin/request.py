@@ -371,6 +371,19 @@ def ruleset_decisions(
     return approvals.approved_decisions(path, current, body, entries)
 
 
+def check_runner_patch(
+    runtime: Runtime, method: str, path: str, body: object, reason: str
+) -> None:
+    """GitHub's PATCH schema omits selected_repository_ids. Verify membership first."""
+    if not deployment.public_runner_patch(method, path, body):
+        return
+    status, text = call(runtime, "GET", f"{path}/repositories", None, reason)
+    if status == HTTP_OK and deployment.afakt_only(text):
+        return
+    msg = "broad_visibility"
+    raise RefusedError(msg)
+
+
 def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     runtime: Runtime,
     method: str,
@@ -418,6 +431,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     if dry_run:
         return 0, ""
     try:
+        check_runner_patch(runtime, method, decision.path, body, reason)
         add_main = (
             method == "PUT"
             and bool(deployment.ENVIRONMENT.fullmatch(decision.path))

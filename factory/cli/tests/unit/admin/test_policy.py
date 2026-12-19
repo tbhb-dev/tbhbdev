@@ -472,3 +472,60 @@ def test_rerun_failed_jobs_is_limited_to_owned_runs(
 def test_other_run_endpoints_stay_denied(tail: str) -> None:
     path = f"/repos/tbhb-dev/widget/actions/runs/{tail}"
     assert rules.check("POST", path).code == "endpoint_denied"
+
+
+@pytest.mark.parametrize(("method", "suffix"), [("POST", ""), ("PATCH", "/7")])
+def test_public_runner_group(method: str, suffix: str) -> None:
+    path = f"/orgs/tbhb-dev/actions/runner-groups{suffix}"
+    body = {
+        "name": "g",
+        "visibility": "selected",
+        "selected_repository_ids": [1500063928],
+        "allows_public_repositories": True,
+        "restricted_to_workflows": True,
+    }
+    assert rules.check(method, path, body).allowed
+    for key in ("visibility", "selected_repository_ids"):
+        assert (
+            rules.check(method, path, {k: v for k, v in body.items() if k != key}).code
+            == "broad_visibility"
+        )
+    for change in (
+        {"visibility": "all"},
+        {"selected_repository_ids": list[int]()},
+        {"selected_repository_ids": [7]},
+        {"selected_repository_ids": [1500063928, 7]},
+        {"selected_repository_ids": [1500063928.0]},
+        {"allows_public_repositories": 1},
+        {"restricted_to_workflows": False},
+        {"selected_workflows": ["other"]},
+    ):
+        assert rules.check(method, path, body | change).code == "broad_visibility"
+    assert not rules.check("PUT", path, body).allowed
+    assert not rules.check(method, "/orgs/tbhb-dev/actions/variables", body).allowed
+
+
+@pytest.mark.parametrize(
+    ("prefix", "permission"),
+    [
+        ("/repos/tbhb-dev/afakt", "administration"),
+        ("/orgs/tbhb-dev", "organization_administration"),
+    ],
+)
+def test_fork_approval(prefix: str, permission: str) -> None:
+    path = f"{prefix}/actions/permissions/fork-pr-contributor-approval"
+    strict = {"approval_policy": "all_external_contributors"}
+    assert rules.check("GET", path).permission == permission
+    assert rules.check("PUT", path, strict).permission == permission
+    for body in (
+        None,
+        {"approval_policy": "first_time_contributors"},
+        {"approval_policy": "first_time_contributors_new_to_github"},
+        strict | {"extra": "value"},
+    ):
+        assert rules.check("PUT", path, body).code == "protection_weakening"
+    for method in ("POST", "PATCH", "DELETE"):
+        assert not rules.check(method, path, strict).allowed
+    other = "/repos/tbhb-dev/widget/actions/permissions/fork-pr-contributor-approval"
+    assert not rules.check("GET", other).allowed
+    assert not rules.check("PUT", other, strict).allowed
