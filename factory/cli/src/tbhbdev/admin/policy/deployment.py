@@ -105,7 +105,11 @@ def afakt_runner_patch(method: str, path: str, body: object) -> bool:
         method == "PATCH"
         and bool(RUNNER_GROUP.fullmatch(path))
         and isinstance(body, dict)
-        and ("allows_public_repositories" in body or "selected_workflows" in body)
+        and (
+            body.get("allows_public_repositories", False) is not False
+            or "selected_workflows" in body
+            or "selected_repository_ids" in body
+        )
     )
 
 

@@ -847,7 +847,6 @@ def test_public_runner_patch_checks_membership(
     "body",
     [
         {"name": "afakt", "allows_public_repositories": True},
-        {"name": "afakt", "allows_public_repositories": False},
         {
             "name": "afakt",
             "restricted_to_workflows": True,
@@ -869,3 +868,12 @@ def test_runner_patch_requires_selected_group(
     with pytest.raises(RefusedError, match="broad_visibility"):
         request.call(fake.runtime, "PATCH", path, body, "test")
     assert all(req.method != "PATCH" for req in fake.requests)
+
+
+def test_disable_public_access_on_other_runner_group(fake: Fake) -> None:
+    path = f"{ORG}/actions/runner-groups/7"
+    body = {"name": "other", "allows_public_repositories": False}
+    request.call(fake.runtime, "PATCH", path, body, "test")
+    assert [req.method for req in fake.requests if req.url.path.startswith(path)] == [
+        "PATCH"
+    ]
