@@ -100,18 +100,31 @@ def requested_reviewers(body: JSON) -> frozenset[tuple[str, int]]:
     return frozenset((str(item["type"]), int(str(item["id"]))) for item in items)
 
 
-def public_runner_patch(method: str, path: str, body: object) -> bool:
+def afakt_runner_patch(method: str, path: str, body: object) -> bool:
     return (
         method == "PATCH"
         and bool(RUNNER_GROUP.fullmatch(path))
         and isinstance(body, dict)
-        and body.get("allows_public_repositories") is True
+        and (
+            body.get("allows_public_repositories", False) is not False
+            or "selected_workflows" in body
+            or "selected_repository_ids" in body
+        )
     )
 
 
-def afakt_only(text: str) -> bool:
-    """Require a complete single-repository response, even with pagination."""
+def afakt_only(group: str, text: str, body: object) -> bool:
+    """Check repository membership and any workflow restrictions the PATCH keeps."""
     try:
+        data = json.loads(group)
+        if not isinstance(data, dict) or data.get("visibility") != "selected":
+            return False
+        # Static policy requires both restriction fields for a replacement.
+        if not (isinstance(body, dict) and "selected_workflows" in body) and (
+            data.get("restricted_to_workflows") is not True
+            or not afakt_workflows(data.get("selected_workflows"))
+        ):
+            return False
         match json.loads(text):
             case {"total_count": int(count), "repositories": [{"id": int(repo_id)}]}:
                 return (
@@ -135,15 +148,17 @@ def runner_group_broad(method: str, path: str, body: JSON) -> bool:
     """A new runner group defaults to every repository and every workflow."""
     created = method == "POST" and path.endswith("/runner-groups")
     selecting = "selected_workflows" in body
-    if body.get("allows_public_repositories") or selecting:
+    if afakt_runner_patch(method, path, body):
+        if "selected_repository_ids" in body or not isinstance(
+            body.get("allows_public_repositories", False), bool
+        ):
+            return True
+    elif body.get("allows_public_repositories") or selecting:
         ids = body.get("selected_repository_ids")
-        public_create = (
-            method == "POST"
+        if not (
+            created
             and path.endswith("/actions/runner-groups")
             and body.get("allows_public_repositories") is True
-        )
-        if not (
-            (public_create or public_runner_patch(method, path, body))
             and body.get("visibility") == "selected"
             and isinstance(ids, list)
             and ids == [AFAKT_ID]

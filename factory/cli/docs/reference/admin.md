@@ -2,8 +2,11 @@
 description: Policy-controlled GitHub administration and audit records.
 generated:
   - role: generated
-    harness: codex
-    at: "2026-12-19T19:48:29Z"
+    harness: codex:0.171.0
+    model: openai:gpt-6.3-astra
+    effort: medium
+    surface: exec
+    at: "2026-12-19T22:48:21Z"
 status: stable
 tags: [administration]
 title: GitHub administration
@@ -50,7 +53,9 @@ An archive-only `PATCH` to a repository (`{"archived": true}`) passes unless the
 
 For `tbhb-dev`, use `GET /orgs/{org}/hooks` to list organization webhooks and `DELETE /orgs/{org}/hooks/{id}` to delete one by numeric ID. The policy denies creating or editing webhooks.
 
-A runner group can allow public repositories only when its `POST` or `PATCH` specifies `visibility: selected` and `selected_repository_ids: [1500063928]` for `tbhb-dev/afakt`. Before sending a `PATCH` that enables public access, the tool checks that the group already selects only afakt. A concurrent change between the check and the write can escape detection.
+To create a public runner group, send a `POST` with `visibility: selected` and `selected_repository_ids: [1500063928]` for `tbhb-dev/afakt`. Include the group name and omit repository IDs in a `PATCH`. Before enabling public access or changing `selected_workflows`, the tool reads the group and its repositories. The group must have `selected` visibility and list only afakt. A concurrent change between the check and the write can escape detection.
+
+To enable public access without replacing the workflow list, the group must already enforce these workflow restrictions. On both methods, a workflow list requires `restricted_to_workflows: true` and at least one entry. Each entry must name a YAML file under `tbhb-dev/afakt/.github/workflows/` at `@refs/heads/main`.
 
 For the organization and `tbhb-dev/afakt`, the fork pull request contributor approval endpoint accepts `GET` and a `PUT` with exactly `{"approval_policy":"all_external_contributors"}`.
 
@@ -60,7 +65,7 @@ A refusal exits 3 with its code on standard error. Usage errors exit 2. HTTP err
 | --- | --- |
 | `protection_weakening` | Protection deletion, bypass actors, an unclassified protection write, or an environment write unless it's a `PUT` that lists reviewers with only `type` and `id` keys and omits `wait_timer`. The body must also state `can_admins_bypass: false` and `prevent_self_review: true`, plus the deployment branch policy `{"protected_branches": true, "custom_branch_policies": false}`. A repository `default_branch` change, `allow_auto_merge: true`, or `web_commit_signoff_required: false` also counts |
 | `environment_unreadable` | An environment write where the lookup returned a status other than 200 or 404. Also a lookup whose JSON has a missing field or a malformed reviewer id or wait timer, or whose nesting is too deep. |
-| `broad_visibility` | An organization secret, variable, or runner group whose visibility isn't `selected`, a new runner group that omits it, a runner group that allows public repositories outside the afakt exception, a runner group whose `restricted_to_workflows` isn't true, or any `selected_workflows` change |
+| `broad_visibility` | An organization secret, variable, or runner group whose visibility isn't `selected`, a new runner group that omits it, a runner group that allows public repositories outside the afakt exception, a runner group whose `restricted_to_workflows` isn't true, or a workflow selection outside the afakt exception |
 | `membership_change` | Membership, invitations, collaborators, or role changes |
 | `repository_removal` | Repository deletion, transfer, unarchiving, archiving together with any other field, or archiving a protected repository |
 | `paid_feature` | Security analysis, larger runners, Codespaces, Copilot, billing, or spending |

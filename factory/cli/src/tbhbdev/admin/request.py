@@ -375,11 +375,13 @@ def check_runner_patch(
     runtime: Runtime, method: str, path: str, body: object, reason: str
 ) -> None:
     """GitHub's PATCH schema omits selected_repository_ids. Verify membership first."""
-    if not deployment.public_runner_patch(method, path, body):
+    if not deployment.afakt_runner_patch(method, path, body):
         return
-    status, text = call(runtime, "GET", f"{path}/repositories", None, reason)
-    if status == HTTP_OK and deployment.afakt_only(text):
-        return
+    group_status, group = call(runtime, "GET", path, None, reason)
+    if group_status == HTTP_OK:
+        status, text = call(runtime, "GET", f"{path}/repositories", None, reason)
+        if status == HTTP_OK and deployment.afakt_only(group, text, body):
+            return
     msg = "broad_visibility"
     raise RefusedError(msg)
 
