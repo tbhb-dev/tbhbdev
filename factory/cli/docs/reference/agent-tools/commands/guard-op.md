@@ -2,12 +2,10 @@
 description: The 1Password account flag that shell calls and proposed writes need.
 generated:
   - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.3-astra
-    effort: medium
+    harness: codex
+    model: openai:gpt-6
     surface: exec
-    session: sha-256-64:6b813b057127b081
-    at: "2026-12-19T23:31:47Z"
+    at: "2026-12-20T00:43:36Z"
 status: stable
 tags: [agent-tools]
 title: Guard op
@@ -18,16 +16,18 @@ type: Reference
 
 With a service account token or a Connect host and token pair, `guard-op` checks the account flag. Generated argument lists can supply the value at runtime.
 
-Without a token, the 1Password app supports these administrative tasks under `guard-op`:
+Without a token, the guard refuses direct `op` calls. Use the absolute path to `tbhb-op-admin` in the same Python environment as the guard. Pass plain arguments separated by spaces. The guard refuses environment prefixes, quoting, substitutions, pipelines, redirects and chained commands.
+
+The wrapper supports these administrative tasks:
 
 - List, inspect, or create vaults and items, and edit items.
 - Grant, revoke, or list user and group access to vaults.
 - Grant or revoke Connect vault access and inspect or list Connect servers.
-- List, edit, or delete Connect tokens. Because token creation prints a bearer token, the guard refuses it even with output redirection.
+- List, edit, or delete Connect tokens. Because token creation prints a bearer token, the wrapper refuses it.
 
-App calls need a literal `--account` value matching the configured account. Each vault name must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault` and an explicit `--format human-readable`. The guard refuses app calls when the shell text contains command or process substitutions. Blocked options include `--reveal`, one-time passwords, JSON item details, and field selectors other than `--fields type=reference`.
+App calls need a literal `--account` value matching the configured account. Each vault name must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault` and an explicit `--format human-readable`. The wrapper refuses `read`, `inject`, `run`, `--reveal`, `--otp`, `--fields` and JSON item output.
 
-For each shell call it authorizes through the app, `guard-op` appends the time, command arguments with values redacted, and working directory to `~/.local/state/tbhb/guard/op-admin.jsonl`. If the write fails, the guard refuses the call. The log marks shell calls as `authorized` and calls in proposed file contents as `proposed`. The guard records both events before execution.
+Before it starts `op`, the wrapper appends the time, command arguments with values redacted, and working directory to `~/.local/state/tbhb/guard/op-admin.jsonl`. If the write fails, the wrapper refuses the call. Checking proposed file contents creates no log entry.
 
 In every directory, shell calls and proposed writes require the configured `[op] account` flag.
 `PreToolUse` covers Claude `Bash` and `Write|Edit|MultiEdit|NotebookEdit`, Codex `Bash`/`shell`/`apply_patch` and Antigravity `run_command`/edit tools.

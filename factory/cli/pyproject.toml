@@ -30,6 +30,7 @@ dependencies = [
 
 [project.scripts]
 tbhbdev = "tbhbdev.cli:main"
+tbhb-op-admin = "tbhbdev.guard.op.admin:main"
 
 # The standard repository settings that `tbhbdev repo bootstrap` reads.
 [project.entry-points."tbhbdev.plugins"]

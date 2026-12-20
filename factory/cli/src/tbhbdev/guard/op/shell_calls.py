@@ -101,6 +101,8 @@ def special_prefix(words: list[str]) -> list[str] | None:
                 value = option[1]
                 end = i + 1
                 if value is None:
+                    if end == len(words):
+                        return []
                     value = words[end]
                     end += 1
                 return [*words[:i], *shlex.split(value), *words[end:]]
@@ -170,7 +172,7 @@ class ShellScanner(Scanner):
             if body and body[-1].rstrip("\n").lstrip("\t" if strip else "") == delim:
                 body.pop()
             if execute:
-                self.commands.extend(map(Indirect, ShellScanner("".join(body)).run()))
+                self.commands.extend(ShellScanner("".join(body)).run())
 
 
 def shell_stdin(command: list[str]) -> bool:
@@ -181,20 +183,10 @@ def shell_stdin(command: list[str]) -> bool:
     )
 
 
-class Indirect(list[str]):
-    """A wrapper or substitution can supply arguments outside the visible call."""
-
-
 def shell_calls(text: str) -> Iterator[list[str]]:
     """Split shell words while preserving heredocs through recursive scripts."""
-    text = text.replace("\\\n", "")
-    # Scanning discards substitutions, including ones that supply extra flags.
-    dynamic = any(marker in text for marker in ("$(", "`", "<(", ">("))
-    for command in ShellScanner(text).run():
-        # Check the stage before prefix removal or recursive script parsing.
-        direct = command[0] == "op" and not isinstance(command, Indirect)
-        for words in scanned_calls(prefix(command)):
-            yield words if direct and not dynamic else Indirect(words)
+    for command in ShellScanner(text.replace("\\\n", "")).run():
+        yield from scanned_calls(prefix(command))
 
 
 def scanned_calls(words: list[str]) -> Iterator[list[str]]:

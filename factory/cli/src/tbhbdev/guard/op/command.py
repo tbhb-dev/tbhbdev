@@ -2,7 +2,10 @@
 # Copyright Tony Burns
 """Run the 1Password account guard on a harness payload."""
 
+import re
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
@@ -17,6 +20,13 @@ from tbhbdev.support.hook_input import read_hook_stdin
 if TYPE_CHECKING:
     from collections.abc import Iterator
 HOOK = "guard-op"
+ADMIN = Path(sys.executable).with_name("tbhb-op-admin")
+PLAIN = re.compile(r"[a-zA-Z0-9_./:@%+=,-]+(?: +[a-zA-Z0-9_./:@%+=,-]+)*")
+
+
+def admin_command(text: str) -> bool:
+    """Match the whole raw command, including the installed executable path."""
+    return text.startswith(f"{ADMIN} ") and PLAIN.fullmatch(text) is not None
 
 
 @dataclass
@@ -27,14 +37,13 @@ class Check:
     account: str = ""
     antigravity: bool = False
     tool: str = "unknown"
-    event: str | None = "authorized"
 
     def offenders(self, calls: Iterator[list[str]]) -> set[str]:
         bad: set[str] = set()
         for words in calls:
             self.found = " ".join(words)
             self.account = userconfig.string("op", "account")
-            if not allowed(words, self.account, event=self.event):
+            if not allowed(words, self.account):
                 bad.add(self.found)
         return bad
 
@@ -46,15 +55,15 @@ def main() -> int:
         data = read_hook_stdin()
         text, check.antigravity = command_of(data)
         check.tool = tool_of(data)
-        bad = (
-            check.offenders(shell_calls(text))
-            if check.tool in {"Bash", "shell", "run_command"}
-            else set()
-        )
+        bad: set[str] = set()
+        if check.tool in {"Bash", "shell", "run_command"}:
+            if ADMIN.name in text:
+                if not admin_command(text):
+                    bad.add(ADMIN.name)
+            else:
+                bad = check.offenders(shell_calls(text))
         for path, before, after in writes(data):
-            check.event = None
             old = check.offenders(file_calls(path, before))
-            check.event = "proposed"
             bad |= check.offenders(file_calls(path, after)) - old
         if not bad:
             return 0

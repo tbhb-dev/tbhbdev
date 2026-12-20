@@ -35,10 +35,7 @@ cli_py_library(
     srcs = ["decision.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":shell_calls",
-        "//factory/cli/src/tbhbdev/guard:payload",
-    ],
+    deps = ["//factory/cli/src/tbhbdev/guard:payload"],
 )
 
 cli_py_library(
@@ -80,4 +77,12 @@ filegroup(
     name = "package_files",
     srcs = glob(["*.py"]),
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "admin",
+    srcs = ["admin.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:userconfig"],
 )
