@@ -2,7 +2,7 @@
 
 OpenTofu creates `afakt-preview-storybook` and `afakt-preview-docs`.
 Both Workers return 404 until Wrangler uploads the sites. Wrangler manages
-subsequent versions because the module ignores changes to script content.
+later versions because the module ignores changes to script content.
 
 ## Deployment
 
