@@ -220,6 +220,8 @@ def test_app_admin(args: str) -> None:
         "connect server get srv vault list",
         "vault create host-x --allow-admins-to-manage maybe",
         "item create --vault host-x vault list",
+        "item create --vault host-x attachment[file]=private",
+        "item edit x --vault host-x attachment[FILE]=private",
         "item edit --vault host-x",
         "item get x --vault host-x vault list",
         "item list --vault host-x item create",

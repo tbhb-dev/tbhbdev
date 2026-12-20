@@ -93,7 +93,11 @@ class AdminCall:
 def valid_item_operands(action: str, args: list[str]) -> bool:
     required = 1 if action in {"get", "edit"} else 0
     if action in {"create", "edit"}:
-        return len(args) >= required and all("=" in word for word in args[required:])
+        # A direct sudo caller could otherwise attach a file owned by opadmin.
+        return len(args) >= required and all(
+            "=" in word and "[file]" not in word.partition("=")[0].casefold()
+            for word in args[required:]
+        )
     return len(args) == required
 
 
