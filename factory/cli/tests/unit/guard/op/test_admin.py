@@ -132,17 +132,8 @@ def test_app_account(flags: str) -> None:
 
 
 def test_audit_redaction(tmp_path: Path) -> None:
-    words = [
-        "item",
-        "create",
-        "--account",
-        ACCOUNT,
-        "--format=human-readable",
-        "--vault=host-x",
-        "--title",
-        "private",
-        "password=secret\nline",
-    ]
+    words = ["item", "create", "--account", ACCOUNT, "--format=human-readable"]
+    words.extend(["--vault=host-x", "--title", "private", "password=secret\nline"])
     assert invoke(words) == 42
     entry = json.loads((tmp_path / LOG).read_text())
     assert datetime.fromisoformat(entry["time"]).tzinfo

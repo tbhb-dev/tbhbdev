@@ -186,26 +186,23 @@ def shell_stdin(command: list[str]) -> bool:
 def shell_calls(text: str) -> Iterator[list[str]]:
     """Split shell words while preserving heredocs through recursive scripts."""
     for command in ShellScanner(text.replace("\\\n", "")).run():
-        yield from scanned_calls(prefix(command))
-
-
-def scanned_calls(words: list[str]) -> Iterator[list[str]]:
-    if not words:
-        return
-    program = program_of(words)
-    if program in SHELLS:
-        script = shell_script(words[1:])
-        if script is not None:
-            yield from shell_calls(script)
-    elif program == "eval":
-        yield from shell_calls(" ".join(words[1:]))
-    elif program == "parallel":
-        # Parallel accepts a quoted shell template as well as separate words.
-        options = "-j --jobs -N -P -S --colsep --max-args --sshlogin --joblog"
-        start = skip_options(words, 1, set(options.split()))
-        yield from shell_calls(" ".join(words[start:]).partition(" :::")[0])
-    else:
-        yield from direct_calls(words)
+        words = prefix(command)
+        if not words:
+            continue
+        program = program_of(words)
+        if program in SHELLS:
+            script = shell_script(words[1:])
+            if script is not None:
+                yield from shell_calls(script)
+        elif program == "eval":
+            yield from shell_calls(" ".join(words[1:]))
+        elif program == "parallel":
+            # Parallel accepts a quoted shell template as well as separate words.
+            options = "-j --jobs -N -P -S --colsep --max-args --sshlogin --joblog"
+            start = skip_options(words, 1, set(options.split()))
+            yield from shell_calls(" ".join(words[start:]).partition(" :::")[0])
+        else:
+            yield from direct_calls(words)
 
 
 def direct_calls(words: list[str]) -> Iterator[list[str]]:
