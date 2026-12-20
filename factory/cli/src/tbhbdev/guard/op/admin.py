@@ -13,7 +13,7 @@ from pathlib import Path
 from tbhbdev import userconfig
 
 VAULT_PREFIXES = ("host-", "ops-", "github-", "afakt-")
-ACTIONS = {
+ACTIONS: dict[tuple[str, ...], set[str]] = {
     ("connect", "token"): {"delete", "list", "edit"},
     ("connect", "vault"): {"grant", "revoke"},
     ("connect", "server"): {"list", "get"},
