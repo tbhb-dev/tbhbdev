@@ -75,6 +75,7 @@ cli_py_test(
     name = "test_admin",
     srcs = ["test_admin.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/guard/op:admin",
         "//factory/cli/tests:conftest",

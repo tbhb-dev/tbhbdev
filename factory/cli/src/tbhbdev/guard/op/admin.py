@@ -129,10 +129,7 @@ def main() -> int:
         and call.permitted()
         and audit(call.redacted)
     ):
-        print(
-            "Refused 1Password administration or could not write audit log.",
-            file=sys.stderr,
-        )
+        print("1Password admin policy or audit check failed.", file=sys.stderr)
         return 1
     # The executable is fixed and the wrapper checked every argument above.
     return subprocess.run(["op", *args], check=False).returncode  # nosec B603 B607

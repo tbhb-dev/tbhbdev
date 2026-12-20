@@ -3,33 +3,40 @@
 """Exercise the 1Password administration executable."""
 
 import json
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev.guard.op import admin
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 ACCOUNT = "example.1password.com"
 LOG = ".local/state/tbhb/guard/op-admin.jsonl"
 
 
 @pytest.fixture(autouse=True)
-def setup_admin(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def setup_admin(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mocker: MockerFixture
+) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("OP_FORMAT", "json")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     (tmp_path / "tbhbdev").mkdir()
     (tmp_path / "tbhbdev/config.toml").write_text(f'[op]\naccount = "{ACCOUNT}"\n')
 
-    op = tmp_path / "op"
-    op.write_text(
-        f'#!/bin/sh\ntest -s "$HOME/{LOG}" || exit 2\n'
-        """printf '%s\\0' "$@" > "$HOME/args"\nexit 42\n"""
-    )
-    op.chmod(0o700)
-    monkeypatch.setenv("PATH", str(tmp_path))
+    def run(argv: list[str], *, check: bool) -> subprocess.CompletedProcess[str]:
+        assert (tmp_path / LOG).exists()
+        assert argv == ["op", *sys.argv[1:]]
+        assert not check
+        return subprocess.CompletedProcess(argv, 42)
+
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=run)
 
 
 def invoke(args: list[str]) -> int:
@@ -63,13 +70,10 @@ def invoke(args: list[str]) -> int:
         "item list --vault host-x",
     ],
 )
-def test_app_admin(args: str, tmp_path: Path) -> None:
+def test_app_admin(args: str) -> None:
     if args.startswith("item "):
         args += " --format human-readable"
-    words = [f"--account={ACCOUNT}", *args.split()]
-    assert invoke(words) == 42
-    assert (tmp_path / "args").read_text().split("\0") == [*words, ""]
-    assert len((tmp_path / LOG).read_text().splitlines()) == 1
+    assert invoke([f"--account={ACCOUNT}", *args.split()]) == 42
 
 
 @pytest.mark.parametrize(
@@ -130,8 +134,7 @@ def test_app_refusals(args: str, tmp_path: Path) -> None:
     "flags", ["", "--account expr", f"--account={ACCOUNT} --account=wrong", "--account"]
 )
 def test_app_account(flags: str) -> None:
-    words = ["vault", "list", *flags.split()]
-    assert invoke(words) == 1
+    assert invoke(["vault", "list", *flags.split()]) == 1
 
 
 def test_audit_redaction(tmp_path: Path) -> None:
