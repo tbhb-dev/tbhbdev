@@ -28,7 +28,7 @@ VALUE_FLAGS = (
     {"--allow-admins-to-manage", "--account", "--vault", "--server", "--name"}
     | {"--expires-in", "--user", "--group", "--permission", "--permissions"}
     | {"--description", "--icon", "--format", "--category", "--categories"}
-    | {"--tags", "--title", "--url", "--template", "--ssh-generate-key"}
+    | {"--tags", "--title", "--url", "--ssh-generate-key"}
 )
 SWITCHES = {"--no-input", "--force", "-f", "--dry-run", "--favorite", "--long"} | {
     "--include-archive",
@@ -93,12 +93,22 @@ class AdminCall:
 def valid_item_operands(action: str, args: list[str]) -> bool:
     required = 1 if action in {"get", "edit"} else 0
     if action in {"create", "edit"}:
-        # A direct sudo caller could otherwise attach a file owned by opadmin.
-        return len(args) >= required and all(
-            "=" in word and "[file]" not in word.partition("=")[0].casefold()
-            for word in args[required:]
-        )
+        return len(args) >= required and all(map(valid_assignment, args[required:]))
     return len(args) == required
+
+
+def valid_assignment(word: str) -> bool:
+    # Reject escapes in the field so op cannot treat the first '=' as part
+    # of a name and read a file as opadmin. Leave the value opaque.
+    field_spec, equals, _ = word.partition("=")
+    name, bracket, kind = field_spec.partition("[")
+    return (
+        bool(equals and name)
+        and name.isascii()
+        and "\\" not in name
+        and "]" not in name
+        and (not bracket or kind in {"text]", "concealed]", "url]"})
+    )
 
 
 def valid_vault(value: str) -> bool:
