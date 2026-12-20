@@ -44,9 +44,8 @@ from jsonschema.exceptions import SchemaError
 # The body returned with a failed read; callers ignore it.
 NO_BODY = ""
 INDEX = "index.md"
-# Agent instruction files are read verbatim by the harnesses wherever they sit,
-# so they are never OKF documents and carry no frontmatter.
-AGENT_FILES = frozenset({"AGENTS.md"})
+# Both names bypass document parsing so obsolete files get a specific error.
+AGENT_FILES = frozenset({"AGENTS.md", "CLAUDE.md"})
 BUNDLE = "docs"
 BUNDLE_HELP = "the bundle, under ROOT"
 SCHEMAS_HELP = "the schemas, under ROOT (BUNDLE/schemas)"
@@ -137,7 +136,9 @@ def _read(path: Path, rel: PurePosixPath) -> tuple[object, str, list[str]]:
 
 
 def _bare(path: Path, rel: PurePosixPath) -> list[str]:
-    """Report frontmatter on a file that must have none."""
+    """Reject obsolete instructions and frontmatter on verbatim files."""
+    if path.name == "CLAUDE.md":
+        return [f"{rel}: move instructions to AGENTS.md and remove this file"]
     if path.read_text().startswith("---\n"):
         return [f"{rel}: must have no frontmatter"]
     return []
@@ -190,9 +191,6 @@ def check_bundle(
     # mutating it is equivalent there.
     for path in sorted(bundle.rglob("*.md"), key=Path.as_posix):  # pragma: no mutate
         rel = relative(path, root)
-        if path.name == "CLAUDE.md":
-            errors.append(f"{rel}: move instructions to AGENTS.md and remove this file")
-            continue
         if path.name in AGENT_FILES:
             errors.extend(_bare(path, rel))
             continue
@@ -259,9 +257,6 @@ def check_repo(
     errors: list[str] = []
     for path in repo_markdown(root, bundle):
         rel = relative(path, root)
-        if path.name == "CLAUDE.md":
-            errors.append(f"{rel}: move instructions to AGENTS.md and remove this file")
-            continue
         if len(rel.parts) == 1 or path.name in AGENT_FILES:
             errors.extend(_bare(path, rel))
             continue
