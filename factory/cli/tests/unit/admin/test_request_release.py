@@ -12,6 +12,7 @@ from tbhbdev.testing.fixtures.admin_request import Fake, environment_with
 
 fake = admin_request.fake
 
+PREVIEWS = "/repos/tbhb-dev/afakt/environments/cloudflare-previews"
 RELEASE_ENVIRONMENT = "/repos/tbhb-dev/tbhbdev/environments/go-module-release"
 RELEASE_BRANCH_POLICIES = f"{RELEASE_ENVIRONMENT}/deployment-branch-policies"
 VANITY_STAGING = "/repos/tbhb-dev/tbhbdev/environments/go-vanity-staging"
@@ -67,32 +68,50 @@ def test_release_tag_bypass_uses_the_installed_release_app(
     assert any(req.url.path == RELEASE_RULESET for req in fake.requests) == allowed
 
 
+@pytest.mark.parametrize("path", [RELEASE_ENVIRONMENT, PREVIEWS])
 @pytest.mark.parametrize("branch_status", [200, 422])
-def test_new_release_environment_deploys_only_from_main(
-    fake: Fake, branch_status: int
+def test_new_environment_deploys_only_from_main(
+    fake: Fake, path: str, branch_status: int
 ) -> None:
-    fake.by_path["GET", RELEASE_ENVIRONMENT] = httpx2.Response(404, json={})
-    fake.by_path["POST", RELEASE_BRANCH_POLICIES] = httpx2.Response(
-        branch_status, json={}
-    )
-    assert request.call(fake.runtime, *PUT_RELEASE_ENVIRONMENT)[0] == branch_status
+    policies = f"{path}/deployment-branch-policies"
+    put = ("PUT", path, RELEASE_ENVIRONMENT_BODY, "test")
+    fake.by_path["GET", path] = httpx2.Response(404, json={})
+    fake.by_path["POST", policies] = httpx2.Response(branch_status, json={})
+    assert request.call(fake.runtime, *put)[0] == branch_status
     calls = [req for req in fake.requests if "/environments/" in req.url.path]
     assert [(req.method, req.url.path) for req in calls] == [
-        ("GET", RELEASE_ENVIRONMENT),
-        ("PUT", RELEASE_ENVIRONMENT),
-        ("POST", RELEASE_BRANCH_POLICIES),
+        ("GET", path),
+        ("PUT", path),
+        ("POST", policies),
     ]
     assert json.loads(calls[1].content) == RELEASE_ENVIRONMENT_BODY
     assert json.loads(calls[2].content) == {"name": "main", "type": "branch"}
     if branch_status == 422:
-        fake.by_path["GET", RELEASE_ENVIRONMENT] = environment_with(
-            branches=CUSTOM_BRANCHES
-        )
-        fake.by_path["GET", RELEASE_BRANCH_POLICIES] = httpx2.Response(
+        fake.by_path["GET", path] = environment_with(branches=CUSTOM_BRANCHES)
+        fake.by_path["GET", policies] = httpx2.Response(
             200, json={"total_count": 0, "branch_policies": []}
         )
-        fake.by_path["POST", RELEASE_BRANCH_POLICIES] = httpx2.Response(200, json={})
-        assert request.call(fake.runtime, *PUT_RELEASE_ENVIRONMENT)[0] == 200
+        fake.by_path["POST", policies] = httpx2.Response(200, json={})
+        assert request.call(fake.runtime, *put)[0] == 200
+
+
+def test_previews_refuse_an_extra_branch_before_writing(fake: Fake) -> None:
+    fake.by_path["GET", PREVIEWS] = environment_with(branches=CUSTOM_BRANCHES)
+    fake.by_path["GET", f"{PREVIEWS}/deployment-branch-policies"] = httpx2.Response(
+        200,
+        json={
+            "total_count": 2,
+            "branch_policies": [
+                {"name": "main", "type": "branch"},
+                {"name": "dev", "type": "branch"},
+            ],
+        },
+    )
+    with pytest.raises(RefusedError, match=r"^protection_weakening$"):
+        request.call(fake.runtime, "PUT", PREVIEWS, RELEASE_ENVIRONMENT_BODY, "test")
+    assert all(
+        req.method == "GET" for req in fake.requests if "/environments/" in req.url.path
+    )
 
 
 def test_release_environment_refuses_administrator_bypass(fake: Fake) -> None:

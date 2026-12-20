@@ -11,14 +11,18 @@ lazy from tbhbdev.support.json import JSON
 
 ENVIRONMENT = re.compile(rf"{_REPO}/environments/{_PART}")
 RELEASE_ENVIRONMENT = f"/repos/{SELF_REPOSITORY}/environments/go-module-release"
-# Environments that deploy from main alone and need no reviewer.
-MAIN_ONLY_ENVIRONMENT = re.compile(
-    rf"/repos/{SELF_REPOSITORY}/environments/go-(?:module-release|vanity-(?:staging|production))"
+AFAKT_PREVIEWS = "/repos/tbhb-dev/afakt/environments/cloudflare-previews"
+VANITY = rf"/repos/{SELF_REPOSITORY}/environments/go-vanity-(?:staging|production)"
+MAIN_ONLY_ENVIRONMENT = re.compile(rf"{RELEASE_ENVIRONMENT}|{VANITY}|{AFAKT_PREVIEWS}")
+MAIN_BRANCH_POLICIES = re.compile(
+    rf"(?:{VANITY}|{AFAKT_PREVIEWS})/deployment-branch-policies"
 )
-VANITY_BRANCH_POLICIES = re.compile(
-    rf"/repos/{SELF_REPOSITORY}/environments/go-vanity-(?:staging|production)"
-    r"/deployment-branch-policies"
-)
+ENVIRONMENT_SECRET = re.compile(rf"({_REPO}/environments/{_PART})/secrets/({_PART})")
+PREVIEW_SECRETS = {
+    "cloudflare_api_token_storybook",
+    "cloudflare_api_token_docs",
+    "cloudflare_account_id",
+}
 MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
@@ -185,6 +189,19 @@ def sharing_refusal(method: str, path: str, body: JSON) -> str:
     return ""
 
 
+def preview_secret_refusal(method: str, path: str) -> bool:
+    """Limit preview secret writes while keeping the vanity account ID."""
+    match = ENVIRONMENT_SECRET.fullmatch(path)
+    if not match:
+        return False
+    environment, name = match.groups()
+    if environment == AFAKT_PREVIEWS:
+        return method != "PUT" or name not in PREVIEW_SECRETS
+    if name == "cloudflare_account_id" and re.fullmatch(VANITY, environment):
+        return False
+    return name in PREVIEW_SECRETS
+
+
 def deployment_refusal(method: str, path: str, body: JSON) -> str:
     """Refuse environment changes that drop protection and broad org sharing.
 
@@ -194,10 +211,12 @@ def deployment_refusal(method: str, path: str, body: JSON) -> str:
     whether an existing group admits public repositories or any workflow.
     Removing a repository narrows the group and passes. A GET never gets here.
     """
+    if preview_secret_refusal(method, path):
+        return "endpoint_denied"
     if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body):
         return "protection_weakening"
     if (
-        VANITY_BRANCH_POLICIES.fullmatch(path)
+        MAIN_BRANCH_POLICIES.fullmatch(path)
         and method != "GET"
         and not (method == "POST" and body in MAIN_BRANCH_BODIES)
     ):
