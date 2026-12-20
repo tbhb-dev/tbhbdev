@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """Exercise 1Password guard decisions and administration arguments."""
 
+import io
 import json
 import subprocess
 import sys
@@ -161,6 +162,9 @@ def setup_admin(
 def invoke(args: list[str]) -> int:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(sys, "argv", ["tbhb-op-admin", *args])
+        patch.setattr(
+            sys, "stdin", io.TextIOWrapper(io.BytesIO("\0".join(args).encode()))
+        )
         return admin.authorize()
 
 
@@ -396,7 +400,7 @@ def test_client(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
     assert admin.main() == 3
     command = "/Users/opadmin/.local/bin/tbhb-op-admin"
     run.assert_called_once_with(
-        ["/usr/bin/sudo", "-n", "-H", "-u", "opadmin", "--", command, *args],
-        stdin=subprocess.DEVNULL,
+        ["/usr/bin/sudo", "-n", "-H", "-u", "opadmin", "--", command],
+        input=b"\0".join(word.encode() for word in args),
         check=False,
     )

@@ -225,17 +225,18 @@ def execute(args: list[str], account: str) -> int:
 
 def main() -> int:
     """Both bundled and installed clients cross the same account boundary."""
+    # Keep values out of the sudo command log. Unix arguments cannot contain NUL.
     command = "/Users/opadmin/.local/bin/tbhb-op-admin"
     return subprocess.run(  # nosec B603
-        ["/usr/bin/sudo", "-n", "-H", "-u", "opadmin", "--", command, *sys.argv[1:]],
-        stdin=subprocess.DEVNULL,
+        ["/usr/bin/sudo", "-n", "-H", "-u", "opadmin", "--", command],
+        input=os.fsencode("\0".join(sys.argv[1:])),
         check=False,
     ).returncode
 
 
 def authorize() -> int:
     """Run only the argv we validated, after recording the authorization."""
-    args = sys.argv[1:]
+    args = os.fsdecode(sys.stdin.buffer.read()).split("\0")
     account = userconfig.string("op", "account")
     if args == ["whoami"]:
         return execute(args, account)
