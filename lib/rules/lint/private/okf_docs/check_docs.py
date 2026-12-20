@@ -21,7 +21,7 @@ OKF concept ID.
 
 The repository check applies the document schema to every other Markdown file
 under ROOT, skipping hidden and testdata directories. Files at the repository
-root and agent instruction files (AGENTS.md, CLAUDE.md) anywhere, including in
+root and agent instruction files (AGENTS.md) anywhere, including in
 the bundle, must have no frontmatter and are not OKF documents.
 
 Standard tools cover the rest: rumdl checks that relative links resolve, and
@@ -44,8 +44,7 @@ from jsonschema.exceptions import SchemaError
 # The body returned with a failed read; callers ignore it.
 NO_BODY = ""
 INDEX = "index.md"
-# Agent instruction files are read verbatim by the harnesses wherever they sit,
-# so they are never OKF documents and carry no frontmatter.
+# Both names bypass document parsing so obsolete files get a specific error.
 AGENT_FILES = frozenset({"AGENTS.md", "CLAUDE.md"})
 BUNDLE = "docs"
 BUNDLE_HELP = "the bundle, under ROOT"
@@ -137,7 +136,9 @@ def _read(path: Path, rel: PurePosixPath) -> tuple[object, str, list[str]]:
 
 
 def _bare(path: Path, rel: PurePosixPath) -> list[str]:
-    """Report frontmatter on a file that must have none."""
+    """Reject obsolete instructions and frontmatter on verbatim files."""
+    if path.name == "CLAUDE.md":
+        return [f"{rel}: move instructions to AGENTS.md and remove this file"]
     if path.read_text().startswith("---\n"):
         return [f"{rel}: must have no frontmatter"]
     return []
@@ -250,7 +251,7 @@ def check_repo(
     """Check the frontmatter of every Markdown file outside the bundle.
 
     Files at the repository root (README.md and the like) and agent instruction
-    files anywhere (AGENTS.md, CLAUDE.md) are the exception: GitHub and the
+    files anywhere (AGENTS.md) are the exception: GitHub and the
     harnesses read them verbatim, so they must have no frontmatter at all.
     """
     errors: list[str] = []

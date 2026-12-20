@@ -19,7 +19,7 @@ def okf_docs_test(name, srcs, bundle = "docs", schemas = None, advisory = True, 
     `* [Title](link) - description`, every document is listed by an index,
     and every path segment is a valid concept ID. Outside it, every Markdown
     file in `srcs` takes the document schema, except files at the root and
-    agent instruction files (AGENTS.md, CLAUDE.md), which must have no
+    agent instruction files (AGENTS.md), which must have no
     frontmatter; hidden and `testdata` directories are skipped.
 
     The files are exactly `srcs`, copied, never `git ls-files`. The schemas

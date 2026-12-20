@@ -97,15 +97,13 @@ def test_initial_adoption_with_existing_instruction_file(git_repo: _GitRepo) -> 
 def test_per_file_and_default_budgets_enforced(git_repo: _GitRepo) -> None:
     git_repo.put(
         CFG,
-        'default_bytes = 8\n\n[files]\n"AGENTS.md" = 12\n"CLAUDE.md" = 5\n',
+        'default_bytes = 8\n\n[files]\n"AGENTS.md" = 12\n',
     )
     git_repo.put("AGENTS.md", "a" * 12)
-    git_repo.put("CLAUDE.md", "c" * 5)
     git_repo.put("docs/AGENTS.md", "d" * 8)
-    git_repo.put("docs/CLAUDE.md", "e" * 8)
     git_repo.put("README.md", "r" * 500)
     git_repo.put("tests/testdata/AGENTS.md", "t" * 500)
-    git_repo.symlink("linked/CLAUDE.md", "../CLAUDE.md")
+    git_repo.symlink("linked/AGENTS.md", "../AGENTS.md")
     base = git_repo.snap("base")
 
     # Exact budget passes when files do not exceed their limit.
@@ -119,22 +117,18 @@ def test_per_file_and_default_budgets_enforced(git_repo: _GitRepo) -> None:
 
     # Exceeding per-file and default budgets by 1 byte fails with file, size, budget.
     git_repo.put("AGENTS.md", "a" * 13)
-    git_repo.put("CLAUDE.md", "c" * 6)
     git_repo.put("docs/AGENTS.md", "d" * 9)
-    git_repo.put("docs/CLAUDE.md", "e" * 9)
     head = git_repo.snap("over")
     assert instruction_budgets.check_instruction_budgets(git_repo.root, base, head) == [
         "AGENTS.md: 13 bytes (budget 12 bytes)",
-        "CLAUDE.md: 6 bytes (budget 5 bytes)",
         "docs/AGENTS.md: 9 bytes (budget 8 bytes)",
-        "docs/CLAUDE.md: 9 bytes (budget 8 bytes)",
     ]
 
 
 def test_over_budget_file_shrink_unchanged_grow_and_delete(git_repo: _GitRepo) -> None:
     git_repo.put(CFG, 'default_bytes = 10\n\n[files]\n"AGENTS.md" = 10\n')
     git_repo.put("AGENTS.md", "x" * 20)
-    git_repo.put("sub/CLAUDE.md", "y" * 15)
+    git_repo.put("sub/AGENTS.md", "y" * 15)
     base = git_repo.snap("base")
 
     # Shrinking while still over budget passes; unchanged passes.
@@ -154,7 +148,7 @@ def test_over_budget_file_shrink_unchanged_grow_and_delete(git_repo: _GitRepo) -
 
     # Deleting an over-budget file passes.
     git_repo.drop("AGENTS.md")
-    git_repo.drop("sub/CLAUDE.md")
+    git_repo.drop("sub/AGENTS.md")
     assert (
         instruction_budgets.check_instruction_budgets(
             git_repo.root, base, git_repo.snap("drop")

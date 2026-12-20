@@ -44,7 +44,6 @@ def test_valid_filenames_and_exempt_files(tmp_path: Path) -> None:
             "0001-9.md",
             "index.md",
             "AGENTS.md",
-            "CLAUDE.md",
         ],
     )
     assert check_decisions.check(tmp_path) == []
@@ -69,7 +68,6 @@ def test_valid_filenames_and_exempt_files(tmp_path: Path) -> None:
         "0001-a.md.md",
         "INDEX.md",
         "agents.md",
-        "claude.md",
         ".hidden.md",
     ],
 )
@@ -98,7 +96,7 @@ def test_stray_entries_do_not_stop_the_scan(tmp_path: Path) -> None:
     ]
 
 
-@pytest.mark.parametrize("name", ["AGENTS.md", "CLAUDE.md", "index.md"])
+@pytest.mark.parametrize("name", ["AGENTS.md", "index.md"])
 def test_exempt_files_do_not_stop_the_scan(tmp_path: Path, name: str) -> None:
     write(tmp_path, [name, "z.md"])
     assert check_decisions.check(tmp_path) == [
@@ -106,9 +104,7 @@ def test_exempt_files_do_not_stop_the_scan(tmp_path: Path, name: str) -> None:
     ]
 
 
-@pytest.mark.parametrize(
-    "name", ["nested", "0001-a.md", "index.md", "AGENTS.md", "CLAUDE.md"]
-)
+@pytest.mark.parametrize("name", ["nested", "0001-a.md", "index.md", "AGENTS.md"])
 def test_subdirectory_is_reported_once_without_recursing(
     tmp_path: Path, name: str
 ) -> None:
@@ -313,7 +309,7 @@ def test_invalid_names_do_not_count_as_replacement_targets(tmp_path: Path) -> No
     ]
 
 
-@pytest.mark.parametrize("name", ["bad.md", "index.md", "AGENTS.md", "CLAUDE.md"])
+@pytest.mark.parametrize("name", ["bad.md", "index.md", "AGENTS.md"])
 def test_references_are_checked_only_for_valid_record_names(
     tmp_path: Path, name: str
 ) -> None:

@@ -14,7 +14,7 @@ import yaml
 
 from tbhbdev.monorepo import source
 from tbhbdev.monorepo.command import main
-from tbhbdev.monorepo.pathmap import Rewrite, dump, load
+from tbhbdev.monorepo.pathmap import Rewrite, build, dump, load
 from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
@@ -117,6 +117,12 @@ def make_map(src: Src, tmp_path: Path, *, edit: dict[str, str] | None = None) ->
 
 def table(text: str) -> dict[str, object]:
     return tomllib.loads(text)
+
+
+def test_map_drops_nested_claude_files() -> None:
+    made = build(ORIGIN, "HEAD", DEST, ["docs/CLAUDE.md", "docs/AGENTS.md"])
+    assert set(made.drop) == {"docs/CLAUDE.md"}
+    assert made.copy == {"docs/AGENTS.md": f"{DEST}/docs/AGENTS.md"}
 
 
 def test_map_copies_and_drops(src: Src, capsys: Capsys) -> None:
