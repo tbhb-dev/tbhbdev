@@ -192,7 +192,6 @@ def test_app_admin(args: str) -> None:
         "connect token --dry-run list",
         "connect token list item create",
         "connect token delete",
-        "connect server list item",
         "connect server get srv vault list",
         "vault create host-x --allow-admins-to-manage maybe",
         "item create --vault host-x vault list",

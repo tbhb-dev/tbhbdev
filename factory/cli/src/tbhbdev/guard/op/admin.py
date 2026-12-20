@@ -23,9 +23,8 @@ ACTIONS = {
     ("item",): {"create", "edit", "get", "list"},
 }
 VALUE_FLAGS = (
-    {"--allow-admins-to-manage"}
-    | {"--account", "--vault", "--server", "--name", "--expires-in"}
-    | {"--user", "--group", "--permission", "--permissions"}
+    {"--allow-admins-to-manage", "--account", "--vault", "--server", "--name"}
+    | {"--expires-in", "--user", "--group", "--permission", "--permissions"}
     | {"--description", "--icon", "--format", "--category", "--categories"}
     | {"--tags", "--title", "--url", "--template", "--ssh-generate-key"}
 )
@@ -59,55 +58,41 @@ class AdminCall:
                     self.redacted.append("<redacted>")
                 if not value or value.startswith("-"):
                     return False
-                if flag == "--allow-admins-to-manage" and value not in {
-                    "true",
-                    "false",
-                }:
-                    return False
                 self.options.setdefault(flag, []).append(value)
-        return True
+        values = self.options.get("--allow-admins-to-manage", [])
+        return set(values) <= {"true", "false"}
 
     def permitted(self, args: list[str]) -> bool:
         """Match command words before parsing any flags or operands."""
-        for group, actions in ACTIONS.items():
-            size = len(group)
-            if (
-                tuple(args[:size]) == group
-                and len(args) > size
-                and args[size] in actions
-            ):
-                self.redacted.extend(args[: size + 1])
-                return self.parse(args[size + 1 :]) and self.scoped(group, args[size])
-        return False
+        size = 2 if tuple(args[:2]) in ACTIONS else 1
+        group = tuple(args[:size])
+        if len(args) <= size or args[size] not in ACTIONS.get(group, set()):
+            return False
+        self.redacted.extend(args[: size + 1])
+        return self.parse(args[size + 1 :]) and self.scoped(group, args[size])
 
     def scoped(self, group: tuple[str, ...], action: str) -> bool:
-        operands = self.operands
+        args = self.operands
         vaults = self.options.get("--vault", [])
         if not all(valid_vault(vault) for vault in vaults):
             return False
         if group == ("item",):
-            return (
-                bool(vaults)
-                and self.options.get("--format") == ["human-readable"]
-                and valid_item_operands(action, operands)
-            )
+            human = self.options.get("--format") == ["human-readable"]
+            return bool(vaults) and human and valid_item_operands(action, args)
         if group == ("vault",) and action == "list":
-            return not operands
-        if group[0] == "vault" and (len(group) == 1 or action == "list"):
-            return len(operands) == 1 and valid_vault(operands[0])
+            return not args
+        if group[0] == "vault" and (action == "list" or len(group) == 1):
+            return len(args) == 1 and valid_vault(args[0])
         if group[0] == "vault" or group == ("connect", "vault"):
-            return bool(vaults) and not operands
-        return len(operands) == (0 if action == "list" else 1)
+            return bool(vaults) and not args
+        return len(args) == (0 if action == "list" else 1)
 
 
-def valid_item_operands(action: str, operands: list[str]) -> bool:
-    if action in {"get", "edit"}:
-        if not operands:
-            return False
-        operands = operands[1:]
+def valid_item_operands(action: str, args: list[str]) -> bool:
+    required = 1 if action in {"get", "edit"} else 0
     if action in {"create", "edit"}:
-        return all("=" in word for word in operands)
-    return not operands
+        return len(args) >= required and all("=" in word for word in args[required:])
+    return len(args) == required
 
 
 def valid_vault(value: str) -> bool:
@@ -125,11 +110,8 @@ def audit(argv: list[str]) -> bool:
             "argv": argv,
             "cwd": str(Path.cwd()),
         }
-        with os.fdopen(
-            os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600),
-            "a",
-            encoding="utf-8",
-        ) as stream:
+        fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as stream:
             stream.write(json.dumps(entry) + "\n")
     except OSError:
         return False
@@ -141,13 +123,9 @@ def main() -> int:
     args = sys.argv[1:]
     account = userconfig.string("op", "account")
     call = AdminCall()
-    if not (
-        account
-        and call.permitted(args)
-        and call.options.get("--account") == [account]
-        and audit(call.redacted)
-    ):
+    permitted = call.permitted(args) and call.options.get("--account") == [account]
+    if not account or not permitted or not audit(call.redacted):
         print("1Password admin policy or audit check failed.", file=sys.stderr)
         return 1
-    # The executable is fixed and the wrapper checked every argument above.
+    # Forward the validated arguments without a shell.
     return subprocess.run(["op", *args], check=False).returncode  # nosec B603 B607
