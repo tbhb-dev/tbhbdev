@@ -10,6 +10,7 @@ import pytest
 from tbhbdev.admin.policy import rules
 
 ARCHIVE: dict[str, object] = {"archived": True}
+PREVIEWS = "/repos/tbhb-dev/afakt/environments/cloudflare-previews"
 VANITY_ENVIRONMENTS = [
     f"/repos/tbhb-dev/tbhbdev/environments/go-vanity-{stage}"
     for stage in ("staging", "production")
@@ -402,7 +403,7 @@ def test_org_container_packages_are_readable_only(
     )
 
 
-@pytest.mark.parametrize("path", VANITY_ENVIRONMENTS)
+@pytest.mark.parametrize("path", [*VANITY_ENVIRONMENTS, PREVIEWS])
 @pytest.mark.parametrize(
     ("method", "suffix", "body"),
     [
@@ -412,7 +413,7 @@ def test_org_container_packages_are_readable_only(
         ("GET", "/deployment-branch-policies", None),
     ],
 )
-def test_vanity_environments_deploy_only_from_main(
+def test_main_only_environments_deploy_only_from_main(
     path: str, method: str, suffix: str, body: object
 ) -> None:
     assert rules.check(method, f"{path}{suffix}", body) == rules.Decision(
@@ -423,7 +424,7 @@ def test_vanity_environments_deploy_only_from_main(
     )
 
 
-@pytest.mark.parametrize("path", VANITY_ENVIRONMENTS)
+@pytest.mark.parametrize("path", [*VANITY_ENVIRONMENTS, PREVIEWS])
 @pytest.mark.parametrize(
     ("code", "method", "suffix", "body"),
     [
@@ -447,12 +448,53 @@ def test_vanity_environments_deploy_only_from_main(
         ("endpoint_denied", "DELETE", "/deployment-branch-policies", None),
     ],
 )
-def test_vanity_environments_refuse_anything_else(
+def test_main_only_environments_refuse_anything_else(
     path: str, code: str, method: str, suffix: str, body: object
 ) -> None:
     assert rules.check(method, f"{path}{suffix}", body) == rules.Decision(
         allowed=False, code=code, path=f"{path}{suffix}"
     )
+
+
+OTHER_ENVIRONMENTS = [
+    "/repos/tbhb-dev/afakt/environments/cloudflare-production",
+    "/repos/tbhb-dev/tbhbdev/environments/cloudflare-previews",
+    "/repos/tbhb-dev/afakt/environments/go-vanity-staging",
+]
+
+
+@pytest.mark.parametrize("path", OTHER_ENVIRONMENTS)
+def test_preview_policy_does_not_extend_to_other_environments(path: str) -> None:
+    assert rules.check("PUT", path, MAIN_ONLY).code == "protection_weakening"
+    policies = f"{path}/deployment-branch-policies"
+    assert rules.check("POST", policies, {"name": "main"}).code == "endpoint_denied"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "CLOUDFLARE_API_TOKEN_STORYBOOK",
+        "CLOUDFLARE_API_TOKEN_DOCS",
+        "CLOUDFLARE_ACCOUNT_ID",
+    ],
+)
+def test_preview_secret_writes(name: str) -> None:
+    path = f"{PREVIEWS}/secrets/{name}"
+    assert rules.check("PUT", path).permission == "environments"
+    assert rules.check("DELETE", path).code == "endpoint_denied"
+    for other in OTHER_ENVIRONMENTS:
+        assert rules.check("PUT", f"{other}/secrets/{name}").allowed
+
+
+def test_preview_secret_names() -> None:
+    assert rules.check("GET", f"{PREVIEWS}/secrets/public-key").allowed
+    assert rules.check("PUT", f"{PREVIEWS}/secrets/OTHER").code == "endpoint_denied"
+
+
+@pytest.mark.parametrize("stage", ["staging", "production"])
+def test_cache_account_id_rotation(stage: str) -> None:
+    path = f"/repos/tbhb-dev/tbhbdev/environments/bazel-r2-cache-{stage}"
+    assert rules.check("PUT", f"{path}/secrets/CLOUDFLARE_ACCOUNT_ID").allowed
 
 
 @pytest.mark.parametrize(

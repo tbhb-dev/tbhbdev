@@ -11,14 +11,18 @@ lazy from tbhbdev.support.json import JSON
 
 ENVIRONMENT = re.compile(rf"{_REPO}/environments/{_PART}")
 RELEASE_ENVIRONMENT = f"/repos/{SELF_REPOSITORY}/environments/go-module-release"
-# Environments that deploy from main alone and need no reviewer.
-MAIN_ONLY_ENVIRONMENT = re.compile(
-    rf"/repos/{SELF_REPOSITORY}/environments/go-(?:module-release|vanity-(?:staging|production))"
+AFAKT_PREVIEWS = "/repos/tbhb-dev/afakt/environments/cloudflare-previews"
+VANITY = rf"/repos/{SELF_REPOSITORY}/environments/go-vanity-(?:staging|production)"
+MAIN_ONLY_ENVIRONMENT = re.compile(rf"{RELEASE_ENVIRONMENT}|{VANITY}|{AFAKT_PREVIEWS}")
+MAIN_BRANCH_POLICIES = re.compile(
+    rf"(?:{VANITY}|{AFAKT_PREVIEWS})/deployment-branch-policies"
 )
-VANITY_BRANCH_POLICIES = re.compile(
-    rf"/repos/{SELF_REPOSITORY}/environments/go-vanity-(?:staging|production)"
-    r"/deployment-branch-policies"
-)
+PREVIEW_SECRET = re.compile(rf"{AFAKT_PREVIEWS}/secrets/({_PART})")
+PREVIEW_SECRETS = {
+    "cloudflare_api_token_storybook",
+    "cloudflare_api_token_docs",
+    "cloudflare_account_id",
+}
 MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
@@ -222,10 +226,13 @@ def deployment_refusal(method: str, path: str, body: JSON | None) -> str:
     Only the two afakt repository PUTs can pass the live scope check.
     Removing a repository narrows the group and passes. A GET never gets here.
     """
+    secret = PREVIEW_SECRET.fullmatch(path)
+    if secret and (method != "PUT" or secret[1] not in PREVIEW_SECRETS):
+        return "endpoint_denied"
     if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body or {}):
         return "protection_weakening"
     if (
-        VANITY_BRANCH_POLICIES.fullmatch(path)
+        MAIN_BRANCH_POLICIES.fullmatch(path)
         and method != "GET"
         and not (method == "POST" and body in MAIN_BRANCH_BODIES)
     ):

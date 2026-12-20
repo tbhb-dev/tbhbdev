@@ -88,7 +88,7 @@ FAMILIES = (
     (rf"{_REPO}/actions/variables(?:/{_PART})?", "actions_variables"),
     (rf"{_REPO}/actions/runs/[0-9]+/rerun-failed-jobs", "actions"),
     (rf"{_REPO}/environments(?:/{_PART})?", "administration"),
-    (deployment.VANITY_BRANCH_POLICIES.pattern, "administration"),
+    (deployment.MAIN_BRANCH_POLICIES.pattern, "administration"),
     # GitHub refuses ``secrets`` and ``actions_variables`` on environment paths.
     (rf"{_REPO}/environments/{_PART}/secrets(?:/{_PART})?", "environments"),
     (rf"{_REPO}/environments/{_PART}/variables(?:/{_PART})?", "environments"),
