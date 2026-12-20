@@ -13,7 +13,7 @@ def decision_records_test(name, srcs, directory = "docs/decisions", advisory = T
     """Checks decision record filenames, unique numbers, and replacements.
 
     Checks the immediate children of `directory`, when present. Every child
-    must be a Markdown file. Apart from index.md, AGENTS.md and CLAUDE.md,
+    must be a Markdown file. Apart from index.md and AGENTS.md,
     filenames must be NNNN-<slug>.md with a lowercase kebab-case slug and a
     unique number. A frontmatter superseded_by must name another record in
     the same directory. Unreadable frontmatter is left to okf_docs_test.
