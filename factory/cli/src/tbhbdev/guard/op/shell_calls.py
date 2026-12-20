@@ -94,18 +94,20 @@ def special_prefix(words: list[str]) -> list[str] | None:
         return mise_prefix(words)
     if name == "command" and words[1:2] in (["-v"], ["-V"]):
         return []
-    if name == "env":
-        for i, word in enumerate(words[1:], 1):
-            option = flag_word(word, {"-S", "--split-string"})
-            if word.startswith("-") and option:
-                value = option[1]
-                end = i + 1
-                if value is None:
-                    if end == len(words):
-                        return []
-                    value = words[end]
-                    end += 1
-                return [*words[:i], *shlex.split(value), *words[end:]]
+    if name != "env":
+        return None
+    for i, word in enumerate(words[1:], 1):
+        option = flag_word(word, {"-S", "--split-string"})
+        if not word.startswith("-") or not option:
+            continue
+        value = option[1]
+        end = i + 1
+        if value is None:
+            if end == len(words):
+                return []
+            value = words[end]
+            end += 1
+        return [*words[:i], *shlex.split(value), *words[end:]]
     return None
 
 

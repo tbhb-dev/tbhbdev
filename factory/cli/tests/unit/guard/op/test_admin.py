@@ -3,7 +3,6 @@
 """Exercise the 1Password administration executable."""
 
 import json
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -24,13 +23,13 @@ def setup_admin(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     (tmp_path / "tbhbdev").mkdir()
     (tmp_path / "tbhbdev/config.toml").write_text(f'[op]\naccount = "{ACCOUNT}"\n')
 
-    def run(argv: list[str], *, check: bool) -> subprocess.CompletedProcess[str]:
-        assert (tmp_path / LOG).exists()
-        assert argv == ["op", *sys.argv[1:]]
-        assert not check
-        return subprocess.CompletedProcess(argv, 42)
-
-    monkeypatch.setattr(subprocess, "run", run)
+    op = tmp_path / "op"
+    op.write_text(
+        f'#!/bin/sh\ntest -s "$HOME/{LOG}" || exit 2\n'
+        """printf '%s\\0' "$@" > "$HOME/args"\nexit 42\n"""
+    )
+    op.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
 
 
 def invoke(args: list[str]) -> int:
@@ -67,7 +66,9 @@ def invoke(args: list[str]) -> int:
 def test_app_admin(args: str, tmp_path: Path) -> None:
     if args.startswith("item "):
         args += " --format human-readable"
-    assert invoke([f"--account={ACCOUNT}", *args.split()]) == 42
+    words = [f"--account={ACCOUNT}", *args.split()]
+    assert invoke(words) == 42
+    assert (tmp_path / "args").read_text().split("\0") == [*words, ""]
     assert len((tmp_path / LOG).read_text().splitlines()) == 1
 
 

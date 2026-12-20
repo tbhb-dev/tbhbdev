@@ -4,7 +4,7 @@
 
 import json
 import os
-import subprocess
+import subprocess  # nosec B404
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -134,4 +134,5 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    return subprocess.run(["op", *args], check=False).returncode
+    # The executable is fixed and the wrapper checked every argument above.
+    return subprocess.run(["op", *args], check=False).returncode  # nosec B603 B607
