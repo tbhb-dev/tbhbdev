@@ -142,7 +142,7 @@ def setup_admin(
     def run(
         argv: list[str], *, env: dict[str, str], **kwargs: object
     ) -> subprocess.CompletedProcess[bytes]:
-        assert (tmp_path / LOG).exists()
+        assert (tmp_path / LOG).exists() == (sys.argv[1:] != ["whoami"])
         assert env["OP_SESSION_agentadmin"] == "stored"
         assert env["OP_CONFIG_DIR"] == str(root)
         assert env["OP_BIOMETRIC_UNLOCK_ENABLED"] == "false"
@@ -161,7 +161,7 @@ def setup_admin(
 def invoke(args: list[str]) -> int:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(sys, "argv", ["tbhb-op-admin", *args])
-        return admin.main()
+        return admin.authorize()
 
 
 @pytest.mark.parametrize(
@@ -382,3 +382,21 @@ def check_signin(tmp_path: Path, mocker: MockerFixture) -> None:
         assert (root / "session").read_text() == "fresh"
         assert (root / "session").stat().st_mode & 0o777 == 0o600
         (root / "config").touch()
+
+
+def test_client(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
+    args = ["vault", "list", "--account", ACCOUNT]
+    monkeypatch.setattr(sys, "argv", ["tbhb-op-admin", *args])
+    run = mocker.patch.object(
+        subprocess,
+        "run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 3),
+    )
+    assert admin.main() == 3
+    command = "/Users/opadmin/.local/bin/tbhb-op-admin"
+    run.assert_called_once_with(
+        ["/usr/bin/sudo", "-n", "-H", "-u", "opadmin", "--", command, *args],
+        stdin=subprocess.DEVNULL,
+        check=False,
+    )

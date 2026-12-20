@@ -289,7 +289,12 @@ def test_admin_launch_agent(home: Path, monkeypatch: pytest.MonkeyPatch) -> None
     config.write_text('[op]\nadmin_email = "agent-admin@example.org"\n')
     monkeypatch.setenv("XDG_CONFIG_HOME", str(config.parent.parent))
     launchctl = home / "launchctl"
-    executable(launchctl, '#!/bin/sh\necho "$@" >> "$HOME/jobs"\n')
+    executable(
+        launchctl,
+        '#!/bin/sh\necho "$@" >> "$HOME/jobs"\n'
+        'if test "$1" = bootout; then touch "$HOME/unloading"; '
+        'elif test -f "$HOME/unloading"; then rm "$HOME/unloading"; exit 5; fi\n',
+    )
     script = (
         cli_build.script(REVISION, URL)
         .replace('sys.platform != "darwin"', "False")
@@ -300,8 +305,8 @@ def test_admin_launch_agent(home: Path, monkeypatch: pytest.MonkeyPatch) -> None
         plist.unlink(missing_ok=True)
         subprocess.run(["/bin/sh", "-c", script], check=True)
         assert plist.exists()
-    assert os.access(home / ".local/bin/op-admin-signin", os.X_OK)
-    assert (home / "jobs").read_text().count("bootstrap gui/") == 2
+    assert not (home / ".local/bin/op-admin-signin").exists()
+    assert (home / "jobs").read_text().count("bootstrap gui/") == 4
     job = plistlib.loads(plist.read_bytes())
     assert job["StartInterval"] == 600
     args = job["ProgramArguments"]
@@ -319,5 +324,21 @@ def test_admin_launch_agent(home: Path, monkeypatch: pytest.MonkeyPatch) -> None
     log = home / ".local/state/tbhb/guard/op-admin-keepalive.log"
     assert [line.split(" ", 1)[1] for line in log.read_text().splitlines()] == [
         "success",
-        "session lapsed: run ~/.local/bin/op-admin-signin once",
+        "session lapsed: run /Users/opadmin/.local/bin/op-admin-signin once",
     ]
+
+
+def test_private_admin_install(home: Path) -> None:
+    script = cli_build.script(REVISION, URL).replace(
+        'pwd.getpwuid(os.getuid()).pw_name == "opadmin"', "True"
+    )
+    subprocess.run(["/bin/sh", "-c", script], check=True)
+    for name, function in (
+        ("tbhb-op-admin", "authorize"),
+        ("op-admin-signin", "signin"),
+    ):
+        entry = home / ".local/bin" / name
+        assert entry.stat().st_mode & 0o777 == 0o700
+        source = entry.read_text()
+        assert "exec /usr/bin/env -i HOME=/Users/opadmin PATH=/usr/bin:/bin " in source
+        assert f"a.{function}()" in source

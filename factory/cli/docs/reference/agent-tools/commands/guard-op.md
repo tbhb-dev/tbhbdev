@@ -5,7 +5,7 @@ generated:
     harness: codex
     model: openai:gpt-6.3-astra
     surface: exec
-    at: "2026-12-20T03:53:37Z"
+    at: "2026-12-20T04:44:24Z"
 status: stable
 tags: [agent-tools]
 title: Guard op
@@ -27,15 +27,23 @@ The wrapper supports these administrative tasks:
 
 Administrative calls need a literal `--account` value matching the configured account. Each vault name must start with `host-`, `ops-`, `github-` or `afakt-`. Item commands require `--vault` and an explicit `--format human-readable`. The wrapper refuses `read`, `inject`, `run`, `--reveal`, `--otp`, `--fields` and JSON item output.
 
-Before it starts `op`, the wrapper appends the time, command arguments with values redacted, and working directory to `~/.local/state/tbhb/guard/op-admin.jsonl`. If the write fails, the wrapper refuses the call.
+Before each administrative call, the wrapper appends the time, command arguments with values redacted, and working directory to `/Users/opadmin/.local/state/tbhb/guard/op-admin.jsonl`. If the write fails, the wrapper refuses the call. The status check writes only to the separate keepalive log.
 
 ## Sign in as `agent-admin`
 
-On the coordinator Mac, set `admin_email` under `[op]` in the coordinator user's private `tbhbdev/config.toml` to the `agent-admin` member's email address. Keep `account` set to the sign-in address. Run `tbhbdev install cli REVISION` as that user to install the scripts and the launch agent. Look for `op` in the Homebrew and system binary directories.
+On the coordinator Mac, the operator creates a dedicated standard user named `opadmin` with a private home at `/Users/opadmin` (mode `0700`). Keep agents out of this account. Install the 1Password CLI at `/Users/opadmin/.local/bin/op`. Only the operator and `opadmin` may control that binary, the Python interpreter, the installation tools and their dependencies.
 
-The operator runs `~/.local/bin/op-admin-signin` in their own terminal as the coordinator user. When you first sign in, `op` prompts for the Secret Key and account password. Never send credentials or session tokens to an agent. The wrapper sets [the environment variables](https://developer.1password.com/docs/cli/environment-variables/) to turn off desktop integration and use the `.config/op-admin` directory in the coordinator user’s home (mode `0700`). It checks ownership and permissions on that directory and its `session` file (mode `0600`) and verifies the member email before each call.
+In both accounts, set `account` to the sign-in address and `admin_email` to the `agent-admin` member address under `[op]` in `.config/tbhbdev/config.toml`. Run `tbhbdev install cli REVISION` in each account from a trusted installation. Only `opadmin` gets the sign-in script and the wrapper that checks permissions. The coordinator gets a client and a launch agent.
 
-Every ten minutes, the launch agent runs `tbhb-op-admin whoami`, which doesn't accept extra arguments or print account details. Find the time and result in `~/.local/state/tbhb/guard/op-admin-keepalive.log`. [Manual sessions](https://developer.1password.com/docs/cli/sign-in-manually/) expire after 30 minutes of inactivity. Sleep can interrupt the checks. If the wrapper exits with status 3, relay the instruction to run `~/.local/bin/op-admin-signin` once to the operator.
+Use `visudo` to grant the coordinator only the following command. Replace `coordinator` with the local username. Keep the default environment reset and remove any broader sudo access to `opadmin`.
+
+```text
+coordinator ALL=(opadmin) NOPASSWD: NOSETENV: /Users/opadmin/.local/bin/tbhb-op-admin
+```
+
+The operator signs in from a private terminal as `opadmin` with `/Users/opadmin/.local/bin/op-admin-signin`. Never send credentials or session tokens to an agent. On first use, enter the Secret Key and password at the prompts. The wrapper [disables desktop integration](https://developer.1password.com/docs/cli/environment-variables/) and checks ownership and permissions on `.config/op-admin` (mode `0700`) and its `session` file (mode `0600`) in the dedicated account. It verifies the member email before each call.
+
+Every ten minutes the coordinator’s launch agent runs `tbhb-op-admin whoami` without extra arguments or account output. Find the time and result in `~/.local/state/tbhb/guard/op-admin-keepalive.log` on the coordinator account. [Manual sessions](https://developer.1password.com/docs/cli/sign-in-manually/) expire after 30 minutes of inactivity. Sleep can interrupt the checks. Operators observed a hard limit of seven days from sign-in on the administrator VM. The keepalive cannot extend that limit. The exact lifetime on macOS remains unverified. If the wrapper exits with status 3, ask the operator to sign in again as `opadmin`.
 
 ## Guard checks
 

@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Authorize, log and execute 1Password app administration."""
+"""Authorize, log and execute 1Password member administration."""
 
 import json
 import os
-import shutil
 import stat
 import subprocess  # nosec B404
 import sys
@@ -121,9 +120,9 @@ def audit(argv: list[str]) -> bool:
     return True
 
 
-LAPSE = "session lapsed: run ~/.local/bin/op-admin-signin once"
-BIN = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-OP = shutil.which("op", path=BIN) or "/opt/homebrew/bin/op"
+LAPSE = "session lapsed: run /Users/opadmin/.local/bin/op-admin-signin once"
+BIN = "/usr/bin:/bin"
+OP = "/Users/opadmin/.local/bin/op"
 
 
 def private(path: Path, mode: int) -> bool:
@@ -225,14 +224,23 @@ def execute(args: list[str], account: str) -> int:
 
 
 def main() -> int:
+    """Both bundled and installed clients cross the same account boundary."""
+    command = "/Users/opadmin/.local/bin/tbhb-op-admin"
+    return subprocess.run(  # nosec B603
+        ["/usr/bin/sudo", "-n", "-H", "-u", "opadmin", "--", command, *sys.argv[1:]],
+        stdin=subprocess.DEVNULL,
+        check=False,
+    ).returncode
+
+
+def authorize() -> int:
     """Run only the argv we validated, after recording the authorization."""
     args = sys.argv[1:]
     account = userconfig.string("op", "account")
+    if args == ["whoami"]:
+        return execute(args, account)
     call = AdminCall()
     permitted = call.permitted(args) and call.options.get("--account") == [account]
-    if args == ["whoami"]:
-        permitted = True
-        call.redacted.append("whoami")
     if not account or not permitted or not audit(call.redacted):
         print("1Password admin policy or audit check failed.", file=sys.stderr)
         return 1

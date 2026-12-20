@@ -8,8 +8,9 @@ from tbhbdev.support import resolve
 # This program runs even when the host's installed CLI cannot be imported.
 _INSTALL = r"""
 import fcntl
-import plistlib
 import os
+import plistlib
+import pwd
 import re
 import secrets
 import shlex
@@ -123,13 +124,21 @@ def libraries(revision, repo_url):
 
 def install_admin(admin, live):
     python = shlex.quote(str(admin.with_name("python")))
-    for name, function in ((admin.name, "main"), ("op-admin-signin", "signin")):
+    home = Path.home()
+    owner = pwd.getpwuid(os.getuid()).pw_name == "opadmin"
+    entries = [(admin.name, "authorize"), ("op-admin-signin", "signin")]
+    for name, function in entries if owner else [(admin.name, "main")]:
         path = admin.with_name(name)
         main = f"import tbhbdev.guard.op.admin as a; raise SystemExit(a.{function}())"
-        path.write_text(f'#!/bin/sh\nexec {python} -I -c {shlex.quote(main)} "$@"\n')
+        clean = "/usr/bin/env -i HOME=/Users/opadmin PATH=/usr/bin:/bin "
+        prefix = clean if owner else ""
+        cmd = f"{prefix}{python} -I -c {shlex.quote(main)}"
+        path.write_text(f'#!/bin/sh\nexec {cmd} "$@"\n')
         path.chmod(0o700)
-    replace_link(live.with_name("op-admin-signin"), admin.with_name("op-admin-signin"))
-    home = Path.home()
+        if owner:
+            replace_link(live.with_name(name), path)
+    if owner:
+        return
     base = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     config = base / "tbhbdev/config.toml"
     if sys.platform != "darwin" or not config.exists():
@@ -145,7 +154,7 @@ def install_admin(admin, live):
     probe = r'''if "$1" whoami >/dev/null 2>&1; then
     status=success
 else
-    status="session lapsed: run ~/.local/bin/op-admin-signin once"
+    status="session lapsed: run /Users/opadmin/.local/bin/op-admin-signin once"
 fi
 printf '%s %s\n' "$(/bin/date -u +%FT%TZ)" "$status" >> "$2"
 '''
@@ -157,7 +166,13 @@ printf '%s %s\n' "$(/bin/date -u +%FT%TZ)" "$status" >> "$2"
     }))
     domain = f"gui/{os.getuid()}"
     subprocess.run(["/bin/launchctl", "bootout", f"{domain}/{label}"], check=False)
-    subprocess.run(["/bin/launchctl", "bootstrap", domain, plist], check=True)
+    # launchd can still be unloading the old job when bootout returns.
+    for attempt in range(11):
+        result = subprocess.run(["/bin/launchctl", "bootstrap", domain, plist],
+                                check=attempt == 10)
+        if not result.returncode:
+            break
+        time.sleep(0.2)
 
 
 def install(revision, source, repo_url, live, builds, log, lock):
