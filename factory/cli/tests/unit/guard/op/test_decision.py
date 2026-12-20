@@ -319,7 +319,7 @@ def test_unsafe_session(tmp_path: Path, failure: str, mocker: MockerFixture) -> 
         case "root":
             session.parent.chmod(0o755)
         case "owner":
-            mocker.patch.object(admin.os, "getuid", return_value=-1)
+            mocker.patch.object(admin.os, "getuid", autospec=True, return_value=-1)
         case "empty":
             session.write_text("")
         case "link":
@@ -336,8 +336,12 @@ def test_unsafe_session(tmp_path: Path, failure: str, mocker: MockerFixture) -> 
 def test_wrong_member(
     status: int, data: bytes, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    mocker.stopall()
     run = mocker.patch.object(
-        subprocess, "run", return_value=subprocess.CompletedProcess([], status, data)
+        subprocess,
+        "run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], status, data),
     )
     assert invoke(["vault", "list", "--account", ACCOUNT]) == 3
     run.assert_called_once()
@@ -345,19 +349,23 @@ def test_wrong_member(
 
 
 @pytest.mark.usefixtures("setup_admin")
-def test_signin(
-    tmp_path: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(sys, "argv", ["op-admin-signin"])
-    tty = mocker.patch.object(sys.stdin, "isatty", return_value=False)
+def test_signin(tmp_path: Path, mocker: MockerFixture) -> None:
+    mocker.stopall()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys, "argv", ["op-admin-signin"])
+        check_signin(tmp_path, mocker)
+
+
+def check_signin(tmp_path: Path, mocker: MockerFixture) -> None:
+    tty = mocker.patch.object(sys.stdin, "isatty", autospec=True, return_value=False)
     assert admin.signin() == 1
     tty.return_value = True
-    mocker.patch.object(sys.stderr, "isatty", return_value=True)
+    mocker.patch.object(sys.stderr, "isatty", autospec=True, return_value=True)
     root = tmp_path / ".config/op-admin"
     root.chmod(0o755)
     assert admin.signin() == 1
     root.chmod(0o700)
-    run = mocker.patch.object(subprocess, "run")
+    run = mocker.patch.object(subprocess, "run", autospec=True)
     run.return_value = subprocess.CompletedProcess([], 1, b"")
     assert admin.signin() == 1
     assert (root / "session").read_text() == "stored"

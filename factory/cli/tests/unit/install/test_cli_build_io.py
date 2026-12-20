@@ -283,6 +283,7 @@ def test_prune_keeps_the_build_a_shim_uses(home: Path) -> None:
 
 
 def test_admin_launch_agent(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(home)
     config = home / ".config/tbhbdev/config.toml"
     config.parent.mkdir(parents=True)
     config.write_text('[op]\nadmin_email = "agent-admin@example.org"\n')

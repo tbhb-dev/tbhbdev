@@ -5,7 +5,7 @@ generated:
     harness: codex
     model: openai:gpt-6.3-astra
     surface: exec
-    at: "2026-12-20T03:47:50Z"
+    at: "2026-12-20T03:53:37Z"
 status: stable
 tags: [agent-tools]
 title: Guard op
@@ -29,13 +29,13 @@ Administrative calls need a literal `--account` value matching the configured ac
 
 Before it starts `op`, the wrapper appends the time, command arguments with values redacted, and working directory to `~/.local/state/tbhb/guard/op-admin.jsonl`. If the write fails, the wrapper refuses the call.
 
-## Sign in as agent-admin
+## Sign in as `agent-admin`
 
-On the coordinator Mac only, set `admin_email` under `[op]` in the coordinator user's private `tbhbdev/config.toml` to the agent-admin member's email address. Keep `account` set to the sign-in address. Run the CLI installer as that user to install the scripts and the launch agent. The wrapper looks for the 1Password CLI in the Homebrew and system binary directories.
+On the coordinator Mac, set `admin_email` under `[op]` in the coordinator user's private `tbhbdev/config.toml` to the `agent-admin` member's email address. Keep `account` set to the sign-in address. Run `tbhbdev install cli REVISION` as that user to install the scripts and the launch agent. Look for `op` in the Homebrew and system binary directories.
 
-The operator runs `~/.local/bin/op-admin-signin` in their own terminal as the coordinator user. The 1Password CLI prompts for the Secret Key and account password on first use. Never send credentials or session tokens to an agent. The wrapper sets [the CLI environment variables](https://developer.1password.com/docs/cli/environment-variables/) to disable desktop integration and use only the `.config/op-admin` directory in the coordinator user’s home (mode `0700`). It checks ownership and permissions on that directory and its `session` file (mode `0600`) and verifies the member email before each call.
+The operator runs `~/.local/bin/op-admin-signin` in their own terminal as the coordinator user. When you first sign in, `op` prompts for the Secret Key and account password. Never send credentials or session tokens to an agent. The wrapper sets [the environment variables](https://developer.1password.com/docs/cli/environment-variables/) to turn off desktop integration and use the `.config/op-admin` directory in the coordinator user’s home (mode `0700`). It checks ownership and permissions on that directory and its `session` file (mode `0600`) and verifies the member email before each call.
 
-The launch agent runs `tbhb-op-admin whoami` every ten minutes. This status check takes no extra arguments and prints no account details. The job records the time and result in `~/.local/state/tbhb/guard/op-admin-keepalive.log`. [Manual sessions](https://developer.1password.com/docs/cli/sign-in-manually/) expire after 30 minutes of inactivity. Sleep can interrupt the checks. If the wrapper exits with status 3, relay the instruction to run `~/.local/bin/op-admin-signin` once to the operator.
+Every ten minutes, the launch agent runs `tbhb-op-admin whoami`, which doesn't accept extra arguments or print account details. Find the time and result in `~/.local/state/tbhb/guard/op-admin-keepalive.log`. [Manual sessions](https://developer.1password.com/docs/cli/sign-in-manually/) expire after 30 minutes of inactivity. Sleep can interrupt the checks. If the wrapper exits with status 3, relay the instruction to run `~/.local/bin/op-admin-signin` once to the operator.
 
 ## Guard checks
 
