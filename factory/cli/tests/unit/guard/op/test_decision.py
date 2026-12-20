@@ -388,9 +388,9 @@ def check_signin(tmp_path: Path, mocker: MockerFixture) -> None:
         (root / "config").touch()
 
 
-def test_client(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
+def test_client(mocker: MockerFixture) -> None:
     args = ["vault", "list", "--account", ACCOUNT]
-    monkeypatch.setattr(sys, "argv", ["tbhb-op-admin", *args])
+    mocker.patch.object(admin, "sys", autospec=True).argv = ["tbhb-op-admin", *args]
     run = mocker.patch.object(
         subprocess,
         "run",
