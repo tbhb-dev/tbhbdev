@@ -23,7 +23,8 @@ ACTIONS = {
     ("item",): {"create", "edit", "get", "list"},
 }
 VALUE_FLAGS = (
-    {"--account", "--vault", "--server", "--name", "--expires-in"}
+    {"--allow-admins-to-manage"}
+    | {"--account", "--vault", "--server", "--name", "--expires-in"}
     | {"--user", "--group", "--permission", "--permissions"}
     | {"--description", "--icon", "--format", "--category", "--categories"}
     | {"--tags", "--title", "--url", "--template", "--ssh-generate-key"}
@@ -31,13 +32,12 @@ VALUE_FLAGS = (
 SWITCHES = {"--no-input", "--force", "-f", "--dry-run", "--favorite", "--long"} | {
     "--include-archive",
     "--generate-password",
-    "--allow-admins-to-manage",
 }
 
 
 @dataclass
 class AdminCall:
-    positions: list[tuple[int, str]] = field(default_factory=list)
+    operands: list[str] = field(default_factory=list)
     options: dict[str, list[str]] = field(default_factory=dict)
     redacted: list[str] = field(default_factory=lambda: ["op"])
 
@@ -47,7 +47,7 @@ class AdminCall:
         for word in rest:
             flag, equals, value = word.partition("=")
             if not word.startswith("-"):
-                self.positions.append((len(self.redacted), word))
+                self.operands.append(word)
                 self.redacted.append("<redacted>")
                 continue
             if flag not in VALUE_FLAGS | SWITCHES:
@@ -59,36 +59,55 @@ class AdminCall:
                     self.redacted.append("<redacted>")
                 if not value or value.startswith("-"):
                     return False
+                if flag == "--allow-admins-to-manage" and value not in {
+                    "true",
+                    "false",
+                }:
+                    return False
                 self.options.setdefault(flag, []).append(value)
         return True
 
-    def permitted(self) -> bool:
-        args = [word for _, word in self.positions]
+    def permitted(self, args: list[str]) -> bool:
+        """Match command words before parsing any flags or operands."""
         for group, actions in ACTIONS.items():
             size = len(group)
-            if tuple(args[:size]) != group or len(args) <= size:
-                continue
-            action = args[size]
-            if action not in actions:
-                return False
-            for index, word in self.positions[: size + 1]:
-                self.redacted[index] = word
-            return self.scoped(group, action, args[size + 1 :])
+            if (
+                tuple(args[:size]) == group
+                and len(args) > size
+                and args[size] in actions
+            ):
+                self.redacted.extend(args[: size + 1])
+                return self.parse(args[size + 1 :]) and self.scoped(group, args[size])
         return False
 
-    def scoped(self, group: tuple[str, ...], action: str, operands: list[str]) -> bool:
+    def scoped(self, group: tuple[str, ...], action: str) -> bool:
+        operands = self.operands
         vaults = self.options.get("--vault", [])
         if not all(valid_vault(vault) for vault in vaults):
             return False
         if group == ("item",):
-            return bool(vaults) and self.options.get("--format") == ["human-readable"]
+            return (
+                bool(vaults)
+                and self.options.get("--format") == ["human-readable"]
+                and valid_item_operands(action, operands)
+            )
         if group == ("vault",) and action == "list":
             return not operands
         if group[0] == "vault" and (len(group) == 1 or action == "list"):
             return len(operands) == 1 and valid_vault(operands[0])
         if group[0] == "vault" or group == ("connect", "vault"):
             return bool(vaults) and not operands
-        return True
+        return len(operands) == (0 if action == "list" else 1)
+
+
+def valid_item_operands(action: str, operands: list[str]) -> bool:
+    if action in {"get", "edit"}:
+        if not operands:
+            return False
+        operands = operands[1:]
+    if action in {"create", "edit"}:
+        return all("=" in word for word in operands)
+    return not operands
 
 
 def valid_vault(value: str) -> bool:
@@ -124,9 +143,8 @@ def main() -> int:
     call = AdminCall()
     if not (
         account
-        and call.parse(args)
+        and call.permitted(args)
         and call.options.get("--account") == [account]
-        and call.permitted()
         and audit(call.redacted)
     ):
         print("1Password admin policy or audit check failed.", file=sys.stderr)

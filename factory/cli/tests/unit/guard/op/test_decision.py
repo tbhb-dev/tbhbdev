@@ -159,11 +159,12 @@ def invoke(args: list[str]) -> int:
         "vault group grant --vault=afakt-x --group g",
         "vault group revoke --group g --vault github-x",
         "vault group list ops-x",
-        "vault create host-x --description example",
+        "vault create host-x --description example --allow-admins-to-manage true",
+        "vault create host-x --allow-admins-to-manage=false",
         "vault get --format=json github-x",
         "vault list",
         "item create --vault afakt-x --category login password=hidden",
-        "item edit x --vault=ops-x --generate-password",
+        "item edit x --vault=ops-x --generate-password field=value",
         "item get x --vault host-x",
         "item list --vault host-x",
     ],
@@ -172,7 +173,7 @@ def invoke(args: list[str]) -> int:
 def test_app_admin(args: str) -> None:
     if args.startswith("item "):
         args += " --format human-readable"
-    assert invoke([f"--account={ACCOUNT}", *args.split()]) == 42
+    assert invoke([*args.split(), f"--account={ACCOUNT}"]) == 42
 
 
 @pytest.mark.parametrize(
@@ -184,6 +185,20 @@ def test_app_admin(args: str) -> None:
         "signin",
         "connect",
         "vault",
+        "--dry-run connect --dry-run token --dry-run list item create",
+        "--dry-run vault list",
+        "item -f list --vault host-x",
+        "connect --dry-run token list",
+        "connect token --dry-run list",
+        "connect token list item create",
+        "connect token delete",
+        "connect server list item",
+        "connect server get srv vault list",
+        "vault create host-x --allow-admins-to-manage maybe",
+        "item create --vault host-x vault list",
+        "item edit --vault host-x",
+        "item get x --vault host-x vault list",
+        "item list --vault host-x item create",
         "connect token get t",
         "connect token create t --vault host-a",
         "connect server create srv",
