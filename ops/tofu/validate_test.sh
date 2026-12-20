@@ -44,5 +44,8 @@ for versions in $roots; do
     cd "$work/$name"
     "$tofu" init -backend=false -input=false -lockfile=readonly
     "$tofu" validate
+    if [ -f workers.tftest.hcl ]; then
+      "$tofu" test
+    fi
   )
 done

@@ -2,7 +2,6 @@ locals {
   scripts = toset([
     "afakt-preview-storybook",
     "afakt-preview-docs",
-    "afakt-preview-spike",
   ])
 }
 
@@ -20,6 +19,16 @@ resource "cloudflare_workers_script" "preview" {
   lifecycle {
     ignore_changes = all
   }
+}
+
+# Wrangler version uploads leave the script subdomain settings unchanged.
+resource "cloudflare_workers_script_subdomain" "preview" {
+  for_each = cloudflare_workers_script.preview
+
+  account_id       = var.account_id
+  script_name      = each.value.script_name
+  enabled          = false
+  previews_enabled = true
 }
 
 # The script resource does not expose the tag used in token policies.
