@@ -23,10 +23,10 @@ resource "cloudflare_workers_script" "preview" {
 
 # Wrangler version uploads leave the script subdomain settings unchanged.
 resource "cloudflare_workers_script_subdomain" "preview" {
-  for_each = cloudflare_workers_script.preview
+  for_each = local.scripts
 
   account_id       = var.account_id
-  script_name      = each.value.script_name
+  script_name      = cloudflare_workers_script.preview[each.key].script_name
   enabled          = false
   previews_enabled = true
 }

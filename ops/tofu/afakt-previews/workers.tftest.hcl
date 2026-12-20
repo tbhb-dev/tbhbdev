@@ -1,4 +1,16 @@
-mock_provider "cloudflare" {}
+mock_provider "cloudflare" {
+  mock_data "cloudflare_account_api_token_permission_groups_list" {
+    defaults = {
+      result = [{
+        id            = "worker-editor"
+        category      = null
+        is_selectable = true
+        name          = "Individual Workers Editor"
+        scopes        = []
+      }]
+    }
+  }
+}
 
 variables {
   account_id       = "0123456789abcdef0123456789abcdef"
