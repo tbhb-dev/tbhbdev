@@ -9,6 +9,8 @@ from tbhbdev.support import resolve
 _INSTALL = r"""
 import fcntl
 import os
+import plistlib
+import pwd
 import re
 import secrets
 import shlex
@@ -120,6 +122,59 @@ def libraries(revision, repo_url):
     return [arg for row in rows for arg in requirement(row)]
 
 
+def install_admin(admin, live):
+    python = shlex.quote(str(admin.with_name("python")))
+    home = Path.home()
+    owner = pwd.getpwuid(os.getuid()).pw_name == "opadmin"
+    entries = [(admin.name, "authorize"), ("op-admin-signin", "signin")]
+    for name, function in entries if owner else [(admin.name, "main")]:
+        path = admin.with_name(name)
+        main = f"import tbhbdev.guard.op.admin as a; raise SystemExit(a.{function}())"
+        clean = "/usr/bin/env -i HOME=/Users/opadmin PATH=/usr/bin:/bin "
+        prefix = clean if owner else ""
+        cmd = f"{prefix}{python} -I -c {shlex.quote(main)}"
+        path.write_text(f'#!/bin/sh\nexec {cmd} "$@"\n')
+        path.chmod(0o700)
+        if owner:
+            replace_link(live.with_name(name), path)
+    if owner:
+        return
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    config = base / "tbhbdev/config.toml"
+    if sys.platform != "darwin" or not config.exists():
+        return
+    settings = tomllib.loads(config.read_text()).get("op", {})
+    if not settings.get("admin_email"):
+        return
+    state = home / ".local/state/tbhb/guard"
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    label = "dev.tbhb.op-admin-keepalive"
+    plist = home / "Library/LaunchAgents" / (label + ".plist")
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    probe = r'''if "$1" whoami >/dev/null 2>&1; then
+    status=success
+else
+    status="session lapsed: run /Users/opadmin/.local/bin/op-admin-signin once"
+fi
+printf '%s %s\n' "$(/bin/date -u +%FT%TZ)" "$status" >> "$2"
+'''
+    plist.write_bytes(plistlib.dumps({
+        "Label": label, "StartInterval": 600,
+        "ProgramArguments": ["/bin/sh", "-c", probe, label, str(admin),
+                             str(state / "op-admin-keepalive.log")],
+        "EnvironmentVariables": {"XDG_CONFIG_HOME": str(config.parent.parent)},
+    }))
+    domain = f"gui/{os.getuid()}"
+    subprocess.run(["/bin/launchctl", "bootout", f"{domain}/{label}"], check=False)
+    # launchd can still be unloading the old job when bootout returns.
+    for attempt in range(11):
+        result = subprocess.run(["/bin/launchctl", "bootstrap", domain, plist],
+                                check=attempt == 10)
+        if not result.returncode:
+            break
+        time.sleep(0.2)
+
+
 def install(revision, source, repo_url, live, builds, log, lock):
     build = builds / revision
     entry = build / "bin/tbhbdev"
@@ -153,13 +208,10 @@ def install(revision, source, repo_url, live, builds, log, lock):
     if stamp(entry) != revision:
         raise ValueError("new entry point did not report the requested revision")
     admin = entry.resolve().with_name("tbhb-op-admin")
-    python = shlex.quote(str(admin.with_name("python")))
-    main = "from tbhbdev.guard.op.admin import main; raise SystemExit(main())"
-    admin.write_text(f'#!/bin/sh\nexec {python} -I -c {shlex.quote(main)} "$@"\n')
-    admin.chmod(0o700)
     # Rewrite the hook files first so the probe covers what sessions will load.
     run_candidate(entry, "install", "--hooks-only", log=log)
     run_candidate(entry, "guard-gh-poll", log=log, payload="{}\n")
+    install_admin(admin, live)
     previous = builds / "previous"
     if not already_live:
         verified.touch()

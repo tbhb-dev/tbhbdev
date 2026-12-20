@@ -2,6 +2,7 @@
 
 import itertools
 import os
+import plistlib
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -279,3 +280,65 @@ def test_prune_keeps_the_build_a_shim_uses(home: Path) -> None:
         f"{3:040x}",
         REVISION,
     ]
+
+
+def test_admin_launch_agent(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(home)
+    config = home / ".config/tbhbdev/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text('[op]\nadmin_email = "agent-admin@example.org"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config.parent.parent))
+    launchctl = home / "launchctl"
+    executable(
+        launchctl,
+        '#!/bin/sh\necho "$@" >> "$HOME/jobs"\n'
+        'if test "$1" = bootout; then touch "$HOME/unloading"; '
+        'elif test -f "$HOME/unloading"; then rm "$HOME/unloading"; exit 5; fi\n',
+    )
+    script = (
+        cli_build.script(REVISION, URL)
+        .replace('sys.platform != "darwin"', "False")
+        .replace("/bin/launchctl", str(launchctl))
+    )
+    plist = home / "Library/LaunchAgents/dev.tbhb.op-admin-keepalive.plist"
+    for _ in range(2):
+        plist.unlink(missing_ok=True)
+        subprocess.run(["/bin/sh", "-c", script], check=True)
+        assert plist.exists()
+    assert not (home / ".local/bin/op-admin-signin").exists()
+    assert (home / "jobs").read_text().count("bootstrap gui/") == 4
+    job = plistlib.loads(plist.read_bytes())
+    assert job["StartInterval"] == 600
+    args = job["ProgramArguments"]
+    wrapper = home / BUILDS / REVISION / "bin/tbhb-op-admin"
+    assert args[-2] == str(wrapper)
+    for code in (0, 3):
+        executable(
+            wrapper,
+            '#!/bin/sh\ntest "$*" = whoami || exit 1\n'
+            f"echo hidden\necho hidden >&2\nexit {code}\n",
+        )
+        result = subprocess.run(args, capture_output=True, check=True)
+        assert not result.stdout
+        assert not result.stderr
+    log = home / ".local/state/tbhb/guard/op-admin-keepalive.log"
+    assert [line.split(" ", 1)[1] for line in log.read_text().splitlines()] == [
+        "success",
+        "session lapsed: run /Users/opadmin/.local/bin/op-admin-signin once",
+    ]
+
+
+def test_private_admin_install(home: Path) -> None:
+    script = cli_build.script(REVISION, URL).replace(
+        'pwd.getpwuid(os.getuid()).pw_name == "opadmin"', "True"
+    )
+    subprocess.run(["/bin/sh", "-c", script], check=True)
+    for name, function in (
+        ("tbhb-op-admin", "authorize"),
+        ("op-admin-signin", "signin"),
+    ):
+        entry = home / ".local/bin" / name
+        assert entry.stat().st_mode & 0o777 == 0o700
+        source = entry.read_text()
+        assert "exec /usr/bin/env -i HOME=/Users/opadmin PATH=/usr/bin:/bin " in source
+        assert f"a.{function}()" in source
