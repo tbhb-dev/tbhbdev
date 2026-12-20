@@ -521,6 +521,7 @@ def test_app_substitution(
     [
         "printf -- '--vault Private --reveal' | xargs {call}",
         "xargs -n 2 {call}",
+        "xargs --max-args 2 {call}",
         "parallel {call}",
         "parallel -j 2 '{call}' ::: X",
         "find . -exec {call} \\;",

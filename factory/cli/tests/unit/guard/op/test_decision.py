@@ -255,7 +255,7 @@ def test_item_requires_explicit_format(prefix: str, action: str) -> None:
     command = f"{prefix}op item {action} --vault host-a --account {ACCOUNT}"
     assert not guard.allowed(next(shell_calls(command)), ACCOUNT)
     words = next(shell_calls(command + " --format human-readable"))
-    assert guard.allowed(words, ACCOUNT)
+    assert guard.allowed(words, ACCOUNT) == (prefix in {"", "export OP_FORMAT=json; "})
 
 
 @pytest.mark.parametrize("suffix", ["", " > token", " | cat"])

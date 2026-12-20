@@ -50,7 +50,23 @@ PREFIX_VALUES = {
     "nice": {"-n", "--adjustment"},
     "timeout": {"-k", "-s", "--kill-after", "--signal"},
     "env": {"-u", "-C", "-S"},
-    "xargs": {"-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a"},
+    "xargs": {
+        "-I",
+        "-L",
+        "-n",
+        "-P",
+        "-s",
+        "-d",
+        "-E",
+        "-a",
+        "--arg-file",
+        "--delimiter",
+        "--max-args",
+        "--max-chars",
+        "--max-lines",
+        "--max-procs",
+        "--process-slot-var",
+    },
     "exec": {"-a"},
     "watch": {"-n", "--interval"},
     "stdbuf": {"-i", "-o", "-e"},
@@ -207,7 +223,21 @@ def scanned_calls(words: list[str]) -> Iterator[list[str]]:
         yield from shell_calls(" ".join(words[1:]))
     elif program == "parallel":
         # Parallel accepts a quoted shell template as well as separate words.
-        start = skip_options(words, 1, {"-j", "--jobs", "-N", "-P", "-S"})
+        start = skip_options(
+            words,
+            1,
+            {
+                "-j",
+                "--jobs",
+                "-N",
+                "-P",
+                "-S",
+                "--colsep",
+                "--max-args",
+                "--sshlogin",
+                "--joblog",
+            },
+        )
         yield from shell_calls(" ".join(words[start:]).partition(" :::")[0])
     else:
         yield from direct_calls(words)
