@@ -44,7 +44,6 @@ def test_staged_docs_picks_stampable_markdown(repo: Path) -> None:
         "docs/guide/index.md",
         "docs/log.md",
         "docs/AGENTS.md",
-        "sub/CLAUDE.md",
         "README.md",
         "docs/notes.txt",
         "docs/data.md.bak",

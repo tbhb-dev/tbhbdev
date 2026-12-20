@@ -5,7 +5,7 @@
 
 from pathlib import PurePosixPath
 
-BARE_DOCS = {"AGENTS.md", "CLAUDE.md", "index.md", "log.md"}
+BARE_DOCS = {"AGENTS.md", "index.md", "log.md"}
 
 
 TESTDATA = "testdata"
