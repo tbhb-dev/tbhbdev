@@ -517,13 +517,13 @@ def test_check_repo(tmp_path: Path) -> None:
             "pkg/broken.md": "---\na: [\n---\n",
             "pkg/good.md": DOC,
             "pkg/AGENTS.md": "# Agents\n",
-            "pkg/CLAUDE.md": DOC,
+            "nested/AGENTS.md": DOC,
             "docs/skipped.md": "no frontmatter",
         },
     )
     errors = check_docs.check_repo(tmp_path, doc_validator())
     assert errors[0] == "README.md: must have no frontmatter"
-    assert errors[1] == "pkg/CLAUDE.md: must have no frontmatter"
+    assert errors[1] == "nested/AGENTS.md: must have no frontmatter"
     assert errors[2].startswith("pkg/broken.md: invalid YAML: ")
     assert errors[-1] == "pkg/plain.md: no frontmatter"
     assert len(errors) == 9
@@ -534,7 +534,6 @@ def test_bundle_agent_files_are_not_documents(tmp_path: Path) -> None:
     files = {
         "index.md": ROOT_INDEX,
         "AGENTS.md": "# Agents\n",
-        "CLAUDE.md": "@AGENTS.md\n",
         "sub/AGENTS.md": DOC,
     }
     assert bundle(tmp_path, files) == ["docs/sub/AGENTS.md: must have no frontmatter"]

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 CONFIG_PATH = ".github/agent-instruction-budgets.toml"
-INSTRUCTION_FILES = frozenset({"AGENTS.md", "CLAUDE.md"})
+INSTRUCTION_FILES = frozenset({"AGENTS.md"})
 DEFAULT_KEY = "default_bytes"
 FILES_KEY = "files"
 

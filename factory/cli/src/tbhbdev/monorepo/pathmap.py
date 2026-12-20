@@ -44,7 +44,6 @@ ROOT_CONFIG = (
     ".vale*",
     ".vale/**",
     "AGENTS.md",
-    "CLAUDE.md",
     "LICENSE",
     "LICENSES/**",
     "MODULE.bazel*",

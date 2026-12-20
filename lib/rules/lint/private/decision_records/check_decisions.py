@@ -20,7 +20,7 @@ import yaml
 
 DIRECTORY = "docs/decisions"
 DIRECTORY_HELP = "the decision records directory, under ROOT"
-EXEMPT = frozenset({"index.md", "AGENTS.md", "CLAUDE.md"})
+EXEMPT = frozenset({"index.md", "AGENTS.md"})
 FILENAME = re.compile(r"(?P<number>\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 
 FRONTMATTER = re.compile(r"---\n(?P<yaml>.*?)^---[ \t]*$\n?", re.DOTALL | re.MULTILINE)

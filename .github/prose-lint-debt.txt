@@ -4,7 +4,6 @@
 
 # Existing prose debt
 AGENTS.md
-CLAUDE.md
 docs/README.md
 factory/cli/docs/AGENTS.md
 factory/cli/docs/index.md

@@ -2,19 +2,19 @@
 description: The YAML metadata fields of a Markdown file, their values, and how they map to commit trailers.
 generated:
   - role: generated
-    harness: claude-code:2.1.317
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:1b3881473f218918
-    at: "2026-11-03T05:31:07Z"
+    harness: codex:0.171.0
+    model: openai:gpt-6.3-astra
+    effort: low
+    surface: exec
+    session: sha-256-64:d4abe70d6cc5976d
+    at: "2026-12-20T03:00:21Z"
 status: stable
 tags: [docs, metadata, schema]
 title: YAML metadata reference
 type: Reference
 ---
 
-Each Markdown file in the repository starts with a YAML metadata block, except a reserved `index.md`, the files at the repository root, and agent instruction files (`AGENTS.md`, `CLAUDE.md`) anywhere, which have none. The fields below define it. Any other field breaks the convention.
+Each Markdown file in the repository starts with a YAML metadata block, except a reserved `index.md`, the files at the repository root, and agent instruction files (`AGENTS.md`) anywhere, which have none. The fields below define it. Any other field breaks the convention.
 
 ## Document fields
 

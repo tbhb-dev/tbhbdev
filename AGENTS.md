@@ -91,7 +91,6 @@ The two-review requirement for these paths is suspended by operator decision of 
 | `.codex/rules/pull-request.rules` | Blocks agents from using direct pull request creation, editing, and merge commands. |
 | `renovate.json5` | Selects the presets and rules for the Renovate app's pull requests. |
 | `AGENTS.md` | Sets the review tier, so any text here can change who reviews a change. |
-| `CLAUDE.md` | Points agents at the rules that set the review tier. |
 | `.github/workflows/**` | Selects the jobs the required `conclusion` check covers, and holds the workflows that use app credentials (the tier 0 workflow, `ci.yml`, and Renovate). |
 | `.github/actions/**` | Selects and runs the tests in CI and propagates their failures. |
 | `.github/rulesets/**` | Sets branch protection, approval requirements, and required checks. Planned, the folder isn't present yet. |

@@ -42,7 +42,6 @@ SOURCE_FILES: dict[str, bytes] = {
     ".codex/config.toml": b"model = 'x'\n",
     ".mcp.json": b"{}\n",
     ".github/PULL_REQUEST_TEMPLATE.md": b"template\n",
-    "CLAUDE.md": b"Claude rules\n",
     "AGENTS.md": b"Agent rules\n",
 }
 
@@ -141,7 +140,6 @@ def test_map_copies_and_drops(src: Src, capsys: Capsys) -> None:
         ".codex/config.toml",
         ".mcp.json",
         ".github/PULL_REQUEST_TEMPLATE.md",
-        "CLAUDE.md",
         "AGENTS.md",
     }
     assert "docs/guide.md" in copied
@@ -218,7 +216,7 @@ def test_import_copies_byte_for_byte_in_one_commit(
     message = git(mono, "log", "-1", "--format=%B")
     assert message.startswith(f"feat({DEST}): import tbhbdev at {commit[:7]}\n")
     assert f"Source repository: tbhb-dev/tbhbdev\nSource commit: {commit}\n" in message
-    assert "Copied 5 files, rewrote 0 and dropped 9." in message
+    assert "Copied 5 files, rewrote 0 and dropped 8." in message
     assert verify_exit(src, made, mono) == 0
     assert "verify: 0 problems" in capsys.readouterr().out
 

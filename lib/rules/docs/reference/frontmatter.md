@@ -3,11 +3,11 @@ description: The frontmatter fields of a Markdown file, their values, and how th
 generated:
   - role: generated
     harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    effort: high
+    model: openai:gpt-6.3-astra
+    effort: low
     surface: exec
-    session: sha-256-64:c081808e8ec1014b
-    at: "2026-11-23T03:02:00Z"
+    session: sha-256-64:d4abe70d6cc5976d
+    at: "2026-12-20T03:00:21Z"
 status: stable
 tags: [docs, frontmatter, schema]
 title: Frontmatter reference
@@ -16,7 +16,7 @@ type: Reference
 
 # Frontmatter reference
 
-Each Markdown file in the repository starts with a YAML frontmatter block, except a reserved `index.md`, the files at the repository root, and agent instruction files (`AGENTS.md`, `CLAUDE.md`) anywhere, which have none. [frontmatter.schema.json](../schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `mise run check-docs` validates the files against it.
+Each Markdown file in the repository starts with a YAML frontmatter block, except a reserved `index.md`, the files at the repository root, and agent instruction files (`AGENTS.md`) anywhere, which have none. [frontmatter.schema.json](../schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `mise run check-docs` validates the files against it.
 
 ## Document fields
 

@@ -6,12 +6,12 @@ title: Decision records
 type: Reference
 generated:
   - role: generated
-    harness: codex:0.164.0
-    model: openai:gpt-6.1-sol
-    effort: high
+    harness: codex:0.171.0
+    model: openai:gpt-6.3-astra
+    effort: low
     surface: exec
-    session: sha-256-64:dad369cdbe656815
-    at: "2026-11-10T03:34:40Z"
+    session: sha-256-64:d4abe70d6cc5976d
+    at: "2026-12-20T03:00:21Z"
 ---
 
 # Decision records
@@ -37,7 +37,7 @@ The title states the decision. Use these sections in order:
 
 ## Checks
 
-`decision_records_test` checks the filename pattern, unique numbers, and replacement references. It scans only the directory's immediate children and rejects subdirectories and non-Markdown files. It exempts `index.md`, `AGENTS.md`, and `CLAUDE.md` from the record checks. A missing directory passes.
+`decision_records_test` checks the filename pattern, unique numbers, and replacement references. It scans only the directory's immediate children and rejects subdirectories and non-Markdown files. It exempts `index.md` and `AGENTS.md` from the record checks. A missing directory passes.
 
 For each file with a valid record name, `superseded_by`, when present, references an existing record number in the same directory. The check compares the integer to the four-digit filename number as an integer. A record can't name itself. These failures read `<path>: superseded_by <N> names no record` and `<path>: superseded_by names itself`.
 
