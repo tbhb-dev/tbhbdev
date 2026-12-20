@@ -257,7 +257,7 @@ def write_refusal(
 def explicit_refusal(
     method: str,
     path: str,
-    body: JSON,
+    body: JSON | None,
     protected: frozenset[str] | None,
     release_app_id: int | None,
 ) -> str:
@@ -277,7 +277,7 @@ def explicit_refusal(
     if method == "GET":
         return ""
     return write_refusal(
-        method, path, body, protected, release_app_id
+        method, path, body or {}, protected, release_app_id
     ) or deployment.deployment_refusal(method, path, body)
 
 
@@ -326,7 +326,7 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
     payload: JSON = body or {}
     if canonical == "/graphql":
         return _graphql_decision(method, canonical, payload)
-    code = explicit_refusal(method, canonical, payload, protected, release_app_id)
+    code = explicit_refusal(method, canonical, body, protected, release_app_id)
     if code:
         return Decision(allowed=False, code=code, path=canonical)
     permission = permission_for(method, canonical)
