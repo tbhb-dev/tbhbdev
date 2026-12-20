@@ -325,6 +325,8 @@ def test_unsafe_session(tmp_path: Path, failure: str, mocker: MockerFixture) -> 
         case "link":
             session.rename(session.with_suffix(".old"))
             session.symlink_to(session.with_suffix(".old"))
+        case _:
+            pytest.fail(f"unknown session failure {failure}")
     assert invoke(["vault", "list", "--account", ACCOUNT]) == 3
 
 
