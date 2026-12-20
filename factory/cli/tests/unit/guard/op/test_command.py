@@ -514,3 +514,36 @@ def test_app_substitution(
     payload = {"tool_input": {"command": f"{command} {suffix}"}}
     assert "permissionDecision" in invoke(monkeypatch, capsys, payload)
     assert not (tmp_path / ".local/state/tbhb/guard/op-admin.jsonl").exists()
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "printf -- '--vault Private --reveal' | xargs {call}",
+        "xargs -n 2 {call}",
+        "parallel {call}",
+        "parallel -j 2 '{call}' ::: X",
+        "find . -exec {call} \\;",
+        "find . -execdir {call} \\;",
+        "env -S '{call}'",
+        "env -S'{call}'",
+        "env --split-string='{call}'",
+        "command {call}",
+        "xargs bash -c '{call}'",
+        "bash <<EOF\n{call}\nEOF\n",
+    ],
+)
+def test_app_wrapper(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    shape: str,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv(SERVICE_TOKEN)
+    monkeypatch.delenv("OP_CONNECT_TOKEN", raising=False)
+    call = f"op item get X --account {ACCOUNT} --vault host-a --format human-readable"
+    payload = {"tool_input": {"command": shape.format(call=call)}}
+    assert "permissionDecision" in invoke(monkeypatch, capsys, payload)
+    assert not (tmp_path / ".local/state/tbhb/guard/op-admin.jsonl").exists()
+    assert not invoke(monkeypatch, capsys, {"tool_input": {"command": f"cat | {call}"}})

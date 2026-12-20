@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from tbhbdev.guard.op.shell_calls import Substituted
+from tbhbdev.guard.op.shell_calls import Indirect
 from tbhbdev.guard.payload import Refusal
 
 # Split so the secret scanner's rule for that variable name skips this file.
@@ -198,7 +198,7 @@ def allowed(
     return (
         bool(account)
         and valid_account(words, account)
-        and not isinstance(words, Substituted)
+        and not isinstance(words, Indirect)
         and not (isinstance(words, Argv) and words.computed)
         and not any(char in word for word in words for char in "$`*?[]{}")
         and call.parse(words)

@@ -92,14 +92,16 @@ def special_prefix(words: list[str]) -> list[str] | None:
         return mise_prefix(words)
     if name == "command" and words[1:2] in (["-v"], ["-V"]):
         return []
-    if name == "env" and "-S" in words[1:]:
-        split = words.index("-S")
-        return [
-            "env",
-            *words[1:split],
-            *shlex.split(words[split + 1]),
-            *words[split + 2 :],
-        ]
+    if name == "env":
+        for i, word in enumerate(words[1:], 1):
+            option = flag_word(word, {"-S", "--split-string"})
+            if word.startswith("-") and option:
+                value = option[1]
+                end = i + 1
+                if value is None:
+                    value = words[end]
+                    end += 1
+                return [*words[:i], *shlex.split(value), *words[end:]]
     return None
 
 
@@ -166,7 +168,7 @@ class ShellScanner(Scanner):
             if body and body[-1].rstrip("\n").lstrip("\t" if strip else "") == delim:
                 body.pop()
             if execute:
-                self.commands.extend(ShellScanner("".join(body)).run())
+                self.commands.extend(map(Indirect, ShellScanner("".join(body)).run()))
 
 
 def shell_stdin(command: list[str]) -> bool:
@@ -177,8 +179,8 @@ def shell_stdin(command: list[str]) -> bool:
     )
 
 
-class Substituted(list[str]):
-    """An invocation from shell text whose substitutions can change argv."""
+class Indirect(list[str]):
+    """A wrapper or substitution can supply arguments outside the visible call."""
 
 
 def shell_calls(text: str) -> Iterator[list[str]]:
@@ -186,24 +188,29 @@ def shell_calls(text: str) -> Iterator[list[str]]:
     text = text.replace("\\\n", "")
     # Scanning discards substitutions, including ones that supply extra flags.
     dynamic = any(marker in text for marker in ("$(", "`", "<(", ">("))
-    for words in scanned_calls(text):
-        yield Substituted(words) if dynamic else words
-
-
-def scanned_calls(text: str) -> Iterator[list[str]]:
     for command in ShellScanner(text).run():
-        words = prefix(command)
-        if not words:
-            continue
-        program = program_of(words)
-        if program in SHELLS:
-            script = shell_script(words[1:])
-            if script is not None:
-                yield from shell_calls(script)
-        elif program == "eval":
-            yield from shell_calls(" ".join(words[1:]))
-        else:
-            yield from direct_calls(words)
+        # Check the stage before prefix removal or recursive script parsing.
+        direct = command[0] == "op" and not isinstance(command, Indirect)
+        for words in scanned_calls(prefix(command)):
+            yield words if direct and not dynamic else Indirect(words)
+
+
+def scanned_calls(words: list[str]) -> Iterator[list[str]]:
+    if not words:
+        return
+    program = program_of(words)
+    if program in SHELLS:
+        script = shell_script(words[1:])
+        if script is not None:
+            yield from shell_calls(script)
+    elif program == "eval":
+        yield from shell_calls(" ".join(words[1:]))
+    elif program == "parallel":
+        # Parallel accepts a quoted shell template as well as separate words.
+        start = skip_options(words, 1, {"-j", "--jobs", "-N", "-P", "-S"})
+        yield from shell_calls(" ".join(words[start:]).partition(" :::")[0])
+    else:
+        yield from direct_calls(words)
 
 
 def direct_calls(words: list[str]) -> Iterator[list[str]]:
