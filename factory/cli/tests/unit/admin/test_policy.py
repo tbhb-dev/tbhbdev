@@ -478,22 +478,23 @@ def test_preview_policy_does_not_extend_to_other_environments(path: str) -> None
         "CLOUDFLARE_ACCOUNT_ID",
     ],
 )
-def test_preview_secret_destinations(name: str) -> None:
+def test_preview_secret_writes(name: str) -> None:
     path = f"{PREVIEWS}/secrets/{name}"
     assert rules.check("PUT", path).permission == "environments"
     assert rules.check("DELETE", path).code == "endpoint_denied"
     for other in OTHER_ENVIRONMENTS:
-        assert rules.check("PUT", f"{other}/secrets/{name}").code == "endpoint_denied"
+        assert rules.check("PUT", f"{other}/secrets/{name}").allowed
 
 
 def test_preview_secret_names() -> None:
     assert rules.check("GET", f"{PREVIEWS}/secrets/public-key").allowed
     assert rules.check("PUT", f"{PREVIEWS}/secrets/OTHER").code == "endpoint_denied"
-    for path in VANITY_ENVIRONMENTS:
-        assert rules.check("PUT", f"{path}/secrets/CLOUDFLARE_ACCOUNT_ID").allowed
-        assert not rules.check(
-            "PUT", f"{path}/secrets/CLOUDFLARE_API_TOKEN_DOCS"
-        ).allowed
+
+
+@pytest.mark.parametrize("stage", ["staging", "production"])
+def test_cache_account_id_rotation(stage: str) -> None:
+    path = f"/repos/tbhb-dev/tbhbdev/environments/bazel-r2-cache-{stage}"
+    assert rules.check("PUT", f"{path}/secrets/CLOUDFLARE_ACCOUNT_ID").allowed
 
 
 @pytest.mark.parametrize(
@@ -615,3 +616,21 @@ def test_fork_approval(prefix: str, permission: str) -> None:
     other = "/repos/tbhb-dev/widget/actions/permissions/fork-pr-contributor-approval"
     assert not rules.check("GET", other).allowed
     assert not rules.check("PUT", other, strict).allowed
+
+
+@pytest.mark.parametrize(
+    ("suffix", "body"),
+    [
+        ("7/repositories/1500063928", None),
+        ("7/repositories", {"selected_repository_ids": [1500063928]}),
+        ("8/repositories/7", None),
+        ("8/repositories/1500063928", {}),
+        ("8/repositories", {"selected_repository_ids": [7]}),
+        ("8/repositories", {"selected_repository_ids": [1500063928, 7]}),
+        ("8/repositories", {"selected_repository_ids": [1500063928.0]}),
+        ("8/repositories", {"selected_repository_ids": [1500063928], "extra": 1}),
+    ],
+)
+def test_refuse_other_runner_repository_puts(suffix: str, body: object) -> None:
+    path = f"/orgs/tbhb-dev/actions/runner-groups/{suffix}"
+    assert rules.check("PUT", path, body).code == "broad_visibility"

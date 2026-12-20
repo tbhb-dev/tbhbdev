@@ -371,16 +371,20 @@ def ruleset_decisions(
     return approvals.approved_decisions(path, current, body, entries)
 
 
-def check_runner_patch(
+def check_runner_scope(
     runtime: Runtime, method: str, path: str, body: object, reason: str
 ) -> None:
-    """GitHub's PATCH schema omits selected_repository_ids. Verify membership first."""
-    if not deployment.afakt_runner_patch(method, path, body):
+    """Check the live restrictions and any membership the write retains."""
+    putting = deployment.afakt_repository_put(method, path, body)
+    if not putting and not deployment.afakt_runner_patch(method, path, body):
         return
-    group_status, group = call(runtime, "GET", path, None, reason)
-    if group_status == HTTP_OK:
-        status, text = call(runtime, "GET", f"{path}/repositories", None, reason)
-        if status == HTTP_OK and deployment.afakt_only(group, text, body):
+    target = deployment.AFAKT_GROUP if putting else path
+    group_status, group = call(runtime, "GET", target, None, reason)
+    if group_status == HTTP_OK and deployment.afakt_group(group, body):
+        if path == deployment.AFAKT_REPOS:
+            return
+        status, text = call(runtime, "GET", f"{target}/repositories", None, reason)
+        if status == HTTP_OK and deployment.afakt_only(text, adding=putting):
             return
     msg = "broad_visibility"
     raise RefusedError(msg)
@@ -433,7 +437,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     if dry_run:
         return 0, ""
     try:
-        check_runner_patch(runtime, method, decision.path, body, reason)
+        check_runner_scope(runtime, method, decision.path, body, reason)
         add_main = (
             method == "PUT"
             and bool(deployment.ENVIRONMENT.fullmatch(decision.path))

@@ -17,7 +17,7 @@ MAIN_ONLY_ENVIRONMENT = re.compile(rf"{RELEASE_ENVIRONMENT}|{VANITY}|{AFAKT_PREV
 MAIN_BRANCH_POLICIES = re.compile(
     rf"(?:{VANITY}|{AFAKT_PREVIEWS})/deployment-branch-policies"
 )
-ENVIRONMENT_SECRET = re.compile(rf"({_REPO}/environments/{_PART})/secrets/({_PART})")
+PREVIEW_SECRET = re.compile(rf"{AFAKT_PREVIEWS}/secrets/({_PART})")
 PREVIEW_SECRETS = {
     "cloudflare_api_token_storybook",
     "cloudflare_api_token_docs",
@@ -28,6 +28,8 @@ SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
 AFAKT_ID = 1500063928
+AFAKT_GROUP = "/orgs/tbhb-dev/actions/runner-groups/8"
+AFAKT_REPOS = f"{AFAKT_GROUP}/repositories"
 AFAKT_WORKFLOW = re.compile(
     r"tbhb-dev/afakt/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml@refs/heads/main"
 )
@@ -117,19 +119,48 @@ def afakt_runner_patch(method: str, path: str, body: object) -> bool:
     )
 
 
-def afakt_only(group: str, text: str, body: object) -> bool:
-    """Check repository membership and any workflow restrictions the PATCH keeps."""
+def afakt_ids(ids: object) -> bool:
+    return isinstance(ids, list) and ids == [AFAKT_ID] and isinstance(ids[0], int)
+
+
+def afakt_repository_put(method: str, path: str, body: object) -> bool:
+    if method != "PUT":
+        return False
+    if path == f"{AFAKT_REPOS}/{AFAKT_ID}":
+        return body is None
+    return (
+        path == AFAKT_REPOS
+        and isinstance(body, dict)
+        and len(body) == 1
+        and afakt_ids(body.get("selected_repository_ids"))
+    )
+
+
+def afakt_group(group: str, body: object) -> bool:
+    """Only a PATCH with statically checked workflows can replace the live list."""
     try:
         data = json.loads(group)
-        if not isinstance(data, dict) or data.get("visibility") != "selected":
-            return False
-        # Static policy requires both restriction fields for a replacement.
-        if not (isinstance(body, dict) and "selected_workflows" in body) and (
-            data.get("restricted_to_workflows") is not True
-            or not afakt_workflows(data.get("selected_workflows"))
-        ):
-            return False
+    except ValueError, RecursionError:
+        return False
+    return (
+        isinstance(data, dict)
+        and data.get("visibility") == "selected"
+        and (
+            (isinstance(body, dict) and "selected_workflows" in body)
+            or (
+                data.get("restricted_to_workflows") is True
+                and afakt_workflows(data.get("selected_workflows"))
+            )
+        )
+    )
+
+
+def afakt_only(text: str, *, adding: bool) -> bool:
+    """An additive PUT can also start from a verified empty group."""
+    try:
         match json.loads(text):
+            case {"total_count": int(count), "repositories": []}:
+                return adding and not isinstance(count, bool) and count == 0
             case {"total_count": int(count), "repositories": [{"id": int(repo_id)}]}:
                 return (
                     not isinstance(count, bool) and count == 1 and repo_id == AFAKT_ID
@@ -164,9 +195,7 @@ def runner_group_broad(method: str, path: str, body: JSON) -> bool:
             and path.endswith("/actions/runner-groups")
             and body.get("allows_public_repositories") is True
             and body.get("visibility") == "selected"
-            and isinstance(ids, list)
-            and ids == [AFAKT_ID]
-            and isinstance(ids[0], int)
+            and afakt_ids(ids)
         ):
             return True
     requires_restriction = created or selecting or "restricted_to_workflows" in body
@@ -189,31 +218,18 @@ def sharing_refusal(method: str, path: str, body: JSON) -> str:
     return ""
 
 
-def preview_secret_refusal(method: str, path: str) -> bool:
-    """Limit preview secret writes while keeping the vanity account ID."""
-    match = ENVIRONMENT_SECRET.fullmatch(path)
-    if not match:
-        return False
-    environment, name = match.groups()
-    if environment == AFAKT_PREVIEWS:
-        return method != "PUT" or name not in PREVIEW_SECRETS
-    if name == "cloudflare_account_id" and re.fullmatch(VANITY, environment):
-        return False
-    return name in PREVIEW_SECRETS
-
-
-def deployment_refusal(method: str, path: str, body: JSON) -> str:
+def deployment_refusal(method: str, path: str, body: JSON | None) -> str:
     """Refuse environment changes that drop protection and broad org sharing.
 
     Moving a runner between groups widens who can use it, so it is refused, and
     so is deleting a group, which moves its runners to the default group.
-    Changing a group's repositories is refused too, because the tool can't tell
-    whether an existing group admits public repositories or any workflow.
+    Only the two afakt repository PUTs can pass the live scope check.
     Removing a repository narrows the group and passes. A GET never gets here.
     """
-    if preview_secret_refusal(method, path):
+    secret = PREVIEW_SECRET.fullmatch(path)
+    if secret and (method != "PUT" or secret[1] not in PREVIEW_SECRETS):
         return "endpoint_denied"
-    if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body):
+    if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body or {}):
         return "protection_weakening"
     if (
         MAIN_BRANCH_POLICIES.fullmatch(path)
@@ -224,7 +240,11 @@ def deployment_refusal(method: str, path: str, body: JSON) -> str:
     if (
         RUNNER_MOVE.fullmatch(path)
         or (method == "DELETE" and RUNNER_GROUP.fullmatch(path))
-        or (method != "DELETE" and RUNNER_REPOS.fullmatch(path))
+        or (
+            method != "DELETE"
+            and RUNNER_REPOS.fullmatch(path)
+            and not afakt_repository_put(method, path, body)
+        )
     ):
         return "broad_visibility"
-    return sharing_refusal(method, path, body)
+    return sharing_refusal(method, path, body or {})

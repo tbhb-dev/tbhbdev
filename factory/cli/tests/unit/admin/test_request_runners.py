@@ -139,3 +139,103 @@ def test_enable_public_access_checks_live_workflows(
         with pytest.raises(RefusedError, match="broad_visibility"):
             request.call(fake.runtime, "PATCH", path, body, "test")
         assert all(req.method != "PATCH" for req in fake.requests)
+
+
+GROUP = "/orgs/tbhb-dev/actions/runner-groups/8"
+REPOS = f"{GROUP}/repositories"
+ADD = f"{REPOS}/1500063928"
+REPLACE = {"selected_repository_ids": [1500063928]}
+RESTRICTED = {
+    "visibility": "selected",
+    "restricted_to_workflows": True,
+    "selected_workflows": [AFAKT_MAIN],
+}
+
+
+@pytest.mark.parametrize(("path", "body"), [(ADD, None), (REPOS, REPLACE)])
+def test_restore_after_selected_patch_clears_repositories(
+    fake: admin_request.Fake, path: str, body: object
+) -> None:
+    fake.by_path["GET", GROUP] = httpx2.Response(200, json=RESTRICTED)
+    fake.by_path["GET", REPOS] = httpx2.Response(
+        200, json={"total_count": 1, "repositories": [{"id": 1500063928}]}
+    )
+    patch = {"name": "afakt", **RESTRICTED}
+    request.call(fake.runtime, "PATCH", GROUP, patch, "test")
+    assert json.loads(fake.requests[-1].content) == patch
+
+    # GitHub clears membership on visibility: selected without repository IDs.
+    fake.by_path["GET", REPOS] = httpx2.Response(
+        200, json={"total_count": 0, "repositories": []}
+    )
+    with pytest.raises(RefusedError, match="broad_visibility"):
+        request.call(fake.runtime, "PATCH", GROUP, patch, "test")
+
+    fake.requests.clear()
+    request.call(fake.runtime, "PUT", path, body, "test")
+    reads = [GROUP, REPOS] if path == ADD else [GROUP]
+    assert [
+        r.url.path
+        for r in fake.requests
+        if r.method == "GET" and r.url.path.startswith(GROUP)
+    ] == reads
+    assert fake.requests[-1].method == "PUT"
+    assert fake.requests[-1].url.path == path
+    assert (json.loads(fake.requests[-1].content or b"null")) == body
+
+
+@pytest.mark.parametrize(("path", "body"), [(ADD, None), (REPOS, REPLACE)])
+@pytest.mark.parametrize(
+    ("status", "group"),
+    [
+        (403, RESTRICTED),
+        (200, None),
+        (200, RESTRICTED | {"visibility": "all"}),
+        (200, RESTRICTED | {"restricted_to_workflows": 1}),
+        (200, RESTRICTED | {"selected_workflows": []}),
+        (200, RESTRICTED | {"selected_workflows": [AFAKT_MAIN, "other"]}),
+        (200, RESTRICTED | {"selected_workflows": [AFAKT_MAIN.replace("main", "dev")]}),
+    ],
+)
+def test_repository_put_requires_live_restrictions(
+    fake: admin_request.Fake, path: str, body: object, status: int, group: object
+) -> None:
+    fake.by_path["GET", GROUP] = httpx2.Response(status, json=group)
+    fake.by_path["GET", REPOS] = httpx2.Response(
+        200, json={"total_count": 0, "repositories": []}
+    )
+    with pytest.raises(RefusedError, match="broad_visibility"):
+        request.call(fake.runtime, "PUT", path, body, "test")
+    assert all(req.method != "PUT" for req in fake.requests)
+
+
+@pytest.mark.parametrize(
+    ("status", "count", "ids"),
+    [
+        (403, 0, []),
+        (200, False, []),
+        (200, 1, []),
+        (200, 1, [7]),
+        (200, 2, [1500063928]),
+    ],
+)
+def test_add_refuses_other_or_unverified_membership(
+    fake: admin_request.Fake, status: int, count: int, ids: list[int]
+) -> None:
+    fake.by_path["GET", GROUP] = httpx2.Response(200, json=RESTRICTED)
+    fake.by_path["GET", REPOS] = httpx2.Response(
+        status, json={"total_count": count, "repositories": [{"id": i} for i in ids]}
+    )
+    with pytest.raises(RefusedError, match="broad_visibility"):
+        request.call(fake.runtime, "PUT", ADD, None, "test")
+    assert all(req.method != "PUT" for req in fake.requests)
+
+
+def test_add_afakt_again(fake: admin_request.Fake) -> None:
+    fake.by_path["GET", GROUP] = httpx2.Response(200, json=RESTRICTED)
+    fake.by_path["GET", REPOS] = httpx2.Response(
+        200, json={"total_count": 1, "repositories": [{"id": 1500063928}]}
+    )
+    request.call(fake.runtime, "PUT", ADD, None, "test")
+    assert fake.requests[-1].method == "PUT"
+    assert fake.requests[-1].content == b""
