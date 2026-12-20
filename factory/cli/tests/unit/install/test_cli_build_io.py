@@ -131,6 +131,7 @@ def test_script_uses_checkout_uv_pin(
         (home / OLD_ENV / "bin/python").symlink_to(sys.executable)
 
     assert run_install().returncode == 0
+    assert os.access(home / BUILDS / REVISION / "bin/tbhb-op-admin", os.X_OK)
 
 
 def test_script_carries_over_receipt_requirements(home: Path) -> None:

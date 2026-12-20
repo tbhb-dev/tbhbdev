@@ -20,7 +20,9 @@ LOG = ".local/state/tbhb/guard/op-admin.jsonl"
 def setup_admin(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("OP_FORMAT", "json")
-    monkeypatch.setattr(admin.userconfig, "string", lambda *_: ACCOUNT)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    (tmp_path / "tbhbdev").mkdir()
+    (tmp_path / "tbhbdev/config.toml").write_text(f'[op]\naccount = "{ACCOUNT}"\n')
 
     def run(argv: list[str], *, check: bool) -> subprocess.CompletedProcess[str]:
         assert (tmp_path / LOG).exists()
@@ -138,18 +140,10 @@ def test_audit_redaction(tmp_path: Path) -> None:
     entry = json.loads((tmp_path / LOG).read_text())
     assert datetime.fromisoformat(entry["time"]).tzinfo
     assert entry["cwd"] == str(Path.cwd())
-    assert entry["argv"] == [
-        "op",
-        "item",
-        "create",
-        "--account",
-        "<redacted>",
-        "--format=<redacted>",
-        "--vault=<redacted>",
-        "--title",
-        "<redacted>",
-        "<redacted>",
-    ]
+    assert " ".join(entry["argv"]) == (
+        "op item create --account <redacted> --format=<redacted> --vault=<redacted> "
+        "--title <redacted> <redacted>"
+    )
 
 
 def test_app_audit_failure(tmp_path: Path) -> None:
