@@ -35,6 +35,7 @@ cli_py_test(
     imports = ["../../../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/agent:admission",
         "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/testing/builders:agent",

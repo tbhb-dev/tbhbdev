@@ -49,7 +49,7 @@ FITNESS_CHECK = (
 PRESSURE_CHECK = "case \"$q\" in ''|*[!0-9.]*) q=-;; esac\n"
 
 
-def limits(host: Host | None = None) -> str:
+def limits(host: Host | None = None, *, timeout: float = 30) -> str:
     """Print one line of host numbers: load, CPUs, then memory and swap in KiB.
 
     The fields are the 1-minute load, the logical CPU count, MemTotal,
@@ -107,8 +107,14 @@ printf "%s %s %s\n" "$n" "$q" "$swap_in"
     admitted = ""
     if host is not None:
         command = shlex.join(("agent", "admitted", "--", *host.accounts))
+        # Killing ssh leaves the remote process alive. Arm its real-time timer
+        # before CLI startup, even on older hosts. A zero alarm would disable it.
+        seconds = max(0.001, min(timeout, 10))
         admitted = (
-            f"a=$({program(host)} {command} 2>/dev/null) || a=\n"
+            "a=$(perl -MTime::HiRes=alarm -e 'alarm shift; exec @ARGV or exit 127' "
+            f"-- {seconds} {program(host)} {command} 2>/dev/null) || "
+            # SIGALRM (128 + 14) must not look like an older CLI with no count.
+            '{ test "$?" -ne 142 || exit 124; a=; }\n'
             "case \"$a\" in ''|*[!0-9\\ ]*) ;; *) printf '%s\\n' \"$a\";; esac\n"
         )
     return (
