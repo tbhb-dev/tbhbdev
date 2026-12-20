@@ -11,6 +11,7 @@ import fcntl
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -151,6 +152,11 @@ def install(revision, source, repo_url, live, builds, log, lock):
         raise ValueError("retained build has different extra requirements")
     if stamp(entry) != revision:
         raise ValueError("new entry point did not report the requested revision")
+    admin = entry.resolve().with_name("tbhb-op-admin")
+    python = shlex.quote(str(admin.with_name("python")))
+    main = "from tbhbdev.guard.op.admin import main; raise SystemExit(main())"
+    admin.write_text(f'#!/bin/sh\nexec {python} -I -c {shlex.quote(main)} "$@"\n')
+    admin.chmod(0o700)
     # Rewrite the hook files first so the probe covers what sessions will load.
     run_candidate(entry, "install", "--hooks-only", log=log)
     run_candidate(entry, "guard-gh-poll", log=log, payload="{}\n")

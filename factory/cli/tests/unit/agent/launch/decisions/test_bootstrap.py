@@ -66,7 +66,7 @@ def test_receive_checks_digest_before_unpacking_and_installing() -> None:
     assert script.endswith("trap - EXIT\n")
 
 
-def test_receive_writes_only_the_isolated_tbhbdev_entry_point() -> None:
+def test_receive_writes_isolated_cli_entry_points() -> None:
     script = bootstrap.receive(
         "run", "sockets", "0" * 64, "3.15", scan_sha256=SCAN_DIGEST
     )
@@ -81,6 +81,9 @@ def test_receive_writes_only_the_isolated_tbhbdev_entry_point() -> None:
     assert '"gh"' not in entry_points
     assert r'#!/bin/sh\nexec {python} -I -m tbhbdev "$@"\n' in entry_points
     assert "entry.chmod(0o700)" in entry_points
+    assert 'admin = cli / "venv/bin/tbhb-op-admin"' in entry_points
+    assert "from tbhbdev.guard.op.admin import main" in entry_points
+    assert "admin.chmod(0o700)" in entry_points
 
 
 @pytest.mark.parametrize(("steer", "extra"), [(False, ""), (True, " --steer")])

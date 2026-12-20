@@ -2,11 +2,12 @@
 description: Environment variable bindings, defaults, owners, secret flags, and planned ports generated from the schema registry.
 generated:
   - role: generated
-    harness: codex:0.177.1
-    model: openai:gpt-6.2-sol
+    harness: codex:0.171.0
+    model: openai:gpt-6.3-astra
+    effort: medium
     surface: exec
-    session: sha-256-64:86f7a8d0e46fa2a3
-    at: "2026-12-14T12:13:56Z"
+    session: sha-256-64:07dcce4c94879e2c
+    at: "2026-12-19T23:01:07Z"
 status: stable
 tags: [config, environment]
 title: Environment reference

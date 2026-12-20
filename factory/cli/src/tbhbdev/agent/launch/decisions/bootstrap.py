@@ -31,6 +31,12 @@ entry.write_text(
     f'#!/bin/sh\nexec {python} -I -m tbhbdev "$@"\n', encoding="utf-8"
 )
 entry.chmod(0o700)
+admin = cli / "venv/bin/tbhb-op-admin"
+main = "from tbhbdev.guard.op.admin import main; raise SystemExit(main())"
+admin.write_text(
+    f'#!/bin/sh\nexec {python} -I -c {shlex.quote(main)} "$@"\n', encoding="utf-8"
+)
+admin.chmod(0o700)
 PY
 """
 

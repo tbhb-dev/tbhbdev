@@ -466,3 +466,83 @@ def test_refusal_record_without_a_readable_tool_is_unknown(
     assert guard.main() == 0
     assert "permissionDecision" in capsys.readouterr().out
     assert sent == ["unknown"]
+
+
+def test_admin_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv(SERVICE_TOKEN)
+    command = f"{guard.ADMIN} vault list --account {ACCOUNT}"
+    assert not invoke(monkeypatch, capsys, {"tool_input": {"command": command}})
+    assert not (tmp_path / ".local/state/tbhb/guard/op-admin.jsonl").exists()
+
+
+@pytest.mark.parametrize("program", ["op", str(guard.ADMIN)])
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "OP_FORMAT=json {call}",
+        "env OP_FORMAT=json {call}",
+        "export OP_FORMAT=json; {call}",
+        "cat | {call}",
+        "{call} >|file --reveal --vault Private",
+        "env --split-string; {call} --reveal",
+        "{call} $(echo --vault Private --reveal)",
+        "{call} `echo --reveal`",
+        "{call} <(echo --reveal)",
+        "{call} >(cat)",
+        "{call} $\\\n(echo --reveal)",
+        "printf -- '--vault Private --reveal' | xargs {call}",
+        "xargs -n 2 {call}",
+        "xargs --max-args 2 {call}",
+        "parallel {call}",
+        "parallel -j 2 '{call}' ::: X",
+        "find . -exec {call} \\;",
+        "find . -execdir {call} \\;",
+        "env -S '{call}'",
+        "env -S'{call}'",
+        "env --split-string='{call}'",
+        "command {call}",
+        "xargs bash -c '{call}'",
+        "bash <<EOF\n{call}\nEOF\n",
+    ],
+)
+def test_indirect_app_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    shape: str,
+    program: str,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv(SERVICE_TOKEN)
+    monkeypatch.delenv("OP_CONNECT_TOKEN", raising=False)
+    call = f"{program} item get X --account {ACCOUNT} --vault host-a"
+    call += " --format human-readable"
+    payload = {"tool_input": {"command": shape.format(call=call)}}
+    assert "permissionDecision" in invoke(monkeypatch, capsys, payload)
+    assert not (tmp_path / ".local/state/tbhb/guard/op-admin.jsonl").exists()
+
+
+@pytest.mark.parametrize("suffix", ["", " > token", " | cat"])
+def test_token_creation_refused(
+    suffix: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(SERVICE_TOKEN)
+    command = f"op connect token create t --account {ACCOUNT} --vault host-a,r"
+    assert "permissionDecision" in invoke(
+        monkeypatch, capsys, {"tool_input": {"command": command + suffix}}
+    )
+
+
+@pytest.mark.parametrize("char", list("|&;<>()$`\\\"'*?[]{}~!\n#"))
+def test_shell_syntax(char: str) -> None:
+    assert not guard.admin_command(f"{guard.ADMIN} vault list{char}")
+
+
+@pytest.mark.parametrize(
+    "path", ["tbhb-op-admin", "/other/tbhb-op-admin", "./tbhb-op-admin"]
+)
+def test_wrong_path(path: str) -> None:
+    assert not guard.admin_command(f"{path} vault list")

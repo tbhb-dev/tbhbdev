@@ -78,3 +78,11 @@ filegroup(
     srcs = glob(["*.py"]),
     visibility = ["//factory/cli:__subpackages__"],
 )
+
+cli_py_library(
+    name = "admin",
+    srcs = ["admin.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:userconfig"],
+)

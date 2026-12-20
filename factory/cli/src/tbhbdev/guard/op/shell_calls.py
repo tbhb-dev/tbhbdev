@@ -50,7 +50,9 @@ PREFIX_VALUES = {
     "nice": {"-n", "--adjustment"},
     "timeout": {"-k", "-s", "--kill-after", "--signal"},
     "env": {"-u", "-C", "-S"},
-    "xargs": {"-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a"},
+    "xargs": {"-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a"}
+    | {"--arg-file", "--delimiter", "--max-args", "--max-chars"}
+    | {"--max-lines", "--max-procs", "--process-slot-var"},
     "exec": {"-a"},
     "watch": {"-n", "--interval"},
     "stdbuf": {"-i", "-o", "-e"},
@@ -92,14 +94,20 @@ def special_prefix(words: list[str]) -> list[str] | None:
         return mise_prefix(words)
     if name == "command" and words[1:2] in (["-v"], ["-V"]):
         return []
-    if name == "env" and "-S" in words[1:]:
-        split = words.index("-S")
-        return [
-            "env",
-            *words[1:split],
-            *shlex.split(words[split + 1]),
-            *words[split + 2 :],
-        ]
+    if name != "env":
+        return None
+    for i, word in enumerate(words[1:], 1):
+        option = flag_word(word, {"-S", "--split-string"})
+        if not word.startswith("-") or not option:
+            continue
+        value = option[1]
+        end = i + 1
+        if value is None:
+            if end == len(words):
+                return []
+            value = words[end]
+            end += 1
+        return [*words[:i], *shlex.split(value), *words[end:]]
     return None
 
 
@@ -190,6 +198,11 @@ def shell_calls(text: str) -> Iterator[list[str]]:
                 yield from shell_calls(script)
         elif program == "eval":
             yield from shell_calls(" ".join(words[1:]))
+        elif program == "parallel":
+            # Parallel accepts a quoted shell template as well as separate words.
+            options = "-j --jobs -N -P -S --colsep --max-args --sshlogin --joblog"
+            start = skip_options(words, 1, set(options.split()))
+            yield from shell_calls(" ".join(words[start:]).partition(" :::")[0])
         else:
             yield from direct_calls(words)
 
