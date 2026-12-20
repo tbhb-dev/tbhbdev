@@ -58,35 +58,13 @@ ACTIONS = {
     ("vault",): {"create", "get", "list"},
     ("item",): {"create", "edit", "get", "list"},
 }
-VALUE_FLAGS = {
-    "--account",
-    "--vault",
-    "--server",
-    "--name",
-    "--expires-in",
-    "--user",
-    "--group",
-    "--permission",
-    "--permissions",
-    "--description",
-    "--icon",
-    "--format",
-    "--fields",
-    "--category",
-    "--categories",
-    "--tags",
-    "--title",
-    "--url",
-    "--template",
-    "--ssh-generate-key",
-}
-SWITCHES = {
-    "--no-input",
-    "--force",
-    "-f",
-    "--dry-run",
-    "--favorite",
-    "--long",
+VALUE_FLAGS = (
+    {"--account", "--vault", "--server", "--name", "--expires-in"}
+    | {"--user", "--group", "--permission", "--permissions"}
+    | {"--description", "--icon", "--format", "--fields", "--category", "--categories"}
+    | {"--tags", "--title", "--url", "--template", "--ssh-generate-key"}
+)
+SWITCHES = {"--no-input", "--force", "-f", "--dry-run", "--favorite", "--long"} | {
     "--include-archive",
     "--generate-password",
     "--allow-admins-to-manage",

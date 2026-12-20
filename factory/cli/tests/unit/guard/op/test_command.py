@@ -490,35 +490,13 @@ def test_log_proposals_separately_from_shell_authorizations(
 
 
 @pytest.mark.parametrize(
-    "suffix",
-    [
-        "$(echo --vault Private --reveal)",
-        "`echo --reveal`",
-        "<(echo --reveal)",
-        ">(cat)",
-        "$\\\n(echo --reveal)",
-    ],
-)
-def test_app_substitution(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    suffix: str,
-) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv(SERVICE_TOKEN)
-    monkeypatch.delenv("OP_CONNECT_TOKEN", raising=False)
-    command = (
-        f"op item get x --account {ACCOUNT} --vault host-a --format human-readable"
-    )
-    payload = {"tool_input": {"command": f"{command} {suffix}"}}
-    assert "permissionDecision" in invoke(monkeypatch, capsys, payload)
-    assert not (tmp_path / ".local/state/tbhb/guard/op-admin.jsonl").exists()
-
-
-@pytest.mark.parametrize(
     "shape",
     [
+        "{call} $(echo --vault Private --reveal)",
+        "{call} `echo --reveal`",
+        "{call} <(echo --reveal)",
+        "{call} >(cat)",
+        "{call} $\\\n(echo --reveal)",
         "printf -- '--vault Private --reveal' | xargs {call}",
         "xargs -n 2 {call}",
         "xargs --max-args 2 {call}",
@@ -534,7 +512,7 @@ def test_app_substitution(
         "bash <<EOF\n{call}\nEOF\n",
     ],
 )
-def test_app_wrapper(
+def test_indirect_app_call(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
