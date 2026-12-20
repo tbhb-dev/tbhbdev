@@ -2,6 +2,7 @@
 
 import itertools
 import os
+import plistlib
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -278,4 +279,44 @@ def test_prune_keeps_the_build_a_shim_uses(home: Path) -> None:
         f"{0:040x}",
         f"{3:040x}",
         REVISION,
+    ]
+
+
+def test_admin_launch_agent(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = home / ".config/tbhbdev/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text('[op]\nadmin_email = "agent-admin@example.org"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config.parent.parent))
+    launchctl = home / "launchctl"
+    executable(launchctl, '#!/bin/sh\necho "$@" >> "$HOME/jobs"\n')
+    script = (
+        cli_build.script(REVISION, URL)
+        .replace('sys.platform != "darwin"', "False")
+        .replace("/bin/launchctl", str(launchctl))
+    )
+    plist = home / "Library/LaunchAgents/dev.tbhb.op-admin-keepalive.plist"
+    for _ in range(2):
+        plist.unlink(missing_ok=True)
+        subprocess.run(["/bin/sh", "-c", script], check=True)
+        assert plist.exists()
+    assert os.access(home / ".local/bin/op-admin-signin", os.X_OK)
+    assert (home / "jobs").read_text().count("bootstrap gui/") == 2
+    job = plistlib.loads(plist.read_bytes())
+    assert job["StartInterval"] == 600
+    args = job["ProgramArguments"]
+    wrapper = home / BUILDS / REVISION / "bin/tbhb-op-admin"
+    assert args[-2] == str(wrapper)
+    for code in (0, 3):
+        executable(
+            wrapper,
+            '#!/bin/sh\ntest "$*" = whoami || exit 1\n'
+            f"echo hidden\necho hidden >&2\nexit {code}\n",
+        )
+        result = subprocess.run(args, capture_output=True, check=True)
+        assert not result.stdout
+        assert not result.stderr
+    log = home / ".local/state/tbhb/guard/op-admin-keepalive.log"
+    assert [line.split(" ", 1)[1] for line in log.read_text().splitlines()] == [
+        "success",
+        "session lapsed: run ~/.local/bin/op-admin-signin once",
     ]

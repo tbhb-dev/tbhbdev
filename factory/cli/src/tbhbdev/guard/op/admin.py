@@ -4,8 +4,11 @@
 
 import json
 import os
+import shutil
+import stat
 import subprocess  # nosec B404
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -118,14 +121,119 @@ def audit(argv: list[str]) -> bool:
     return True
 
 
+LAPSE = "session lapsed: run ~/.local/bin/op-admin-signin once"
+BIN = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+OP = shutil.which("op", path=BIN) or "/opt/homebrew/bin/op"
+
+
+def private(path: Path, mode: int) -> bool:
+    info = path.lstat()
+    return info.st_uid == os.getuid() and info.st_mode == mode
+
+
+def environment(root: Path) -> dict[str, str]:
+    return {
+        "HOME": str(Path.home()),
+        "PATH": BIN,
+        "OP_CONFIG_DIR": str(root),
+        "OP_BIOMETRIC_UNLOCK_ENABLED": "false",
+        "OP_CACHE": "false",
+    }
+
+
+def member(env: dict[str, str], account: str, email: str, token: str) -> bool:
+    if not token or not email or not account:
+        return False
+    env["OP_SESSION_agentadmin"] = token
+    result = subprocess.run(  # nosec B603
+        [OP, "whoami", "--account", account, "--format=json"],
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode:
+        return False
+    identity = json.loads(result.stdout)
+    return isinstance(identity, dict) and identity.get("email") == email
+
+
+def signin() -> int:
+    """Let op prompt the operator directly. Only capture the raw session."""
+    if len(sys.argv) != 1 or not sys.stdin.isatty() or not sys.stderr.isatty():
+        return 1
+    account = userconfig.string("op", "account")
+    email = userconfig.string("op", "admin_email")
+    root = Path.home() / ".config/op-admin"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not private(root, stat.S_IFDIR | 0o700):
+        return 1
+    env = environment(root)
+    if (root / "config").exists():
+        args = ["signin", "--account", account]
+    else:
+        args = [
+            "account",
+            "add",
+            "--address",
+            account,
+            "--email",
+            email,
+            "--shorthand",
+            "agentadmin",
+            "--signin",
+        ]
+    result = subprocess.run(  # nosec B603
+        [OP, *args, "--raw"],
+        env=env,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    token = result.stdout.decode().strip()
+    if result.returncode or not member(env, account, email, token):
+        print("Could not verify agent-admin.", file=sys.stderr)
+        return 1
+    with tempfile.NamedTemporaryFile(dir=root, delete=False) as stream:
+        stream.write(token.encode())
+    Path(stream.name).replace(root / "session")
+    return 0
+
+
+def execute(args: list[str], account: str) -> int:
+    root = Path.home() / ".config/op-admin"
+    session = root / "session"
+    env = environment(root)
+    email = userconfig.optional_string("op", "admin_email")
+    try:
+        if (
+            private(root, stat.S_IFDIR | 0o700)
+            and private(session, stat.S_IFREG | 0o600)
+            and member(env, account, email or "", session.read_text().strip())
+        ):
+            if args == ["whoami"]:
+                return 0
+            return subprocess.run(  # nosec B603
+                [OP, *args],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            ).returncode
+    except OSError, ValueError:
+        pass
+    print(LAPSE, file=sys.stderr)
+    return 3
+
+
 def main() -> int:
     """Run only the argv we validated, after recording the authorization."""
     args = sys.argv[1:]
     account = userconfig.string("op", "account")
     call = AdminCall()
     permitted = call.permitted(args) and call.options.get("--account") == [account]
+    if args == ["whoami"]:
+        permitted = True
+        call.redacted.append("whoami")
     if not account or not permitted or not audit(call.redacted):
         print("1Password admin policy or audit check failed.", file=sys.stderr)
         return 1
-    # Forward the validated arguments without a shell.
-    return subprocess.run(["op", *args], check=False).returncode  # nosec B603 B607
+    return execute(args, account)

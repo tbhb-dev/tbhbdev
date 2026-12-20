@@ -126,12 +126,33 @@ def setup_admin(
     monkeypatch.setenv("OP_FORMAT", "json")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     (tmp_path / "tbhbdev").mkdir()
-    (tmp_path / "tbhbdev/config.toml").write_text(f'[op]\naccount = "{ACCOUNT}"\n')
+    (tmp_path / "tbhbdev/config.toml").write_text(
+        f'[op]\naccount = "{ACCOUNT}"\nadmin_email = "agent-admin@example.org"\n'
+    )
 
-    def run(argv: list[str], *, check: bool) -> subprocess.CompletedProcess[str]:
+    root = tmp_path / ".config/op-admin"
+    root.mkdir(parents=True, mode=0o700)
+    (root / "session").write_text("stored")
+    (root / "session").chmod(0o600)
+    monkeypatch.setenv("OP_SESSION_agentadmin", "wrong")
+    monkeypatch.setenv("OP_BIOMETRIC_UNLOCK_ENABLED", "true")
+    for name in TOKENS:
+        monkeypatch.setenv(name, "wrong")
+
+    def run(
+        argv: list[str], *, env: dict[str, str], **kwargs: object
+    ) -> subprocess.CompletedProcess[bytes]:
         assert (tmp_path / LOG).exists()
-        assert argv == ["op", *sys.argv[1:]]
-        assert not check
+        assert env["OP_SESSION_agentadmin"] == "stored"
+        assert env["OP_CONFIG_DIR"] == str(root)
+        assert env["OP_BIOMETRIC_UNLOCK_ENABLED"] == "false"
+        assert not set(env).intersection([*TOKENS, "OP_FORMAT"])
+        assert kwargs["stdin"] == subprocess.DEVNULL
+        if argv == [admin.OP, "whoami", "--account", ACCOUNT, "--format=json"]:
+            return subprocess.CompletedProcess(
+                argv, 0, b'{"email":"agent-admin@example.org"}'
+            )
+        assert argv == [admin.OP, *sys.argv[1:]]
         return subprocess.CompletedProcess(argv, 42)
 
     mocker.patch.object(subprocess, "run", autospec=True, side_effect=run)
@@ -276,3 +297,78 @@ def test_app_audit_failure(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("setup_admin")
 def test_item_requires_explicit_format(action: str) -> None:
     assert invoke(["item", action, "--vault", "host-a", "--account", ACCOUNT]) == 1
+
+
+@pytest.mark.usefixtures("setup_admin")
+def test_probe() -> None:
+    assert invoke(["whoami"]) == 0
+    assert invoke(["whoami", "--account", ACCOUNT]) == 1
+
+
+@pytest.mark.usefixtures("setup_admin")
+@pytest.mark.parametrize(
+    "failure", ["missing", "mode", "root", "owner", "empty", "link"]
+)
+def test_unsafe_session(tmp_path: Path, failure: str, mocker: MockerFixture) -> None:
+    session = tmp_path / ".config/op-admin/session"
+    match failure:
+        case "missing":
+            session.unlink()
+        case "mode":
+            session.chmod(0o644)
+        case "root":
+            session.parent.chmod(0o755)
+        case "owner":
+            mocker.patch.object(admin.os, "getuid", return_value=-1)
+        case "empty":
+            session.write_text("")
+        case "link":
+            session.rename(session.with_suffix(".old"))
+            session.symlink_to(session.with_suffix(".old"))
+    assert invoke(["vault", "list", "--account", ACCOUNT]) == 3
+
+
+@pytest.mark.usefixtures("setup_admin")
+@pytest.mark.parametrize(
+    ("status", "data"),
+    [(3, b""), (0, b"bad"), (0, b'{"email":"operator@example.org"}')],
+)
+def test_wrong_member(
+    status: int, data: bytes, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = mocker.patch.object(
+        subprocess, "run", return_value=subprocess.CompletedProcess([], status, data)
+    )
+    assert invoke(["vault", "list", "--account", ACCOUNT]) == 3
+    run.assert_called_once()
+    assert capsys.readouterr().err.strip() == admin.LAPSE
+
+
+@pytest.mark.usefixtures("setup_admin")
+def test_signin(
+    tmp_path: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["op-admin-signin"])
+    tty = mocker.patch.object(sys.stdin, "isatty", return_value=False)
+    assert admin.signin() == 1
+    tty.return_value = True
+    mocker.patch.object(sys.stderr, "isatty", return_value=True)
+    root = tmp_path / ".config/op-admin"
+    root.chmod(0o755)
+    assert admin.signin() == 1
+    root.chmod(0o700)
+    run = mocker.patch.object(subprocess, "run")
+    run.return_value = subprocess.CompletedProcess([], 1, b"")
+    assert admin.signin() == 1
+    assert (root / "session").read_text() == "stored"
+    for verb in ("account", "signin"):
+        run.reset_mock()
+        run.side_effect = [
+            subprocess.CompletedProcess([], 0, b"fresh\n"),
+            subprocess.CompletedProcess([], 0, b'{"email":"agent-admin@example.org"}'),
+        ]
+        assert admin.signin() == 0
+        assert run.call_args_list[0].args[0][1] == verb
+        assert (root / "session").read_text() == "fresh"
+        assert (root / "session").stat().st_mode & 0o777 == 0o600
+        (root / "config").touch()
