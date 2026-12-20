@@ -81,8 +81,9 @@ def probe_limits(
     _require_enabled(host)
     unfit = False
     try:
+        script = remote_host.limits(host, timeout=timeout)
         text, unfit = limits.split_unfit(
-            transport.shell(settings, host, remote_host.limits(host), timeout=timeout)
+            transport.shell(settings, host, script, timeout=timeout)
         )
         found, held_slots, recent = limits.parse_probe(text)
     except ssh.TransportError as exc:

@@ -1,6 +1,8 @@
 """Run the version, repository, and resource probes in a shell."""
 
+import fcntl
 import os
+import signal
 import subprocess
 import sys
 from dataclasses import replace
@@ -8,6 +10,7 @@ lazy from pathlib import Path
 
 import pytest
 
+from tbhbdev.agent import admission
 from tbhbdev.agent.decisions import limits, remote_host
 from tbhbdev.testing.builders.agent import LINUX
 from tbhbdev.testing.builders.agent_driver import write_standalone_fake
@@ -46,6 +49,35 @@ def test_limits_appends_total_and_recent_counts_and_falls_back_on_older_hosts(
         found, total, recent = limits.parse_probe(result.stdout.decode())
         assert isinstance(found, limits.Reading)
         assert (total, recent) == counts
+
+
+def test_stalled_admitted_exits_while_the_guard_is_held(tmp_path: Path) -> None:
+    code = """
+import sys
+from pathlib import Path
+from tbhbdev.agent import admission
+admission.ROOT = Path(sys.argv[1])
+sys.exit(admission.count_main([], "example agent admitted"))
+"""
+    with (tmp_path / "admission.lock").open("w") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        result = subprocess.run(
+            [sys.executable, "-c", code, str(tmp_path)],
+            capture_output=True,
+            check=False,
+            timeout=admission.COUNT_SECONDS + 10,
+        )
+    assert result.returncode == -signal.SIGALRM, result.stderr
+    assert not result.stdout
+
+
+def test_limits_stops_a_stalled_remote_cli_on_the_launch_budget(host: Path) -> None:
+    cli = host / "bin/tbhbdev"
+    write_standalone_fake(cli, "import time\ntime.sleep(3)\nprint('1 1')\n")
+    script = remote_host.limits(replace(LINUX, tbhbdev=str(cli)), timeout=0.2)
+    result = execute(script)
+    assert result.returncode == 124, result.stderr
+    assert len(result.stdout.splitlines()) == 1
 
 
 @pytest.mark.parametrize(

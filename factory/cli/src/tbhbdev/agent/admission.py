@@ -3,6 +3,7 @@
 import argparse
 import os
 import pwd
+import signal
 import stat
 import sys
 import time
@@ -26,6 +27,7 @@ _DIRECTORY_MODE = 0o1777
 # assumed to be in the host's available memory, so the launch check stops
 # charging it a reservation.
 RECENT_SECONDS = 300
+COUNT_SECONDS = 10
 
 
 class SlotFullError(Invalid):
@@ -227,6 +229,10 @@ def count_main(argv: list[str], prog: str) -> int:
     args = arguments.parse(parser, argv)
     if isinstance(args, int):
         return args
+    # Keep a shorter alarm inherited across exec from the launcher's probe.
+    # The default SIGALRM action also stops a stall inside a system call.
+    remaining, _ = signal.getitimer(signal.ITIMER_REAL)
+    signal.setitimer(signal.ITIMER_REAL, min(remaining or COUNT_SECONDS, COUNT_SECONDS))
     try:
         total, recent = active_count(ROOT, tuple(args.accounts))
         print(total, recent)
@@ -235,6 +241,8 @@ def count_main(argv: list[str], prog: str) -> int:
         return 1
     else:
         return 0
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
 
 
 def main(argv: list[str], prog: str) -> int:
