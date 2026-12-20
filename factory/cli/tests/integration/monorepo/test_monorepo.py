@@ -14,7 +14,7 @@ import yaml
 
 from tbhbdev.monorepo import source
 from tbhbdev.monorepo.command import main
-from tbhbdev.monorepo.pathmap import Rewrite, dump, load
+from tbhbdev.monorepo.pathmap import Rewrite, build, dump, load
 from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
@@ -42,6 +42,7 @@ SOURCE_FILES: dict[str, bytes] = {
     ".codex/config.toml": b"model = 'x'\n",
     ".mcp.json": b"{}\n",
     ".github/PULL_REQUEST_TEMPLATE.md": b"template\n",
+    "CLAUDE.md": b"Claude rules\n",
     "AGENTS.md": b"Agent rules\n",
 }
 
@@ -118,6 +119,12 @@ def table(text: str) -> dict[str, object]:
     return tomllib.loads(text)
 
 
+def test_map_drops_nested_claude_files() -> None:
+    made = build(ORIGIN, "HEAD", DEST, ["docs/CLAUDE.md", "docs/AGENTS.md"])
+    assert set(made.drop) == {"docs/CLAUDE.md"}
+    assert made.copy == {"docs/AGENTS.md": f"{DEST}/docs/AGENTS.md"}
+
+
 def test_map_copies_and_drops(src: Src, capsys: Capsys) -> None:
     path, commit = src
     assert run("map", str(path), "HEAD", "--dest", f"{DEST}/") == 0
@@ -140,6 +147,7 @@ def test_map_copies_and_drops(src: Src, capsys: Capsys) -> None:
         ".codex/config.toml",
         ".mcp.json",
         ".github/PULL_REQUEST_TEMPLATE.md",
+        "CLAUDE.md",
         "AGENTS.md",
     }
     assert "docs/guide.md" in copied
@@ -216,7 +224,7 @@ def test_import_copies_byte_for_byte_in_one_commit(
     message = git(mono, "log", "-1", "--format=%B")
     assert message.startswith(f"feat({DEST}): import tbhbdev at {commit[:7]}\n")
     assert f"Source repository: tbhb-dev/tbhbdev\nSource commit: {commit}\n" in message
-    assert "Copied 5 files, rewrote 0 and dropped 8." in message
+    assert "Copied 5 files, rewrote 0 and dropped 9." in message
     assert verify_exit(src, made, mono) == 0
     assert "verify: 0 problems" in capsys.readouterr().out
 

@@ -517,6 +517,7 @@ def test_check_repo(tmp_path: Path) -> None:
             "pkg/broken.md": "---\na: [\n---\n",
             "pkg/good.md": DOC,
             "pkg/AGENTS.md": DOC,
+            "sub/AGENTS.md": "# Agents\n",
             "docs/skipped.md": "no frontmatter",
         },
     )
@@ -527,6 +528,17 @@ def test_check_repo(tmp_path: Path) -> None:
     assert errors[-1] == "pkg/plain.md: no frontmatter"
     assert len(errors) == 9
     assert all(line.startswith("pkg/notes.md: $") for line in errors[3:-1])
+
+
+def test_reject_claude_files(tmp_path: Path) -> None:
+    make_repo(tmp_path, {"CLAUDE.md": "# Rules", "pkg/CLAUDE.md": DOC})
+    message = "move instructions to AGENTS.md and remove this file"
+    assert check_docs.check_repo(tmp_path, doc_validator()) == [
+        f"CLAUDE.md: {message}",
+        f"pkg/CLAUDE.md: {message}",
+    ]
+    files = {"index.md": ROOT_INDEX, "sub/CLAUDE.md": DOC}
+    assert bundle(tmp_path, files) == [f"docs/sub/CLAUDE.md: {message}"]
 
 
 def test_bundle_agent_files_are_not_documents(tmp_path: Path) -> None:

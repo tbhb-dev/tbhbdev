@@ -190,6 +190,9 @@ def check_bundle(
     # mutating it is equivalent there.
     for path in sorted(bundle.rglob("*.md"), key=Path.as_posix):  # pragma: no mutate
         rel = relative(path, root)
+        if path.name == "CLAUDE.md":
+            errors.append(f"{rel}: move instructions to AGENTS.md and remove this file")
+            continue
         if path.name in AGENT_FILES:
             errors.extend(_bare(path, rel))
             continue
@@ -256,6 +259,9 @@ def check_repo(
     errors: list[str] = []
     for path in repo_markdown(root, bundle):
         rel = relative(path, root)
+        if path.name == "CLAUDE.md":
+            errors.append(f"{rel}: move instructions to AGENTS.md and remove this file")
+            continue
         if len(rel.parts) == 1 or path.name in AGENT_FILES:
             errors.extend(_bare(path, rel))
             continue
