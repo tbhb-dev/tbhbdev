@@ -2,7 +2,6 @@
 
 import os
 import subprocess
-from dataclasses import replace
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
@@ -16,11 +15,10 @@ from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request.draft import Checked
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
+    checkout_run,
     commit,
     git,
     host_settings,
-    make_run,
-    preparation,
     repository,
     run_request,
 )
@@ -194,16 +192,7 @@ def end_run(
     start_ref: str | None = None,
 ) -> tuple[runfiles.RunFiles, MockType]:
     """End a timed out run through the launcher's completion."""
-    run = make_run(
-        workspace.parent,
-        start_ref=start_ref,
-        fetch_refs=[start_ref] if start_ref else [],
-    )
-    run.bazel_shutdown = {}
-    ready = preparation(run)
-    paths = replace(ready.paths, worktree=str(workspace))
-    delivery = replace(ready.delivery, signing=signing)
-    ready = replace(ready, paths=paths, delivery=delivery)
+    run, ready = checkout_run(workspace, start_ref=start_ref, signing=signing)
     run.files.write("launched", "\n")
     run.files.write("base", base)
     # A run that pushed its branch has recorded it.

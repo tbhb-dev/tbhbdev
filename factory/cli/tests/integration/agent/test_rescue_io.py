@@ -7,7 +7,6 @@ import subprocess
 import threading
 import time
 from contextlib import ExitStack
-from dataclasses import replace
 from functools import partial
 from unittest.mock import Mock
 lazy from pathlib import Path
@@ -21,12 +20,11 @@ from tbhbdev.agent.run_host import completion, harness, state
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
+    checkout_run,
     commit,
     constant,
     git,
     host_settings,
-    make_run,
-    preparation,
     repository,
     run_request,
 )
@@ -519,19 +517,9 @@ def test_timeout_rescue_pushes_branch_without_opening_a_draft_pr(
 def launched_run(
     workspace: Path, base: str, *, start_ref: str | None = None
 ) -> tuple[state.Run, state.Prepared]:
-    run = make_run(
-        workspace.parent,
-        start_ref=start_ref,
-        fetch_refs=[start_ref] if start_ref else [],
-    )
-    run.bazel_shutdown = {}
-    ready = preparation(run)
     key = workspace.parent / "agent-key"
-    delivery = replace(
-        ready.delivery, signing=key.read_text() if key.exists() else None
-    )
-    paths = replace(ready.paths, worktree=str(workspace))
-    ready = replace(ready, paths=paths, delivery=delivery)
+    signing = key.read_text() if key.exists() else None
+    run, ready = checkout_run(workspace, start_ref=start_ref, signing=signing)
     run.files.write("launched", "\n")
     run.files.write("base", base)
     return run, ready

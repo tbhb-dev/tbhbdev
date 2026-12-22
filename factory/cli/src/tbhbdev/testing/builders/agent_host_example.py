@@ -253,6 +253,19 @@ def preparation(run: state.Run) -> state.Prepared:
     return state.Prepared(paths, credentials.Delivery({}, None, None), None)
 
 
+def checkout_run(
+    workspace: Path, *, start_ref: str | None, signing: str | None
+) -> tuple[state.Run, state.Prepared]:
+    """A run beside WORKSPACE that uses it as its checkout."""
+    fetch_refs = [start_ref] if start_ref else []
+    run = make_run(workspace.parent, start_ref=start_ref, fetch_refs=fetch_refs)
+    run.bazel_shutdown = {}
+    ready = preparation(run)
+    paths = dataclasses.replace(ready.paths, worktree=str(workspace))
+    delivery = dataclasses.replace(ready.delivery, signing=signing)
+    return run, dataclasses.replace(ready, paths=paths, delivery=delivery)
+
+
 def bounded_file_reads(monkeypatch: pytest.MonkeyPatch, size: int) -> None:
     wrapped = os.fdopen
 
