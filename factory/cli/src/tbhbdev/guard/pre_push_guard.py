@@ -25,7 +25,7 @@ from tbhbdev.gh_app.shim import RUN_NAME_ENV, agent_operation, session_root
 from tbhbdev.guard import push_rules as rules
 from tbhbdev.guard.payload import Refusal
 from tbhbdev.guard.signing_keys import public_keys
-from tbhbdev.identity.commit.policy import AGENT_EMAIL
+from tbhbdev.identity.commit.policy import AGENT_EMAIL, AGENT_IDENT
 from tbhbdev.run_telemetry.refusals import send_refusal
 from tbhbdev.support import preflight_gate
 from tbhbdev.support.git import git, is_tbhb_dev_url
@@ -60,6 +60,13 @@ HOOK = "pre-push-guard"
 TOOL = "git-push"
 # SHA-1 repositories write `gpgsig`, SHA-256 repositories `gpgsig-sha256`.
 SIGNATURE_HEADER = re.compile(rb"gpgsig(-sha256)? ")
+
+
+def agent_identity_env() -> dict[str, str]:
+    """The Git variables for a commit whose signature this guard checks."""
+    name = AGENT_IDENT.partition(" <")[0]
+    author: dict[str, str] = {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": AGENT_EMAIL}
+    return author | {"GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": AGENT_EMAIL}
 
 
 class InspectionError(ValueError):

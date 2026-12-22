@@ -257,6 +257,7 @@ cli_py_library(
     deps = [
         ":credentials",
         ":model",
+        ":process_group",
         ":push",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/decisions:request",

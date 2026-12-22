@@ -7,7 +7,6 @@ import subprocess
 import threading
 import time
 from contextlib import ExitStack
-from dataclasses import replace
 from functools import partial
 from unittest.mock import Mock
 lazy from pathlib import Path
@@ -21,12 +20,11 @@ from tbhbdev.agent.run_host import completion, harness, state
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
+    checkout_run,
     commit,
     constant,
     git,
     host_settings,
-    make_run,
-    preparation,
     repository,
     run_request,
 )
@@ -83,7 +81,7 @@ def pulls(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 @pytest.fixture
 def checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str, agent_key: Path
 ) -> tuple[Path, str, Mock]:
     private = tmp_path / "private.toml"
     monkeypatch.setattr(rescue.secret_scan, "private_config", lambda: private)
@@ -120,7 +118,10 @@ def checkout(
     monkeypatch.setattr(
         host_tools, "search", lambda: f"{os.environ['PATH']}:{default_search}"
     )
-    monkeypatch.setattr(pre_push_guard, "agent_fingerprint", Mock(return_value=""))
+    fingerprint = pre_push_guard.key_fingerprint(f"{agent_key}.pub")
+    monkeypatch.setattr(
+        pre_push_guard, "agent_fingerprint", Mock(return_value=fingerprint)
+    )
     monkeypatch.setattr(pre_push_guard, "public_keys", Mock(side_effect=OSError))
     mock_scan_failure(monkeypatch, change)
     return workspace, base, remote
@@ -225,12 +226,15 @@ def test_fault_publication(
     change_checkout(workspace, change)
     if change == "unsigned":
         result = result.format(sha=git(workspace, "rev-parse", REF)[:7])
-    rescue.on_fault(run, workspace, 0 if change == "clean exit" else 7)
+    key = (workspace.parent / "agent-key").read_text()
+    rescue.on_fault(run, workspace, 0 if change == "clean exit" else 7, key)
     assert files.path("publication").exists() == (change not in ("review", "fix"))
     log = files.path("log")
     assert log.exists() == bool(result)
     if result:
         assert log.read_text().startswith(f"fault publication: {result}")
+    if result.startswith("kept local"):
+        assert files.path("publication").read_text().endswith(f"; work in {workspace}")
     calls = [call.args[1] for call in remote.call_args_list]
     assert ("push" in calls) == (result == "published" or change == "start ref rewrite")
     if result == "published":
@@ -244,7 +248,8 @@ def test_fault_publication(
         assert files.path("head").read_text() == git(workspace, "rev-parse", REF)
     assert pulls.call_args_list == []
     if change in ("dirty", "switched"):
-        assert git(workspace, "log", "-1", "--format=%ae") == "run-launcher"
+        email = pre_push_guard.AGENT_EMAIL
+        assert git(workspace, "log", "-1", "--format=%ae %ce") == f"{email} {email}"
         assert "Generated-by: LLM " in git(workspace, "log", "-1", "--format=%B")
 
 
@@ -278,7 +283,8 @@ def test_publish_reports_failure_cause(
     run, _ = launched_run(workspace, base)
     monkeypatch.setattr(rescue, "publish_commit", Mock(side_effect=error))
 
-    assert rescue.publish(run, workspace) == f"{PUBLISH_FAILURE}: {cause}"[:300]
+    expected = f"{PUBLISH_FAILURE}: {cause}"[:300]
+    assert rescue.publish(run, workspace) == f"{expected}; work in {workspace}"
 
 
 @pytest.mark.parametrize("change", ["pending merge"])
@@ -302,9 +308,10 @@ def test_pending_merge_excludes_main_history(checkout: tuple[Path, str, Mock]) -
         "--no-commit",
         main,
     )
-    run, _ = launched_run(workspace, base)
+    run, ready = launched_run(workspace, base)
 
-    assert rescue.publish(run, workspace) == "published"
+    signing = ready.delivery.signing
+    assert rescue.publish(run, workspace, signing=signing) == "published"
 
     tip = git(workspace, "rev-parse", "HEAD")
     assert git(workspace, "show", "-s", "--format=%P", tip) == f"{before} {main}"
@@ -494,15 +501,18 @@ def test_timeout_rescue_pushes_branch_without_opening_a_draft_pr(
     assert run.files.path("exit_code").read_text() == "124\n"
     tip = git(workspace, "rev-parse", REF)
     assert git(workspace, "show", "-s", "--format=%s", tip) == rescue.SAVE
-    destination = start_ref or REF
-    branch = destination.removeprefix("refs/heads/")
+    destination = f"{REF}.rescue" if start_ref else REF
+    branch = (start_ref or REF).removeprefix("refs/heads/")
+    result = "published"
+    if start_ref:
+        result = f"published rescue to {BRANCH}.rescue; left {branch} unchanged"
     assert git(workspace.parent / "origin", "rev-parse", destination) == tip
     assert run.files.path("head").read_text() == tip
     assert run.files.path("branch").read_text() == branch
-    assert run.files.path("publication").read_text() == "published"
+    assert run.files.path("publication").read_text() == result
     assert run.files.path("pr").read_text() == expected_pr
     log = run.files.path("log").read_text()
-    assert "fault publication: published (exit_code=124)\n" in log
+    assert f"fault publication: {result} (exit_code=124)\n" in log
     assert "draft pull request:" not in log
     assert [call.args[0].method for call in pulls.call_args_list] == ["GET"]
 
@@ -510,14 +520,9 @@ def test_timeout_rescue_pushes_branch_without_opening_a_draft_pr(
 def launched_run(
     workspace: Path, base: str, *, start_ref: str | None = None
 ) -> tuple[state.Run, state.Prepared]:
-    run = make_run(
-        workspace.parent,
-        start_ref=start_ref,
-        fetch_refs=[start_ref] if start_ref else [],
-    )
-    run.bazel_shutdown = {}
-    ready = preparation(run)
-    ready = replace(ready, paths=replace(ready.paths, worktree=str(workspace)))
+    key = workspace.parent / "agent-key"
+    signing = key.read_text() if key.exists() else None
+    run, ready = checkout_run(workspace, start_ref=start_ref, signing=signing)
     run.files.write("launched", "\n")
     run.files.write("base", base)
     return run, ready
@@ -632,9 +637,8 @@ def test_refused_scan_keeps_head_local_with_reason_logged(
     assert not run.files.path("pr").exists()
     assert pulls.call_args_list == []
     log = run.files.path("log").read_text()
-    assert (
-        f"fault publication: {FOUND} in commit {tip[:7]} (rule tailnet-host-1)\n" in log
-    )
+    found = f"{FOUND} in commit {tip[:7]} (rule tailnet-host-1)"
+    assert f"fault publication: {found}; work in {workspace}\n" in log
 
 
 @pytest.mark.parametrize(

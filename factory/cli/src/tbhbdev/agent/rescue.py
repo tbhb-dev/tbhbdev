@@ -2,11 +2,14 @@
 
 import re
 import subprocess  # nosec B404
+import tempfile
+import time
+from contextlib import contextmanager
 from functools import partial
 from typing import TYPE_CHECKING, Protocol
 lazy from pathlib import Path
 
-from tbhbdev.agent import credentials, push
+from tbhbdev.agent import credentials, process_group, push
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Invalid, Profile
@@ -15,6 +18,8 @@ from tbhbdev.guard import pre_push_guard, secret_scan
 from tbhbdev.support import host_tools, process
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from tbhbdev.agent import runfiles
     from tbhbdev.agent.model import RunRequest, Settings
 
@@ -24,6 +29,11 @@ SAVE = "chore(agent): rescue the saved work of a failed run"
 FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 FINDING = 3
 SCAN_SECONDS = 60
+SIGN_SECONDS = 15
+# Added to the run's name for the branch that takes uncommitted work when the
+# run's own branch is already on origin and might back a pull request. A run name
+# cannot hold a dot, so this is never another run's branch.
+RESCUE_SUFFIX = ".rescue"
 VENDORED_RULES = "lib/rules/lint/gitleaks/base.toml"
 
 
@@ -35,7 +45,13 @@ class Run(Protocol):
     settings: Settings
 
 
-def on_fault(run: Run, workspace: Path | None, rc: int) -> None:
+class UnsignableError(Exception):
+    """The launcher cannot sign the rescue commit."""
+
+
+def on_fault(
+    run: Run, workspace: Path | None, rc: int, signing: str | None = None
+) -> None:
     """Save and publish unpublished build work at run end."""
     if workspace is None or run.request.profile is not Profile.BUILD:
         return
@@ -43,13 +59,13 @@ def on_fault(run: Run, workspace: Path | None, rc: int) -> None:
         return
     if moved_on(run):
         return
-    result = "kept local: harness shutdown unconfirmed"
+    result = _name_clone("kept local: harness shutdown unconfirmed", workspace)
     if not run.files.uncertain:
-        result = publish(run, workspace, save_dirty=rc != 0)
+        result = publish(run, workspace, save_dirty=rc != 0, signing=signing)
     run.files.write("publication", result)
     if rc == 0 and result == "nothing to publish":
         return
-    exit_note = f" (exit_code={rc})" if result == "published" and rc else ""
+    exit_note = f" (exit_code={rc})" if result.startswith("published") and rc else ""
     run.files.write("log", f"fault publication: {result}{exit_note}\n")
 
 
@@ -68,7 +84,23 @@ def moved_on(run: Run) -> bool:
         return any(line.startswith("republish: replayed onto ") for line in lines)
 
 
-def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
+def publish(
+    run: Run, workspace: Path, *, save_dirty: bool = True, signing: str | None = None
+) -> str:
+    """Publish the run's work, or say why it stays in WORKSPACE."""
+    result = _publish_pinned(run, workspace, save_dirty=save_dirty, signing=signing)
+    return _name_clone(result, workspace)
+
+
+def _name_clone(result: str, workspace: Path) -> str:
+    if not result.startswith("kept local"):
+        return result
+    return f"{result}; work in {workspace}"
+
+
+def _publish_pinned(
+    run: Run, workspace: Path, *, save_dirty: bool, signing: str | None
+) -> str:
     """Pin the exact commit to scan and publish to the run's destination."""
     ref = f"refs/heads/agent/{run.files.name}"
     failure = "could not save the run checkout"
@@ -81,7 +113,11 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
             message = f"{SAVE}\n\n{requests.maker_trailer(run.request, run.files.name)}"
             saved = (
                 save_checkout(
-                    directory, workspace, ref if on_branch else "HEAD", message
+                    directory,
+                    workspace,
+                    ref if on_branch else "HEAD",
+                    message,
+                    signing,
                 )
                 if save_dirty
                 else None
@@ -94,22 +130,71 @@ def publish(run: Run, workspace: Path, *, save_dirty: bool = True) -> str:
             if tip == base:
                 return "nothing to publish"
             failure = "could not publish the run branch"
-            return publish_commit(run, directory, ref, base, tip)
+            return publish_commit(run, directory, base, tip, rescued=saved is not None)
+    except UnsignableError as exc:
+        return f"kept local: cannot sign the rescue commit ({exc})"
     except Invalid as exc:
         return f"kept local: {exc}"
     except (*FAILURES, GitHubAppError) as exc:
-        # Never format subprocess errors with str(): it would leak command arguments.
-        if isinstance(exc, subprocess.CalledProcessError):
-            detail = f"exit status {exc.returncode}"
-        elif isinstance(exc, subprocess.TimeoutExpired):
-            detail = f"timed out after {exc.timeout} seconds"
-        else:
-            detail = str(exc)
-        return f"kept local: {failure}: {type(exc).__name__}: {detail}"[:300]
+        return f"kept local: {failure}: {type(exc).__name__}: {_detail(exc)}"[:300]
+
+
+def _detail(exc: Exception) -> str:
+    # Never format subprocess errors with str(): it would leak command arguments.
+    if isinstance(exc, subprocess.CalledProcessError):
+        return f"exit status {exc.returncode}"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return f"timed out after {exc.timeout} seconds"
+    return str(exc)
+
+
+@contextmanager
+def commit_signer(
+    key: str | None,
+) -> Generator[tuple[tuple[str, ...], dict[str, str]]]:
+    """Hold the account's signing key in a launcher-owned agent for one commit.
+
+    The run's own agent has stopped by now, and its socket sat where the
+    harness could write. Yields the Git arguments and environment that sign as
+    the agent account.
+    """
+    if key is None:
+        message = "no signing key"
+        raise UnsignableError(message)
+    with tempfile.TemporaryDirectory(prefix="rk-") as temporary:
+        socket = Path(temporary) / "ssh.sock"
+        try:
+            agent = credentials.signing_agent(
+                key, Path(temporary), time.monotonic() + SIGN_SECONDS
+            )
+        except (*FAILURES, Invalid) as exc:
+            message = f"signing agent failed: {type(exc).__name__}"
+            raise UnsignableError(message) from None
+        try:
+            yield _signing_setup(socket)
+        finally:
+            with process_group.ignore_signals():
+                if process_group.stop_started(agent.pid, 0, agent.poll) is not False:
+                    agent.wait()
+
+
+def _signing_setup(socket: Path) -> tuple[tuple[str, ...], dict[str, str]]:
+    listed = process.run(
+        [host_tools.resolve("ssh-add"), "-L"],
+        timeout=SIGN_SECONDS,
+        options=process.Options(env={"SSH_AUTH_SOCK": str(socket)}),
+    )
+    public = listed.stdout.decode(errors="replace").partition("\n")[0]
+    if not listed.ok or not public:
+        message = "signing agent holds no key"
+        raise UnsignableError(message)
+    config = ("gpg.format=ssh", f"user.signingkey=key::{public}")
+    env = pre_push_guard.agent_identity_env() | {"SSH_AUTH_SOCK": str(socket)}
+    return tuple(part for item in config for part in ("-c", item)), env
 
 
 def save_checkout(
-    directory: Path, checkout: Path, ref: str, message: str
+    directory: Path, checkout: Path, ref: str, message: str, signing: str | None
 ) -> str | None:
     """Stage with private Git metadata and save the snapshot under a ref lock."""
     index = checkout / ".git/index"
@@ -138,9 +223,15 @@ def save_checkout(
     lock = destination.with_name(destination.name + ".lock")
     stream = lock.open("x")
     try:
-        with stream:
+        # Sign first: without a key the index and the files stay untouched.
+        with stream, commit_signer(signing) as (config, identity):
             git("add", "-A")
-            git("commit", "--no-gpg-sign", "-m", message)
+            commit = (*config, "commit", "--gpg-sign", "-m", message)
+            try:
+                git(*commit, extra_env=env | identity)
+            except subprocess.CalledProcessError as exc:
+                detail = f"git commit exit status {exc.returncode}"
+                raise UnsignableError(detail) from None
             tip = git("rev-parse", "HEAD").strip()
             stream.write(tip + "\n")
         lock.replace(destination)
@@ -150,10 +241,17 @@ def save_checkout(
     return tip
 
 
-def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> str:
-    """Send the scanned object with a single, unforced refspec."""
+def publish_commit(
+    run: Run, directory: Path, base: str, tip: str, *, rescued: bool = False
+) -> str:
+    """Send the scanned object with a single, unforced refspec.
+
+    A ``rescued`` tip holds work the run never committed. It goes to a separate
+    branch when the run's own branch is already on origin.
+    """
     request = run.request
     start_ref = request.start_ref
+    ref = f"refs/heads/agent/{run.files.name}"
     remote_ref = start_ref or ref
     if problem := pre_push_guard.destination_problem(
         remote_ref,
@@ -168,29 +266,28 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     account = next(c for c in run.settings.credentials if c.account == request.account)
     token = credentials.fresh_token(request, account)
     git = partial(push.remote_git, directory, token=token)
+    own = remote_ref.removeprefix("refs/heads/")
     current = git("ls-remote", "--refs", url, remote_ref)
+    # A start ref is the run's published branch, even if it has since gone.
+    if separate := rescued and bool(start_ref or current):
+        remote_ref = f"{ref}{RESCUE_SUFFIX}"
+        current = git("ls-remote", "--refs", url, remote_ref)
     at_tip = current == f"{tip}\t{remote_ref}"
     if reason := _remote_skip(
         directory,
         base,
         tip,
         at_tip=at_tip,
-        at_start=current == (f"{base}\t{start_ref}" if start_ref else ""),
+        # A rescue branch is new, even when its edits undo the run's commits.
+        at_start=not separate
+        and current == (f"{base}\t{start_ref}" if start_ref else ""),
     ):
         if at_tip:
             # The run already pushed its branch; the end record names it.
             run.files.write("branch", remote_ref.removeprefix("refs/heads/"))
         return reason
-    if start_ref and current != f"{base}\t{start_ref}":
-        branch = run.files.path("branch")
-        previous, _, current_ref = current.partition("\t")
-        if (
-            current_ref != start_ref
-            or not branch.exists()
-            or f"refs/heads/{branch.read_text().strip()}" != start_ref
-        ):
-            return "kept local: start ref moved"
-        push.history_git(directory, "merge-base", "--is-ancestor", previous, tip)
+    if not separate and _start_moved(run, directory, base, tip, current):
+        return "kept local: start ref moved"
     # Run checkout refs are writable by the harness. Fetch the default branch
     # from the publication remote and pin its tip in the protected repository.
     git(
@@ -218,8 +315,32 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
         return f"kept local: {problems[0]}"
     refspec = f"{tip}:{remote_ref}"
     git("push", "--no-follow-tags", "--recurse-submodules=no", "--", url, refspec)
-    run.files.write("branch", remote_ref.removeprefix("refs/heads/"))
-    return "published"
+    pushed = remote_ref.removeprefix("refs/heads/")
+    # The branch file keeps naming the run's branch, which any PR is on.
+    run.files.write("branch", own if separate else pushed)
+    note = f" rescue to {pushed}; left {own} unchanged" if separate else ""
+    return f"published{note}"
+
+
+def _start_moved(run: Run, directory: Path, base: str, tip: str, current: str) -> bool:
+    """Tell whether someone else moved the start ref since the run began.
+
+    An earlier push of this run's own may have moved it; ``tip`` must then
+    descend from what it pushed.
+    """
+    start_ref = run.request.start_ref
+    if not start_ref or current == f"{base}\t{start_ref}":
+        return False
+    branch = run.files.path("branch")
+    previous, _, current_ref = current.partition("\t")
+    if (
+        current_ref != start_ref
+        or not branch.exists()
+        or f"refs/heads/{branch.read_text().strip()}" != start_ref
+    ):
+        return True
+    push.history_git(directory, "merge-base", "--is-ancestor", previous, tip)
+    return False
 
 
 def _remote_skip(
