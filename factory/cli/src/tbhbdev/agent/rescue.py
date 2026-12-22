@@ -269,7 +269,9 @@ def publish_commit(
         base,
         tip,
         at_tip=at_tip,
-        at_start=current == (f"{base}\t{start_ref}" if start_ref else ""),
+        # A rescue branch is new, even when its edits undo the run's commits.
+        at_start=not separate
+        and current == (f"{base}\t{start_ref}" if start_ref else ""),
     ):
         if at_tip:
             # The run already pushed its branch; the end record names it.

@@ -806,6 +806,24 @@ def test_every_commit_on_a_rescued_branch_is_signed(
         assert run.files.path("pr").read_text() == "31"
 
 
+@pytest.mark.parametrize("change", [""])
+def test_rescue_keeps_edits_that_undo_pushed_work(
+    checkout: tuple[Path, str, Mock], agent_key: Path
+) -> None:
+    workspace, base, _ = checkout
+    run, ready = launched_run(workspace, base)
+    tip = signed_commit(workspace, "first", agent_key)
+    git(workspace, "push", "origin", REF)
+    (workspace / "first").unlink()
+
+    assert completion.finish(run, ready, None, 124) == 124
+
+    origin = workspace.parent / "origin"
+    assert git(origin, "rev-parse", REF) == tip
+    assert git(origin, "rev-parse", f"{REF}-rescue^") == tip
+    assert not git(origin, "diff", "--name-only", base, f"{REF}-rescue")
+
+
 @pytest.mark.parametrize("change", ["no key", "unusable key", "another key"])
 def test_rescue_without_a_usable_key_keeps_work_on_the_host(
     checkout: tuple[Path, str, Mock], change: str, pulls: Mock
