@@ -345,7 +345,7 @@ def lose_the_key_before_listing(mocker: MockerFixture) -> None:
     """Start the launcher's signing agent, then take its key away."""
     original = rescue.credentials.signing_agent
 
-    def start(key: str, directory: Path, deadline: float) -> subprocess.Popen[bytes]:
+    def start(key: str, directory: Path, deadline: float) -> subprocess.Popen[str]:
         agent = original(key, directory, deadline)
         empty_the_agent(str(directory / "ssh.sock"))
         return agent
