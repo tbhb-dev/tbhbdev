@@ -1,6 +1,7 @@
 """Exercise rescuing one provider's run and finishing on another."""
 
 import os
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -31,6 +32,20 @@ PRIVATE_CONFIG = (
     '[[rules]]\nid = "tbhb-private-canary"\nregex = "test-canary"\n'
 )
 REF = "refs/heads/agent/lost-run"
+
+
+def signing_key(root: Path, mocker: MockerFixture) -> str:
+    """Make the account's key, and accept its signatures on the host."""
+    key = root / "agent-key"
+    keygen = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)]
+    subprocess.run(keygen, check=True, capture_output=True)
+    mocker.patch.object(
+        pre_push_guard,
+        "agent_fingerprint",
+        autospec=True,
+        return_value=pre_push_guard.key_fingerprint(f"{key}.pub"),
+    )
+    return key.read_text()
 
 
 @pytest.mark.parametrize("mode", ["dirty", "pending merge"])
@@ -65,9 +80,7 @@ def test_rescued_run_finished_on_another_provider_lists_both_makers(
     mocker.patch.object(
         host_tools, "search", autospec=True, return_value=os.environ["PATH"]
     )
-    mocker.patch.object(
-        pre_push_guard, "agent_fingerprint", autospec=True, return_value=""
-    )
+    signing = signing_key(tmp_path, mocker)
     mocker.patch.object(
         pre_push_guard, "public_keys", autospec=True, side_effect=OSError
     )
@@ -99,7 +112,7 @@ def test_rescued_run_finished_on_another_provider_lists_both_makers(
     run.request = request
     run.settings = host_settings()
 
-    assert rescue.publish(run, workspace) == "published"
+    assert rescue.publish(run, workspace, signing=signing) == "published"
     tip = git(origin, "rev-parse", REF)
     rescue_message = git(workspace, "show", "-s", "--format=%B", tip)
     assert "harness=claude-code;model=anthropic:claude-opus-5-5;" in rescue_message

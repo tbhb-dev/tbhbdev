@@ -83,7 +83,7 @@ def pulls(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 @pytest.fixture
 def checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str, agent_key: Path
 ) -> tuple[Path, str, Mock]:
     private = tmp_path / "private.toml"
     monkeypatch.setattr(rescue.secret_scan, "private_config", lambda: private)
@@ -120,7 +120,10 @@ def checkout(
     monkeypatch.setattr(
         host_tools, "search", lambda: f"{os.environ['PATH']}:{default_search}"
     )
-    monkeypatch.setattr(pre_push_guard, "agent_fingerprint", Mock(return_value=""))
+    fingerprint = pre_push_guard.key_fingerprint(f"{agent_key}.pub")
+    monkeypatch.setattr(
+        pre_push_guard, "agent_fingerprint", Mock(return_value=fingerprint)
+    )
     monkeypatch.setattr(pre_push_guard, "public_keys", Mock(side_effect=OSError))
     mock_scan_failure(monkeypatch, change)
     return workspace, base, remote
@@ -225,7 +228,8 @@ def test_fault_publication(
     change_checkout(workspace, change)
     if change == "unsigned":
         result = result.format(sha=git(workspace, "rev-parse", REF)[:7])
-    rescue.on_fault(run, workspace, 0 if change == "clean exit" else 7)
+    key = (workspace.parent / "agent-key").read_text()
+    rescue.on_fault(run, workspace, 0 if change == "clean exit" else 7, key)
     assert files.path("publication").exists() == (change not in ("review", "fix"))
     log = files.path("log")
     assert log.exists() == bool(result)
@@ -244,7 +248,8 @@ def test_fault_publication(
         assert files.path("head").read_text() == git(workspace, "rev-parse", REF)
     assert pulls.call_args_list == []
     if change in ("dirty", "switched"):
-        assert git(workspace, "log", "-1", "--format=%ae") == "run-launcher"
+        email = pre_push_guard.AGENT_EMAIL
+        assert git(workspace, "log", "-1", "--format=%ae %ce") == f"{email} {email}"
         assert "Generated-by: LLM " in git(workspace, "log", "-1", "--format=%B")
 
 
@@ -302,9 +307,10 @@ def test_pending_merge_excludes_main_history(checkout: tuple[Path, str, Mock]) -
         "--no-commit",
         main,
     )
-    run, _ = launched_run(workspace, base)
+    run, ready = launched_run(workspace, base)
 
-    assert rescue.publish(run, workspace) == "published"
+    signing = ready.delivery.signing
+    assert rescue.publish(run, workspace, signing=signing) == "published"
 
     tip = git(workspace, "rev-parse", "HEAD")
     assert git(workspace, "show", "-s", "--format=%P", tip) == f"{before} {main}"
@@ -494,15 +500,18 @@ def test_timeout_rescue_pushes_branch_without_opening_a_draft_pr(
     assert run.files.path("exit_code").read_text() == "124\n"
     tip = git(workspace, "rev-parse", REF)
     assert git(workspace, "show", "-s", "--format=%s", tip) == rescue.SAVE
-    destination = start_ref or REF
-    branch = destination.removeprefix("refs/heads/")
+    destination = f"{REF}-rescue" if start_ref else REF
+    branch = (start_ref or REF).removeprefix("refs/heads/")
+    result = "published"
+    if start_ref:
+        result = f"published rescue to {BRANCH}-rescue; left {branch} unchanged"
     assert git(workspace.parent / "origin", "rev-parse", destination) == tip
     assert run.files.path("head").read_text() == tip
     assert run.files.path("branch").read_text() == branch
-    assert run.files.path("publication").read_text() == "published"
+    assert run.files.path("publication").read_text() == result
     assert run.files.path("pr").read_text() == expected_pr
     log = run.files.path("log").read_text()
-    assert "fault publication: published (exit_code=124)\n" in log
+    assert f"fault publication: {result} (exit_code=124)\n" in log
     assert "draft pull request:" not in log
     assert [call.args[0].method for call in pulls.call_args_list] == ["GET"]
 
@@ -517,7 +526,12 @@ def launched_run(
     )
     run.bazel_shutdown = {}
     ready = preparation(run)
-    ready = replace(ready, paths=replace(ready.paths, worktree=str(workspace)))
+    key = workspace.parent / "agent-key"
+    delivery = replace(
+        ready.delivery, signing=key.read_text() if key.exists() else None
+    )
+    paths = replace(ready.paths, worktree=str(workspace))
+    ready = replace(ready, paths=paths, delivery=delivery)
     run.files.write("launched", "\n")
     run.files.write("base", base)
     return run, ready
@@ -737,6 +751,90 @@ def test_run_end_advances_earlier_published_start_ref(
         f"{tip}:{START_REF}",
     ]
     assert pulls.call_args_list == []
+
+
+def signed_commit(workspace: Path, name: str, key: Path) -> str:
+    """Commit a new file as the run does: signed, under the agent identity."""
+    (workspace / name).write_text("work\n")
+    git(workspace, "add", name)
+    env = dict(os.environ)
+    for role in ("AUTHOR", "COMMITTER"):
+        env[f"GIT_{role}_NAME"] = "Example"
+        env[f"GIT_{role}_EMAIL"] = pre_push_guard.AGENT_EMAIL
+    signing = ("-c", "gpg.format=ssh", "-c", f"user.signingkey={key}")
+    git(workspace, *signing, "commit", "-qS", "-m", OWN_SUBJECT, env=env)
+    return git(workspace, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("change", ["unpublished", "published", "start ref"])
+def test_every_commit_on_a_rescued_branch_is_signed(
+    checkout: tuple[Path, str, Mock], agent_key: Path, change: str, pulls: Mock
+) -> None:
+    workspace, base, _ = checkout
+    origin = workspace.parent / "origin"
+    start_ref = START_REF if change == "start ref" else None
+    run, ready = launched_run(workspace, base, start_ref=start_ref)
+    own = start_ref or REF
+    if change == "published":
+        signed_commit(workspace, "first", agent_key)
+        git(workspace, "push", "origin", REF)
+        run.files.write("branch", BRANCH)
+    before = git(origin, "for-each-ref", "--format=%(objectname)", own)
+    signed_commit(workspace, "later", agent_key)
+    (workspace / "tracked").write_text("unfinished\n")
+    pulls.configure_mock(return_value=httpx2.Response(200, json=[{"number": 31}]))
+
+    assert completion.finish(run, ready, None, 124) == 124
+
+    separate = change != "unpublished"
+    rescued = f"{REF}-rescue" if separate else REF
+    signers = workspace.parent / "signers"
+    public = Path(f"{agent_key}.pub").read_text()
+    signers.write_text(f"{pre_push_guard.AGENT_EMAIL} {public}")
+    pushed = git(origin, "rev-list", f"main..{rescued}").split()
+    assert len(pushed) == (3 if change == "published" else 2)
+    for sha in pushed:
+        allowed = f"gpg.ssh.allowedSignersFile={signers}"
+        git(origin, "-c", allowed, "verify-commit", sha)
+    assert git(origin, "show", f"{rescued}:tracked") == "unfinished"
+    log = run.files.path("log").read_text()
+    if separate:
+        branch = own.removeprefix("refs/heads/")
+        assert git(origin, "for-each-ref", "--format=%(objectname)", own) == before
+        assert f"rescue to {BRANCH}-rescue; left {branch} unchanged" in log
+        assert run.files.path("branch").read_text() == branch
+        assert run.files.path("pr").read_text() == "31"
+
+
+@pytest.mark.parametrize("change", ["no key", "unusable key", "another key"])
+def test_rescue_without_a_usable_key_keeps_work_on_the_host(
+    checkout: tuple[Path, str, Mock], change: str, pulls: Mock
+) -> None:
+    workspace, base, remote = checkout
+    run, ready = launched_run(workspace, base)
+    signed_by = None if change == "no key" else "not a key\n"
+    if change == "another key":
+        other = workspace.parent / "other-key"
+        keygen = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(other)]
+        subprocess.run(keygen, check=True, capture_output=True)
+        signed_by = other.read_text()
+    ready = replace(ready, delivery=replace(ready.delivery, signing=signed_by))
+    (workspace / "work.txt").write_text("work\n")
+
+    assert completion.finish(run, ready, None, 124) == 124
+
+    assert not any(call.args[1] == "push" for call in remote.call_args_list)
+    assert not git(workspace.parent / "origin", "for-each-ref", f"{REF}*")
+    assert (workspace / "work.txt").read_text() == "work\n"
+    assert pulls.call_args_list == []
+    result = run.files.path("publication").read_text()
+    if change == "another key":
+        assert "lacks a valid agent signature" in result
+        return
+    assert result.startswith("kept local: cannot sign the rescue commit (")
+    assert result.endswith(f"; work in {workspace}")
+    assert git(workspace, "rev-parse", "HEAD") == base
+    assert git(workspace, "status", "--porcelain") == "?? work.txt"
 
 
 def interrupt(_number: int, _frame: object) -> None:

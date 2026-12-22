@@ -255,7 +255,7 @@ def test_finish_rescues_without_opening_a_draft_pr(
 
     assert host_completion.finish(run, prepared, None, 124) == 124
 
-    on_fault.assert_called_once_with(run, workspace, 124)
+    on_fault.assert_called_once_with(run, workspace, 124, None)
     record_pr.assert_called_once_with(run, "agent/example")
     assert not hasattr(host_completion, "draft_pr")
 

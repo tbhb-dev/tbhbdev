@@ -137,7 +137,8 @@ def _rescue(run: Run, prepared: Prepared | None, rc: int) -> None:
 def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
     """Publish the run's work and record any existing pull request."""
     workspace = Path(prepared.paths.worktree) if prepared is not None else None
-    rescue.on_fault(run, workspace, rc)
+    signing = prepared.delivery.signing if prepared is not None else None
+    rescue.on_fault(run, workspace, rc, signing)
     branch = run.files.path("branch")
     if branch.is_file() and not run.files.path("pr").exists():
         publication.record_pull_request(run, branch.read_text().strip())
