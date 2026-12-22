@@ -15,7 +15,6 @@ from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.guard import pre_push_guard, secret_scan
-from tbhbdev.identity.commit.policy import AGENT_IDENT
 from tbhbdev.support import host_tools, process
 
 if TYPE_CHECKING:
@@ -122,14 +121,16 @@ def publish(
     except Invalid as exc:
         return f"kept local: {exc}"
     except (*FAILURES, GitHubAppError) as exc:
-        # Never format subprocess errors with str(): it would leak command arguments.
-        if isinstance(exc, subprocess.CalledProcessError):
-            detail = f"exit status {exc.returncode}"
-        elif isinstance(exc, subprocess.TimeoutExpired):
-            detail = f"timed out after {exc.timeout} seconds"
-        else:
-            detail = str(exc)
-        return f"kept local: {failure}: {type(exc).__name__}: {detail}"[:300]
+        return f"kept local: {failure}: {type(exc).__name__}: {_detail(exc)}"[:300]
+
+
+def _detail(exc: Exception) -> str:
+    # Never format subprocess errors with str(): it would leak command arguments.
+    if isinstance(exc, subprocess.CalledProcessError):
+        return f"exit status {exc.returncode}"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return f"timed out after {exc.timeout} seconds"
+    return str(exc)
 
 
 @contextmanager
@@ -173,14 +174,7 @@ def _signing_setup(socket: Path) -> tuple[tuple[str, ...], dict[str, str]]:
         message = "signing agent holds no key"
         raise UnsignableError(message)
     config = ("gpg.format=ssh", f"user.signingkey=key::{public}")
-    name, _, email = AGENT_IDENT.removesuffix(">").partition(" <")
-    env = {
-        "SSH_AUTH_SOCK": str(socket),
-        "GIT_AUTHOR_NAME": name,
-        "GIT_AUTHOR_EMAIL": email,
-        "GIT_COMMITTER_NAME": name,
-        "GIT_COMMITTER_EMAIL": email,
-    }
+    env = pre_push_guard.agent_identity_env() | {"SSH_AUTH_SOCK": str(socket)}
     return tuple(part for item in config for part in ("-c", item)), env
 
 
@@ -257,8 +251,8 @@ def publish_commit(
     account = next(c for c in run.settings.credentials if c.account == request.account)
     token = credentials.fresh_token(request, account)
     git = partial(push.remote_git, directory, token=token)
-    current = git("ls-remote", "--refs", url, remote_ref)
     own = remote_ref.removeprefix("refs/heads/")
+    current = git("ls-remote", "--refs", url, remote_ref)
     # A start ref is the run's published branch, even if it has since gone.
     if separate := rescued and bool(start_ref or current):
         remote_ref = f"{ref}{RESCUE_SUFFIX}"
@@ -277,16 +271,8 @@ def publish_commit(
             # The run already pushed its branch; the end record names it.
             run.files.write("branch", remote_ref.removeprefix("refs/heads/"))
         return reason
-    if start_ref and not separate and current != f"{base}\t{start_ref}":
-        branch = run.files.path("branch")
-        previous, _, current_ref = current.partition("\t")
-        if (
-            current_ref != start_ref
-            or not branch.exists()
-            or f"refs/heads/{branch.read_text().strip()}" != start_ref
-        ):
-            return "kept local: start ref moved"
-        push.history_git(directory, "merge-base", "--is-ancestor", previous, tip)
+    if not separate and _start_moved(run, directory, base, tip, current):
+        return "kept local: start ref moved"
     # Run checkout refs are writable by the harness. Fetch the default branch
     # from the publication remote and pin its tip in the protected repository.
     git(
@@ -319,6 +305,27 @@ def publish_commit(
     run.files.write("branch", own if separate else pushed)
     note = f" rescue to {pushed}; left {own} unchanged" if separate else ""
     return f"published{note}"
+
+
+def _start_moved(run: Run, directory: Path, base: str, tip: str, current: str) -> bool:
+    """Tell whether someone else moved the start ref since the run began.
+
+    An earlier push of this run's own may have moved it; ``tip`` must then
+    descend from what it pushed.
+    """
+    start_ref = run.request.start_ref
+    if not start_ref or current == f"{base}\t{start_ref}":
+        return False
+    branch = run.files.path("branch")
+    previous, _, current_ref = current.partition("\t")
+    if (
+        current_ref != start_ref
+        or not branch.exists()
+        or f"refs/heads/{branch.read_text().strip()}" != start_ref
+    ):
+        return True
+    push.history_git(directory, "merge-base", "--is-ancestor", previous, tip)
+    return False
 
 
 def _remote_skip(
