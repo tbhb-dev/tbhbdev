@@ -65,12 +65,8 @@ SIGNATURE_HEADER = re.compile(rb"gpgsig(-sha256)? ")
 def agent_identity_env() -> dict[str, str]:
     """The Git variables for a commit whose signature this guard checks."""
     name = AGENT_IDENT.partition(" <")[0]
-    return {
-        "GIT_AUTHOR_NAME": name,
-        "GIT_AUTHOR_EMAIL": AGENT_EMAIL,
-        "GIT_COMMITTER_NAME": name,
-        "GIT_COMMITTER_EMAIL": AGENT_EMAIL,
-    }
+    author: dict[str, str] = {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": AGENT_EMAIL}
+    return author | {"GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": AGENT_EMAIL}
 
 
 class InspectionError(ValueError):
