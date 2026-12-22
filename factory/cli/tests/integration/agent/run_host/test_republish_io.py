@@ -41,7 +41,7 @@ MISSING = "push failed: run never pushed"
 CONFLICT_LOG = f"republish: conflict, published to {BRANCH}\n"
 KEPT_LOG = "publication: kept local: secret scan found a secret in commit "
 FOUND_LOG = "republish: kept local: secret scan found a secret in commit "
-RESCUE_LOG = "fault publication: kept local: start ref moved\n"
+RESCUE_LOG = "fault publication: kept local: start ref moved; work in "
 
 
 def agent_commit(repo: Path, key: Path | None, msg: str) -> str:

@@ -235,7 +235,7 @@ def run_outcome(run: Run, rc: int) -> JSON:
         published = {
             "branch": read_tail(run.files.path("branch"), 256).strip() or None,
             "pr": _pr_number(read_tail(run.files.path("pr"), 256)),
-            "publication": read_tail(run.files.path("publication"), 256).strip()
+            "publication": read_tail(run.files.path("publication"), 1024).strip()
             or None,
         }
     bazel = dict.fromkeys(build_events.COUNT_KEYS, 0)

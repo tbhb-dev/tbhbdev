@@ -227,7 +227,7 @@ def test_every_commit_on_a_rescued_branch_is_signed(
     )
 
     separate = change != "unpublished"
-    rescued = f"{OWN_REF}-rescue" if separate else OWN_REF
+    rescued = f"{OWN_REF}.rescue" if separate else OWN_REF
     signers = workspace.parent / "signers"
     public = (workspace.parent / "agent-key.pub").read_text()
     signers.write_text(f"{pre_push_guard.AGENT_EMAIL} {public}")
@@ -241,7 +241,7 @@ def test_every_commit_on_a_rescued_branch_is_signed(
         branch = own.removeprefix("refs/heads/")
         assert git(origin, "for-each-ref", "--format=%(objectname)", own) == before
         log = files.path("log").read_text()
-        assert f"rescue to {BRANCH}-rescue; left {branch} unchanged" in log
+        assert f"rescue to {BRANCH}.rescue; left {branch} unchanged" in log
         assert files.path("branch").read_text() == branch
         record.assert_called_once_with(mocker.ANY, branch)
 
@@ -259,17 +259,107 @@ def test_rescue_keeps_edits_that_undo_pushed_work(
 
     origin = workspace.parent / "origin"
     assert git(origin, "rev-parse", OWN_REF) == tip
-    assert git(origin, "rev-parse", f"{OWN_REF}-rescue^") == tip
-    assert not git(origin, "diff", "--name-only", base, f"{OWN_REF}-rescue")
+    assert git(origin, "rev-parse", f"{OWN_REF}.rescue^") == tip
+    assert not git(origin, "diff", "--name-only", base, f"{OWN_REF}.rescue")
 
 
-@pytest.mark.parametrize("change", ["no key", "unusable key", "another key"])
+def test_second_rescue_of_a_run_fast_forwards_its_rescue_branch(
+    host: tuple[Path, Path, str, str], mocker: MockerFixture
+) -> None:
+    workspace, _, base, signing = host
+    origin = workspace.parent / "origin"
+    # The branch of another run, whose name ends like a rescue.
+    other = f"{OWN_REF}-rescue"
+    git(workspace, "push", "origin", f"main:{other}")
+    git(workspace, "switch", "-c", BRANCH)
+    tip = signed_commit(workspace, "first")
+    git(workspace, "push", "origin", BRANCH)
+    (workspace / "lost.txt").write_text("unfinished\n")
+    _, record = end_run(workspace, base, signing, mocker=mocker)
+    mocker.stop(record)
+    earlier = git(origin, "rev-parse", f"{OWN_REF}.rescue")
+    (workspace / "more.txt").write_text("more\n")
+
+    files, _ = end_run(workspace, base, signing, mocker=mocker)
+
+    assert git(origin, "rev-parse", f"{OWN_REF}.rescue^") == earlier
+    assert git(origin, "show", f"{OWN_REF}.rescue:more.txt") == "more"
+    assert git(origin, "rev-parse", OWN_REF) == tip
+    assert git(origin, "rev-parse", other) == base
+    assert files.path("publication").read_text().startswith("published rescue to ")
+
+
+def test_diverged_rescue_branch_stays_and_the_result_names_the_clone(
+    host: tuple[Path, Path, str, str], mocker: MockerFixture
+) -> None:
+    workspace, upstream, base, signing = host
+    origin = workspace.parent / "origin"
+    git(upstream, "pull", "--ff-only")
+    (upstream / "other.txt").write_text("other\n")
+    other = commit(upstream, "someone else's work")
+    git(upstream, "push", "origin", f"HEAD:{OWN_REF}.rescue")
+    git(workspace, "switch", "-c", BRANCH)
+    git(workspace, "push", "origin", BRANCH)
+    (workspace / "lost.txt").write_text("unfinished\n")
+
+    files, _ = end_run(workspace, base, signing, mocker=mocker)
+
+    assert git(origin, "rev-parse", f"{OWN_REF}.rescue") == other
+    result = files.path("publication").read_text()
+    assert result.startswith("kept local: could not publish the run branch: ")
+    assert result.endswith(f"; work in {workspace}")
+
+
+def empty_the_agent(socket: str) -> None:
+    ssh_add = [host_tools.resolve("ssh-add"), "-D"]
+    env = dict(os.environ) | {"SSH_AUTH_SOCK": socket}
+    subprocess.run(ssh_add, check=True, capture_output=True, env=env)
+
+
+def lose_the_key_before_listing(mocker: MockerFixture) -> None:
+    """Start the launcher's signing agent, then take its key away."""
+    original = rescue.credentials.signing_agent
+
+    def start(key: str, directory: Path, deadline: float) -> subprocess.Popen[bytes]:
+        agent = original(key, directory, deadline)
+        empty_the_agent(str(directory / "ssh.sock"))
+        return agent
+
+    mocker.patch.object(
+        rescue.credentials, "signing_agent", autospec=True, side_effect=start
+    )
+
+
+def lose_the_key_before_commit(mocker: MockerFixture) -> None:
+    """Take the key from the signing agent as Git starts the rescue commit."""
+    original = rescue.push.history_git
+
+    def run(
+        directory: Path, *args: str, extra_env: dict[str, str] | None = None
+    ) -> str:
+        if "--gpg-sign" in args and extra_env is not None:
+            empty_the_agent(extra_env["SSH_AUTH_SOCK"])
+        return original(directory, *args, extra_env=extra_env)
+
+    mocker.patch.object(rescue.push, "history_git", autospec=True, side_effect=run)
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["no key", "unusable key", "another key", "empty agent", "refused commit"],
+)
 def test_rescue_without_a_usable_key_keeps_work_on_the_host(
     host: tuple[Path, Path, str, str], mocker: MockerFixture, change: str
 ) -> None:
-    workspace, _, base, _ = host
+    workspace, _, base, signing = host
     git(workspace, "switch", "-c", BRANCH)
     signed_by = None if change == "no key" else "not a key\n"
+    if change == "empty agent":
+        signed_by = signing
+        lose_the_key_before_listing(mocker)
+    if change == "refused commit":
+        signed_by = signing
+        lose_the_key_before_commit(mocker)
     if change == "another key":
         other = workspace.parent / "other-key"
         keygen = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(other)]
@@ -283,10 +373,13 @@ def test_rescue_without_a_usable_key_keeps_work_on_the_host(
     assert not git(origin, "for-each-ref", f"{OWN_REF}*")
     assert (workspace / "work.txt").read_text() == "work\n"
     result = files.path("publication").read_text()
+    assert result.endswith(f"; work in {workspace}")
     if change == "another key":
         assert "lacks a valid agent signature" in result
         return
     assert result.startswith("kept local: cannot sign the rescue commit (")
-    assert result.endswith(f"; work in {workspace}")
     assert git(workspace, "rev-parse", "HEAD") == base
-    assert git(workspace, "status", "--porcelain") == "?? work.txt"
+    assert not (workspace / ".git" / f"{OWN_REF}.lock").exists()
+    # A refused commit comes after staging; the earlier failures come before it.
+    staged = "A  work.txt" if change == "refused commit" else "?? work.txt"
+    assert git(workspace, "status", "--porcelain") == staged

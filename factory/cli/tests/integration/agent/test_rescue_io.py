@@ -233,6 +233,8 @@ def test_fault_publication(
     assert log.exists() == bool(result)
     if result:
         assert log.read_text().startswith(f"fault publication: {result}")
+    if result.startswith("kept local"):
+        assert files.path("publication").read_text().endswith(f"; work in {workspace}")
     calls = [call.args[1] for call in remote.call_args_list]
     assert ("push" in calls) == (result == "published" or change == "start ref rewrite")
     if result == "published":
@@ -281,7 +283,8 @@ def test_publish_reports_failure_cause(
     run, _ = launched_run(workspace, base)
     monkeypatch.setattr(rescue, "publish_commit", Mock(side_effect=error))
 
-    assert rescue.publish(run, workspace) == f"{PUBLISH_FAILURE}: {cause}"[:300]
+    expected = f"{PUBLISH_FAILURE}: {cause}"[:300]
+    assert rescue.publish(run, workspace) == f"{expected}; work in {workspace}"
 
 
 @pytest.mark.parametrize("change", ["pending merge"])
@@ -498,11 +501,11 @@ def test_timeout_rescue_pushes_branch_without_opening_a_draft_pr(
     assert run.files.path("exit_code").read_text() == "124\n"
     tip = git(workspace, "rev-parse", REF)
     assert git(workspace, "show", "-s", "--format=%s", tip) == rescue.SAVE
-    destination = f"{REF}-rescue" if start_ref else REF
+    destination = f"{REF}.rescue" if start_ref else REF
     branch = (start_ref or REF).removeprefix("refs/heads/")
     result = "published"
     if start_ref:
-        result = f"published rescue to {BRANCH}-rescue; left {branch} unchanged"
+        result = f"published rescue to {BRANCH}.rescue; left {branch} unchanged"
     assert git(workspace.parent / "origin", "rev-parse", destination) == tip
     assert run.files.path("head").read_text() == tip
     assert run.files.path("branch").read_text() == branch
@@ -634,9 +637,8 @@ def test_refused_scan_keeps_head_local_with_reason_logged(
     assert not run.files.path("pr").exists()
     assert pulls.call_args_list == []
     log = run.files.path("log").read_text()
-    assert (
-        f"fault publication: {FOUND} in commit {tip[:7]} (rule tailnet-host-1)\n" in log
-    )
+    found = f"{FOUND} in commit {tip[:7]} (rule tailnet-host-1)"
+    assert f"fault publication: {found}; work in {workspace}\n" in log
 
 
 @pytest.mark.parametrize(

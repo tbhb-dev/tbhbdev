@@ -31,8 +31,9 @@ FINDING = 3
 SCAN_SECONDS = 60
 SIGN_SECONDS = 15
 # Added to the run's name for the branch that takes uncommitted work when the
-# run's own branch is already on origin and might back a pull request.
-RESCUE_SUFFIX = "-rescue"
+# run's own branch is already on origin and might back a pull request. A run name
+# cannot hold a dot, so this is never another run's branch.
+RESCUE_SUFFIX = ".rescue"
 VENDORED_RULES = "lib/rules/lint/gitleaks/base.toml"
 
 
@@ -58,7 +59,7 @@ def on_fault(
         return
     if moved_on(run):
         return
-    result = "kept local: harness shutdown unconfirmed"
+    result = _name_clone("kept local: harness shutdown unconfirmed", workspace)
     if not run.files.uncertain:
         result = publish(run, workspace, save_dirty=rc != 0, signing=signing)
     run.files.write("publication", result)
@@ -85,6 +86,20 @@ def moved_on(run: Run) -> bool:
 
 def publish(
     run: Run, workspace: Path, *, save_dirty: bool = True, signing: str | None = None
+) -> str:
+    """Publish the run's work, or say why it stays in WORKSPACE."""
+    result = _publish_pinned(run, workspace, save_dirty=save_dirty, signing=signing)
+    return _name_clone(result, workspace)
+
+
+def _name_clone(result: str, workspace: Path) -> str:
+    if not result.startswith("kept local"):
+        return result
+    return f"{result}; work in {workspace}"
+
+
+def _publish_pinned(
+    run: Run, workspace: Path, *, save_dirty: bool, signing: str | None
 ) -> str:
     """Pin the exact commit to scan and publish to the run's destination."""
     ref = f"refs/heads/agent/{run.files.name}"
@@ -117,7 +132,7 @@ def publish(
             failure = "could not publish the run branch"
             return publish_commit(run, directory, base, tip, rescued=saved is not None)
     except UnsignableError as exc:
-        return f"kept local: cannot sign the rescue commit ({exc}); work in {workspace}"
+        return f"kept local: cannot sign the rescue commit ({exc})"
     except Invalid as exc:
         return f"kept local: {exc}"
     except (*FAILURES, GitHubAppError) as exc:
