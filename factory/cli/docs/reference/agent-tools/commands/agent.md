@@ -2,10 +2,10 @@
 description: Run coordination, host checks, fetch refs, and build run expectations.
 generated:
   - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    session: sha-256-64:28d6f7b812f9fdd2
-    at: "2026-12-09T03:08:54Z"
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    session: sha-256-64:17465f7700717837
+    at: "2026-12-22T10:06:11Z"
 status: stable
 tags: [agent-tools]
 title: Agent
