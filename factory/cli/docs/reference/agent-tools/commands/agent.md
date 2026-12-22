@@ -68,7 +68,7 @@ It signs that commit with the agent account's signing key, then scans and pushes
 If the run's own branch isn't on origin, the commit goes to `agent/NAME`.
 Otherwise the launcher leaves that branch unchanged and pushes to `agent/NAME-rescue`.
 A run with `--start-ref` always uses `agent/NAME-rescue` for uncommitted files.
-The rescue branch also holds any commits the run made but didn't push.
+The rescue branch also contains any commits the run made but didn't push.
 
 Run `tbhbdev agent status NAME` or `tbhbdev agent log NAME` to find the result.
 A log line that starts `fault publication: published rescue to` names the rescue branch and the run's branch.
@@ -81,7 +81,7 @@ git log --patch origin/main..FETCH_HEAD
 
 To finish the work, launch a build run with `--fetch-ref refs/heads/agent/NAME-rescue` and tell it to merge or cherry-pick `origin/fetched/heads/agent/NAME-rescue`.
 To update an existing pull request, also pass `--fetch-ref` and `--start-ref` for its branch.
-Delete the rescue branch once another branch holds the work.
+Delete the rescue branch once another branch has the work.
 
 A result that starts `kept local:` means the launcher pushed nothing, and the work stays in the run clone on the host that ran it.
 If the launcher couldn't sign, the result ends with the clone's path.
