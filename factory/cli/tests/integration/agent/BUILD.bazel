@@ -5,7 +5,6 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
-# gazelle:resolve py integration.agent.test_rescue_io :test_rescue_io_support
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 filegroup(
@@ -183,48 +182,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_rescue_signing_io",
-    srcs = ["test_rescue_signing_io.py"],
-    imports = ["../.."],
-    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
-    pyi_deps = ["@cli_pip//pytest_mock"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/agent/run_host:completion",
-        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/integration/agent:test_rescue_io_support",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_library(
-    name = "test_rescue_io_support",
-    testonly = True,
-    srcs = ["test_rescue_io.py"],
-    imports = ["../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:process_group",
-        "//factory/cli/src/tbhbdev/agent:push",
-        "//factory/cli/src/tbhbdev/agent:rescue",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/run_host:completion",
-        "//factory/cli/src/tbhbdev/agent/run_host:harness",
-        "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
-        "//factory/cli/src/tbhbdev/support:host_tools",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_sweep",
     srcs = ["test_sweep.py"],
     imports = ["../.."],
@@ -293,6 +250,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:rescue",
         "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/run_host:completion",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:draft",
