@@ -160,8 +160,7 @@ check 0 50 50
 count_json 50 50 null
 new_repo exemptions
 mkdir -p .github vendor third_party testdata fixtures __snapshots__ golden
-printf 'local/*\n' >.github/pr-size-exempt.txt
-printf 'marked.py linguist-generated\nvendored.py linguist-vendored\n' >.gitattributes
+printf 'marked.py linguist-generated\nvendored.py linguist-vendored\nlocal/** -pr-size\nlocal/counted.py pr-size\n' >.gitattributes
 printf '# Code generated; DO NOT EDIT.\n' >generated.py
 commit
 base=$("$git" rev-parse HEAD)
@@ -171,10 +170,21 @@ for path in MODULE.bazel.lock go.sum pnpm-lock.yaml uv.lock Cargo.lock \
   golden/a.py result.golden local/a.py marked.py vendored.py readme.md data.csv; do
   lines 1600 'x = 1' >"$path"
 done
+mkdir local/deep
+lines 1600 'x = 1' >local/deep/a.py
 lines 1600 'x = 1' >>generated.py
 printf '\0binary\n' >binary.py
 commit
 check 0 0 0
+base=$("$git" rev-parse HEAD)
+lines 401 'x = 1' >local/counted.py
+commit
+check 1 401 401
+new_repo self_exempt
+printf '*.py -pr-size\n' >.gitattributes
+lines 401 'x = 1' >source.py
+commit
+check 1 401 402
 for path in BUILD BUILD.bazel MODULE.bazel tool.bzl; do
   new_repo "$path"
   lines 401 'x = 1' >"$path"

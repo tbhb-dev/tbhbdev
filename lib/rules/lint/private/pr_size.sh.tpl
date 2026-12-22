@@ -75,11 +75,6 @@ while IFS= read -r line; do
     ;;
   esac
 done <"$policy"
-if [[ -f .github/pr-size-exempt.txt ]]; then
-  while IFS= read -r line || [[ -n $line ]]; do
-    [[ -z $line || $line == \#* ]] || paths+=("$line")
-  done <.github/pr-size-exempt.txt
-fi
 scan() {
   "$scc" --no-config --no-gitignore --no-ignore --no-scc-ignore --count-ignore \
     --exclude-file '' --count-as-pattern '*/BUILD:Bazel:Bazel' \
@@ -123,6 +118,10 @@ while IFS= read -r -d '' path; do
   ((exempt)) && continue
   attributes=$("$git" check-attr linguist-generated linguist-vendored -- "$path")
   if awk -F': ' '$NF == "set" || $NF == "true" {found=1} END {exit !found}' <<<"$attributes"; then continue; fi
+  # A repository exempts its own paths with -pr-size in .gitattributes. The
+  # base's file decides, so a pull request can't exempt itself.
+  attributes=$("$git" check-attr --source="$policy_base" pr-size -- "$path")
+  if [[ $attributes == *': pr-size: unset' ]]; then continue; fi
   specs=("$path")
   [[ -z ${renamed_from[$path]+x} ]] || specs=("${renamed_from[$path]}" "$path")
   stat=$("$git" --literal-pathspecs diff -M --no-ext-diff --no-textconv --numstat "$base...$head" -- "${specs[@]}")
