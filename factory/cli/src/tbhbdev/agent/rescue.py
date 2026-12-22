@@ -174,9 +174,13 @@ def _signing_setup(socket: Path) -> tuple[tuple[str, ...], dict[str, str]]:
         raise UnsignableError(message)
     config = ("gpg.format=ssh", f"user.signingkey=key::{public}")
     name, _, email = AGENT_IDENT.removesuffix(">").partition(" <")
-    env = {"SSH_AUTH_SOCK": str(socket)}
-    for role in ("AUTHOR", "COMMITTER"):
-        env |= {f"GIT_{role}_NAME": name, f"GIT_{role}_EMAIL": email}
+    env = {
+        "SSH_AUTH_SOCK": str(socket),
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
     return tuple(part for item in config for part in ("-c", item)), env
 
 
