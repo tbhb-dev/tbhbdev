@@ -26,6 +26,8 @@ from tbhbdev.testing.builders.pr_draft_samples import H
 from tbhbdev.testing.cue import use_cue
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_mock import MockerFixture, MockType
 
 PRIVATE_CONFIG = (
@@ -308,6 +310,29 @@ def test_diverged_rescue_branch_stays_and_the_result_names_the_clone(
     result = files.path("publication").read_text()
     assert result.startswith("kept local: could not publish the run branch: ")
     assert result.endswith(f"; work in {workspace}")
+
+
+def test_unconfirmed_signing_agent_stop_keeps_the_published_rescue(
+    host: tuple[Path, Path, str, str], mocker: MockerFixture
+) -> None:
+    workspace, _, base, signing = host
+    git(workspace, "switch", "-c", BRANCH)
+    (workspace / "lost.txt").write_text("unfinished\n")
+    original = rescue.process_group.stop_started
+
+    def denied(pid: int, grace: float, poll: Callable[[], int | None]) -> bool:
+        original(pid, grace, poll)
+        return False
+
+    stop = mocker.patch.object(
+        rescue.process_group, "stop_started", autospec=True, side_effect=denied
+    )
+
+    files, _ = end_run(workspace, base, signing, mocker=mocker)
+
+    stop.assert_called()
+    assert files.path("publication").read_text() == "published"
+    assert git(workspace.parent / "origin", "show", f"{OWN_REF}:lost.txt")
 
 
 def empty_the_agent(socket: str) -> None:
