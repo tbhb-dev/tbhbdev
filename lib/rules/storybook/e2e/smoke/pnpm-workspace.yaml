@@ -4,5 +4,17 @@ packages:
 
 allowBuilds: {}
 
+# svgo 4.1.0, astro's latest svgo, asks for css-select 6 and css-what 7.
+# css-what 7.0.0 has three advisories (GHSA-4x64-245j-54h4,
+# GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff), fixed in 8.1.0. css-select 6 asks
+# for domutils 3, which has six (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr,
+# GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj,
+# GHSA-pvqx-4ghw-x6gp), fixed in 4.1.0, which css-select 7 takes. Overriding
+# domutils alone breaks css-select 6. Drop each override once svgo asks for
+# css-select 7 and css-what 8.1.
+overrides:
+  css-select: ">=7.0.0"
+  css-what: ">=8.1.0"
+
 # Lock refreshes use the same 5-day cooldown as version bumps.
 minimumReleaseAge: 7200

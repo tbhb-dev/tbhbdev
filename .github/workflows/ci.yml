@@ -1191,6 +1191,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       web: ${{ steps.scope.outputs.web }}
+      audit: ${{ steps.scope.outputs.audit }}
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
@@ -1223,6 +1224,15 @@ jobs:
             web=true
           fi
           echo "web=$web" >>"$GITHUB_OUTPUT"
+          # web-audit also runs for a change to any lockfile that it audits.
+          audit=$web
+          if grep -Eq \
+            -e '(^|/)(pnpm-lock\.yaml|uv\.lock)$' \
+            -e '^ops/ansible/roles/sandbox_runtime/files/package-lock\.json$' \
+            <<<"$changed"; then
+            audit=true
+          fi
+          echo "audit=$audit" >>"$GITHUB_OUTPUT"
 
   # Reproducible checks: every input is in the repository, so Bazel caches the
   # results. The network-backed audit runs apart, in web-audit.
@@ -1361,7 +1371,7 @@ jobs:
   web-audit:
     name: web-audit
     needs: web-scope
-    if: needs.web-scope.outputs.web == 'true'
+    if: needs.web-scope.outputs.audit == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
@@ -1384,15 +1394,53 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
+      - name: Install the pinned uv
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        with:
+          version: 2026.12.6
+          cache: false
+          install_args: uv
+
+      # Every tracked pnpm-lock.yaml and uv.lock is audited, so a new one needs
+      # no entry here, and so is the npm lock of sandbox_runtime. Not audited:
+      # testdata/: fixtures that are locked old on purpose and never installed.
+      # go.sum: checksums; govulncheck runs nightly, for factory/ modules only.
+      # MODULE.bazel.lock, mise.lock: no advisory scanner reads them.
+      # .terraform.lock.hcl, requirements.lock.json: no advisory scanner either.
       - name: Audit the locked dependencies
         shell: bash
         env:
           REPORT: ${{ runner.temp }}/web-audit-report.txt
+          # sandbox-runtime, at its latest, asks for zod 3, and the fix is in
+          # zod 4.6.6. Remove this once it asks for a range that has the fix.
+          NPM_IGNORED: https://github.com/advisories/GHSA-mrhx-c7xc-m3w5
         run: |
-          for dir in factory/web factory/bff-clients/typescript lib/design; do
+          pnpm_locks=$(git ls-files '*pnpm-lock.yaml')
+          uv_locks=$(git ls-files '*uv.lock' ':(exclude)*/testdata/*')
+          {
+            while IFS= read -r lock; do
+              dir=$(dirname "$lock")
+              printf '== %s ==\n' "$dir"
+              bazel run --config=ci @tbhb_rules_typescript//:pnpm_audit -- --dir "$dir" </dev/null ||
+                echo "audit failed: $dir"
+            done <<<"$pnpm_locks"
+            while IFS= read -r lock; do
+              dir=$(dirname "$lock")
+              printf '== %s ==\n' "$dir"
+              uv audit --frozen --preview-features audit-command --directory "$dir" </dev/null ||
+                echo "audit failed: $dir"
+            done <<<"$uv_locks"
+            # npm has no option to ignore an advisory, so jq drops it. A
+            # report with no vulnerabilities object is a failed audit.
+            dir=ops/ansible/roles/sandbox_runtime/files
             printf '== %s ==\n' "$dir"
-            bazel run --config=ci @tbhb_rules_typescript//:pnpm_audit -- --dir "$dir" || echo "audit failed: $dir"
-          done 2>&1 | tee "$REPORT"
+            # npm exits 1 on any advisory, so only jq's answer counts.
+            { npm audit --prefix "$dir" --package-lock-only --json || true; } |
+              jq -e --arg ignored "$NPM_IGNORED" '
+                [.vulnerabilities | to_entries[].value.via[] | objects | .url]
+                | unique - [$ignored] | ., length == 0' ||
+              echo "audit failed: $dir"
+          } 2>&1 | tee "$REPORT"
           # Any failed audit names its directory in the report.
           if grep -q '^audit failed: ' "$REPORT"; then
             exit 1
@@ -1558,8 +1606,10 @@ jobs:
               (.key == "closing-references" and $event != "pull_request") or
               (.key == "design-report" and $event == "workflow_dispatch") or
               (.key == "web-scope" and $event == "workflow_dispatch") or
-              ((.key == "web-checks" or .key == "web-audit") and
+              (.key == "web-checks" and
                 $needs."web-scope".outputs.web != "true") or
+              (.key == "web-audit" and
+                $needs."web-scope".outputs.audit != "true") or
               (.key == "cli-coverage" and $event != "merge_group" and
                 $needs."affected-targets".outputs.cli != "true")
             ))
