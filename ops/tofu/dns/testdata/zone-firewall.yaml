@@ -1,0 +1,11 @@
+id: "00000000000000000000000000000000"
+name: example.invalid
+settings: {}
+records: {}
+email_routing:
+  support_subaddress: false
+  addresses: {}
+  rules: []
+firewall:
+  bazel_cache_host: cache.example.invalid
+  custom_ruleset_id: "11111111111111111111111111111111"

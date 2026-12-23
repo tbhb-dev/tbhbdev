@@ -21,6 +21,33 @@ locals {
   api_host_match    = "http.host in {${join(" ", formatlist("\"%s\"", concat(local.cache_hosts, local.go_hosts, local.awrel_hosts, local.github_metrics_hosts, local.events_hosts)))}}"
 
   awrel_webhook = "http.request.method eq \"POST\" and starts_with(http.request.uri.path, \"/webhooks/\")"
+
+  bazel_cache_allow = try(local.zone.firewall.bazel_cache_host, null) == null ? {} : {
+    bazel_cache_allow = local.zone.firewall.bazel_cache_host
+  }
+  custom_ruleset_id = try(local.zone.firewall.custom_ruleset_id, null)
+}
+
+# The addresses that may reach the Bazel cache: GitHub's runners and our own
+# network. GitHub changes its ranges and nothing refreshes the list, so its
+# items are set by hand and stay unmanaged.
+resource "cloudflare_list" "bazel_cache_allow" {
+  for_each = local.bazel_cache_allow
+
+  account_id = var.account_id
+  name       = each.key
+  kind       = "ip"
+
+  lifecycle {
+    ignore_changes  = [description, items]
+    prevent_destroy = true
+  }
+}
+
+data "cloudflare_lists" "account" {
+  for_each = local.bazel_cache_allow
+
+  account_id = var.account_id
 }
 
 resource "cloudflare_ruleset" "firewall_custom" {
@@ -29,7 +56,17 @@ resource "cloudflare_ruleset" "firewall_custom" {
   kind    = "zone"
   phase   = "http_request_firewall_custom"
 
-  rules = [
+  rules = concat([
+    for name, host in local.bazel_cache_allow : {
+      description = "Bazel cache: allowed addresses only"
+      expression = format(
+        "http.host eq \"%s\" and not ip.src in $%s",
+        host,
+        cloudflare_list.bazel_cache_allow[name].name,
+      )
+      action = "block"
+    }
+    ], [
     {
       # The cache Worker answers 404 to any path but /ac/ or /cas/ with a
       # 64-character digest, before it looks at the token or the method.
@@ -82,7 +119,7 @@ resource "cloudflare_ruleset" "firewall_custom" {
       expression  = "${local.events_host_match} and not (http.request.method eq \"POST\" and http.request.uri.path eq \"/webhooks/github\")"
       action      = "block"
     },
-  ]
+  ])
 }
 
 resource "cloudflare_ruleset" "ratelimit" {
@@ -103,19 +140,6 @@ resource "cloudflare_ruleset" "ratelimit" {
         characteristics     = ["ip.src", "cf.colo.id"]
         period              = 60
         requests_per_period = 300
-        mitigation_timeout  = 60
-      }
-    },
-    {
-      # Only well-formed cache paths get this far, and a warm build sends
-      # thousands of them, so this only stops a flood.
-      description = "Bazel cache: per-IP flood backstop"
-      expression  = local.cache_host_match
-      action      = "block"
-      ratelimit = {
-        characteristics     = ["ip.src", "cf.colo.id"]
-        period              = 60
-        requests_per_period = 30000
         mitigation_timeout  = 60
       }
     },
