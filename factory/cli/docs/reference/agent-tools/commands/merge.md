@@ -31,7 +31,7 @@ The merge needs these:
 
 A pending check stops the merge, unless you add `--allow-pending`. With that option, the checks that already ran must still pass, and GitHub may report the pull request as `BLOCKED` or `UNSTABLE`.
 
-The reason, the option and the names of the pending checks go into `bypass-merges.jsonl` in the user store, and the reason and names also print as one line. Pull requests from Renovate have no `Generated-by` trailer. The bypass refuses them.
+The reason, the option and the names of the pending checks go into `bypass-merges.jsonl` in the user store. Pull requests from Renovate have no `Generated-by` trailer. The bypass refuses them.
 
 ## Re-arming auto-merge
 

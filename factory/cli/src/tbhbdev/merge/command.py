@@ -39,7 +39,6 @@ from tbhbdev.merge.rules import requires_queue
 from tbhbdev.pull_request.attribution import posting_value, session_refusal
 from tbhbdev.pull_request.publish import scan_secrets
 from tbhbdev.pull_request.repository import repo_visibility
-from tbhbdev.support.timestamps import utc_offset_now
 from tbhbdev.support.tools import GH
 lazy from tbhbdev.support.json import JSON
 
@@ -115,8 +114,6 @@ def bypass_merge(
     first call that needs the token, and a failed write stops the merge.
     """
     number = args.number
-    stated = " ".join(args.reason.split())
-    waiting = pending_checks(request.rollup)
     reviews, total = fetch_reviews(target, number, request.head)
     review, review_launch = approving_review(
         REVIEWS_APP, request.head, reviews, ATTRIBUTION
@@ -129,9 +126,9 @@ def bypass_merge(
         "review_launch": review_launch,
         "check_runs": check_run_ids(rollup_entries(request.rollup, total)),
         "caller_session": caller["session"],
-        "reason": stated,
+        "reason": " ".join(args.reason.split()),
         "allow_pending": args.allow_pending,
-        "pending_checks": waiting,
+        "pending_checks": pending_checks(request.rollup),
         "result": "intent",
     }
     try:
@@ -163,18 +160,9 @@ def bypass_merge(
         print(f"warning: the audit result was not written: {exc}", file=sys.stderr)
     if status == MERGED:
         print(f"PR #{number} merged around the queue")
-        print(
-            f"{utc_offset_now()} bypass-merge {target} pr={number} "
-            f"head={request.head} {pending_note(waiting)}; reason: {stated}"
-        )
         return 0
     print(f"merge refused: {status} {reason}", file=sys.stderr)
     return 1
-
-
-def pending_note(waiting: Sequence[str]) -> str:
-    """Which checks a bypass didn't wait for, for the log line."""
-    return "pending=" + (",".join(waiting) or "none")
 
 
 def set_body(target: str, number: int, body: str) -> int:
@@ -297,10 +285,7 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     gh_args = merge_args(number, request.head, message.subject)
     if args.dry_run:
         if args.bypass:
-            print(
-                f"would bypass the merge queue for PR #{number} at {request.head} "
-                f"{pending_note(pending_checks(request.rollup))}"
-            )
+            print(f"would bypass the merge queue for PR #{number} at {request.head}")
         print(dry_run_text(number, gh_args, message, new_body), end="")
         return 0
     if args.bypass:

@@ -21,7 +21,6 @@ from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command
 from tbhbdev.merge.command import main
 from tbhbdev.merge.github import QUEUE_QUERY, VIEW_FIELDS
-from tbhbdev.support.model import MANAGED_RUN_ENV
 from tbhbdev.testing.builders.merge_examples import (
     ASSIST,
     GEN,
@@ -693,7 +692,6 @@ def test_pending_checks_with_auto_merge_armed_exit_zero(
 
 BYPASS_REPO = "tbhb-dev/tbhbdev"
 BYPASS = ("12", "--bypass", "--reason", "queue\n stuck", "--expect-head", APPROVED_HEAD)
-NOT_MERGING = "not merging around the queue: "
 MINTED = "minted-app-value"
 REVIEW_LAUNCH = "sha-256-64:" + "e" * 16
 CALLER_SESSION = sha256_64("coordinator")
@@ -717,6 +715,9 @@ class Bypass:
         self.minted: list[dict[str, object]] = []
         self.merges: list[tuple[object, ...]] = []
         self.reply: tuple[int, str] = (200, "Pull Request successfully merged")
+        monkeypatch.delenv("TBHBDEV_AGENT_RUN", raising=False)
+        monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "coordinator")
         monkeypatch.setattr(command.secrets, "read", self.read)
         monkeypatch.setattr(command, "mint_token", self.mint)
         monkeypatch.setattr(command, "put_merge", self.merge)
@@ -735,17 +736,8 @@ class Bypass:
 
 
 @pytest.fixture
-def coordinator(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> Tools:
-    """The real identity of the one caller that may bypass."""
-    for name in MANAGED_RUN_ENV:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "coordinator")
-    return tools
-
-
-@pytest.fixture
-def bypass(coordinator: Tools, monkeypatch: pytest.MonkeyPatch) -> Bypass:
-    coordinator.view(
+def bypass(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> Bypass:
+    tools.view(
         url=f"https://github.com/{BYPASS_REPO}/pull/12",
         reviews=[APP_REVIEW],
         commits=[{**commit(), "messageBody": GEN}],
@@ -771,7 +763,10 @@ def rows(name: str) -> list[dict[str, object]]:
 def test_bypass_refuses_another_repository(tools: Tools, bypass: Bypass) -> None:
     tools.view(reviews=[APP_REVIEW], commits=[{**commit(), "messageBody": GEN}])
     code = run_main(*BYPASS)
-    assert code == (f"{NOT_MERGING}only tbhb-dev/afakt and tbhb-dev/tbhbdev may bypass")
+    assert code == (
+        "not merging around the queue: "
+        "only tbhb-dev/afakt and tbhb-dev/tbhbdev may bypass"
+    )
     assert bypass.merges == []
     assert rows("bypass-merges.jsonl") == []
 
@@ -805,167 +800,11 @@ def test_bypass_refuses_the_callers_own_pull_request(
         body=body,
     )
     code = run_main(*BYPASS)
-    assert code == f"{NOT_MERGING}the caller's own session wrote this PR"
+    assert (
+        code == "not merging around the queue: the caller's own session wrote this PR"
+    )
     assert bypass.minted == bypass.merges == []
     assert rows("bypass-merges.jsonl") == []
-
-
-@pytest.mark.parametrize("repo", ["tbhb-dev/afakt", BYPASS_REPO])
-@pytest.mark.usefixtures("coordinator")
-def test_a_bypass_dry_run_as_the_coordinator_reaches_the_provider_check(
-    tools: Tools, capsys: pytest.CaptureFixture[str], repo: str
-) -> None:
-    url = f"https://github.com/{repo}/pull/12"
-    same = {**commit(), "messageBody": GEN.replace("anthropic:", "gcp.gemini:")}
-    tools.view(url=url, reviews=[APP_REVIEW], commits=[same])
-    assert run_main(*BYPASS, "--dry-run") == (
-        "not merging PR #12: review review-7 came from branch provider gcp.gemini"
-    )
-    other = {**commit(), "messageBody": GEN}
-    tools.view(url=url, reviews=[APP_REVIEW], commits=[other])
-    assert run_main(*BYPASS, "--dry-run") == 0
-    assert f"at {APPROVED_HEAD} pending=none" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("name", MANAGED_RUN_ENV)
-@pytest.mark.usefixtures("coordinator")
-def test_a_bypass_dry_run_in_a_managed_run_is_refused(
-    tools: Tools, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    monkeypatch.setenv(name, "managed-run")
-    assert run_main(*BYPASS, "--dry-run") == (
-        f"{NOT_MERGING}a managed agent run can't bypass the merge queue"
-    )
-    assert not (tools.bin / "gh.log").exists()
-
-
-@pytest.mark.parametrize(
-    ("env", "why"),
-    [
-        ({"CLAUDE_CODE_SESSION_ID": ""}, "can't establish the caller's identity"),
-        (
-            {"CODEX_SESSION_ID": "other"},
-            "only a Claude Code session may bypass the merge queue",
-        ),
-    ],
-)
-@pytest.mark.usefixtures("coordinator")
-def test_bypass_refuses_every_other_caller(
-    tools: Tools, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], why: str
-) -> None:
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
-    assert run_main(*BYPASS) == NOT_MERGING + why
-    assert not (tools.bin / "gh.log").exists()
-
-
-def check_run(name: str, status: str, conclusion: str = "") -> dict[str, str]:
-    return {"name": name, "status": status, "conclusion": conclusion}
-
-
-def waiting_view(tools: Tools, *checks: dict[str, str], **fields: object) -> None:
-    """A bypassable PR with these checks, on a branch that requires two."""
-    view: dict[str, object] = {
-        "url": f"https://github.com/{BYPASS_REPO}/pull/12",
-        "reviews": [APP_REVIEW],
-        "commits": [{**commit(), "messageBody": GEN}],
-        "statusCheckRollup": list(checks),
-        "mergeStateStatus": "BLOCKED",
-    }
-    tools.view(**view | fields)
-    contexts = [{"context": "conclusion"}, {"context": "lint"}]
-    rule = {"type": "required_status_checks"}
-    rule["parameters"] = {"required_status_checks": contexts}  # type: ignore[assignment]
-    amend(tools, rules_out=json.dumps([[rule]]))
-
-
-@pytest.mark.parametrize(
-    "waiting",
-    [
-        check_run("conclusion", "IN_PROGRESS"),
-        check_run("test", "QUEUED"),
-        {"context": "external", "state": "PENDING"},
-    ],
-)
-def test_pending_checks_need_the_option_and_are_logged(
-    tools: Tools,
-    bypass: Bypass,
-    capsys: pytest.CaptureFixture[str],
-    waiting: dict[str, str],
-) -> None:
-    waiting_view(tools, waiting)
-    name = waiting.get("name") or waiting["context"]
-    assert str(run_main(*BYPASS)).startswith(
-        f"not merging PR #12: pending checks (--allow-pending merges anyway): {name};"
-    )
-    assert bypass.merges == []
-    assert run_main(*BYPASS, "--allow-pending") == 0
-    intent = rows("bypass-merges.jsonl")[0]
-    assert (intent["allow_pending"], intent["pending_checks"]) == (True, [name])
-    assert f"pending={name}; reason: queue stuck\n" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize(
-    ("checks", "fields", "why"),
-    [
-        (
-            [check_run("test", "COMPLETED", "FAILURE")],
-            {},
-            "failing checks: test",
-        ),
-        ([], {"mergeable": "CONFLICTING"}, "mergeable=CONFLICTING"),
-        ([], {"mergeStateStatus": "DIRTY"}, "mergeStateStatus=DIRTY"),
-        (
-            [check_run("conclusion", "COMPLETED", "SKIPPED")],
-            {},
-            "check conclusion is skipped",
-        ),
-        (
-            [check_run("lint", "COMPLETED", "NEUTRAL")],
-            {},
-            "required check lint has no success",
-        ),
-    ],
-)
-def test_allow_pending_waives_only_pending_checks(
-    tools: Tools,
-    bypass: Bypass,
-    checks: list[dict[str, str]],
-    fields: dict[str, str],
-    why: str,
-) -> None:
-    waiting_view(tools, check_run("slow", "QUEUED"), *checks, **fields)
-    assert why in str(run_main(*BYPASS, "--allow-pending"))
-    assert bypass.merges == []
-
-
-def test_allow_pending_does_not_unblock_a_pr_with_nothing_pending(
-    tools: Tools, bypass: Bypass
-) -> None:
-    waiting_view(tools, check_run("conclusion", "COMPLETED", "SUCCESS"))
-    assert run_main(*BYPASS, "--allow-pending") == (
-        "not merging PR #12: gh reports mergeStateStatus=BLOCKED"
-    )
-    assert bypass.merges == []
-
-
-@pytest.mark.parametrize(
-    ("flags", "why"),
-    [
-        (("--bypass",), f"{NOT_MERGING}--bypass needs a --reason"),
-        (("--bypass", "--reason", " "), f"{NOT_MERGING}--bypass needs a --reason"),
-        (("--reason", "r"), "not merging: --reason and --allow-pending need --bypass"),
-        (
-            ("--allow-pending",),
-            "not merging: --reason and --allow-pending need --bypass",
-        ),
-    ],
-)
-def test_the_bypass_flags_go_together(
-    tools: Tools, flags: tuple[str, ...], why: str
-) -> None:
-    assert run_main("12", "--expect-head", APPROVED_HEAD, *flags) == why
-    assert not (tools.bin / "gh.log").exists()
 
 
 def test_bypass_dry_run_writes_no_row_and_mints_nothing(

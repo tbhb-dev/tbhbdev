@@ -98,21 +98,16 @@ def failing_checks(rollup: object) -> list[str]:
     return [name for entry in entries if (name := failed_name(entry))]
 
 
-def pending_name(entry: object) -> str | None:
-    """The name of a statusCheckRollup entry that is still pending, or None."""
-    fields = cast("JSON", entry) if isinstance(entry, dict) else {}
-    if (
-        fields.get("status", "COMPLETED") != "COMPLETED"
-        or fields.get("state") in PENDING_STATES
-    ):
-        return str(fields.get("name") or fields.get("context"))
-    return None
-
-
 def pending_checks(rollup: object) -> list[str]:
     """Names of the pending entries in gh's statusCheckRollup."""
     entries = cast("list[object]", rollup) if isinstance(rollup, list) else []
-    return [name for entry in entries if (name := pending_name(entry))]
+    return [
+        str(fields.get("name") or fields.get("context"))
+        for entry in entries
+        if (fields := object_fields(entry) or {}).get("status", "COMPLETED")
+        != "COMPLETED"
+        or fields.get("state") in PENDING_STATES
+    ]
 
 
 def view_entries(value: object) -> list[object]:
