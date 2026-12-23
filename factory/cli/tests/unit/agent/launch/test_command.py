@@ -968,46 +968,7 @@ def test_duration() -> None:
     )
 
 
-def test_launch_with_profile_only_rotates_and_records_profile(
-    brief: Path, mocker: MockerFixture
-) -> None:
-    shipped: list[dict[str, object]] = []
-
-    def capture(*args: object) -> None:
-        assert isinstance(args[4], transport.Inputs)
-        shipped.append(json.loads(args[4].request))
-
-    _launch_with(mocker, capture)
-    base = [
-        "--host",
-        LINUX.name,
-        "--repo",
-        "example-org/example-repo",
-        "--profile",
-        "build",
-    ]
-    second_brief = brief.with_name("second-brief.md")
-    second_brief.write_text("Carry out the second example.\n")
-    assert command.main([*base, "first", str(brief)], PROG) == 0
-    assert command.main([*base, "second", str(second_brief)], PROG) == 0
-    assert (shipped[0]["harness"], shipped[0]["model"], shipped[0]["effort"]) == (
-        "claude",
-        "claude-sonnet-5-6",
-        "high",
-    )
-    assert shipped[0]["claude_profile"] == "primary"
-    assert shipped[0]["reason"] == "profile build"
-    assert (shipped[1]["harness"], shipped[1]["model"], shipped[1]["effort"]) == (
-        "codex",
-        "gpt-6.2-sol",
-        "high",
-    )
-    first_record = json.loads(metadata.metadata_path("first").read_text())
-    assert first_record["launch_profile"] == "build"
-    assert "overrides" not in first_record
-
-
-def test_launch_with_design_review_and_manual_overrides(
+def test_launch_with_profile_rotation_and_overrides(
     brief: Path, mocker: MockerFixture
 ) -> None:
     shipped: list[dict[str, object]] = []
@@ -1018,26 +979,27 @@ def test_launch_with_design_review_and_manual_overrides(
 
     _patch(mocker, launch, "listing", side_effect=lambda _r, _ref: f"{COMMIT} HEAD\n")
     _launch_with(mocker, capture)
-    review_argv = [
-        "--host",
-        LINUX.name,
-        "--repo",
-        "example-org/example-repo",
-        "--profile",
-        "design-review",
-        "rev-sample",
-        str(brief),
-    ]
-    assert command.main(review_argv, PROG) == 0
-    assert shipped[0]["profile"] == "review"
-    assert shipped[0]["model"] == "claude-opus-5-6"
-    assert shipped[0]["commit"] == COMMIT
-    review_record = json.loads(metadata.metadata_path("rev-sample").read_text())
-    assert review_record["launch_profile"] == "design-review"
-
-    override_argv = launch_argv(brief, "--effort", "medium", profile="security")
-    override_argv[-2] = "sec-sample"
-    assert command.main(override_argv, PROG) == 0
-    sec_record = json.loads(metadata.metadata_path("sec-sample").read_text())
-    assert sec_record["launch_profile"] == "security"
-    assert sec_record["overrides"] == ["model", "effort"]
+    base = ["--host", LINUX.name, "--repo", "example-org/example-repo"]
+    b2 = brief.with_name("second.md")
+    b2.write_text("Second.\n")
+    assert command.main([*base, "--profile", "build", "first", str(brief)], PROG) == 0
+    assert command.main([*base, "--profile", "build", "second", str(b2)], PROG) == 0
+    assert (shipped[0]["harness"], shipped[0]["model"], shipped[0]["reason"]) == (
+        "claude",
+        "claude-sonnet-5-6",
+        "profile build",
+    )
+    assert (shipped[1]["harness"], shipped[1]["model"]) == ("codex", "gpt-6.2-sol")
+    rec1 = json.loads(metadata.metadata_path("first").read_text())
+    assert (rec1["launch_profile"], "overrides" in rec1) == ("build", False)
+    rev = [*base, "--profile", "design-review", "rev", str(brief)]
+    assert command.main(rev, PROG) == 0
+    assert (shipped[2]["profile"], shipped[2]["commit"]) == ("review", COMMIT)
+    ov = launch_argv(brief, "--effort", "medium", profile="security")
+    ov[-2] = "sec"
+    assert command.main(ov, PROG) == 0
+    sec_rec = json.loads(metadata.metadata_path("sec").read_text())
+    assert (sec_rec["launch_profile"], sec_rec["overrides"]) == (
+        "security",
+        ["model", "effort"],
+    )

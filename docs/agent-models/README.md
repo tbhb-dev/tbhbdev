@@ -23,7 +23,7 @@ This page says which models tbhb-dev runs and what each suits. Read it before pi
 
 ## Launch profiles
 
-`tbhbdev agent launch --profile <NAME>` selects the provider, model, effort, and Claude capacity source from this table (stored as `[agent.profiles]` defaults in `factory/cli`):
+`tbhbdev agent launch --profile <NAME>` selects the provider, model, effort, and Claude capacity source from this table (stored as defaults in `Settings.launch_profiles` in `factory/cli`):
 
 | Profile | Models (rotated least recently used) | Effort | Claude accounts |
 | --- | --- | --- | --- |
@@ -35,14 +35,14 @@ This page says which models tbhb-dev runs and what each suits. Read it before pi
 | `security`, `security-review` | `claude-opus-5-6` only | `high` | `primary` only |
 | `security-build` | `claude-sonnet-5-6` only | `high` | `primary` only |
 
-This table replaces the earlier 5.5 model routing rules below. Explicit `--model`, `--effort`, `--harness`, and `--claude-source` flags override the table and are recorded in the run metadata.
+This table replaces the earlier 5.5 model routing rules below. Explicit `--model`, `--effort`, `--harness`, and `--claude-source` flags override the table, and the run metadata records them.
 
 ## Standing rulings
 
 - Design and planning run on the `design`/`plan` profile (`claude-opus-5-6`, `gpt-6.3-astra`, or `gemini-4-neon-high` at `high` effort).
 - Builds and code reviews run on the `build`/`build-review` profile (`claude-sonnet-5-6`, `gpt-6.2-sol`, or `gemini-helium-high` at `high` effort).
 - Triage and merge runs use the `triage`/`merge` profile (`claude-haiku-5-5`, `gpt-6-luna`, or `gemini-4-hydrogen-high` at `high` effort).
-- Security analysis and security reviews run on `claude-opus-5-6` on Claude `primary` only; security builds run on `claude-sonnet-5-6` on Claude `primary` only.
+- Security analysis and security reviews run on `claude-opus-5-6` on Claude `primary` only. Security builds run on `claude-sonnet-5-6` on Claude `primary` only.
 - Haiku is never the reviewer of record.
 - Review depth follows the tier of the diff, as a starting point. Repository tier 0 covers changes limited to prose in the wiki, drafts, research, and spikes repos, and needs CI alone. Repository tier 0 excludes design PRs under `designs/` and decision records under `adrs/`. Tier 1 is most code, tests, refactors, and docs in code repos, and gets one fresh review run. Repository tier 2 is anything that deletes data or runs destructive commands, touches credentials, rulesets, or permissions, changes agent harness config, deploys, or changes the review and merge path, and gets two review runs. After a fix, one re-review covers the delta at any tier. The paths and content a diff touches set the tier. A reviewer may raise a tier, and nothing lowers it.
 - Prefer a reviewer from a different provider than the build for `-review` profiles. When every other provider is out, any remaining provider in the profile's pool is better than blocking progress. Security profiles stay on Claude `primary`.
@@ -54,7 +54,7 @@ This table replaces the earlier 5.5 model routing rules below. Explicit `--model
 | Job | Models and harnesses | Don't use |
 | --- | --- | --- |
 | Planning and design | `claude-opus-5-6`, `gpt-6.3-astra`, or `gemini-4-neon-high` at `high` effort. One matching `-review` run reviews a design or plan PR. | Smaller tiers |
-| Building | `claude-sonnet-5-6`, `gpt-6.2-sol`, or `gemini-helium-high` in least-recently-used rotation at `high` effort. | Opus-class models for routine edits |
+| Building | `claude-sonnet-5-6`, `gpt-6.2-sol`, or `gemini-helium-high` in least recently used rotation at `high` effort. | Opus-class models for routine edits |
 | Code review | `claude-sonnet-5-6`, `gpt-6.2-sol`, or `gemini-helium-high` at `high` effort, preferring a provider other than the build's. | Haiku as the reviewer of record |
 | Triage and merge | `claude-haiku-5-5`, `gpt-6-luna`, or `gemini-4-hydrogen-high` in rotation at `high` effort. | Haiku deciding whether a change is on main from commit subjects alone |
 | Security and security review | `claude-opus-5-6` on Claude `primary` only at `high` effort. | Other providers or accounts |
@@ -80,7 +80,7 @@ Antigravity also offers Gemini 4 Carbon (low, medium, and high), Gemini 4 Neon a
 
 ## Routing by quota
 
-Pick a harness by least-recently-used rotation within its launch profile, skipping a provider or account that refuses or is out of headroom until its window resets. Security profiles stay on Claude `primary`. Every Claude subagent call states its model: `claude-sonnet-5-6` or `claude-haiku-5-5`, except planning and design, which run on `claude-opus-5-6`.
+Pick a harness by least recently used rotation within its launch profile, skipping a provider or account that refuses or is out of headroom until its window resets. Security profiles stay on Claude `primary`. Every Claude subagent call states its model: `claude-sonnet-5-6` or `claude-haiku-5-5`, except planning and design, which run on `claude-opus-5-6`.
 
 ## Sources
 
