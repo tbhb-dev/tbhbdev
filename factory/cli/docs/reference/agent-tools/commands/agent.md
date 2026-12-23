@@ -32,7 +32,7 @@ Steering requires a build without `--schema`. If the run is unknown or its threa
 ## Profiles and model selection
 
 `--profile` accepts the rotation profiles in the table below, plus the legacy `review` and `scratch` profiles.
-The launcher reads these defaults from `Settings.launch_profiles` in `factory/cli`:
+Default entries come from `Settings.launch_profiles` in `factory/cli`:
 
 | Profile | Models (rotated least recently used) | Execution profile | Claude capacity sources |
 | --- | --- | --- | --- |
@@ -51,9 +51,9 @@ When you pass any of those flags by hand, the flag overrides the default and the
 When the launcher selects Claude from a profile without `--reason`, it records `profile <NAME>` as the reason.
 The legacy `review` and `scratch` profiles still require `--model` and `--effort`.
 
-Rotation state is stored in `launch-rotation.json` beside the `agent-runs` folder under `$XDG_STATE_HOME/tbhbdev`, protected by a sibling `launch-rotation.lock` file so concurrent sessions on the same computer share it safely.
-The launcher skips unconfigured Claude capacity sources during rotation. Security profiles refuse to launch when `primary` isn't configured.
-The `-review` profiles use the same checks and tools as `review`, including defaulting `--ref` to `HEAD`.
+Concurrent sessions share rotation state in `launch-rotation.json` beside the `agent-runs` folder under `$XDG_STATE_HOME/tbhbdev`, guarded by a sibling `launch-rotation.lock` file.
+Rotation skips unconfigured Claude capacity sources. Security profiles refuse to launch when `primary` isn't configured.
+Each `-review` profile uses the same checks and tools as `review`, including defaulting `--ref` to `HEAD`.
 `design`, `plan`, `triage`, `merge`, `security`, and `security-build` use the same checks and tools as `build`, including write credentials and `--expect-commit` by default (pass `--no-expect-commit` when a run doesn't make a commit).
 
 ## Version and launch options
