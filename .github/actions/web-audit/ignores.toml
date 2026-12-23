@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Advisories that web-audit accepts in one lockfile, each until a date (UTC).
+# From that date the advisory counts again, and the daily run on main fails
+# until the entry goes or gets a new date.
+
+# sandbox-runtime, at its latest, asks for zod 3, and the fix is in zod 4.6.6.
+[[ignore]]
+id = "GHSA-mrhx-c7xc-m3w5"
+lock = "ops/ansible/roles/sandbox_runtime/files/package-lock.json"
+until = 2027-01-23

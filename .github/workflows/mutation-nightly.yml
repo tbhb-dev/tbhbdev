@@ -385,6 +385,66 @@ jobs:
       - name: Audit the locked Python dependencies
         run: bazelisk run --config=ci //factory/cli:pip_audit
 
+  # The full audit of every pnpm, uv and npm lock. Pull requests fail only for
+  # what they bring in, so the rest reaches someone here: one open issue, which
+  # this job updates.
+  lock-advisories:
+    if: github.event_name != 'push'
+    name: lock-advisories (pnpm, uv and npm locks)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          cache-save: false
+          targets: ""
+
+      - name: Install the pinned uv
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        with:
+          version: 2026.12.6
+          cache: false
+          install_args: uv
+
+      - name: Audit every lockfile
+        id: audit
+        shell: bash
+        env:
+          FINDINGS: ${{ runner.temp }}/lock-advisories.md
+        run: python3 -I .github/actions/web-audit/audit.py --findings "$FINDINGS"
+
+      - name: Open or update the findings issue
+        if: failure() && steps.audit.outcome == 'failure' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINDINGS: ${{ runner.temp }}/lock-advisories.md
+          TITLE: The daily lockfile audit has findings
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Only this workflow's own issue: anyone can open one with this title.
+          number=$(gh issue list --state open --author app/github-actions --limit 200 \
+            --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [[ -z $number ]]; then
+            gh issue create --title "$TITLE" --body-file "$FINDINGS"
+          else
+            body=$(gh issue view "$number" --json body --jq .body)
+            findings=$(<"$FINDINGS")
+            if [[ $body != "$findings" ]]; then
+              gh issue edit "$number" --body-file "$FINDINGS"
+              gh issue comment "$number" --body "The findings changed: $RUN_URL"
+            fi
+          fi
+
   go-advisories:
     if: github.event_name != 'push'
     name: govulncheck (Go modules)
