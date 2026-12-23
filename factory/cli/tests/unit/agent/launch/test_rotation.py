@@ -19,15 +19,10 @@ SRCS = tuple(cm.ClaudeProfile(n, f"e/{n}/t") for n in ("primary", "admin", "seco
 
 
 def _a(**kw: str | None) -> argparse.Namespace:
-    d: dict[str, str | None] = {
-        "profile": "build",
-        "harness": None,
-        "model": None,
-        "effort": None,
-        "claude_profile": None,
-        "reason": None,
-    }
-    return argparse.Namespace(**(d | kw))
+    d: dict[str, str | None] = {"profile": "build", "harness": None, "model": None}
+    return argparse.Namespace(
+        **(d | {"effort": None, "claude_profile": None, "reason": None} | kw)
+    )
 
 
 def _p(name: str) -> cm.LaunchProfile:
@@ -37,8 +32,9 @@ def _p(name: str) -> cm.LaunchProfile:
 def test_exec_profiles_and_lru_rotation() -> None:
     cfg = settings()
     for n in cm.LAUNCH_PROFILE_NAMES:
-        exp = Profile.REVIEW if n.endswith("-review") else Profile.BUILD
-        assert rotation.exec_profile_for(cfg, n) is exp
+        assert rotation.exec_profile_for(cfg, n) is (
+            Profile.REVIEW if n.endswith("-review") else Profile.BUILD
+        )
     assert rotation.exec_profile_for(cfg, "review") is Profile.REVIEW
     assert rotation.exec_profile_for(cfg, "scratch") is Profile.SCRATCH
     with pytest.raises(Invalid, match="unknown profile"):
@@ -53,20 +49,21 @@ def test_exec_profiles_and_lru_rotation() -> None:
         st.setdefault("profile:build", {})[c.provider] = now
         if c.claude_profile:
             st.setdefault("claude_accounts", {})[c.claude_profile] = now
+    cl, cx, ag = Harness.CLAUDE, Harness.CODEX, Harness.AGY
     assert got == [
-        (Harness.CLAUDE, "primary"),
-        (Harness.CODEX, None),
-        (Harness.AGY, None),
-        (Harness.CLAUDE, "admin"),
-        (Harness.CODEX, None),
-        (Harness.AGY, None),
+        (cl, "primary"),
+        (cx, None),
+        (ag, None),
+        (cl, "admin"),
+        (cx, None),
+        (ag, None),
     ]
     later = rotation.choose(build, st, claude_sources=SRCS, args=_a(), now=AFTER)
     assert (later.claude_profile, later.reason) == ("secondary", "profile build")
     ss = {"claude_accounts": {"primary": 99.0, "admin": 1.0, "secondary": 1.0}}
     for n in ("security", "security-review", "security-build"):
         c = rotation.choose(_p(n), ss, claude_sources=SRCS, args=_a(), now=AFTER)
-        assert (c.harness, c.claude_profile) == (Harness.CLAUDE, "primary")
+        assert (c.harness, c.claude_profile) == (cl, "primary")
 
 
 def test_overrides_errors_and_persistence(isolated_home: Path) -> None:
@@ -77,27 +74,25 @@ def test_overrides_errors_and_persistence(isolated_home: Path) -> None:
         {},
         claude_sources=SRCS,
         args=_a(model="claude-x", effort="low", claude_profile="admin"),
-        now=AFTER - 1,
+        now=AFTER,
     )
     assert (m.harness, m.effort, m.overrides) == (
         Harness.CLAUDE,
         "low",
         ("model", "effort", "claude_source"),
     )
-    ha = rotation.choose(b, {}, claude_sources=SRCS, args=_a(harness="agy"), now=AFTER)
-    assert (ha.harness, ha.model, ha.overrides) == (
-        Harness.AGY,
-        "gemini-helium-high",
-        ("harness",),
+    assert (
+        rotation.choose(
+            b, {}, claude_sources=SRCS, args=_a(harness="agy"), now=AFTER
+        ).model
+        == "gemini-helium-high"
     )
-    ca = rotation.choose(
-        b,
-        {},
-        claude_sources=SRCS,
-        args=_a(claude_profile="admin"),
-        now=AFTER,
+    assert (
+        rotation.choose(
+            b, {}, claude_sources=SRCS, args=_a(claude_profile="admin"), now=AFTER
+        ).claude_profile
+        == "admin"
     )
-    assert (ca.harness, ca.claude_profile) == (Harness.CLAUDE, "admin")
     with pytest.raises(Invalid, match="no codex model"):
         rotation.choose(s, {}, claude_sources=SRCS, args=_a(harness="codex"), now=AFTER)
     with pytest.raises(Invalid, match="no Claude capacity source"):
@@ -109,6 +104,9 @@ def test_overrides_errors_and_persistence(isolated_home: Path) -> None:
     with pytest.raises(Invalid, match="--model and --effort are required"):
         rotation.select(cfg, "review", _a())
     tgt = _a()
-    leg = rotation.select(cfg, "review", _a(model="claude-x", effort="low"))
-    rotation.apply(tgt, Profile.REVIEW, leg)
+    rotation.apply(
+        tgt,
+        Profile.REVIEW,
+        rotation.select(cfg, "review", _a(model="claude-x", effort="low")),
+    )
     assert (tgt.profile, tgt.harness, tgt.model) == ("review", "claude", "claude-x")

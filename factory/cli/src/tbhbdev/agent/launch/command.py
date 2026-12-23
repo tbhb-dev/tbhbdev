@@ -176,7 +176,7 @@ def _execute(args: argparse.Namespace) -> int:
         )
 
 
-def _validate_args(loaded: Settings, args: argparse.Namespace) -> tuple[str, Profile]:
+def _prepare_run(loaded: Settings, args: argparse.Namespace) -> Run:
     launch_profile = args.profile
     exec_profile = rotation.exec_profile_for(loaded, launch_profile)
     args.profile = exec_profile.value
@@ -192,15 +192,6 @@ def _validate_args(loaded: Settings, args: argparse.Namespace) -> tuple[str, Pro
     if exec_profile is Profile.REVIEW and not args.ref:
         args.ref = "HEAD"
     args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
-    return launch_profile, exec_profile
-
-
-def _prepare_run(
-    loaded: Settings,
-    args: argparse.Namespace,
-    launch_profile: str,
-    exec_profile: Profile,
-) -> Run:
     chosen = None
     if args.host is None:
         wait = time.monotonic() + loaded.launch_wait_seconds
@@ -209,19 +200,17 @@ def _prepare_run(
     rotation.apply(args, exec_profile, selection)
     plan.check_steer(args)
     run = driver_launch.prepare(loaded, args, host=chosen)
-    run.launch_profile = launch_profile
-    run.overrides = selection.overrides
+    run.launch_profile, run.overrides = launch_profile, selection.overrides
     return run
 
 
 def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
     began = perf_counter()
     loaded = settings.load()
-    launch_profile, exec_profile = _validate_args(loaded, args)
+    run = _prepare_run(loaded, args)
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
-    scan = _scan_config(exec_profile)
-    run = _prepare_run(loaded, args, launch_profile, exec_profile)
+    scan = _scan_config(run.request.profile)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW

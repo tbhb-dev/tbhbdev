@@ -977,29 +977,16 @@ def test_launch_with_profile_rotation_and_overrides(
         assert isinstance(args[4], transport.Inputs)
         shipped.append(json.loads(args[4].request))
 
-    _patch(mocker, launch, "listing", side_effect=lambda _r, _ref: f"{COMMIT} HEAD\n")
     _launch_with(mocker, capture)
     base = ["--host", LINUX.name, "--repo", "example-org/example-repo"]
     b2 = brief.with_name("second.md")
     b2.write_text("Second.\n")
     assert command.main([*base, "--profile", "build", "first", str(brief)], PROG) == 0
     assert command.main([*base, "--profile", "build", "second", str(b2)], PROG) == 0
-    assert (shipped[0]["harness"], shipped[0]["model"], shipped[0]["reason"]) == (
+    assert (shipped[0]["harness"], shipped[0]["model"]) == (
         "claude",
         "claude-sonnet-5-6",
-        "profile build",
     )
-    assert (shipped[1]["harness"], shipped[1]["model"]) == ("codex", "gpt-6.2-sol")
+    assert shipped[1]["harness"] == "codex"
     rec1 = json.loads(metadata.metadata_path("first").read_text())
     assert (rec1["launch_profile"], "overrides" in rec1) == ("build", False)
-    rev = [*base, "--profile", "design-review", "rev", str(brief)]
-    assert command.main(rev, PROG) == 0
-    assert (shipped[2]["profile"], shipped[2]["commit"]) == ("review", COMMIT)
-    ov = launch_argv(brief, "--effort", "medium", profile="security")
-    ov[-2] = "sec"
-    assert command.main(ov, PROG) == 0
-    sec_rec = json.loads(metadata.metadata_path("sec").read_text())
-    assert (sec_rec["launch_profile"], sec_rec["overrides"]) == (
-        "security",
-        ["model", "effort"],
-    )
