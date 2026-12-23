@@ -1227,8 +1227,7 @@ jobs:
           # web-audit also runs for a change to any lockfile that it audits.
           audit=$web
           if grep -Eq \
-            -e '(^|/)(pnpm-lock\.yaml|uv\.lock)$' \
-            -e '^ops/ansible/roles/sandbox_runtime/files/package-lock\.json$' \
+            -e '(^|/)(pnpm-lock\.yaml|uv\.lock|package-lock\.json|npm-shrinkwrap\.json)$' \
             <<<"$changed"; then
             audit=true
           fi
@@ -1379,6 +1378,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          # The audit reads the lockfiles of the base commit.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Bazel for CI
@@ -1401,8 +1402,9 @@ jobs:
           cache: false
           install_args: uv
 
-      # Every tracked pnpm-lock.yaml and uv.lock is audited, so a new one needs
-      # no entry here, and so is the npm lock of sandbox_runtime. Not audited:
+      # Every tracked pnpm-lock.yaml, uv.lock and npm lock is audited, so a new
+      # one needs no entry here. It fails only for an advisory that a changed
+      # lock brings in; mutation-nightly fails for the others. Not audited:
       # testdata/: fixtures that are locked old on purpose and never installed.
       # go.sum: checksums; govulncheck runs nightly, for factory/ modules only.
       # MODULE.bazel.lock, mise.lock: no advisory scanner reads them.
@@ -1410,41 +1412,10 @@ jobs:
       - name: Audit the locked dependencies
         shell: bash
         env:
+          # A pull request is checked out as its merge into the base branch.
+          BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
           REPORT: ${{ runner.temp }}/web-audit-report.txt
-          # sandbox-runtime, at its latest, asks for zod 3, and the fix is in
-          # zod 4.6.6. Remove this once it asks for a range that has the fix.
-          NPM_IGNORED: https://github.com/advisories/GHSA-mrhx-c7xc-m3w5
-        run: |
-          pnpm_locks=$(git ls-files '*pnpm-lock.yaml')
-          uv_locks=$(git ls-files '*uv.lock' ':(exclude)*/testdata/*')
-          {
-            while IFS= read -r lock; do
-              dir=$(dirname "$lock")
-              printf '== %s ==\n' "$dir"
-              bazel run --config=ci @tbhb_rules_typescript//:pnpm_audit -- --dir "$dir" </dev/null ||
-                echo "audit failed: $dir"
-            done <<<"$pnpm_locks"
-            while IFS= read -r lock; do
-              dir=$(dirname "$lock")
-              printf '== %s ==\n' "$dir"
-              uv audit --frozen --preview-features audit-command --directory "$dir" </dev/null ||
-                echo "audit failed: $dir"
-            done <<<"$uv_locks"
-            # npm has no option to ignore an advisory, so jq drops it. A
-            # report with no vulnerabilities object is a failed audit.
-            dir=ops/ansible/roles/sandbox_runtime/files
-            printf '== %s ==\n' "$dir"
-            # npm exits 1 on any advisory, so only jq's answer counts.
-            { npm audit --prefix "$dir" --package-lock-only --json || true; } |
-              jq -e --arg ignored "$NPM_IGNORED" '
-                [.vulnerabilities | to_entries[].value.via[] | objects | .url]
-                | unique - [$ignored] | ., length == 0' ||
-              echo "audit failed: $dir"
-          } 2>&1 | tee "$REPORT"
-          # Any failed audit names its directory in the report.
-          if grep -q '^audit failed: ' "$REPORT"; then
-            exit 1
-          fi
+        run: python3 -I .github/actions/web-audit/audit.py --base "$BASE" 2>&1 | tee "$REPORT"
 
       - name: Upload the audit report
         if: ${{ !cancelled() }}
