@@ -3,6 +3,8 @@
 `[agent.worker] path` in the user config names the worker executable. A caller
 with no tmux pane counts as the worker only when an ancestor process runs that
 executable. Any lookup failure or loop means no match.
+
+It also names the launchers that are known by a worker workflow or a session ID.
 """
 
 import argparse
@@ -14,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.identity import records
 from tbhbdev.support import process
 
 if TYPE_CHECKING:
@@ -51,6 +54,11 @@ def workflow(text: str) -> str:
 def name(workflow_id: str) -> str:
     """The launcher or closer name for a worker workflow."""
     return f"worker/{workflow_id}"
+
+
+def session_name(session_id: str) -> str:
+    """The launcher name for a session, hashed as commit trailers write it."""
+    return f"session/{records.sha256_64(session_id)}"
 
 
 def why_not(registered: str | None, pid: int, read: Reader) -> str | None:

@@ -1,7 +1,7 @@
 """Which launching sessions may start a reviewer-role run; no I/O.
 
-Any named session may launch reviews, including for its own repository.
-Review tier rules live in briefs; this check only requires a session name.
+Any session with a name may launch reviews, including for its own repository.
+Review tier rules live in briefs; this check only requires that name.
 """
 
 import re
@@ -9,7 +9,7 @@ import re
 from tbhbdev.agent.model import Invalid, Profile
 
 REVIEWER_ROLE = "reviewer"
-ASK = "name the launching session via the tmux pane title"
+ASK = "name the launching session via the tmux pane title or CLAUDE_CODE_SESSION_ID"
 _GLYPHS = re.compile(r"^[^0-9A-Za-z]+")
 
 
@@ -29,6 +29,6 @@ def check(launcher: str | None) -> None:
     if launcher is None:
         message = (
             "a reviewer-role run needs the launching session's name, from the "
-            f"tmux pane title; TMUX_PANE or its title is missing, so {ASK}"
+            f"tmux pane title or the session ID; both are missing, so {ASK}"
         )
         raise Invalid(message)
