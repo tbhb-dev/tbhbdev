@@ -75,11 +75,6 @@ while IFS= read -r line; do
     ;;
   esac
 done <"$policy"
-if [[ -f .github/pr-size-exempt.txt ]]; then
-  while IFS= read -r line || [[ -n $line ]]; do
-    [[ -z $line || $line == \#* ]] || paths+=("$line")
-  done <.github/pr-size-exempt.txt
-fi
 scan() {
   "$scc" --no-config --no-gitignore --no-ignore --no-scc-ignore --count-ignore \
     --exclude-file '' --count-as-pattern '*/BUILD:Bazel:Bazel' \
@@ -88,16 +83,18 @@ scan() {
 code=0 raw=0 imported_lines=null
 # Rename detection: a moved file counts only its edits. The per-file diffs
 # below take both paths of a rename, or git would show the new path in full.
-declare -A renamed_from=()
+# An array in file order, because Bash 3.2 on macOS has no associative arrays.
+renamed_from=() index=0
 "$git" diff -M --diff-filter=AMTR --name-status -z "$base...$head" >"$work/status"
 : >"$work/files"
 while IFS= read -r -d '' status; do
+  old=
   IFS= read -r -d '' path
   if [[ $status == R* ]]; then
     old=$path
     IFS= read -r -d '' path
-    renamed_from[$path]=$old
   fi
+  renamed_from+=("$old")
   printf '%s\0' "$path" >>"$work/files"
 done <"$work/status"
 "$git" diff --no-renames --diff-filter=AMT --name-only -z "$base...$head" \
@@ -112,6 +109,7 @@ if [[ -s $work/maps ]]; then
   done <"$work/imports"
 fi
 while IFS= read -r -d '' path; do
+  old=${renamed_from[index++]}
   exempt=0
   for pattern in "${paths[@]}"; do
     # shellcheck disable=SC2053 # The policy contains globs.
@@ -123,8 +121,12 @@ while IFS= read -r -d '' path; do
   ((exempt)) && continue
   attributes=$("$git" check-attr linguist-generated linguist-vendored -- "$path")
   if awk -F': ' '$NF == "set" || $NF == "true" {found=1} END {exit !found}' <<<"$attributes"; then continue; fi
+  # A repository exempts its own paths with -pr-size in .gitattributes. The
+  # base's file decides, so a pull request can't exempt itself.
+  attributes=$("$git" check-attr --source="$policy_base" pr-size -- "$path")
+  if [[ $attributes == *': pr-size: unset' ]]; then continue; fi
   specs=("$path")
-  [[ -z ${renamed_from[$path]+x} ]] || specs=("${renamed_from[$path]}" "$path")
+  [[ -z $old ]] || specs=("$old" "$path")
   stat=$("$git" --literal-pathspecs diff -M --no-ext-diff --no-textconv --numstat "$base...$head" -- "${specs[@]}")
   [[ $stat == -* ]] && continue
   name=${path##*/}

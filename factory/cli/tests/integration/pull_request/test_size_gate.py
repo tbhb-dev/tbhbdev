@@ -24,10 +24,10 @@ from tbhbdev.testing.git import git
 @pytest.mark.parametrize(
     ("source_lines", "yaml_lines", "expected"),
     [
-        (375, 2, sg.SizeCounts(411, 400, 416, 1500, "code")),
-        (364, 1097, sg.SizeCounts(400, 400, 1500, 1500, None)),
-        (364, 1098, sg.SizeCounts(400, 400, 1501, 1500, "raw")),
-        (365, 1098, sg.SizeCounts(401, 400, 1502, 1500, "code")),
+        (366, 2, sg.SizeCounts(411, 400, 415, 1500, "code")),
+        (355, 1098, sg.SizeCounts(400, 400, 1500, 1500, None)),
+        (355, 1099, sg.SizeCounts(400, 400, 1501, 1500, "raw")),
+        (356, 1099, sg.SizeCounts(401, 400, 1502, 1500, "code")),
     ],
 )
 def test_size_count_matches_rules_counting(
@@ -41,7 +41,11 @@ def test_size_count_matches_rules_counting(
     monkeypatch.chdir(tmp_path)
 
     git(tmp_path, "init", "-q")
-    git(tmp_path, "commit", "-qm", "base", "--allow-empty")
+    (tmp_path / ".gitattributes").write_text(
+        "marked.py linguist-generated\nlocal/** -pr-size\nlocal/counted.py pr-size\n"
+    )
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
     base = git(tmp_path, "rev-parse", "HEAD")
     for name, content in {
         "source.py": "x = 1\n" * source_lines + "# comment\n\n",
@@ -55,10 +59,10 @@ def test_size_count_matches_rules_counting(
         "vendor/a.py": "x = 1\n" * 500,
         "tests/testdata/a.py": "x = 1\n" * 500,
         "generated.py": "# Code generated; DO NOT EDIT.\n" + "x = 1\n" * 500,
-        ".gitattributes": "marked.py linguist-generated\n",
         "marked.py": "x = 1\n" * 500,
-        ".github/pr-size-exempt.txt": "# Local exemptions\n\nlocal/*",
         "local/a.py": "x = 1\n" * 500,
+        "local/deep/a.py": "x = 1\n" * 500,
+        "local/counted.py": "x = 1\n" * 9,
         "binary.py": "\0binary\n",
     }.items():
         path = tmp_path / name
