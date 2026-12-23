@@ -196,9 +196,12 @@ def prepare_run(loaded: Settings, args: argparse.Namespace) -> Run:
     if args.host is None:
         wait = time.monotonic() + loaded.launch_wait_seconds
         chosen, _ = hosts.launch_host(loaded, args, None, wait, heal=False)
-    selection = rotation.select(loaded, launch_profile, args)
-    rotation.apply(args, exec_profile, selection)
-    plan.check_steer(args)
+
+    def _apply_and_check(sel: rotation.Selection) -> None:
+        rotation.apply(args, exec_profile, sel)
+        plan.check_steer(args)
+
+    selection = rotation.select(loaded, launch_profile, args, check=_apply_and_check)
     run = driver_launch.prepare(loaded, args, host=chosen)
     run.launch_profile, run.overrides = launch_profile, selection.overrides
     return run

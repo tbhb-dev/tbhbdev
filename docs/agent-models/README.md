@@ -28,14 +28,16 @@ This page says which models tbhb-dev runs and what each suits. Read it before pi
 | Profile | Models (rotated least recently used) | Effort | Claude accounts |
 | --- | --- | --- | --- |
 | `build` | `claude-sonnet-5-6`, `gpt-6.2-sol`, `gemini-helium-high` | `high` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
-| `build-review` | `claude-sonnet-5-6`, `gpt-6.2-sol`, `gemini-helium-high` (excluding the builder's provider) | `high` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
+| `build-review` | `claude-sonnet-5-6`, `gpt-6.2-sol`, `gemini-helium-high` | `high` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
 | `design`, `plan` | `claude-opus-5-6`, `gpt-6.3-astra`, `gemini-4-neon-high` | `high` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
-| `design-review`, `plan-review` | `claude-opus-5-6`, `gpt-6.3-astra`, `gemini-4-neon-high` (excluding the author's provider) | `high` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
+| `design-review`, `plan-review` | `claude-opus-5-6`, `gpt-6.3-astra`, `gemini-4-neon-high` | `high` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
 | `triage`, `merge` | `claude-haiku-5-5`, `gpt-6-luna`, `gemini-4-hydrogen-high` | `high` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
 | `security`, `security-review` | `claude-opus-5-6` only | `high` | `primary` only |
 | `security-build` | `claude-sonnet-5-6` only | `high` | `primary` only |
 
-This table replaces the earlier 5.5 model routing rules below. Explicit `--model`, `--effort`, `--harness`, and `--claude-source` flags override the table, and the run metadata records them.
+This table replaces the earlier 5.5 model routing rules below. For non-security profiles, explicit `--model`, `--effort`, `--harness`, and `--claude-source` flags override the table, and the run metadata records them. Security profiles refuse manual `--harness`, `--model`, or `--claude-source` overrides that try to move them off their pinned harness, model, or `primary` account. Hardening builds on `security-build` (`claude-sonnet-5-6` on `primary`) are intended by the operator's ruling of 2026-12-22.
+
+This implementation is part 1 of `tbhb-dev/tbhbdev#4319`: it rotates providers and Claude accounts by least recently used timestamp. Automatic exclusion of the builder's or author's provider on `-review` profiles (part 2), fallback on refusal, `[agent.profiles.<name>]` TOML overrides, and `--wait` are not built yet; until part 2 lands, callers must pick a different provider by hand with `--harness` or `--model` when reviewing a build.
 
 ## Standing rulings
 
@@ -76,7 +78,7 @@ Antigravity keeps two quota pools, one for Gemini models and one for Claude and 
 
 Codex describes `gpt-6.2-sol` as a model for everyday work and [`gpt-6.3-astra`](https://developers.openai.com/codex/whats-new/gpt-63-astra) as a model for frontier work. OpenAI released `gpt-6.3-astra` on 2026-12-11 at the price of the 6.2 frontier model. The [pricing page for Codex](https://developers.openai.com/codex/pricing) and other sources put `gpt-6.2-sol` at the same API price as `gpt-6.1-sol` and the frontier model at four times that price. They also give the frontier model far fewer local messages per 5-hour window than `gpt-6.2-sol`. These price and quota figures remain unverified.
 
-Antigravity also offers Gemini 4 Carbon (low, medium, and high), Gemini 4 Neon and Hydrogen (each low through extra high), Gemini 4 Argon, and Orchestrator keys. Carbon is Google's top tier, Neon sits between Carbon and Hydrogen, and Hydrogen is the core Antigravity model on all plans. Their fit is unverified. The per-tier quota multipliers for Antigravity are unverified.
+Antigravity also offers Gemini 4 Carbon (low, medium, and high), Gemini 4 Neon and Hydrogen (each low through extra high), Gemini Helium (high), Gemini 4 Argon, and Orchestrator keys. Carbon is Google's top tier, Neon sits between Carbon and Hydrogen, and Hydrogen is the core Antigravity model on all plans. Their fit is unverified. The per-tier quota multipliers for Antigravity are unverified.
 
 ## Routing by quota
 

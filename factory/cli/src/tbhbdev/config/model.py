@@ -22,6 +22,7 @@ class LaunchProfile:
     effort: str = "high"
     claude_accounts: tuple[str, ...] = DEFAULT_CLAUDE_ACCOUNTS
     claude_delayed_account: tuple[str, int] | None = DEFAULT_CLAUDE_DELAYED_ACCOUNT
+    pinned: bool = False
 
 
 _SMALL = (
@@ -39,7 +40,7 @@ _LARGE = (
     ("openai", Harness.CODEX, "gpt-6.3-astra"),
     ("gemini", Harness.AGY, "gemini-4-neon-high"),
 )
-_PRIMARY_ONLY = (("primary",), None)
+_PRIMARY_ONLY = (("primary",), None, True)
 DEFAULT_LAUNCH_PROFILES: tuple[LaunchProfile, ...] = (
     LaunchProfile("build", Profile.BUILD, _MIDDLE),
     LaunchProfile("build-review", Profile.REVIEW, _MIDDLE),
