@@ -68,8 +68,58 @@ resource "cloudflare_account_token" "deploy" {
   }]
 }
 
+# The docs of afakt's main branch. These resources stay separate from the
+# preview ones: a new instance in cloudflare_workers_script.preview would defer
+# the preview tag lookup to apply time and put both preview tokens in the plan.
+resource "cloudflare_workers_script" "latest_docs" {
+  account_id         = var.account_id
+  script_name        = "afakt-latest-docs"
+  compatibility_date = "2026-12-01"
+  main_module        = "index.js"
+  content            = "export default { fetch() { return new Response(null, { status: 404 }); } };"
+
+  lifecycle {
+    ignore_changes = all
+  }
+}
+
+resource "cloudflare_workers_script_subdomain" "latest_docs" {
+  account_id       = var.account_id
+  script_name      = cloudflare_workers_script.latest_docs.script_name
+  enabled          = true
+  previews_enabled = false
+}
+
+data "cloudflare_workers_scripts" "latest_docs" {
+  account_id = var.account_id
+  depends_on = [cloudflare_workers_script.latest_docs]
+}
+
+resource "cloudflare_account_token" "latest_docs" {
+  account_id = var.account_id
+  name       = "${cloudflare_workers_script.latest_docs.script_name}-deploy"
+
+  policies = [{
+    effect = "allow"
+    permission_groups = [
+      { id = one(data.cloudflare_account_api_token_permission_groups_list.worker_editor.result).id },
+    ]
+    resources = jsonencode({
+      "com.cloudflare.api.account.${var.account_id}" = {
+        "com.cloudflare.edge.worker.script.${one([
+          for script in data.cloudflare_workers_scripts.latest_docs.result :
+          script.tag if script.id == cloudflare_workers_script.latest_docs.script_name
+        ])}" = "*"
+      }
+    })
+  }]
+}
+
 output "deploy_tokens" {
-  description = "Deploy token for each preview Worker, keyed by script name."
-  value       = { for name, token in cloudflare_account_token.deploy : name => token.value }
-  sensitive   = true
+  description = "Deploy token for each Worker, keyed by script name."
+  value = merge(
+    { for name, token in cloudflare_account_token.deploy : name => token.value },
+    { (cloudflare_workers_script.latest_docs.script_name) = cloudflare_account_token.latest_docs.value },
+  )
+  sensitive = true
 }
