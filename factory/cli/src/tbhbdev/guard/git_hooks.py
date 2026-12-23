@@ -13,6 +13,10 @@ command makes git skip or swap them:
                                          alone) pass
     export GIT_CONFIG_PARAMETERS=...     ``export`` and ``declare`` naming the key
     git ... --no-verify                  also ``--no-ve`` and ``commit -n``
+    SKIP=ID git ...                      or ``PREK_SKIP``, in front of a
+                                         hook-running command, through ``env``,
+                                         or ``export`` or ``declare -x`` earlier
+                                         in the line; an empty value passes
     any command naming ``.git/hooks``    except a read such as ``ls`` or ``cat``:
                                          a copy, edit or ``chmod`` of a hook
 
@@ -69,14 +73,17 @@ HOOK_COMMANDS = {
     "revert",
     "pull",
 }
+# The variables that name hooks to skip.
+SKIP_VARIABLES = {"SKIP", "PREK_SKIP"}
 HOOK_DIR = ".git/hooks"
 # Programs that only look at a hook file; every other program may change it.
 HOOK_READERS = {"ls", "cat", "head", "tail", "stat", "file", "grep", "rg", "wc", "diff"}
 REASON = Refusal(
     "git-hooks",
     "Blocked: never bypass a git hook or guard. Do not use `-c core.hooksPath`, "
-    "write core.hooksPath, change a hook file or pass `--no-verify`. If a push "
-    "is refused, push the work to a new branch and open a pull request.",
+    "write core.hooksPath, change a hook file, pass `--no-verify` or set `SKIP` "
+    "or `PREK_SKIP`. If a push is refused, push the work to a new branch and "
+    "open a pull request.",
 )
 
 
@@ -246,6 +253,23 @@ def skips_verification(name: str, rest: list[str]) -> bool:
     return name == "commit" and any(SHORT_N.fullmatch(word) for word in flags)
 
 
+def skip_assignments(words: list[str]) -> dict[str, str]:
+    """The hook-skipping variables the words assign, with their values."""
+    pairs = (word.partition("=") for word in words)
+    return {name: value for name, eq, value in pairs if eq and name in SKIP_VARIABLES}
+
+
+def exported_skips(words: list[str], exported: dict[str, str]) -> dict[str, str]:
+    """The exported hook-skipping variables after a simple command."""
+    program, args = program_of(words), words[1:]
+    if program == "unset":
+        return {name: value for name, value in exported.items() if name not in args}
+    flags = "".join(word[1:] for word in args if word.startswith("-"))
+    if program == "export" or (program in {"declare", "typeset"} and "x" in flags):
+        return exported | skip_assignments(args)
+    return exported
+
+
 def edits_hook_files(words: list[str]) -> bool:
     """Whether a command names the run's hooks directory and is not a plain read."""
     return program_of(words) not in HOOK_READERS and any(
@@ -275,11 +299,16 @@ def verdict(text: str) -> Refusal | None:
     lower = text.lower()
     if assigns_key(lower):
         return REASON
+    exported: dict[str, str] = {}
     for prefix, words in simple_commands(text):
         if assigns_env(prefix) or bypasses(words):
             return REASON
         if program_of(words) == "git":
             at, name = subcommand(words)
+            skips = exported | skip_assignments(prefix)
+            if name in HOOK_COMMANDS and any(skips.values()):
+                return REASON
             if why := push_reason(name, words[at + 1 :]):
                 return why
+        exported = exported_skips(words, exported)
     return None
