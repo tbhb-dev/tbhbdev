@@ -762,12 +762,6 @@ def rows(name: str) -> list[dict[str, object]]:
     return read_jsonl(path)
 
 
-def test_bypass_needs_an_expected_head(bypass: Bypass) -> None:
-    code = run_main("12", "--bypass")
-    assert code == "not merging around the queue: --bypass needs --expect-head"
-    assert bypass.merges == []
-
-
 def test_bypass_refuses_another_repository(tools: Tools, bypass: Bypass) -> None:
     tools.view(reviews=[APP_REVIEW], commits=[{**commit(), "messageBody": GEN}])
     code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
@@ -821,89 +815,6 @@ def test_bypass_refuses_an_unknown_caller(
     code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
     assert code == "not merging around the queue: can't establish the caller's identity"
     assert bypass.minted == bypass.merges == []
-
-
-@pytest.mark.parametrize("name", ["TBHBDEV_AGENT_RUN", "TBHBDEV_RUN_NAME"])
-def test_bypass_refuses_managed_runs(
-    bypass: Bypass, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    monkeypatch.setenv(name, "managed-run")
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert code == (
-        "not merging around the queue: a managed agent run can't bypass the merge queue"
-    )
-    assert bypass.reads == bypass.minted == bypass.merges == []
-
-
-@pytest.mark.parametrize(
-    ("message", "review_body", "reason"),
-    [
-        ("", APP_REVIEW["body"], "has no Generated-by trailer"),
-        (GEN.replace("anthropic:", ""), APP_REVIEW["body"], "has no known provider"),
-        (GEN, "Generated-by: LLM harness=gemini;model=m", "has no known provider"),
-        (
-            GEN.replace("anthropic:", "gcp.gemini:"),
-            APP_REVIEW["body"],
-            "came from branch provider",
-        ),
-        (
-            "Generated-by: tbhbdev command=pr-create",
-            APP_REVIEW["body"],
-            "branch has no Generated-by trailer naming a provider",
-        ),
-    ],
-)
-def test_bypass_requires_distinct_attributed_providers(
-    tools: Tools, bypass: Bypass, message: str, review_body: str, reason: str
-) -> None:
-    tools.view(
-        url=f"https://github.com/{BYPASS_REPO}/pull/12",
-        reviews=[{**APP_REVIEW, "body": review_body}],
-        commits=[{**commit(), "messageBody": message}],
-    )
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert reason in str(code)
-    assert bypass.reads == bypass.minted == bypass.merges == []
-
-
-def test_bypass_refuses_a_provider_that_wrote_any_branch_commit(
-    tools: Tools, bypass: Bypass
-) -> None:
-    tools.view(
-        url=f"https://github.com/{BYPASS_REPO}/pull/12",
-        reviews=[APP_REVIEW],
-        commits=[
-            {
-                **commit(OTHER_HEAD),
-                "messageBody": GEN.replace("anthropic:", "gcp.gemini:"),
-            },
-            {**commit(), "messageBody": GEN},
-        ],
-    )
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert "came from branch provider gcp.gemini" in str(code)
-    assert bypass.reads == bypass.minted == bypass.merges == []
-    amend(tools, compare_out=APPROVED_HEAD)
-    assert run_main("12", "--bypass", "--dry-run", "--expect-head", APPROVED_HEAD) == 0
-
-
-@pytest.mark.parametrize("conclusion", ["FAILURE", "CANCELLED"])
-def test_bypass_refuses_a_failed_check_even_with_a_successful_conclusion(
-    tools: Tools, bypass: Bypass, conclusion: str
-) -> None:
-    tools.view(
-        url=f"https://github.com/{BYPASS_REPO}/pull/12",
-        reviews=[APP_REVIEW],
-        commits=[{**commit(), "messageBody": GEN}],
-        statusCheckRollup=[
-            {"name": "conclusion", "status": "COMPLETED", "conclusion": "SUCCESS"},
-            {"name": "other", "status": "COMPLETED", "conclusion": conclusion},
-        ],
-    )
-    assert "failing checks: other" in str(
-        run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    )
-    assert bypass.reads == bypass.minted == bypass.merges == []
 
 
 def test_bypass_dry_run_writes_no_row_and_mints_nothing(

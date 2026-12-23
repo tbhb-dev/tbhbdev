@@ -9,7 +9,7 @@ from unittest.mock import call, patch
 
 import pytest
 
-from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch
+from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch, verify_head
 from tbhbdev.testing.fakes.merge_github import (
     APPROVED_HEAD,
     OTHER_HEAD,
@@ -24,6 +24,108 @@ from tbhbdev.testing.fakes.merge_github import (
     run_main,
 )
 from tbhbdev.testing.files import read_jsonl
+
+BYPASS_URL = "https://github.com/tbhb-dev/tbhbdev/pull/12"
+BRANCH_GEN = "Generated-by: LLM harness=claude-code;model=anthropic:m"
+APP_REVIEW = REVIEWS[-1] | {
+    "body": "Generated-by: LLM harness=gemini;model=gcp.gemini:m"
+}
+
+
+def test_bypass_needs_an_expected_head(tools: Tools) -> None:
+    assert run_main("12", "--bypass") == (
+        "not merging around the queue: --bypass needs --expect-head"
+    )
+    assert not (tools.bin / "gh.log").exists()
+
+
+@pytest.mark.parametrize("name", ["TBHBDEV_AGENT_RUN", "TBHBDEV_RUN_NAME"])
+def test_bypass_refuses_managed_runs(
+    tools: Tools, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "managed-run")
+    tools.view(
+        url=BYPASS_URL,
+        reviews=[APP_REVIEW],
+        commits=[{**commit(), "messageBody": BRANCH_GEN}],
+    )
+    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == (
+        "not merging around the queue: a managed agent run can't bypass the merge queue"
+    )
+
+
+@pytest.mark.parametrize(
+    ("message", "review_body", "reason"),
+    [
+        ("", APP_REVIEW["body"], "has no Generated-by trailer"),
+        (
+            BRANCH_GEN.replace("anthropic:", ""),
+            APP_REVIEW["body"],
+            "has no known provider",
+        ),
+        (
+            BRANCH_GEN,
+            "Generated-by: LLM harness=gemini;model=m",
+            "has no known provider",
+        ),
+        (BRANCH_GEN, "", "names no known harness in a Generated-by trailer"),
+        (
+            BRANCH_GEN.replace("anthropic:", "gcp.gemini:"),
+            APP_REVIEW["body"],
+            "came from branch provider",
+        ),
+        (
+            "Generated-by: tbhbdev command=pr-create",
+            APP_REVIEW["body"],
+            "branch has no Generated-by trailer naming a provider",
+        ),
+    ],
+)
+def test_bypass_requires_distinct_attributed_providers(
+    tools: Tools, message: str, review_body: str, reason: str
+) -> None:
+    tools.view(
+        url=BYPASS_URL,
+        reviews=[{**APP_REVIEW, "body": review_body}],
+        commits=[{**commit(), "messageBody": message}],
+    )
+    with pytest.raises(SystemExit, match=reason):
+        verify_head(12, APPROVED_HEAD, bypass=True)
+
+
+def test_bypass_refuses_a_provider_that_wrote_any_branch_commit(tools: Tools) -> None:
+    tools.view(
+        url=BYPASS_URL,
+        reviews=[APP_REVIEW, {**APP_REVIEW, "commit": {"oid": OTHER_HEAD}}],
+        commits=[
+            {
+                **commit(OTHER_HEAD),
+                "messageBody": BRANCH_GEN.replace("anthropic:", "gcp.gemini:"),
+            },
+            {**commit(), "messageBody": BRANCH_GEN},
+        ],
+    )
+    with pytest.raises(SystemExit, match=r"came from branch provider gcp\.gemini"):
+        verify_head(12, APPROVED_HEAD, bypass=True)
+    amend(tools, compare_out=APPROVED_HEAD)
+    assert verify_head(12, APPROVED_HEAD, bypass=True)[0].head == APPROVED_HEAD
+
+
+@pytest.mark.parametrize("conclusion", ["FAILURE", "CANCELLED"])
+def test_bypass_refuses_a_failed_check_even_with_a_successful_conclusion(
+    tools: Tools, conclusion: str
+) -> None:
+    tools.view(
+        url=BYPASS_URL,
+        reviews=[APP_REVIEW],
+        commits=[{**commit(), "messageBody": BRANCH_GEN}],
+        statusCheckRollup=[
+            {"name": "conclusion", "status": "COMPLETED", "conclusion": "SUCCESS"},
+            {"name": "other", "status": "COMPLETED", "conclusion": conclusion},
+        ],
+    )
+    with pytest.raises(SystemExit, match="failing checks: other"):
+        verify_head(12, APPROVED_HEAD, bypass=True)
 
 
 def settings_calls(tools: Tools) -> list[dict[str, object]]:
