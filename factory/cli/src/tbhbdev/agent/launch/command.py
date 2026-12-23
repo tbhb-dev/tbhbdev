@@ -208,19 +208,19 @@ def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
     began = perf_counter()
     loaded = settings.load()
     run = prepare_run(loaded, args)
-    prompt_text = brief_inputs.checked_prompt(args)
-    schema_text = brief_inputs.checked_schema(args)
-    scan = _scan_config(run.request.profile)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
     if review:
         _resolve_review_commit(run, args.ref)
+    prompt_text = brief_inputs.checked_prompt(args)
+    schema_text = brief_inputs.checked_schema(args)
     designs = (
         design_context.collect(prompt_text)
         if run.request.profile in (Profile.BUILD, Profile.REVIEW)
         else None
     )
+    scan = _scan_config(run.request.profile)
     bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
     steps["prepare"] = perf_counter() - began
     deadline = time.monotonic() + loaded.launch_wait_seconds
