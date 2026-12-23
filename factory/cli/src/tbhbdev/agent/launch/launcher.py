@@ -4,7 +4,7 @@ import os
 
 from tbhbdev.agent.launch.decisions import launcher as rules
 from tbhbdev.agent.model import Invalid
-from tbhbdev.identity import records, worker_identity
+from tbhbdev.identity import worker_identity
 from tbhbdev.support import process
 
 TMUX_TIMEOUT_SECONDS = 5
@@ -26,16 +26,16 @@ def session(
             descendant of the registered worker.
     """
     session_id = os.environ.get("CLAUDE_CODE_SESSION_ID") or None
-    hashed = f"session/{records.sha256_64(session_id)}" if session_id else None
+    by_id = worker_identity.session_name(session_id) if session_id else None
     pane = os.environ.get("TMUX_PANE")
     if not pane:
         if workflow is None:
-            return hashed, session_id
+            return by_id, session_id
         if why := worker_identity.refusal(registered):
             message = f"--worker-workflow needs the registered worker: {why}"
             raise Invalid(message)
         return worker_identity.name(workflow), session_id
-    return _pane_name(pane) or hashed, session_id
+    return _pane_name(pane) or by_id, session_id
 
 
 def _pane_name(pane: str) -> str | None:
