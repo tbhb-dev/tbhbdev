@@ -115,11 +115,58 @@ resource "cloudflare_account_token" "latest_docs" {
   }]
 }
 
+# Keep this lookup separate from the latest docs lookup too, so adding
+# Storybook does not defer the latest docs token policy to apply time.
+resource "cloudflare_workers_script" "latest_storybook" {
+  account_id         = var.account_id
+  script_name        = "afakt-latest-storybook"
+  compatibility_date = "2026-12-01"
+  main_module        = "index.js"
+  content            = "export default { fetch() { return new Response(null, { status: 404 }); } };"
+
+  lifecycle {
+    ignore_changes = all
+  }
+}
+
+resource "cloudflare_workers_script_subdomain" "latest_storybook" {
+  account_id       = var.account_id
+  script_name      = cloudflare_workers_script.latest_storybook.script_name
+  enabled          = true
+  previews_enabled = false
+}
+
+data "cloudflare_workers_scripts" "latest_storybook" {
+  account_id = var.account_id
+  depends_on = [cloudflare_workers_script.latest_storybook]
+}
+
+resource "cloudflare_account_token" "latest_storybook" {
+  account_id = var.account_id
+  name       = "${cloudflare_workers_script.latest_storybook.script_name}-deploy"
+
+  policies = [{
+    effect = "allow"
+    permission_groups = [
+      { id = one(data.cloudflare_account_api_token_permission_groups_list.worker_editor.result).id },
+    ]
+    resources = jsonencode({
+      "com.cloudflare.api.account.${var.account_id}" = {
+        "com.cloudflare.edge.worker.script.${one([
+          for script in data.cloudflare_workers_scripts.latest_storybook.result :
+          script.tag if script.id == cloudflare_workers_script.latest_storybook.script_name
+        ])}" = "*"
+      }
+    })
+  }]
+}
+
 output "deploy_tokens" {
   description = "Deploy token for each Worker, keyed by script name."
   value = merge(
     { for name, token in cloudflare_account_token.deploy : name => token.value },
     { (cloudflare_workers_script.latest_docs.script_name) = cloudflare_account_token.latest_docs.value },
+    { (cloudflare_workers_script.latest_storybook.script_name) = cloudflare_account_token.latest_storybook.value },
   )
   sensitive = true
 }

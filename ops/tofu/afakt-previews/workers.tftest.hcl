@@ -80,6 +80,32 @@ mock_provider "cloudflare" {
           tail_consumers      = null
           usage_model         = null
         },
+        {
+          cache_options       = null
+          compatibility_date  = null
+          compatibility_flags = null
+          created_on          = null
+          etag                = null
+          exports             = null
+          handlers            = null
+          has_assets          = null
+          has_modules         = null
+          id                  = "afakt-latest-storybook"
+          last_deployed_from  = null
+          logpush             = null
+          migration_tag       = null
+          modified_on         = null
+          named_handlers      = null
+          observability       = null
+          placement           = null
+          placement_mode      = null
+          placement_status    = null
+          routes              = null
+          tag                 = "latest-storybook-tag"
+          tags                = null
+          tail_consumers      = null
+          usage_model         = null
+        },
       ]
     }
   }
@@ -138,6 +164,21 @@ run "latest_docs_worker" {
   }
 }
 
+run "latest_storybook_worker" {
+  command = plan
+
+  assert {
+    condition = (
+      cloudflare_workers_script.latest_storybook.script_name == "afakt-latest-storybook" &&
+      cloudflare_workers_script_subdomain.latest_storybook.script_name == "afakt-latest-storybook" &&
+      cloudflare_workers_script_subdomain.latest_storybook.enabled &&
+      !cloudflare_workers_script_subdomain.latest_storybook.previews_enabled &&
+      cloudflare_account_token.latest_storybook.name == "afakt-latest-storybook-deploy"
+    )
+    error_message = "The latest Storybook Worker should have its workers.dev URL, no preview URLs and its own token."
+  }
+}
+
 # Mocks cannot show an empty plan: they invent new computed values for existing
 # scripts on every plan. Pin the preview addresses and arguments instead, since a
 # change or replacement would have to come through one of them.
@@ -180,8 +221,23 @@ run "previews_unchanged" {
   }
 
   assert {
+    condition = (
+      cloudflare_account_token.latest_storybook.policies[0].effect == "allow" &&
+      cloudflare_account_token.latest_storybook.policies[0].permission_groups[0].id == "worker-editor" &&
+      length(cloudflare_account_token.latest_storybook.policies) == 1 &&
+      length(cloudflare_account_token.latest_storybook.policies[0].permission_groups) == 1 &&
+      jsondecode(cloudflare_account_token.latest_storybook.policies[0].resources) == {
+        "com.cloudflare.api.account.${var.account_id}" = {
+          "com.cloudflare.edge.worker.script.latest-storybook-tag" = "*"
+        }
+      }
+    )
+    error_message = "The latest Storybook token should edit the latest Storybook script alone."
+  }
+
+  assert {
     condition = nonsensitive(keys(output.deploy_tokens)) == [
-      "afakt-latest-docs", "afakt-preview-docs", "afakt-preview-storybook",
+      "afakt-latest-docs", "afakt-latest-storybook", "afakt-preview-docs", "afakt-preview-storybook",
     ]
     error_message = "The sensitive output should hold one token for each Worker."
   }
