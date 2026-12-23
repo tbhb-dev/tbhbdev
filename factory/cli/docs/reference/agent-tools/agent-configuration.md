@@ -2,9 +2,12 @@
 description: Agent settings, run requests, and host preparation.
 generated:
   - role: generated
-    harness: codex
-    model: openai:gpt-6
-    at: "2026-11-27T14:44:32Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-sonnet-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:23044b10a9df8e7c
+    at: "2026-12-23T19:28:40Z"
 status: stable
 tags: [agent-tools]
 title: Agent configuration
@@ -94,6 +97,8 @@ The run clone has its own copy of the mirror's object store. The mirror never pr
 ## Harness access
 
 Build and review runs use the full access of the agent account. The account supplies the access boundary for Codex, Claude, and agy.
+
+Antigravity runs get `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, so `agy` uses its sign-in file and not the macOS keychain, which the agent account doesn't have.
 
 `tbhbdev install` registers Stop alongside the other user-level hooks for Claude, Codex, and Antigravity. Headless Claude runs use their generated settings and skip user and project settings. Those settings enable hooks for the Stop hook and for one guard hook (see subagent models below). Claude runs use `bypassPermissions`. Headless Codex runs install and trust the Stop hook in their private configuration. Codex marks each run clone as untrusted, which skips its project configuration. Antigravity runs use the installed user-level Stop hook.
 
