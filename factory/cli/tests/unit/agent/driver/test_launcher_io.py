@@ -1,4 +1,4 @@
-"""Any named session may start a reviewer-role run."""
+"""Any session with a name may start a reviewer-role run."""
 
 import dataclasses
 import subprocess
@@ -137,8 +137,22 @@ def test_the_session_reads_the_pane_title_and_id(
     )
 
 
+# `printf %s abc | sha256sum`, cut to 16 characters as commit trailers do.
+ABC_NAME = "session/sha-256-64:ba7816bf8f01cfea"
+
+
 @pytest.mark.parametrize("title", [None, "", "✳", "  "])
-def test_the_session_has_no_name_without_a_pane_or_title(
+def test_the_session_is_named_for_its_id_without_a_pane_or_title(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, title: str | None
+) -> None:
+    assert reading(monkeypatch, mocker, title=title, session_id="abc") == (
+        ABC_NAME,
+        "abc",
+    )
+
+
+@pytest.mark.parametrize("title", [None, "", "✳", "  "])
+def test_the_session_has_no_name_without_a_pane_title_or_id(
     monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, title: str | None
 ) -> None:
     assert reading(monkeypatch, mocker, title=title, session_id=None) == (None, None)
@@ -215,7 +229,7 @@ def test_an_unmatched_worker_flag_is_refused_with_the_reason(
     )
 
 
-def test_no_flag_and_no_pane_still_has_no_name(
+def test_no_flag_pane_or_id_has_no_name(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
 ) -> None:
@@ -300,7 +314,23 @@ def test_a_review_flag_without_a_matched_worker_is_refused(
     assert not metadata.metadata_path("sample").exists()
 
 
-def test_a_non_tmux_review_without_the_flag_fails_as_before(
+def test_a_review_without_a_pane_records_the_session_name(
+    remote: Remote,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    asked = matched(monkeypatch, mocker, found=True)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "abc")
+    mocker.patch.object(launcher, "session", autospec=True, side_effect=REAL_SESSION)
+    assert run_agent(worker_arguments(remote)) == 0
+    assert metadata.load(settings(), "sample").launched_by == (ABC_NAME, "abc")
+    assert run_agent(["status", "sample"]) == 0
+    assert f"launcher={ABC_NAME}" in capsys.readouterr().out
+    assert asked == []
+
+
+def test_a_review_without_a_pane_id_or_flag_is_refused(
     remote: Remote,
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,

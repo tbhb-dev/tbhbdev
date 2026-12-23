@@ -36,7 +36,7 @@ Steering requires a build without `--schema`. If the run is unknown or its threa
 `tbhbdev agent launch --fetch-ref REF` makes `refs/heads/<branch>` available as `origin/fetched/heads/<branch>` and `refs/pull/N/head` as `origin/fetched/pull/N/head`.
 Repeat `--fetch-ref` up to eight times with either profile.
 
-`tbhbdev agent launch --worker-workflow ID` launches a review as the registered worker `worker/ID` when the caller's identity is unavailable from a tmux pane.
+`tbhbdev agent launch --worker-workflow ID` launches a review as the registered worker `worker/ID` when the caller has no tmux pane.
 See [Agent configuration](../agent-configuration.md) for the `[agent.worker]` table that registers it.
 
 Pass `--plan-model MODEL` to `agent launch` to split a Claude build into a planning run followed by a build run.

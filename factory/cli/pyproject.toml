@@ -110,6 +110,7 @@ ignore_imports = [
   "tbhbdev.agent.launch.command -> tbhbdev.scan_config.source",
   "tbhbdev.agent.launch.command -> tbhbdev.secrets",
   "tbhbdev.agent.launch.decisions.launch -> tbhbdev.identity.models",
+  "tbhbdev.agent.launch.launcher -> tbhbdev.identity.records",
   "tbhbdev.agent.launch.launcher -> tbhbdev.identity.worker_identity",
   "tbhbdev.agent.render -> tbhbdev.pull_request.body",
   "tbhbdev.agent.rescue -> tbhbdev.gh_app.runtime",
