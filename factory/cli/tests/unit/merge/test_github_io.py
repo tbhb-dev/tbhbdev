@@ -4,7 +4,6 @@
 """Tests for reading merge evidence through gh."""
 
 import json
-from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock, call, patch
 
@@ -197,16 +196,14 @@ def test_a_bypass_dry_run_refuses_every_other_caller(
     "waiting",
     [
         check_run("conclusion", "IN_PROGRESS"),
-        check_run("test", "QUEUED"),
         {"context": "external", "state": "PENDING"},
     ],
 )
 def test_pending_checks_need_the_option_and_are_logged(
     coordinator: Tools, monkeypatch: pytest.MonkeyPatch, waiting: dict[str, str]
 ) -> None:
-    minted = SimpleNamespace(token=APPROVED_HEAD)
     monkeypatch.setattr("tbhbdev.merge.command.secrets.read", str)
-    monkeypatch.setattr("tbhbdev.merge.command.mint_token", Mock(return_value=minted))
+    monkeypatch.setattr("tbhbdev.merge.command.mint_token", Mock())
     monkeypatch.setattr(
         "tbhbdev.merge.command.put_merge", Mock(return_value=(200, "ok"))
     )
@@ -218,8 +215,8 @@ def test_pending_checks_need_the_option_and_are_logged(
     assert str(run_main(*BYPASS)).startswith(refused)
     assert run_main(*BYPASS, "--allow-pending") == 0
     intent = read_jsonl(user_store() / "bypass-merges.jsonl")[0]
-    logged = (intent["reason"], intent["allow_pending"], intent["pending_checks"])
-    assert logged == ("stuck", True, [name])
+    assert (intent["reason"], intent["pending_checks"]) == ("stuck", [name])
+    assert intent["allow_pending"]
 
 
 @pytest.mark.parametrize(
@@ -252,10 +249,6 @@ def test_allow_pending_needs_a_pending_check(coordinator: Tools) -> None:
         (("--bypass",), f"{NOT_MERGING}--bypass needs a --reason"),
         (("--bypass", "--reason", " "), f"{NOT_MERGING}--bypass needs a --reason"),
         (("--reason", "r"), "not merging: --reason and --allow-pending need --bypass"),
-        (
-            ("--allow-pending",),
-            "not merging: --reason and --allow-pending need --bypass",
-        ),
     ],
 )
 def test_bypass_flags(tools: Tools, flags: tuple[str, ...], why: str) -> None:

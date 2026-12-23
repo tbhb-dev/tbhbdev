@@ -188,21 +188,6 @@ def disarm(target: str, number: int) -> int:
     return off.returncode
 
 
-def add_bypass_arguments(parser: argparse.ArgumentParser) -> None:
-    """The flags of a merge around the queue."""
-    parser.add_argument(
-        "--bypass",
-        action="store_true",
-        help="merge around the queue (--expect-head, --reason)",
-    )
-    parser.add_argument("--reason", metavar="TEXT", help="why, for the bypass log")
-    parser.add_argument(
-        "--allow-pending",
-        action="store_true",
-        help="bypass although checks are still pending",
-    )
-
-
 def check_flags(args: argparse.Namespace) -> None:
     """Refuse a flag combination that cannot work."""
     if not args.bypass:
@@ -257,7 +242,9 @@ def compose_message(request: PullRequest, number: int) -> tuple[str, Message]:
 def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     """Preview or merge the verified head with an explicit subject and body."""
     parser = build_parser(prog)
-    add_bypass_arguments(parser)
+    parser.add_argument("--bypass", action="store_true", help="merge around the queue")
+    parser.add_argument("--reason", metavar="TEXT", help="why, for the bypass log")
+    parser.add_argument("--allow-pending", action="store_true", help="for --bypass")
     args = parser.parse_args(argv)
     check_flags(args)
     if not require_git_hooks(os.environ):
