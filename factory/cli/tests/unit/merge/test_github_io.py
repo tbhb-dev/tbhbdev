@@ -237,9 +237,7 @@ def test_allow_pending_waives_only_pending_checks(
     assert why in str(run_main(*BYPASS, "--dry-run", "--allow-pending"))
 
 
-def test_allow_pending_does_not_unblock_a_pr_with_nothing_pending(
-    coordinator: Tools,
-) -> None:
+def test_allow_pending_needs_a_pending_check(coordinator: Tools) -> None:
     bypass_view(coordinator, PASSED, LINTED)
     assert run_main(*BYPASS, "--dry-run", "--allow-pending") == (
         "not merging PR #12: gh reports mergeStateStatus=BLOCKED"
@@ -258,9 +256,7 @@ def test_allow_pending_does_not_unblock_a_pr_with_nothing_pending(
         ),
     ],
 )
-def test_the_bypass_flags_go_together(
-    tools: Tools, flags: tuple[str, ...], why: str
-) -> None:
+def test_bypass_flags(tools: Tools, flags: tuple[str, ...], why: str) -> None:
     assert run_main("12", "--expect-head", APPROVED_HEAD, *flags) == why
     assert not (tools.bin / "gh.log").exists()
 
