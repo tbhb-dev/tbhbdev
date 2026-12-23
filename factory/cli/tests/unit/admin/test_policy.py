@@ -476,6 +476,7 @@ def test_preview_policy_does_not_extend_to_other_environments(path: str) -> None
         "CLOUDFLARE_API_TOKEN_STORYBOOK",
         "CLOUDFLARE_API_TOKEN_DOCS",
         "CLOUDFLARE_API_TOKEN_DOCS_LATEST",
+        "CLOUDFLARE_API_TOKEN_STORYBOOK_LATEST",
         "CLOUDFLARE_ACCOUNT_ID",
     ],
 )
@@ -490,7 +491,7 @@ def test_preview_secret_writes(name: str) -> None:
 def test_preview_secret_names() -> None:
     assert rules.check("GET", f"{PREVIEWS}/secrets/public-key").allowed
     assert rules.check("PUT", f"{PREVIEWS}/secrets/OTHER").code == "endpoint_denied"
-    latest = f"{PREVIEWS}/secrets/CLOUDFLARE_API_TOKEN_STORYBOOK_LATEST"
+    latest = f"{PREVIEWS}/secrets/CLOUDFLARE_API_TOKEN_STORYBOOK_LATEST_OTHER"
     assert rules.check("PUT", latest).code == "endpoint_denied"
 
 

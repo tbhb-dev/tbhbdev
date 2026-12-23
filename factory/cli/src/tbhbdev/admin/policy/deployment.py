@@ -22,6 +22,7 @@ PREVIEW_SECRETS = {
     "cloudflare_api_token_storybook",
     "cloudflare_api_token_docs",
     "cloudflare_api_token_docs_latest",
+    "cloudflare_api_token_storybook_latest",
     "cloudflare_account_id",
 }
 MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
