@@ -21,3 +21,4 @@ It allows `gh run list --limit 1` and a list endpoint with `per_page=1`.
 
 `guard-gh-poll` also denies git hook bypasses: `git -c core.hooksPath`, writing `core.hooksPath` and `--no-verify`.
 Reads of the key pass.
+It denies a nonempty `SKIP` or `PREK_SKIP` for a git command that runs hooks, such as `git commit`, set in front of the command, through `env`, or through `export` or `declare -x` earlier in the same command line.

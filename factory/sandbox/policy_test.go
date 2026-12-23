@@ -70,6 +70,12 @@ func TestRenderPolicy(t *testing.T) {
 		t.Errorf("denyRead missing private dir: %v", parsed.Filesystem.DenyRead)
 	}
 
+	for _, signIn := range []string{"antigravity-oauth-token", "antigravity-oauth-token-unified"} {
+		if !slices.Contains(parsed.Filesystem.DenyRead, "~/.gemini/antigravity-cli/"+signIn) {
+			t.Errorf("denyRead missing %s: %v", signIn, parsed.Filesystem.DenyRead)
+		}
+	}
+
 	sum := sha256.Sum256(got)
 	wantDigest := "sha256:" + hex.EncodeToString(sum[:])
 

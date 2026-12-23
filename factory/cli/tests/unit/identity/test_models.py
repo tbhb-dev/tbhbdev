@@ -266,6 +266,8 @@ AGY_TABLE_ROWS = {
     "gemini-4-hydrogen-low": ("gcp.gemini", "gemini-4-hydrogen", "low"),
     "gemini-4-hydrogen-medium": ("gcp.gemini", "gemini-4-hydrogen", "medium"),
     "gemini-4-hydrogen-xhigh": ("gcp.gemini", "gemini-4-hydrogen", "xhigh"),
+    "gemini-4-neon-high": ("gcp.gemini", "gemini-4-neon", "high"),
+    "gemini-helium-high": ("gcp.gemini", "gemini-helium", "high"),
     "gemini-pro-orchestrator": ("gcp.gemini", "gemini-pro-orchestrator", None),
     "gemini-pro-orchestrator-argon": (
         "gcp.gemini",

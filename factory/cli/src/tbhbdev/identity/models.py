@@ -42,6 +42,9 @@ AGY_MODELS: dict[str, tuple[str, str, str | None]] = {
     for effort in efforts
 }
 AGY_MODELS["gpt-oss-120b-medium"] = ("openai", "gpt-oss-120b", "medium")
+# Added for launch profiles (tbhb-dev/tbhbdev#4319); canonical IDs inferred.
+AGY_MODELS["gemini-4-neon-high"] = ("gcp.gemini", "gemini-4-neon", "high")
+AGY_MODELS["gemini-helium-high"] = ("gcp.gemini", "gemini-helium", "high")
 for _orchestrator in ("gemini-pro-orchestrator", "gemini-pro-orchestrator-argon"):
     AGY_MODELS[_orchestrator] = ("gcp.gemini", _orchestrator, None)
 
