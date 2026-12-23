@@ -477,3 +477,169 @@ def test_run_rerun_requires_a_run_id_and_failed(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as info:
         pr_rerun.main(argv, "tbhbdev run")
     assert info.value.code == 2
+
+
+READ = "api repos/{owner}/{repo}/actions/runs/7"
+REREAD = "api repos/tbhb-dev/afakt/actions/runs/7"
+POST = "api --method POST"
+AFAKT = "tbhb-dev/afakt"
+
+
+def run_of(
+    repository: str = AFAKT,
+    workflow: str = "ci.yml",
+    event: str = "push",
+    status: str = "in_progress",
+) -> dict[str, object]:
+    return {
+        "id": 7,
+        "name": "CI",
+        "path": f".github/workflows/{workflow}",
+        "head_branch": "topic",
+        "head_sha": "a" * 40,
+        "event": event,
+        "status": status,
+        "conclusion": "success" if status == "completed" else None,
+        "repository": {"full_name": repository},
+    }
+
+
+@pytest.fixture
+def session(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An interactive session: a session ID and no managed run."""
+    monkeypatch.delenv("TBHBDEV_AGENT_RUN", raising=False)
+    monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "raw-session")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ATTENDED", "1")
+    world.fake("gh", cases={READ: gh_object(run_of()), POST: gh_object({})})
+
+
+def stop(reason: str = "superseded") -> int | str | None:
+    try:
+        return pr_rerun.main(["cancel", "7", "--reason", reason], "tbhbdev run")
+    except SystemExit as exc:
+        return exc.code
+
+
+def posts(world: World) -> list[object]:
+    return [call["argv"] for call in world.calls("gh") if "POST" in str(call)]
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        run_of(),
+        run_of(workflow="vz.yml", event="merge_group"),
+        run_of(workflow="previews-build.yml", event="pull_request"),
+        run_of(workflow="mac-cache.yml"),
+        run_of("tbhb-dev/tbhbdev", event="pull_request"),
+        run_of("tbhb-dev/tbhbdev", "linux-cache-fill.yml"),
+    ],
+)
+@pytest.mark.usefixtures("session")
+def test_cancel_says_what_it_stops_and_logs_one_line(
+    world: World, capsys: pytest.CaptureFixture[str], run: dict[str, object]
+) -> None:
+    repository = run["repository"]["full_name"]  # type: ignore[index]
+    world.fake("gh", cases={READ: gh_object(run), POST: gh_object({})})
+    assert stop("new\n push") == 0
+    first, last = capsys.readouterr().out.splitlines()
+    assert first == (
+        f"run 7: repository={repository} workflow=CI ({run['path']}) "
+        f"branch=topic event={run['event']}"
+    )
+    assert last.endswith(
+        f"run-cancel {repository} run=7 head={'a' * 40} "
+        "cancel requested; reason: new push"
+    )
+    endpoint = f"repos/{repository}/actions/runs/7/cancel"
+    assert posts(world) == [["api", "--method", "POST", endpoint]]
+
+
+@pytest.mark.parametrize(
+    ("run", "why"),
+    [
+        (run_of(workflow="release.yml"), "release.yml on push isn't cancellable"),
+        (run_of(workflow="previews-deploy.yml"), "isn't cancellable"),
+        (run_of("tbhb-dev/tbhbdev"), "ci.yml on push isn't cancellable"),
+        (run_of("tbhb-dev/tbhbdev", event="workflow_dispatch"), "isn't cancellable"),
+        (run_of("tbhb-dev/other"), "runs can be cancelled"),
+    ],
+)
+@pytest.mark.usefixtures("session")
+def test_cancel_refuses_the_workflow_or_repository(
+    world: World, run: dict[str, object], why: str
+) -> None:
+    world.fake("gh", cases={READ: gh_object(run)})
+    assert why in str(stop())
+    assert posts(world) == []
+
+
+@pytest.mark.parametrize(
+    ("env", "reason", "why"),
+    [
+        ({"TBHBDEV_AGENT_RUN": "1"}, "r", "a managed agent run can't cancel"),
+        ({"TBHBDEV_RUN_NAME": "x"}, "r", "a managed agent run can't cancel"),
+        ({"CLAUDE_CODE_SESSION_ID": ""}, "r", "can't establish the caller's identity"),
+        ({}, " ", "--reason is empty"),
+    ],
+)
+@pytest.mark.usefixtures("session")
+def test_cancel_refuses_the_caller_before_reading(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str],
+    reason: str,
+    why: str,
+) -> None:
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert why in str(stop(reason))
+    assert world.calls("gh") == []
+
+
+@pytest.mark.usefixtures("session")
+def test_an_ended_run_counts_as_done(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = run_of(workflow="release.yml", status="completed")
+    world.fake("gh", cases={READ: gh_object(run)})
+    assert stop() == 0
+    assert "already ended as success; reason" in capsys.readouterr().out
+    assert posts(world) == []
+
+
+@pytest.mark.parametrize(
+    ("cases", "why"),
+    [
+        ({READ: {"rc": 1, "stdout": "", "stderr": "HTTP 404"}}, "cannot read"),
+        (
+            {
+                READ: gh_object(run_of()),
+                REREAD: gh_object(run_of()),
+                POST: {"rc": 1, "stdout": "", "stderr": "HTTP 403"},
+            },
+            "not cancelling: HTTP 403",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("session")
+def test_cancel_reports_a_failed_call(
+    world: World, cases: dict[str, dict[str, object]], why: str
+) -> None:
+    world.fake("gh", cases=cases)
+    assert why in str(stop())
+
+
+@pytest.mark.usefixtures("session")
+def test_a_run_that_ends_before_the_cancel_counts_as_done(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cases: dict[str, dict[str, object]] = {
+        READ: gh_object(run_of()),
+        REREAD: gh_object(run_of(status="completed")),
+        POST: {"rc": 1, "stdout": "", "stderr": "HTTP 409"},
+    }
+    world.fake("gh", cases=cases)
+    assert stop() == 0
+    assert "already ended as success" in capsys.readouterr().out

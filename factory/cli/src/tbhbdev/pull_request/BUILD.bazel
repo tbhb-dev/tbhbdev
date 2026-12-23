@@ -398,11 +398,13 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":attribution",
         ":github",
         ":metadata",
         ":run_results",
         ":tools",
         "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:timestamps",
     ],
 )
 

@@ -48,6 +48,12 @@ RERUN = (
 )
 
 
+CANCEL = (
+    "`gh run cancel` is blocked. Outside a managed agent run, use "
+    "`tbhbdev run cancel RUN_ID --reason TEXT`."
+)
+
+
 DELETE_BRANCH = (
     "A `gh api` branch delete is blocked. For a closed or merged PR, run "
     "`tbhbdev pr delete-branch {n}` instead."
@@ -203,6 +209,7 @@ def test_allowed(text: str) -> None:
         ("gh issue close 6 --reason 'not planned'", ISSUE_CLOSE.format(n=6)),
         ("gh -R a/b issue close 6", ISSUE_CLOSE.format(n=6)),
         ("gh run rerun 123 --failed", RERUN),
+        ("gh run cancel 123", CANCEL),
         (
             "gh api -X DELETE repos/a/b/git/refs/heads/feat/x",
             DELETE_BRANCH.format(n="<N>"),
@@ -498,6 +505,7 @@ HINT_RULES = [
     ("gh pr close 5", "gh-pr-close"),
     ("gh issue close 6", "gh-issue-close"),
     ("gh run rerun 123 --failed", "gh-run-rerun"),
+    ("gh run cancel 123", "gh-run-cancel"),
     ("gh api -X DELETE repos/a/b/git/refs/heads/x", "gh-api-branch-delete"),
     (RESOLVE, "gh-api-review-thread"),
     (RESOLVE.replace("resolve", "unresolve"), "gh-api-review-thread"),

@@ -505,16 +505,17 @@ def test_cache_account_id_rotation(stage: str) -> None:
     ("owner", "allowed", "code"),
     [("tbhb-dev", True, "allowed"), ("other", False, "foreign_owner")],
 )
-def test_rerun_failed_jobs_is_limited_to_owned_runs(
-    owner: str, allowed: bool, code: str
+@pytest.mark.parametrize("verb", ["rerun-failed-jobs", "cancel"])
+def test_rerun_and_cancel_are_limited_to_owned_runs(
+    owner: str, allowed: bool, code: str, verb: str
 ) -> None:
-    path = f"/repos/{owner}/widget/actions/runs/7/rerun-failed-jobs"
+    path = f"/repos/{owner}/widget/actions/runs/7/{verb}"
     decision = rules.check("POST", path)
     assert (decision.allowed, decision.code) == (allowed, code)
     assert decision.permission == ("actions" if allowed else "")
 
 
-@pytest.mark.parametrize("tail", ["x/rerun-failed-jobs", "7/rerun", "7/cancel"])
+@pytest.mark.parametrize("tail", ["x/rerun-failed-jobs", "7/rerun", "x/cancel"])
 def test_other_run_endpoints_stay_denied(tail: str) -> None:
     path = f"/repos/tbhb-dev/widget/actions/runs/{tail}"
     assert rules.check("POST", path).code == "endpoint_denied"
