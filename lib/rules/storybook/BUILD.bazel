@@ -34,8 +34,9 @@ repo_files(
 # minimatch 11, with the fix for GHSA-g3hv-75wg-m249. The react smoke
 # Storybook's docgen runs on them. Drop it once the plugin's range reaches
 # glob 14.0.2.
-# CI audits this lock with tbhb_rules_typescript's pnpm_audit, from
-# typescript/:
+# The web-audit job of CI audits this lock with tbhb_rules_typescript's
+# pnpm_audit, when a pull request changes a lockfile or the web sources. By
+# hand, from typescript/:
 #   bazel run //:pnpm_audit -- --dir "$PWD/../storybook"
 npm_link_all_packages(name = "node_modules")
 
