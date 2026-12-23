@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Rerun failed or stuck workflow jobs for the current pull request head."""
+"""Rerun failed or stuck workflow jobs, and cancel a CI run."""
 
 import argparse
 import datetime as dt
+import os
 import sys
 import time
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.pull_request.attribution import posting_value
 from tbhbdev.pull_request.metadata import pr_view_args
 from tbhbdev.pull_request.run_results import failures, in_progress, job_is_stale
 from tbhbdev.pull_request.tools import GH
+from tbhbdev.support.timestamps import utc_offset_now
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
@@ -20,6 +23,22 @@ if TYPE_CHECKING:
 
 CANCEL_POLLS = 12
 CANCEL_PAUSE = 5.0
+REFUSAL = "not cancelling: "
+# Exec marks every managed run; the run's git hooks also name it.
+MANAGED_RUN_ENV = ("TBHBDEV_AGENT_RUN", "TBHBDEV_RUN_NAME")
+# By repository, the workflow files a cancel may stop, each with its events
+# (None: any). Nothing that releases, publishes or deploys belongs here:
+# tbhbdev's ci.yml publishes on a push and releases on a dispatch.
+CANCELLABLE: dict[str, dict[str, tuple[str, ...] | None]] = {
+    "tbhb-dev/afakt": dict.fromkeys(
+        ("ci.yml", "vz.yml", "previews-build.yml", "mac-cache.yml")
+    ),
+    "tbhb-dev/tbhbdev": {
+        "ci.yml": ("pull_request", "merge_group"),
+        "linux-cache-fill.yml": None,
+        "macos-cache-fill.yml": None,
+    },
+}
 
 
 def utcnow() -> dt.datetime:
@@ -209,10 +228,99 @@ def rerun_run(run_id: int) -> int:
     return code
 
 
+def read_run(path: str) -> JSON:
+    """The run at the API path, as GitHub reports it.
+
+    Raises:
+        SystemExit: gh can't read the run.
+    """
+    done = pr_tools.run([pr_tools.find_tool(GH), "api", path])
+    data = pr_github.gh_data(done)
+    if not isinstance(data, dict):
+        why = " ".join((done.stderr or done.stdout).split())
+        message = f"{REFUSAL}cannot read {path}: {why}"
+        raise SystemExit(message)
+    return cast("JSON", data)
+
+
+def cancel_refusal() -> str | None:
+    """Why this caller may not cancel; None for a session outside a managed run."""
+    if any(os.environ.get(name) for name in MANAGED_RUN_ENV):
+        return "a managed agent run can't cancel CI runs"
+    # A posting value always names the caller's session.
+    if posting_value(os.environ) is None:
+        return "can't establish the caller's identity"
+    return None
+
+
+def stop(repository: str, run: JSON) -> str:
+    """Ask GitHub to cancel the run; what happened, for the log line.
+
+    Raises:
+        SystemExit: The workflow isn't cancellable, or GitHub refuses the cancel.
+    """
+    path = f"repos/{repository}/actions/runs/{run['id']}"
+    if run["status"] == "completed":
+        return f"already ended as {run['conclusion']}"
+    name = str(run["path"]).partition("@")[0].removeprefix(".github/workflows/")
+    allowed = CANCELLABLE[repository]
+    if name not in allowed or run["event"] not in (allowed[name] or [run["event"]]):
+        message = (
+            f"{REFUSAL}{name} on {run['event']} isn't cancellable in {repository}: "
+            "only CI, the vz boot test, preview builds and cache fills are"
+        )
+        raise SystemExit(message)
+    argv = [pr_tools.find_tool(GH), "api", "--method", "POST", f"{path}/cancel"]
+    done = pr_tools.run(argv)
+    if done.returncode == 0:
+        return "cancel requested"
+    # The run may have ended between the read and the cancel.
+    if (now := read_run(path))["status"] == "completed":
+        return f"already ended as {now['conclusion']}"
+    message = f"{REFUSAL}{' '.join((done.stderr or done.stdout).split())}"
+    raise SystemExit(message)
+
+
+def cancel_run(run_id: int, reason: str) -> int:
+    """Cancel run N of the current repository, saying what that stops.
+
+    Raises:
+        SystemExit: A refused caller, repository or workflow, or a failed call.
+    """
+    reason = " ".join(reason.split())
+    why = cancel_refusal() if reason else "--reason is empty"
+    if why:
+        raise SystemExit(REFUSAL + why)
+    run = read_run(f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}")
+    repository = str(cast("JSON", run["repository"])["full_name"])
+    print(
+        f"run {run_id}: repository={repository} workflow={run['name']} "
+        f"({run['path']}) branch={run['head_branch']} event={run['event']}"
+    )
+    if repository not in CANCELLABLE:
+        message = f"{REFUSAL}only {' and '.join(CANCELLABLE)} runs can be cancelled"
+        raise SystemExit(message)
+    outcome = stop(repository, run)
+    print(
+        f"{utc_offset_now()} run-cancel {repository} run={run_id} "
+        f"head={run['head_sha']} {outcome}; reason: {reason}"
+    )
+    return 0
+
+
 def main(argv: list[str], prog: str) -> int:
-    """Run `rerun RUN_ID --failed`."""
-    parser = argparse.ArgumentParser(prog=prog, description="Rerun a workflow run.")
-    again = parser.add_subparsers(dest="command", required=True).add_parser("rerun")
+    """Run `rerun RUN_ID --failed` or `cancel RUN_ID --reason TEXT`."""
+    parser = argparse.ArgumentParser(
+        prog=prog, description="Rerun or cancel a workflow run."
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    again = commands.add_parser("rerun")
     again.add_argument("run_id", type=int)
     again.add_argument("--failed", action="store_true", required=True)
-    return rerun_run(parser.parse_args(argv).run_id)
+    cancel = commands.add_parser("cancel")
+    cancel.add_argument("run_id", type=int)
+    cancel.add_argument("--reason", required=True, metavar="TEXT")
+    args = parser.parse_args(argv)
+    if args.command == "cancel":
+        return cancel_run(args.run_id, args.reason)
+    return rerun_run(args.run_id)

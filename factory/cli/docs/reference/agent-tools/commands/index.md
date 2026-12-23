@@ -21,6 +21,7 @@
 * [GitHub installation token](gh-app.md) - GitHub App installation tokens read through Connect.
 * [Repository commands](repo.md) - Repository bootstrap.
 * [Merge](merge.md) - Merging an approved pull request.
+* [Workflow run commands](run.md) - Rerunning the failed jobs of a workflow run and canceling a CI run.
 * [Monorepo commands](monorepo.md) - Writing the path map and making the import commit for a public repository.
 * [Agent](agent.md) - Run coordination, host checks, fetch refs, and build run expectations.
 * [Agent launch](agent-launch.md) - The run state files for a bundled agent launch.

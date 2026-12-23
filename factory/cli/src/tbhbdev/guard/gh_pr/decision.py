@@ -31,6 +31,7 @@ ISSUE_WRITE_RULE = "gh-issue-write"
 ISSUE_API_RULE = "gh-api-issue-write"
 ISSUE_GRAPHQL_RULE = "gh-graphql-issue-write"
 RUN_RERUN_RULE = "gh-run-rerun"
+RUN_CANCEL_RULE = "gh-run-cancel"
 PR_CLOSE_RULE = "gh-pr-close"
 PR_CREATE_RULE = "gh-pr-create"
 PR_EDIT_RULE = "gh-pr-edit"
@@ -42,7 +43,7 @@ PR_MERGE_RULE = "gh-pr-merge"
 SUBCOMMANDS = ("create", "edit", "merge", "ready", "close")
 
 
-GROUPS = {"pr": SUBCOMMANDS, "run": ("rerun",)}
+GROUPS = {"pr": SUBCOMMANDS, "run": ("rerun", "cancel")}
 
 
 HINT_LINE = "tbhbdev hint:"
@@ -57,6 +58,17 @@ FOOTER = (
 CHECKED_ISSUE = (
     "From the repository clone, use the checked `tbhbdev issue` command; "
     "`tbhbdev issue --help` lists its verbs."
+)
+
+
+RERUN_INSTEAD = (
+    "Run `tbhbdev pr rerun N`, where N is the pull request number, to rerun the "
+    "failed jobs of its latest run."
+)
+
+
+CANCEL_INSTEAD = (
+    "Outside a managed agent run, use `tbhbdev run cancel RUN_ID --reason TEXT`."
 )
 
 
@@ -267,7 +279,7 @@ def api_hint(found: Match, number: str) -> Refusal | None:
 
 
 def other_hint(found: Match, number: str) -> Refusal | None:
-    """The block message for a close, rerun or write; None for others."""
+    """The block message for a close, rerun, cancel or write; None for others."""
     if api := api_hint(found, number):
         return api
     blocked = f"`gh {found.group} {found.sub}` is blocked."
@@ -280,11 +292,10 @@ def other_hint(found: Match, number: str) -> Refusal | None:
     if found.group == "issue":
         return Refusal(ISSUE_WRITE_RULE, f"{blocked} {CHECKED_ISSUE}")
     if found.group == "run":
-        return Refusal(
-            RUN_RERUN_RULE,
-            f"{blocked} Run `tbhbdev pr rerun N`, where N is the pull request "
-            "number, to rerun the failed jobs of its latest run.",
-        )
+        rule, instead = (RUN_RERUN_RULE, RERUN_INSTEAD)
+        if found.sub == "cancel":
+            rule, instead = (RUN_CANCEL_RULE, CANCEL_INSTEAD)
+        return Refusal(rule, f"{blocked} {instead}")
     if found.sub == "close":
         return Refusal(
             PR_CLOSE_RULE,
