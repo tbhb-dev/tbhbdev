@@ -37,6 +37,7 @@ SECRETS = [
     "~/.config/tbhbdev",
     "~/.codex/auth.json",
     "~/.gemini/antigravity-cli/antigravity-oauth-token",
+    "~/.gemini/antigravity-cli/antigravity-oauth-token-unified",
     "/work",
     "/state/runs",
     f"{RUN}/private",
