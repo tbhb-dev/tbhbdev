@@ -317,6 +317,19 @@ describe("the repository header", () => {
       },
     );
 
+    it("uses the first repository when the header comes twice", async () => {
+      put(`ac/main/o/r/${HELLO}`, "first");
+      put(`ac/main/o/q/${HELLO}`, "second");
+      const headers = new Headers({ Authorization: `Bearer ${token}` });
+      headers.append(REPO_HEADER, "o/r");
+      headers.append(REPO_HEADER, "o/q");
+      const get = await handle(
+        new Request(`https://cache.test/ac/${HELLO}`, { headers }),
+        env,
+      );
+      expect(await get.text()).toBe("first");
+    });
+
     it("keeps pull request entries private to the pull request role", async () => {
       put(`ac/pr/o/r/42/${HELLO}`, "pull request");
       const get = await handle(
