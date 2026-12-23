@@ -21,6 +21,7 @@ from tbhbdev.merge.evidence import (
     failing_checks,
     newest_checks,
     parse_pull_request,
+    pending_checks,
     refusals,
     review_snapshot,
     rollup_entries,
@@ -168,7 +169,7 @@ def pull_commits(request: PullRequest, target: str, number: int) -> list[object]
 
 
 def verify_head(
-    number: int, expected: str | None, *, bypass: bool
+    number: int, expected: str | None, *, bypass: bool, allow_pending: bool = False
 ) -> tuple[PullRequest, str, list[object]]:
     request = fetch(number)
     for delay in (0.5, 1, 2):
@@ -177,7 +178,10 @@ def verify_head(
         time.sleep(delay)
         request = fetch(number)
     prefix = f"not merging PR #{number}: "
-    if reasons := refusals(request) or approval_reasons(request, expected):
+    if reasons := (
+        refusals(request, bypass=bypass, allow_pending=allow_pending)
+        or approval_reasons(request, expected)
+    ):
         error = prefix + "; ".join(reasons)
         raise SystemExit(error)
     target = target_of_pr(request.url)
@@ -190,7 +194,8 @@ def verify_head(
         shas = [cast("dict[str, str]", entry)["oid"] for entry in entries]
         own = own_commits(target, request.base, request.head)
         commits = dict(zip(shas, messages, strict=True))
-        pull = Pull(request.head, reviews, checks, commits, own)
+        waiting = allow_pending and bool(pending_checks(request.rollup))
+        pull = Pull(request.head, reviews, checks, commits, own, waiting)
         if reasons := evaluate(REVIEWS_APP, pull, ATTRIBUTION):
             error = prefix + "; ".join(reasons)
             raise SystemExit(error)

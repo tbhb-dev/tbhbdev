@@ -233,8 +233,8 @@ def test_a_trailer_value_on_the_line_after_its_key_names_its_harness() -> None:
 
 def test_a_wrapped_opened_by_line_still_names_the_caller() -> None:
     wrapped = "Opened-by: LLM\nharness=codex;session=s;run=" + LAUNCH
-    assert gate.caller_refusal([wrapped], {"run": LAUNCH}, ATTRIBUTION) == (
-        "the caller's own run wrote this PR"
+    assert gate.caller_refusal([wrapped], {"session": "s"}, ATTRIBUTION) == (
+        "the caller's own session wrote this PR"
     )
 
 

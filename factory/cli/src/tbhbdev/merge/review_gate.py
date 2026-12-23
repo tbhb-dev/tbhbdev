@@ -4,7 +4,7 @@
 
 A pull request passes at its current head when the reviews App's latest
 approving or changes-requesting review there approves it, and the conclusion
-check succeeded.
+check succeeded. A bypass with --allow-pending also passes while it is pending.
 An approval from a run that wrote a commit does not count.
 """
 
@@ -54,6 +54,7 @@ class Pull:
     checks: Sequence[Check]
     commits: Mapping[str, str]  # SHA to message, every commit the PR lists
     own: Collection[str]  # SHAs of the commits main does not hold
+    waiting: bool = False  # a bypass allows the checks still pending
 
 
 @dataclass(frozen=True)
@@ -168,10 +169,16 @@ def _outcome(check: Check) -> str:
 
 
 def check_reasons(pull: Pull) -> list[str]:
-    """The reasons the conclusion check has not succeeded."""
+    """The reasons the conclusion check has not succeeded.
+
+    While the pull request is ``waiting``, a pending or not yet listed
+    conclusion check is no reason.
+    """
     checks = [check for check in pull.checks if check["name"] == "conclusion"]
     if not checks:
-        return ["no checks to verify"]
+        return [] if pull.waiting else ["no checks to verify"]
+    if pull.waiting:
+        checks = [check for check in checks if check["status"] == "completed"]
     return [
         f"check {check['name']} is {_outcome(check)}"
         for check in checks
@@ -197,19 +204,29 @@ def provider(attrs: Mapping[str, str]) -> str | None:
     return name if name in PROVIDERS and model else None
 
 
-def provider_refusal(app: str, pull: Pull, attribution: Attribution) -> str | None:
-    """Require provider attribution and an independent approval for bypass."""
+def builder_providers(
+    pull: Pull, attribution: Attribution
+) -> tuple[set[str], str | None]:
+    """The providers that built the branch, or why they can't all be told."""
     builders: set[str] = set()
     for sha in sorted(pull.own):
         generated = attribution.generated_by_kind(pull.commits.get(sha, ""))
         if not generated:
-            return f"commit {sha} has no Generated-by trailer"
-        for tool, attrs in generated:
-            if tool:
-                continue
-            if (name := provider(attrs)) is None:
-                return f"commit {sha} has no known provider in its Generated-by trailer"
-            builders.add(name)
+            return builders, f"commit {sha} has no Generated-by trailer"
+        named = [provider(attrs) for tool, attrs in generated if not tool]
+        if None in named:
+            return builders, (
+                f"commit {sha} has no known provider in its Generated-by trailer"
+            )
+        builders.update(name for name in named if name)
+    return builders, None
+
+
+def provider_refusal(app: str, pull: Pull, attribution: Attribution) -> str | None:
+    """Require provider attribution and an independent approval for bypass."""
+    builders, why = builder_providers(pull, attribution)
+    if why:
+        return why
     if not builders:
         return "the branch has no Generated-by trailer naming a provider"
     review = next(
@@ -255,13 +272,12 @@ def caller_refusal(
     """Why the caller may not merge a pull request its own run wrote or opened.
 
     ``texts`` are the commit messages and the body. The caller is known by its
-    launch hash, and its session hash when it has one.
+    session hash.
     """
-    if not caller.get("run"):
+    if not (session := caller.get("session")):
         return "can't establish the caller's identity"
     for text in texts:
         for line in AUTHOR_LINE.findall(text):
-            attrs = dict(attribution.attr_pattern.findall(line))
-            if any(attrs.get(key) == caller.get(key) for key in ("run", "session")):
-                return "the caller's own run wrote this PR"
+            if dict(attribution.attr_pattern.findall(line)).get("session") == session:
+                return "the caller's own session wrote this PR"
     return None

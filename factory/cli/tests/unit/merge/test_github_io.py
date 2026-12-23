@@ -33,25 +33,10 @@ APP_REVIEW = REVIEWS[-1] | {
 
 
 def test_bypass_needs_an_expected_head(tools: Tools) -> None:
-    assert run_main("12", "--bypass") == (
+    assert run_main("12", "--bypass", "--reason", "r") == (
         "not merging around the queue: --bypass needs --expect-head"
     )
     assert not (tools.bin / "gh.log").exists()
-
-
-@pytest.mark.parametrize("name", ["TBHBDEV_AGENT_RUN", "TBHBDEV_RUN_NAME"])
-def test_bypass_refuses_managed_runs(
-    tools: Tools, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    monkeypatch.setenv(name, "managed-run")
-    tools.view(
-        url=BYPASS_URL,
-        reviews=[APP_REVIEW],
-        commits=[{**commit(), "messageBody": BRANCH_GEN}],
-    )
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == (
-        "not merging around the queue: a managed agent run can't bypass the merge queue"
-    )
 
 
 @pytest.mark.parametrize(

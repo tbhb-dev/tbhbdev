@@ -18,9 +18,20 @@ type: Reference
 
 `merge` merges an approved pull request, with a merge commit when the repository allows one and a squash otherwise.
 
-## Bypass review requirements
+## Merging around the queue
 
-`merge N --bypass --expect-head SHA` requires an approval at the specified head and refuses managed agent runs. Every branch commit must have a `Generated-by` trailer. The branch attribution and approval must specify a known model provider, and the approval must come from a provider that wrote none of the branch's commits. A failed or cancelled check prevents the merge.
+`merge N --bypass --expect-head SHA --reason TEXT` merges a pull request of `tbhb-dev/afakt` or `tbhb-dev/tbhbdev` without the merge queue. It's for the coordinating session, so it admits only a Claude Code session with a session ID and outside a managed run. It refuses a run with `TBHBDEV_AGENT_RUN` or `TBHBDEV_RUN_NAME` set, any other caller, and a session that wrote or opened the pull request.
+
+The merge needs all of these:
+
+- An approval at `SHA`, the current head.
+- A `Generated-by` trailer on every branch commit. The commits and the approval name a known model provider, and the approving provider built none of the branch.
+- No conflict, and no failed or cancelled check.
+- A reason in `--reason`.
+
+A pending check stops the merge, unless you add `--allow-pending`. With that option, the checks that already ran must still pass, and GitHub may report the pull request as `BLOCKED` or `UNSTABLE`.
+
+The reason, the option and the names of the pending checks go into `bypass-merges.jsonl` in the user store, and the reason and names also print as one line. Renovate's pull requests have no `Generated-by` trailer, so the bypass refuses them.
 
 ## Re-arming auto-merge
 

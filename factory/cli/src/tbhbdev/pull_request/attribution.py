@@ -18,6 +18,7 @@ from tbhbdev.identity.trailers import (
 )
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request.attribution_schema import vet_inputs, vet_rendered
+from tbhbdev.support.model import MANAGED_RUN_ENV
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -126,6 +127,16 @@ def posting_value(env: Mapping[str, str]) -> str | None:
     if committer is None:
         return None
     return format_value(committer.ident.attrs())
+
+
+def session_refusal(env: Mapping[str, str], act: str) -> str | None:
+    """Why the caller may not ACT; None for a session outside a managed run."""
+    if any(env.get(name) for name in MANAGED_RUN_ENV):
+        return f"a managed agent run can't {act}"
+    # A posting value always names the caller's session.
+    if posting_value(env) is None:
+        return "can't establish the caller's identity"
+    return None
 
 
 def recorded_runs(values: Sequence[str]) -> dict[tuple[str, ...], str]:

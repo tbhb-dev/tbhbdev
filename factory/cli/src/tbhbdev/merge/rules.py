@@ -52,18 +52,22 @@ def parse_branch_rules(output: str) -> list[object]:
 
 
 def required_checks(rules: Sequence[object], pull: Pull) -> list[str]:
-    """Find required ruleset contexts that lack a successful result at the head."""
+    """Find required ruleset contexts that lack a successful result at the head.
+
+    While the pull request is ``waiting``, only a completed check can lack one.
+    """
     green = {
         check["name"]
         for check in pull.checks
         if check["status"] == "completed" and check["conclusion"] == "success"
     }
+    ended = {check["name"] for check in pull.checks if check["status"] == "completed"}
     return [
         f"required check {name} has no success at the head"
         for row in rules
         if (rule := object_fields(row)) and rule.get("type") == "required_status_checks"
         for name in required_contexts(rule.get("parameters"))
-        if name not in green
+        if name not in green and (name in ended or not pull.waiting)
     ]
 
 

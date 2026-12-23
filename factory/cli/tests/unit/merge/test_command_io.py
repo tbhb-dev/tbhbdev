@@ -11,16 +11,17 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
-lazy from collections.abc import Mapping
 
 import pytest
 
 from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
+from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command
 from tbhbdev.merge.command import main
 from tbhbdev.merge.github import QUEUE_QUERY, VIEW_FIELDS
+from tbhbdev.support.model import MANAGED_RUN_ENV
 from tbhbdev.testing.builders.merge_examples import (
     ASSIST,
     GEN,
@@ -691,11 +692,11 @@ def test_pending_checks_with_auto_merge_armed_exit_zero(
 
 
 BYPASS_REPO = "tbhb-dev/tbhbdev"
+BYPASS = ("12", "--bypass", "--reason", "queue\n stuck", "--expect-head", APPROVED_HEAD)
+NOT_MERGING = "not merging around the queue: "
 MINTED = "minted-app-value"
-CALLER_LAUNCH = "sha-256-64:" + "d" * 16
 REVIEW_LAUNCH = "sha-256-64:" + "e" * 16
-CALLER_SESSION = "sha-256-64:" + "c" * 16
-CALLER = f"LLM harness=claude-code:2.1.0;session={CALLER_SESSION};run={CALLER_LAUNCH}"
+CALLER_SESSION = sha256_64("coordinator")
 APP_REVIEW = {
     "id": "review-7",
     "author": {"login": "tbhb-dev-agent-reviews", "__typename": "Bot"},
@@ -716,13 +717,9 @@ class Bypass:
         self.minted: list[dict[str, object]] = []
         self.merges: list[tuple[object, ...]] = []
         self.reply: tuple[int, str] = (200, "Pull Request successfully merged")
-        monkeypatch.setattr(command, "posting_value", self.caller)
         monkeypatch.setattr(command.secrets, "read", self.read)
         monkeypatch.setattr(command, "mint_token", self.mint)
         monkeypatch.setattr(command, "put_merge", self.merge)
-
-    def caller(self, _env: Mapping[str, str]) -> str:
-        return CALLER
 
     def read(self, reference: str) -> str:
         self.reads.append(reference)
@@ -738,8 +735,17 @@ class Bypass:
 
 
 @pytest.fixture
-def bypass(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> Bypass:
-    tools.view(
+def coordinator(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> Tools:
+    """The real identity of the one caller that may bypass."""
+    for name in MANAGED_RUN_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "coordinator")
+    return tools
+
+
+@pytest.fixture
+def bypass(coordinator: Tools, monkeypatch: pytest.MonkeyPatch) -> Bypass:
+    coordinator.view(
         url=f"https://github.com/{BYPASS_REPO}/pull/12",
         reviews=[APP_REVIEW],
         commits=[{**commit(), "messageBody": GEN}],
@@ -764,8 +770,8 @@ def rows(name: str) -> list[dict[str, object]]:
 
 def test_bypass_refuses_another_repository(tools: Tools, bypass: Bypass) -> None:
     tools.view(reviews=[APP_REVIEW], commits=[{**commit(), "messageBody": GEN}])
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert code == f"not merging around the queue: only {BYPASS_REPO} may bypass"
+    code = run_main(*BYPASS)
+    assert code == (f"{NOT_MERGING}only tbhb-dev/afakt and tbhb-dev/tbhbdev may bypass")
     assert bypass.merges == []
     assert rows("bypass-merges.jsonl") == []
 
@@ -774,7 +780,7 @@ def test_bypass_refuses_a_pull_request_not_approved_at_the_head(
     tools: Tools, bypass: Bypass
 ) -> None:
     tools.view(url=f"https://github.com/{BYPASS_REPO}/pull/12", reviews=[])
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
+    code = run_main(*BYPASS)
     assert str(code).startswith("not merging PR #12: 0 approvals at the head")
     assert bypass.minted == bypass.merges == []
     assert rows("bypass-merges.jsonl") == []
@@ -783,7 +789,7 @@ def test_bypass_refuses_a_pull_request_not_approved_at_the_head(
 @pytest.mark.parametrize(
     ("field", "line"),
     [
-        ("commit", f"{GEN};run={CALLER_LAUNCH}"),
+        ("commit", GEN.replace("sha-256-64:" + "a" * 16, CALLER_SESSION)),
         ("body", f"Opened-by: LLM harness=codex;session={CALLER_SESSION}"),
     ],
 )
@@ -798,29 +804,174 @@ def test_bypass_refuses_the_callers_own_pull_request(
         commits=[own],
         body=body,
     )
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert code == "not merging around the queue: the caller's own run wrote this PR"
+    code = run_main(*BYPASS)
+    assert code == f"{NOT_MERGING}the caller's own session wrote this PR"
     assert bypass.minted == bypass.merges == []
     assert rows("bypass-merges.jsonl") == []
 
 
-def no_caller(_env: Mapping[str, str]) -> None:
-    return None
-
-
-def test_bypass_refuses_an_unknown_caller(
-    bypass: Bypass, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("repo", ["tbhb-dev/afakt", BYPASS_REPO])
+@pytest.mark.usefixtures("coordinator")
+def test_a_bypass_dry_run_as_the_coordinator_reaches_the_provider_check(
+    tools: Tools, capsys: pytest.CaptureFixture[str], repo: str
 ) -> None:
-    monkeypatch.setattr(command, "posting_value", no_caller)
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert code == "not merging around the queue: can't establish the caller's identity"
-    assert bypass.minted == bypass.merges == []
+    url = f"https://github.com/{repo}/pull/12"
+    same = {**commit(), "messageBody": GEN.replace("anthropic:", "gcp.gemini:")}
+    tools.view(url=url, reviews=[APP_REVIEW], commits=[same])
+    assert run_main(*BYPASS, "--dry-run") == (
+        "not merging PR #12: review review-7 came from branch provider gcp.gemini"
+    )
+    other = {**commit(), "messageBody": GEN}
+    tools.view(url=url, reviews=[APP_REVIEW], commits=[other])
+    assert run_main(*BYPASS, "--dry-run") == 0
+    assert f"at {APPROVED_HEAD} pending=none" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", MANAGED_RUN_ENV)
+@pytest.mark.usefixtures("coordinator")
+def test_a_bypass_dry_run_in_a_managed_run_is_refused(
+    tools: Tools, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "managed-run")
+    assert run_main(*BYPASS, "--dry-run") == (
+        f"{NOT_MERGING}a managed agent run can't bypass the merge queue"
+    )
+    assert not (tools.bin / "gh.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("env", "why"),
+    [
+        ({"CLAUDE_CODE_SESSION_ID": ""}, "can't establish the caller's identity"),
+        (
+            {"CODEX_SESSION_ID": "other"},
+            "only a Claude Code session may bypass the merge queue",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("coordinator")
+def test_bypass_refuses_every_other_caller(
+    tools: Tools, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], why: str
+) -> None:
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert run_main(*BYPASS) == NOT_MERGING + why
+    assert not (tools.bin / "gh.log").exists()
+
+
+def check_run(name: str, status: str, conclusion: str = "") -> dict[str, str]:
+    return {"name": name, "status": status, "conclusion": conclusion}
+
+
+def waiting_view(tools: Tools, *checks: dict[str, str], **fields: object) -> None:
+    """A bypassable PR with these checks, on a branch that requires two."""
+    view: dict[str, object] = {
+        "url": f"https://github.com/{BYPASS_REPO}/pull/12",
+        "reviews": [APP_REVIEW],
+        "commits": [{**commit(), "messageBody": GEN}],
+        "statusCheckRollup": list(checks),
+        "mergeStateStatus": "BLOCKED",
+    }
+    tools.view(**view | fields)
+    contexts = [{"context": "conclusion"}, {"context": "lint"}]
+    rule = {"type": "required_status_checks"}
+    rule["parameters"] = {"required_status_checks": contexts}  # type: ignore[assignment]
+    amend(tools, rules_out=json.dumps([[rule]]))
+
+
+@pytest.mark.parametrize(
+    "waiting",
+    [
+        check_run("conclusion", "IN_PROGRESS"),
+        check_run("test", "QUEUED"),
+        {"context": "external", "state": "PENDING"},
+    ],
+)
+def test_pending_checks_need_the_option_and_are_logged(
+    tools: Tools,
+    bypass: Bypass,
+    capsys: pytest.CaptureFixture[str],
+    waiting: dict[str, str],
+) -> None:
+    waiting_view(tools, waiting)
+    name = waiting.get("name") or waiting["context"]
+    assert str(run_main(*BYPASS)).startswith(
+        f"not merging PR #12: pending checks (--allow-pending merges anyway): {name};"
+    )
+    assert bypass.merges == []
+    assert run_main(*BYPASS, "--allow-pending") == 0
+    intent = rows("bypass-merges.jsonl")[0]
+    assert (intent["allow_pending"], intent["pending_checks"]) == (True, [name])
+    assert f"pending={name}; reason: queue stuck\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("checks", "fields", "why"),
+    [
+        (
+            [check_run("test", "COMPLETED", "FAILURE")],
+            {},
+            "failing checks: test",
+        ),
+        ([], {"mergeable": "CONFLICTING"}, "mergeable=CONFLICTING"),
+        ([], {"mergeStateStatus": "DIRTY"}, "mergeStateStatus=DIRTY"),
+        (
+            [check_run("conclusion", "COMPLETED", "SKIPPED")],
+            {},
+            "check conclusion is skipped",
+        ),
+        (
+            [check_run("lint", "COMPLETED", "NEUTRAL")],
+            {},
+            "required check lint has no success",
+        ),
+    ],
+)
+def test_allow_pending_waives_only_pending_checks(
+    tools: Tools,
+    bypass: Bypass,
+    checks: list[dict[str, str]],
+    fields: dict[str, str],
+    why: str,
+) -> None:
+    waiting_view(tools, check_run("slow", "QUEUED"), *checks, **fields)
+    assert why in str(run_main(*BYPASS, "--allow-pending"))
+    assert bypass.merges == []
+
+
+def test_allow_pending_does_not_unblock_a_pr_with_nothing_pending(
+    tools: Tools, bypass: Bypass
+) -> None:
+    waiting_view(tools, check_run("conclusion", "COMPLETED", "SUCCESS"))
+    assert run_main(*BYPASS, "--allow-pending") == (
+        "not merging PR #12: gh reports mergeStateStatus=BLOCKED"
+    )
+    assert bypass.merges == []
+
+
+@pytest.mark.parametrize(
+    ("flags", "why"),
+    [
+        (("--bypass",), f"{NOT_MERGING}--bypass needs a --reason"),
+        (("--bypass", "--reason", " "), f"{NOT_MERGING}--bypass needs a --reason"),
+        (("--reason", "r"), "not merging: --reason and --allow-pending need --bypass"),
+        (
+            ("--allow-pending",),
+            "not merging: --reason and --allow-pending need --bypass",
+        ),
+    ],
+)
+def test_the_bypass_flags_go_together(
+    tools: Tools, flags: tuple[str, ...], why: str
+) -> None:
+    assert run_main("12", "--expect-head", APPROVED_HEAD, *flags) == why
+    assert not (tools.bin / "gh.log").exists()
 
 
 def test_bypass_dry_run_writes_no_row_and_mints_nothing(
     bypass: Bypass, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert run_main("12", "--bypass", "--dry-run", "--expect-head", APPROVED_HEAD) == 0
+    assert run_main(*BYPASS, "--dry-run") == 0
     assert "would bypass the merge queue for PR #12" in capsys.readouterr().out
     assert bypass.reads == bypass.minted == bypass.merges == []
     assert rows("bypass-merges.jsonl") == rows("merge-writes.jsonl") == []
@@ -829,7 +980,7 @@ def test_bypass_dry_run_writes_no_row_and_mints_nothing(
 def test_bypass_merges_and_leaves_an_intent_row_and_a_result_row(
     tools: Tools, bypass: Bypass
 ) -> None:
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 0
+    assert run_main(*BYPASS) == 0
     item = "host-0-shared/github-app-tbhb-dev-agent-bypass-merge"
     assert bypass.reads == [f"{item}/app_id", f"{item}/private_key"]
     (minted,) = bypass.minted
@@ -850,7 +1001,10 @@ def test_bypass_merges_and_leaves_an_intent_row_and_a_result_row(
         "review": "review-7",
         "review_launch": REVIEW_LAUNCH,
         "check_runs": [99],
-        "caller_launch": CALLER_LAUNCH,
+        "caller_session": CALLER_SESSION,
+        "reason": "queue stuck",
+        "allow_pending": False,
+        "pending_checks": [],
         "result": "intent",
     }
     assert result == intent | {"result": "merged"}
@@ -866,7 +1020,7 @@ def test_bypass_records_a_refused_merge(
     bypass: Bypass, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bypass.reply = (405, "Head branch was modified")
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 1
+    assert run_main(*BYPASS) == 1
     assert "Head branch was modified" in capsys.readouterr().err
     assert [row["result"] for row in rows("bypass-merges.jsonl")] == [
         "intent",
@@ -882,7 +1036,7 @@ def test_a_failed_intent_row_stops_the_bypass(
         raise OSError(message)
 
     monkeypatch.setattr(command.write, "bypass_row", refuse)
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
+    code = run_main(*BYPASS)
     assert str(code).startswith("not merging: the audit row was not written")
     assert bypass.reads == bypass.minted == bypass.merges == []
 
@@ -895,7 +1049,7 @@ def test_a_failed_token_mint_is_recorded_and_merges_nothing(
         raise ValueError(message)
 
     monkeypatch.setattr(command, "mint_token", refuse)
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 1
+    assert run_main(*BYPASS) == 1
     assert bypass.merges == []
     assert [row["result"] for row in rows("bypass-merges.jsonl")] == [
         "intent",
@@ -917,7 +1071,7 @@ def test_a_failed_result_row_only_warns(
         written(row)
 
     monkeypatch.setattr(command.write, "bypass_row", intent_only)
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 0
+    assert run_main(*BYPASS) == 0
     captured = capsys.readouterr()
     assert "warning: the audit result was not written: disk full" in captured.err
     assert "PR #12 merged around the queue" in captured.out
