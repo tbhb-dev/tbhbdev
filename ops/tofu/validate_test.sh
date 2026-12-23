@@ -44,8 +44,15 @@ for versions in $roots; do
     cd "$work/$name"
     "$tofu" init -backend=false -input=false -lockfile=readonly
     "$tofu" validate
-    if [ -f workers.tftest.hcl ]; then
-      "$tofu" test
+    # OpenTofu 1.13 cannot import resources in mocked tests. Validate the
+    # imports above, then test the DNS rules in this temporary copy.
+    if [ "$name" = dns ]; then
+      rm firewall_imports.tf
     fi
+    for test_file in ./*.tftest.hcl; do
+      [ -f "$test_file" ] || continue
+      "$tofu" test
+      break
+    done
   )
 done
