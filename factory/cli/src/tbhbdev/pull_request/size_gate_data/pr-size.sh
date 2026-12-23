@@ -51,6 +51,26 @@ if [[ $branch_exempt == false && -n $base_commit && $shallow == false && $root_c
   echo '{"code_lines": 0, "code_limit": 400, "raw_lines": 0, "raw_limit": 1500, "imported_lines": null, "failed": null, "branch_exempt": false}'
   exit 0
 fi
+# A clone's main can be hours old while the change holds a newer one, whose
+# lines the pull request doesn't count. Take the newest main that head contains:
+# from the fetched refs, then from later merges of main on the branch. A merge
+# counts only if its subject names main and it descends from the main before it.
+# Only local objects are read.
+known=$("$git" merge-base "${default_ref:-$base}" "$head")
+newest=$known
+for ref in refs/remotes/origin/HEAD refs/remotes/origin/main; do
+  fetched=$("$git" merge-base "$ref" "$head" 2>/dev/null) || continue
+  if "$git" merge-base --is-ancestor "$newest" "$fetched"; then newest=$fetched; fi
+done
+merges_main="^(Merge (remote-tracking )?(branch )?'(origin/)?main'"
+merges_main+='|[a-z]+(\([^)]*\))?: (merge (origin/)?main|bring main into)( |$))'
+merges=$("$git" log --first-parent --merges --reverse --format='%P %s' "$newest..$head")
+while read -r _ parent subject; do
+  # An octopus merge leaves more parent ids in front of the subject.
+  [[ $subject =~ $merges_main ]] || continue
+  if "$git" merge-base --is-ancestor "$newest" "$parent"; then newest=$parent; fi
+done <<<"$merges"
+[[ $newest == "$known" ]] || default_ref=$newest
 range="$base...$head"
 if [[ -n $default_ref ]]; then
   # Use only changes from the base and default branch that HEAD already has.

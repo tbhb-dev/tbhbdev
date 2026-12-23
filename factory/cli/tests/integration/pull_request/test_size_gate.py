@@ -222,6 +222,71 @@ def test_stacked_conflict_counts_against_parent(
     )
 
 
+def _commit_lines(repo: Path, name: str, lines: int) -> str:
+    (repo / name).write_text("x = 1\n" * lines)
+    git(repo, "add", name)
+    git(repo, "commit", "-qm", name)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def _merge_main(repo: Path, subject: str, lines: int) -> str:
+    """Advance main past the branch's base, then merge it into the branch."""
+    git(repo, "switch", "-q", "upstream")
+    tip = _commit_lines(repo, f"main{lines}.py", lines)
+    git(repo, "switch", "-q", "change")
+    git(repo, "merge", "-q", "--no-ff", "-m", subject, tip)
+    return tip
+
+
+@pytest.mark.parametrize("own", [10, 401])
+@pytest.mark.parametrize(
+    ("clone", "subjects"),
+    [
+        ("old", ("chore: merge main", "chore(cli): merge origin/main into change")),
+        ("old", ("Merge branch 'main' of github.com:o/r", "chore: bring main into x")),
+        ("old", ("Merge remote-tracking branch 'origin/main'", "chore: merge main")),
+        ("current", ("chore: sync", "chore: sync again")),
+        ("partly fetched", ("chore: sync", "chore: merge main")),
+    ],
+)
+def test_merged_main_lines_are_not_counted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    clone: str,
+    subjects: tuple[str, str],
+    own: int,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    git(tmp_path, "init", "-q", "-b", "upstream")
+    start = _commit_lines(tmp_path, "root.py", 1)
+    git(tmp_path, "switch", "-qc", "change")
+    _commit_lines(tmp_path, "own.py", own)
+    first = _merge_main(tmp_path, subjects[0], 500)
+    second = _merge_main(tmp_path, subjects[1], 600)
+    if clone != "old":
+        fetched = second if clone == "current" else first
+        git(tmp_path, "update-ref", "refs/remotes/origin/main", fetched)
+
+    counts = sg.size_counts(start, "HEAD")
+
+    assert (counts.code_lines, counts.failed) == (own, "code" if own > 400 else None)
+
+
+@pytest.mark.parametrize(
+    "subject", ["chore: merge stack base", "chore: merge maintenance", "merged"]
+)
+def test_a_merge_that_does_not_name_main_still_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, subject: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    git(tmp_path, "init", "-q", "-b", "upstream")
+    start = _commit_lines(tmp_path, "root.py", 1)
+    git(tmp_path, "switch", "-qc", "change")
+    _merge_main(tmp_path, subject, 500)
+
+    assert sg.size_counts(start, "HEAD").code_lines == 500
+
+
 @pytest.mark.parametrize(
     ("counts", "problem"),
     [
