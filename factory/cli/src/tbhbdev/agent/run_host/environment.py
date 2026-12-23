@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 LINUX_LANG = "C.UTF-8"
 MACOS_LANG = "en_US.UTF-8"
 XDIST_WORKERS = "4"
+SWITCH_ON = "1"
 GH_CONFIG_SUBDIR = "gh"
 DOCKER_CONFIG_SUBDIR = "docker"
 STAMP_DIR_SUBDIR = "hook-builds"
@@ -126,6 +127,9 @@ def environment(
         env[f"GIT_CONFIG_VALUE_{index}"] = value
     if harness is Harness.CODEX:
         env["CODEX_HOME"] = paths.codex_home
+    if harness is Harness.AGY:
+        # Without it, agy picks the macOS keychain, which the agent account lacks.
+        env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = SWITCH_ON
     if paths.signing_socket is not None:
         env["SSH_AUTH_SOCK"] = paths.signing_socket
     if paths.run_log is not None:

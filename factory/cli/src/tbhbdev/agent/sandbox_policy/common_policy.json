@@ -22,6 +22,7 @@
       "~/.config/tbhbdev",
       "~/.codex/auth.json",
       "~/.gemini/antigravity-cli/antigravity-oauth-token",
+      "~/.gemini/antigravity-cli/antigravity-oauth-token-unified",
       "{workspaces_root}",
       "{state_root}/runs",
       "{run}/private"

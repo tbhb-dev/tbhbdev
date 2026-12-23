@@ -134,6 +134,15 @@ def test_stamp_variables_are_set_only_when_run_log_is_present(harness: Harness) 
     assert stamp.DIR_ENV not in without_log.env
 
 
+@pytest.mark.parametrize("harness", Harness)
+def test_only_agy_is_forced_to_its_sign_in_file(harness: Harness) -> None:
+    env = environment.environment(
+        MACOS, harness, paths("agent"), "agent", "/example/bin"
+    )
+    expected = "1" if harness is Harness.AGY else None
+    assert env.get("AGY_CLI_FORCE_FILE_TOKEN_STORAGE") == expected
+
+
 def test_claude_settings_include_plans_directory_only_when_set() -> None:
     value = request.parse(CLAUDE | {"unsandboxed": True})
     base = paths("agent")
