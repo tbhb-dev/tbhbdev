@@ -49,6 +49,8 @@ def test_new_pull_request_brief() -> None:
     assert build.index(render.BEFORE_PUSH) < build.index("example\n")
     for stage in preflight_policy.REQUIRED_STAGES:
         assert f"`{stage}`" in render.BEFORE_PUSH
+    assert "affected-tests" not in build
+    assert "`bazelisk test //<package>:all`" in render.BEFORE_PUSH
     assert "before running any wider checks" not in build
     assert "Open the draft pull request on your first push." in build
     assert "Push again after later commits." in build
