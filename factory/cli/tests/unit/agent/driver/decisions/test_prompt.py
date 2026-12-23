@@ -252,6 +252,11 @@ def test_old_push_instructions_fail_gate_check(text: str) -> None:
     assert prompt.prompt_launch_problems(text, Profile.REVIEW, [], None) == []
 
 
+def test_skipping_affected_tests_passes_gate_check() -> None:
+    text = "Do not run the affected-tests stage."
+    assert prompt.prompt_launch_problems(text, Profile.BUILD, [], None) == []
+
+
 def test_current_build_brief_passes_gate_check() -> None:
     current = render.brief("Fix the bug.\n", profile=Profile.BUILD)
     assert prompt.prompt_launch_problems(current, Profile.BUILD, [], None) == []

@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-STAGES = "affected-tests gazelle prose lint-baselines"
+STAGES = "gazelle prose lint-baselines"
 MISSING = "no preflight result for {sha}: stages without a pass: " + STAGES
 
 
@@ -92,7 +92,7 @@ def test_refusal_lists_stages_without_a_pass(pr_checkout: Path) -> None:
 
     assert preflight_gate.problem(head) == (
         f"no preflight result for {head}: stages without a pass: "
-        "affected-tests lint-baselines; CI is the full check"
+        "lint-baselines; CI is the full check"
     )
 
 
@@ -133,7 +133,7 @@ def test_refusal_lists_all_stages_when_base_advanced(pr_checkout: Path) -> None:
     )
     assert preflight_gate.problem(head) == (
         f"no preflight result for {head}: stages without a pass: "
-        "affected-tests lint-baselines; CI is the full check"
+        "lint-baselines; CI is the full check"
     )
 
 
@@ -207,7 +207,7 @@ def test_stage_record_does_not_satisfy_gate(pr_checkout: Path) -> None:
     )
     no_result = (
         f"no preflight result for {head}: stages without a pass: "
-        "affected-tests prose lint-baselines; CI is the full check"
+        "prose lint-baselines; CI is the full check"
     )
 
     assert preflight_gate.problem(head) == no_result
@@ -297,7 +297,6 @@ def test_agent_record_gate_decisions(
 
 def test_required_stages_match_preflight_agent_checks() -> None:
     assert preflight_policy.REQUIRED_STAGES == (
-        "affected-tests",
         "gazelle",
         "prose",
         "lint-baselines",

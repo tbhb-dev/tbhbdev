@@ -276,8 +276,8 @@ def test_bare_call_in_an_agent_run_refuses_before_any_stage(
     assert ran == []
     assert captured.out == ""
     assert captured.err == (
-        "Run only the affected tests: "
-        "bazelisk run //:preflight -- --check affected-tests. "
+        "Run one stage at a time: bazelisk run //:preflight -- --check <stage>. "
+        "Test the packages that you changed with bazelisk test //<package>:all. "
         "CI is the full check.\n"
     )
 
@@ -1364,7 +1364,8 @@ def test_agent_stage_set_includes_range_checks() -> None:
     assert "pr-size" in preflight.AGENT_CHECKS
     assert "commit-subjects" in preflight.AGENT_CHECKS
     assert "design-report" in preflight.AGENT_CHECKS
-    assert len(preflight.AGENT_CHECKS) == 7
+    assert len(preflight.AGENT_CHECKS) == 6
+    assert "affected-tests" not in preflight.AGENT_CHECKS
 
 
 @pytest.mark.parametrize(

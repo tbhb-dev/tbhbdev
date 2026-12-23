@@ -25,8 +25,9 @@ DEFAULT_BASE = "origin/main"
 SELECTION = "selection"
 RUN_ENV = "TBHBDEV_AGENT_RUN"  # Set by exec in every agent run's environment.
 RUN_REFUSAL = (
-    "Run only the affected tests: "
-    "bazelisk run //:preflight -- --check affected-tests. CI is the full check."
+    "Run one stage at a time: bazelisk run //:preflight -- --check <stage>. "
+    "Test the packages that you changed with bazelisk test //<package>:all. "
+    "CI is the full check."
 )
 CLI_COVERAGE_INPUTS = {"factory/cli/BUILD.bazel", "factory/cli/combine_coverage.sh"}
 # A selected label under the CLI package; select.sh may spell the main
@@ -84,7 +85,6 @@ TYPE_CHECKS = {
 # The draft changes and advisories appear between runs, so these always run.
 LIVE = frozenset({"gitleaks-text", "agent-capacity-vulnerabilities"})
 AGENT_CHECKS = (
-    "affected-tests",
     "gazelle",
     "prose",
     "lint-baselines",
