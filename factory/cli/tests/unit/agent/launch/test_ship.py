@@ -1,29 +1,38 @@
-"""Bundle transfer streams owner, inputs, and the CLI archive."""
+"""Bundle transfer and profile rotation tests for agent launch."""
 
+import argparse
 import hashlib
 import io
+import json
 import sys
 import tarfile
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import request
-from tbhbdev.agent.launch import ship
+from tbhbdev.agent.launch import command, rotation, ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions.metadata import Run
-from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.transport import Inputs
+from tbhbdev.config import model as cm
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.driver_run import BUILD as DRIVER_BUILD
 from tbhbdev.testing.builders.run_request import BUILD
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pytest_mock import MockerFixture
 
 DIGEST = "a" * 64
 SCAN = '[[rules]]\nid = "tbhb-private-canary"\n'
+AFTER = 1798077660.0
+SRCS = tuple(cm.ClaudeProfile(n, f"e/{n}/t") for n in ("primary", "admin", "secondary"))
 
 
 def sample_run(digest: str | None = DIGEST) -> Run:
@@ -99,3 +108,114 @@ def test_send_requires_cli_digest(mocker: MockerFixture) -> None:
             SCAN,
         )
     shell.assert_not_called()
+
+
+# Rotation tests live here so test_reach_budget stays at 407 files and
+# test_command.py stays at its 800-line ceiling.
+def _a(**kw: str | None) -> argparse.Namespace:
+    d: dict[str, str | None] = {"profile": "build", "harness": None, "model": None}
+    return argparse.Namespace(
+        **(d | {"effort": None, "claude_profile": None, "reason": None} | kw)
+    )
+
+
+def _p(name: str) -> cm.LaunchProfile:
+    return next(p for p in cm.DEFAULT_LAUNCH_PROFILES if p.name == name)
+
+
+def test_exec_profiles_and_lru_rotation() -> None:
+    cfg = settings()
+    for n in cm.LAUNCH_PROFILE_NAMES:
+        exp = Profile.REVIEW if n.endswith("-review") else Profile.BUILD
+        assert rotation.exec_profile_for(cfg, n) is exp
+    assert rotation.exec_profile_for(cfg, "review") is Profile.REVIEW
+    assert rotation.exec_profile_for(cfg, "scratch") is Profile.SCRATCH
+    with pytest.raises(Invalid, match="unknown profile"):
+        rotation.exec_profile_for(cfg, "missing")
+    build, st = _p("build"), dict[str, dict[str, float]]()
+    got: list[tuple[Harness, str | None]] = []
+    for i in range(6):
+        now = AFTER - 10 + i
+        c = rotation.choose(build, st, claude_sources=SRCS, args=_a(), now=now)
+        got.append((c.harness, c.claude_profile))
+        assert (c.effort, c.overrides) == ("high", ())
+        assert c.provider is not None
+        st.setdefault("profile:build", {})[c.provider] = now
+        if c.claude_profile:
+            st.setdefault("claude_accounts", {})[c.claude_profile] = now
+    cl, cx, ag = Harness.CLAUDE, Harness.CODEX, Harness.AGY
+    pair = [(cl, "primary"), (cx, None), (ag, None)]
+    assert got == [*pair, (cl, "admin"), (cx, None), (ag, None)]
+    later = rotation.choose(build, st, claude_sources=SRCS, args=_a(), now=AFTER)
+    assert (later.claude_profile, later.reason) == ("secondary", "profile build")
+    ss = {"claude_accounts": {"primary": 99.0, "admin": 1.0, "secondary": 1.0}}
+    for n, m in (
+        ("security", "claude-opus-5-6"),
+        ("security-review", "claude-opus-5-6"),
+        ("security-build", "claude-sonnet-5-6"),
+    ):
+        c = rotation.choose(_p(n), ss, claude_sources=SRCS, args=_a(), now=AFTER)
+        assert (c.harness, c.model, c.claude_profile) == (cl, m, "primary")
+
+
+def test_overrides_security_pin_and_errors(isolated_home: Path) -> None:
+    assert isolated_home.is_dir()
+    b, s, ch = _p("build"), _p("security"), rotation.choose
+    ov = _a(model="claude-x", effort="low", claude_profile="admin")
+    m = ch(b, {}, claude_sources=SRCS, args=ov, now=AFTER)
+    assert (m.harness, m.effort) == (Harness.CLAUDE, "low")
+    assert (m.overrides, m.reason) == (("model", "effort", "claude_source"), None)
+    agy = ch(b, {}, claude_sources=SRCS, args=_a(harness="agy"), now=AFTER)
+    assert agy.model == "gemini-helium-high"
+    ac = ch(b, {}, claude_sources=SRCS, args=_a(claude_profile="admin"), now=AFTER)
+    assert (ac.claude_profile, ac.reason) == ("admin", None)
+    ok = ch(s, {}, claude_sources=SRCS, args=_a(harness="claude"), now=AFTER)
+    assert ok.claude_profile == "primary"
+    for kw in ({"harness": "codex"}, {"model": "gpt-6.2-sol"}, {"claude_profile": "a"}):
+        with pytest.raises(Invalid, match="pinned to claude/claude-opus-5-6"):
+            ch(s, {}, claude_sources=SRCS, args=_a(**kw), now=AFTER)
+    one = replace(b, models=b.models[:1])
+    with pytest.raises(Invalid, match="no codex model"):
+        ch(one, {}, claude_sources=SRCS, args=_a(harness="codex"), now=AFTER)
+    with pytest.raises(Invalid, match="no Claude capacity source"):
+        ch(s, {}, claude_sources=SRCS[1:], args=_a(), now=AFTER)
+    cfg = replace(settings(), launch_profiles=(one,))
+    assert rotation.select(cfg, "build", _a(model="gpt-x")).provider is None
+    assert "profile:build" not in json.loads(rotation.state_path().read_text())
+    cfg = settings()
+    assert rotation.select(cfg, "build", _a()).harness is Harness.CLAUDE
+    assert rotation.select(cfg, "build", _a()).harness is Harness.CODEX
+    assert "profile:build" in json.loads(rotation.state_path().read_text())
+    for raw, match in (("{bad", "launch-rotation.json"), ("[]", "expected JSON")):
+        rotation.state_path().write_text(raw)
+        with pytest.raises(Invalid, match=match):
+            rotation.select(cfg, "build", _a())
+    rotation.state_path().unlink()
+    with pytest.raises(Invalid, match="--model and --effort are required"):
+        rotation.select(cfg, "review", _a())
+    tgt = _a()
+    sel = rotation.select(cfg, "review", _a(model="claude-x", effort="low"))
+    rotation.apply(tgt, Profile.REVIEW, sel)
+    assert (tgt.profile, tgt.harness, tgt.model) == ("review", "claude", "claude-x")
+
+
+def test_prepare_run_rotates_and_guards_steer(
+    isolated_home: Path, mocker: MockerFixture
+) -> None:
+    assert isolated_home.is_dir()
+    base = ["--host", LINUX.name, "--repo", "o/r", "--profile", "build", "r1", "b.md"]
+    fake = Run("r1", LINUX, DRIVER_BUILD, "today", "owner")
+    mocker.patch.object(
+        command.driver_launch, "prepare", autospec=True, return_value=fake
+    )
+    steer = command.build_parser("p").parse_args([*base[:6], "--steer", *base[6:]])
+    with pytest.raises(Invalid, match="exec --steer requires a Codex build"):
+        command.prepare_run(settings(), steer)
+    assert not rotation.state_path().exists()
+    args = command.build_parser("p").parse_args(base)
+    run = command.prepare_run(settings(), args)
+    assert (run.launch_profile, run.overrides) == ("build", ())
+    assert (args.harness, args.model) == ("claude", "claude-sonnet-5-6")
+    args2 = command.build_parser("p").parse_args(base)
+    command.prepare_run(settings(), args2)
+    assert (args2.harness, args2.model) == ("codex", "gpt-6.2-sol")

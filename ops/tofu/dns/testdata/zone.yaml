@@ -1,0 +1,7 @@
+name: example.invalid
+settings: {}
+records: {}
+email_routing:
+  support_subaddress: false
+  addresses: {}
+  rules: []

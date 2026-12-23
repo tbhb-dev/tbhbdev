@@ -124,10 +124,11 @@ def agy_timeout(settings: Settings, harness: Harness, profile: Profile) -> int |
 
 
 def check_steer(args: argparse.Namespace) -> None:
-    if args.steer and (harness_for(args), args.profile, args.schema) != (
-        Harness.CODEX,
-        Profile.BUILD,
-        None,
+    non_codex = args.harness not in (None, Harness.CODEX.value) or (
+        args.harness is None and (args.model or "").startswith(CLAUDE_MODEL)
+    )
+    if args.steer and (
+        non_codex or args.profile != Profile.BUILD or args.schema is not None
     ):
         message = "exec --steer requires a Codex build without --schema"
         raise Invalid(message)
