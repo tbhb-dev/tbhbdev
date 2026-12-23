@@ -139,6 +139,6 @@ type: Reference
 | `TBHB_WORKTREE_CLASSIFY` | `runtime.worktree_classify` | `runtime` | executable path | skip sweep | worktree sweep | `environment` | No | active |
 | `TMPDIR` | `runtime.temp_dir` | `runtime` | directory | OS temp dir, no guard expansion if unset | agent, script guard | `environment` | No | active |
 | `TMPPREFIX` | `runtime.shell_tmp_prefix` | `runtime` | path prefix | run temp dir/zsh | agent run handoff | `environment` | No | active |
-| `TMUX_PANE` | `runtime.tmux_pane` | `runtime` | pane ID | use worker context when eligible | agent launch | `environment` | No | active |
+| `TMUX_PANE` | `runtime.tmux_pane` | `runtime` | pane ID | use worker context or session ID | agent launch | `environment` | No | active |
 | `ZDOTDIR` | `runtime.zdotdir` | `runtime` | directory | no extra protected shell directory | agent run | `environment` | No | active |
 | `_TBHB_AGENT_VERSION_HEAL` | `Dropped (Python retry guard)` | `dropped` | mismatch text | first attempt | agent driver | none | No | dropped |

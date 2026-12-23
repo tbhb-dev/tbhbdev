@@ -45,6 +45,6 @@ def test_a_reviewer_run_without_a_session_name_is_refused() -> None:
         rules.check(None)
     assert str(caught.value) == (
         "a reviewer-role run needs the launching session's name, from the "
-        "tmux pane title; TMUX_PANE or its title is missing, so "
-        "name the launching session via the tmux pane title"
+        "tmux pane title or the session ID; both are missing, so "
+        "name the launching session via the tmux pane title or CLAUDE_CODE_SESSION_ID"
     )
