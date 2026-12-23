@@ -43,7 +43,7 @@ A failed cache read counts as a miss. Upload failures log a warning. The `--remo
 
 Pass the repository's token from `REPO_MAIN_TOKENS` to scope writes to its `ac/main/<owner>/<repo>/` namespace. Merge queue jobs then write the same entries as a push to `main`.
 
-With a read or host token, set `common --remote_header=Bazel-Cache-Repository=owner/repo` in `~/.bazelrc` to look up repository entries before the shared main entries. Host tokens grant read access.
+With a read or host token, set `common --remote_header=Bazel-Cache-Repository=owner/repo` in the repository's own `.bazelrc` to look up repository entries before the shared main entries. Don't set it in `~/.bazelrc`, which serves every repository. Bazel reads the repository's file before the home file and sends the header from both, and the Worker takes the first value it receives. Host tokens grant read access.
 
 Require approval before queueing. Dismiss stale reviews before a pull request can enter the merge queue, because the queue builds the proposed merge with permission to write main entries.
 

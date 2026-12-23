@@ -56,7 +56,11 @@ const PATH = /^\/(ac|cas)\/[0-9a-f]{64}$/;
  */
 export const PR_HEADER = "Bazel-Cache-Pull-Request";
 
-/** The optional header that scopes read and host action cache lookups. */
+/**
+ * The optional header that scopes read and host action cache lookups. A
+ * repository's `.bazelrc` sends it. Bazel reads that file before a home file
+ * and sends each `--remote_header` it reads, so the first name wins.
+ */
 export const REPO_HEADER = "Bazel-Cache-Repository";
 
 // A GitHub owner and repository name, then the number. GitHub compares
@@ -73,12 +77,14 @@ function pullRequest(header: string): string | null {
   return header.toLowerCase();
 }
 
+// A header sent more than once arrives as one value joined with commas.
 function repository(header: string): string | null {
-  const repo = header.split("/")[1];
-  if (!REPO_ID.test(header) || repo === "." || repo === "..") {
+  const [name] = header.split(",", 1) as [string];
+  const repo = name.split("/")[1];
+  if (!REPO_ID.test(name) || repo === "." || repo === "..") {
     return null;
   }
-  return header.toLowerCase();
+  return name.toLowerCase();
 }
 
 function status(

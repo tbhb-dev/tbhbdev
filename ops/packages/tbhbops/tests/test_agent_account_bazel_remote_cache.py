@@ -65,24 +65,42 @@ def render(template_path: Path = TEMPLATE, /, **variables: object) -> str:
     return template.render(merged)
 
 
-@pytest.mark.parametrize(("system", "expected"), [("Darwin", True), ("Linux", False)])
-def test_remote_cache_defaults_to_on_for_mac_hosts_only(
-    system: str, expected: bool
+@pytest.mark.parametrize("system", ["Darwin", "Linux"])
+@pytest.mark.parametrize(
+    ("registered", "expected"),
+    [
+        ({"stat": {"exists": True}}, True),
+        ({"stat": {"exists": False}}, False),
+        (None, False),
+    ],
+)
+def test_remote_cache_defaults_to_on_for_hosts_with_the_token_file(
+    system: str, registered: object, expected: bool
 ) -> None:
-    templar = Templar(
-        loader=DataLoader(),
-        variables=DEFAULTS | {"ansible_facts": {"system": system}},
-    )
-    default = templar.template(
-        trust_as_template(DEFAULTS["agent_account_bazel_remote_cache"])
-    )
-    assert default is expected
+    variables = DEFAULTS | {"ansible_facts": {"system": system}}
+    if registered is not None:
+        variables["agent_account_bazel_token_file"] = registered
+    templar = Templar(loader=DataLoader(), variables=variables)
+    condition = DEFAULTS["agent_account_bazel_remote_cache"]
+    assert templar.template(trust_as_template(condition)) is expected
     option = ARGUMENT_SPECS["argument_specs"]["main"]["options"][
         "agent_account_bazel_remote_cache"
     ]
     assert option["type"] == "bool"
     assert "default" not in option
-    assert "macOS" in option["description"]
+    assert "~/.config/bazel-cache/token" in option["description"]
+
+
+def test_token_file_is_looked_up_before_the_default_is_read() -> None:
+    names = [task["name"] for task in MAIN_TASKS]
+    lookup = names.index("Look for the remote cache token")
+    assert lookup < names.index("Configure Bazel for the agent")
+    task = MAIN_TASKS[lookup]
+    assert task["register"] == "agent_account_bazel_token_file"
+    assert task["ansible.builtin.stat"]["path"] == (
+        "{{ agent_account_home }}/.config/bazel-cache/token"
+    )
+    assert "when" not in task
 
 
 def test_bazelrc_with_remote_cache_off_is_unchanged() -> None:
@@ -104,7 +122,6 @@ def test_bazelrc_with_remote_cache_on_renders_read_only_block(home: str) -> None
         "common --remote_cache=https://bazel-cache.tbhb.dev\n"
         f"common --credential_helper=bazel-cache.tbhb.dev={home}/.config/bazel-cache/credential-helper\n"
         f"common --remote_proxy=unix:{home}/.config/bazel-cache/proxy.sock\n"
-        "common --remote_header=Bazel-Cache-Repository=tbhb-dev/tbhbdev\n"
         "common --noremote_upload_local_results\n"
         "common --remote_timeout=120\n"
         "common --remote_retries=3\n"

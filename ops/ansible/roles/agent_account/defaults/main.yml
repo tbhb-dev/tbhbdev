@@ -9,10 +9,10 @@ agent_account_bazel_disk_cache_max_size: 50G
 agent_account_bazel_memory_mb: ''
 agent_account_bazel_jobs: ''
 # Enables the read-only remote cache block in ~/.bazelrc and installs its
-# credential helper under ~/.config/bazel-cache/. On by default for Mac hosts,
-# which read what the macos-cache-fill workflow writes. The token file is
-# placed separately.
-agent_account_bazel_remote_cache: "{{ ansible_facts.system == 'Darwin' }}"
+# credential helper under ~/.config/bazel-cache/. On by default for every host
+# that has the token file there, which is placed separately.
+agent_account_bazel_remote_cache: >-
+  {{ (agent_account_bazel_token_file.stat | default({})).exists | default(false) }}
 # The host-run forwarder relays this one Unix socket to the cache's port 443,
 # and Bazel reaches it with --remote_proxy inside srt, where direct network
 # access is not available. The socket sits in the folder the credential helper

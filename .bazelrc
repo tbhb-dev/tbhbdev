@@ -6,6 +6,9 @@
 import %workspace%/lib/rules/preset.bazelrc
 
 common --repo_env=DO_NOT_TRACK=1
+# Names this repository to the remote cache, which then reads its CI results
+# first. It does nothing without --remote_cache.
+common --remote_header=Bazel-Cache-Repository=tbhb-dev/tbhbdev
 common --symlink_prefix=.bazel-
 common --lockfile_mode=error
 common --check_direct_dependencies=error

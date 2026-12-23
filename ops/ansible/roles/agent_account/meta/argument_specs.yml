@@ -29,8 +29,8 @@ argument_specs:
         description: >-
           When true, add the read-only remote cache block to ~/.bazelrc and install
           the credential helper under ~/.config/bazel-cache/. Defaults to true on
-          macOS and false elsewhere. The token file is placed separately before
-          turning this on.
+          a host that has ~/.config/bazel-cache/token and false elsewhere. Place
+          that file before turning this on.
       agent_account_bazel_remote_proxy_socket:
         type: str
         description: >-
