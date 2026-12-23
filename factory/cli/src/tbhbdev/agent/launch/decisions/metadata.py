@@ -177,11 +177,8 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     exit_code = record.pop("exit_code", None)
     launch_profile = _maybe_text(record.pop("launch_profile", None))
     raw_overrides = record.pop("overrides", None)
-    overrides = (
-        tuple(str(item) for item in raw_overrides)
-        if isinstance(raw_overrides, list)
-        else ()
-    )
+    items: list[object] = raw_overrides if isinstance(raw_overrides, list) else []
+    overrides = tuple(str(item) for item in items)
     run = request.parse(record)
     result = Run(name, host, run, (started, run_id), owner)
     result.run_slug = run_slug

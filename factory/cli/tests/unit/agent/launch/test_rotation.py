@@ -43,7 +43,9 @@ def test_exec_profiles_and_lru_rotation() -> None:
     assert rotation.exec_profile_for(cfg, "scratch") is Profile.SCRATCH
     with pytest.raises(Invalid, match="unknown profile"):
         rotation.exec_profile_for(cfg, "missing")
-    build, st, got = _p("build"), {}, []
+    build = _p("build")
+    st: dict[str, dict[str, float]] = {}
+    got: list[tuple[Harness, str | None]] = []
     for i in range(6):
         now = AFTER - 10 + i
         c = rotation.choose(build, st, claude_sources=SRCS, args=_a(), now=now)
