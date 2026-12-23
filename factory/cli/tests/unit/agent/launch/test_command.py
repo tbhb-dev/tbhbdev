@@ -966,27 +966,3 @@ def test_duration() -> None:
         str(caught.value)
         == "must be bare seconds or a number ending in s, m or h, up to 7 days"
     )
-
-
-def test_launch_with_profile_rotation_and_overrides(
-    brief: Path, mocker: MockerFixture
-) -> None:
-    shipped: list[dict[str, object]] = []
-
-    def capture(*args: object) -> None:
-        assert isinstance(args[4], transport.Inputs)
-        shipped.append(json.loads(args[4].request))
-
-    _launch_with(mocker, capture)
-    base = ["--host", LINUX.name, "--repo", "example-org/example-repo"]
-    b2 = brief.with_name("second.md")
-    b2.write_text("Second.\n")
-    assert command.main([*base, "--profile", "build", "first", str(brief)], PROG) == 0
-    assert command.main([*base, "--profile", "build", "second", str(b2)], PROG) == 0
-    assert (shipped[0]["harness"], shipped[0]["model"]) == (
-        "claude",
-        "claude-sonnet-5-6",
-    )
-    assert shipped[1]["harness"] == "codex"
-    rec1 = json.loads(metadata.metadata_path("first").read_text())
-    assert (rec1["launch_profile"], "overrides" in rec1) == ("build", False)

@@ -6,13 +6,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.agent.launch import rotation
+from tbhbdev.agent.launch import command, rotation
+from tbhbdev.agent.launch.decisions.metadata import Run
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.config import model as cm
-from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.driver_run import BUILD
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 AFTER = 1798077660.0
 SRCS = tuple(cm.ClaudeProfile(n, f"e/{n}/t") for n in ("primary", "admin", "secondary"))
@@ -110,3 +114,28 @@ def test_overrides_errors_and_persistence(isolated_home: Path) -> None:
         rotation.select(cfg, "review", _a(model="claude-x", effort="low")),
     )
     assert (tgt.profile, tgt.harness, tgt.model) == ("review", "claude", "claude-x")
+
+
+def testprepare_run_rotates_and_records_profile(
+    isolated_home: Path, mocker: MockerFixture
+) -> None:
+    assert isolated_home.is_dir()
+    base = [
+        "--host",
+        LINUX.name,
+        "--repo",
+        "o/r",
+        "--profile",
+        "build",
+        "r1",
+        "brief.md",
+    ]
+    args = command.build_parser("p").parse_args(base)
+    fake = Run("r1", LINUX, BUILD, "today", "owner")
+    mocker.patch.object(command.driver_launch, "prepare", return_value=fake)
+    run = command.prepare_run(settings(), args)
+    assert (run.launch_profile, run.overrides) == ("build", ())
+    assert (args.harness, args.model) == ("claude", "claude-sonnet-5-6")
+    args2 = command.build_parser("p").parse_args(base)
+    command.prepare_run(settings(), args2)
+    assert (args2.harness, args2.model) == ("codex", "gpt-6.2-sol")

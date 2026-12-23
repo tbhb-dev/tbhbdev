@@ -176,7 +176,7 @@ def _execute(args: argparse.Namespace) -> int:
         )
 
 
-def _prepare_run(loaded: Settings, args: argparse.Namespace) -> Run:
+def prepare_run(loaded: Settings, args: argparse.Namespace) -> Run:
     launch_profile = args.profile
     exec_profile = rotation.exec_profile_for(loaded, launch_profile)
     args.profile = exec_profile.value
@@ -207,7 +207,7 @@ def _prepare_run(loaded: Settings, args: argparse.Namespace) -> Run:
 def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
     began = perf_counter()
     loaded = settings.load()
-    run = _prepare_run(loaded, args)
+    run = prepare_run(loaded, args)
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
     scan = _scan_config(run.request.profile)
