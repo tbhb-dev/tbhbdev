@@ -87,10 +87,7 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     assert affected["runs-on"] == "ubuntu-26.04"
     assert bazel["runs-on"] == "${{ matrix.runner }}"
     assert mapping(strategy["matrix"])["runner"] == ["ubuntu-26.04"]
-    # The macOS shard runs only the tests tagged `macos`, on a Mac.
-    assert mapping(strategy["matrix"])["include"] == [
-        {"shard": "macos", "runner": "xcode-27"}
-    ]
+    assert "include" not in mapping(strategy["matrix"])
     assert mapping(checkout["with"])["fetch-depth"] == 0
     assert setup["uses"] == "./.github/actions/setup-bazel-ci"
     assert selector["uses"] == "./.github/actions/affected-targets"
@@ -125,7 +122,6 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     assert test["env"] == {
         "TARGETS": "${{ runner.temp }}/affected-targets.txt",
         "SHARD": "${{ matrix.shard }}",
-        # Not strategy.job-total, which counts the macOS shard too.
         "SHARD_COUNT": len(shards),
     }
 
@@ -373,9 +369,8 @@ def test_ci_test_steps_do_not_exclude_slow_external() -> None:
                 test_runs.append(script)
     assert test_runs
     for script in test_runs:
-        # Only the macOS split filters by tag.
         filters = re.findall(r"--test_tag_filters=(\S+)", script)
-        assert set(filters) <= {"macos", "-macos"}
+        assert set(filters) <= {"-macos"}
         assert "slow-external" not in script
 
 
@@ -397,6 +392,11 @@ def test_ci_lists_every_required_job_in_conclusion() -> None:
     publishers = {"host-health-release", "publish-go-modules", "release-publish"}
     assert set(jobs) == required | publishers | reporting | {"host-health-changes"}
     assert set(as_list(mapping(jobs["conclusion"])["needs"])) == required
+    assert "if" not in mapping(jobs["release-assets"])
+    release = mapping(mapping(mapping(jobs["release-run"])["strategy"])["matrix"])
+    assert "github.event_name == 'push'" in str(release["runner"])
+    assert "inputs.component == 'skeleton'" in str(release["runner"])
+    assert '"xcode-27"' not in str(release["runner"]).rsplit("||", 1)[1]
 
 
 @pytest.mark.parametrize(
@@ -719,6 +719,7 @@ def test_ci_conclusion_requires_the_selection_digest(
         "cli-coverage",
         "closing-references",
         "design-report",
+        "release-run",
     ],
 )
 @pytest.mark.parametrize("result", ["failure", "skipped"])

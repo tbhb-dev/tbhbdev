@@ -244,11 +244,6 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
         runner: [ubuntu-26.04]
-        include:
-          # The tests tagged `macos` (the Swift and Apple rules workspaces) run
-          # here and nowhere else; the Linux shards skip them.
-          - shard: macos
-            runner: xcode-27
     # A push to main or a merge_group run uses the main token, a secret
     # of the main-only `cache` environment that no pull request can read.
     # Pull requests use the org's PR token, which writes only their own
@@ -261,22 +256,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      # Apple actions can carry the developer directory in their environment,
-      # which is part of the action key. The Mac agent hosts have Xcode 27.2 at
-      # /Applications/Xcode.app, so the runner's copy takes that path before
-      # any Bazel command and the keys match the hosts', as in macos-cache-fill.
-      - name: Select Xcode 27.2 at the host's path
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          if [[ -L /Applications/Xcode.app ]]; then
-            sudo rm /Applications/Xcode.app
-          fi
-          if [[ ! -e /Applications/Xcode.app ]]; then
-            sudo mv /Applications/Xcode_27.2.app /Applications/Xcode.app
-          fi
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
@@ -327,39 +306,16 @@ jobs:
           name: affected-targets
           path: ${{ runner.temp }}
 
-      # The numbered shards run the selected tests that aren't tagged `macos`.
-      # The macOS shard runs the selected tests that are.
+      # The tests tagged `macos` run in rules-smoke-nightly.
       - name: Test
         if: needs.affected-targets.outputs.count != '0'
         shell: bash
         env:
           TARGETS: ${{ runner.temp }}/affected-targets.txt
           SHARD: ${{ matrix.shard }}
-          # The numbered shards only; the macOS shard takes every target.
           SHARD_COUNT: 4
         run: |
           shard_targets=$(mktemp "${RUNNER_TEMP}/bazel-shard.XXXXXXXX")
-          if [[ $SHARD == macos ]]; then
-            # Keep the selected targets that carry the tag, so the macOS
-            # runner loads and builds nothing else.
-            macos_tag='(^\[|, )macos(, |\]$)'
-            nightly_tag='(^\[|, )nightly-only(, |\]$)'
-            positive=$(awk 'NF && !/^-/' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
-            excluded=$(awk 'NF && /^-/ { print substr($0, 2) }' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
-            if [[ -z $positive ]]; then
-              echo "No macos targets."
-              exit 0
-            fi
-            query="let selected = set($positive) except set($excluded) in
-              attr(tags, '$macos_tag', \$selected) except attr(tags, '$nightly_tag', \$selected)"
-            bazel query --config=ci --output=label "$query" >"$shard_targets"
-            if [[ ! -s $shard_targets ]]; then
-              echo "No macos targets."
-              exit 0
-            fi
-            bazel test --config=ci --build_tests_only --test_tag_filters=macos --target_pattern_file="$shard_targets"
-            exit 0
-          fi
           # The history scan runs in its own step, with its range.
           if awk 'NF && !/^-/ && /(^|\/)\.\.\.$/ { found = 1; exit } END { exit !found }' "$TARGETS"; then
             positive=$(awk 'NF && !/^-/' "$TARGETS" | jq -Rr '@json' | paste -sd ' ' -)
@@ -398,7 +354,7 @@ jobs:
           bazel test --config=ci --build_tests_only --test_tag_filters=-macos \
             --target_pattern_file="$shard_targets" || status=$?
           if [[ $status == 4 ]]; then
-            echo "No tests outside the macos shard in shard $SHARD."
+            echo "No non-macOS tests in shard $SHARD."
             exit 0
           fi
           exit "$status"
@@ -688,7 +644,6 @@ jobs:
   # twice from one commit to prove they match, then verified on every platform.
   release-assets:
     name: release-assets
-    if: github.event_name != 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -756,10 +711,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {runner: ubuntu-26.04, asset: tbhbdev-next_linux_amd64}
-          - {runner: ubuntu-26.04-arm, asset: tbhbdev-next_linux_arm64}
-          - {runner: xcode-27, asset: tbhbdev-next_darwin_arm64}
+        runner: >-
+          ${{ fromJSON(github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.component == 'skeleton'))
+          && '["ubuntu-26.04", "ubuntu-26.04-arm", "xcode-27"]'
+          || '["ubuntu-26.04", "ubuntu-26.04-arm"]') }}
     steps:
       - name: Download the release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -770,7 +726,8 @@ jobs:
       - name: Run the root binary
         shell: bash
         env:
-          ASSET: ${{ matrix.asset }}
+          ASSET: tbhbdev-next_${{ runner.os == 'macOS' && 'darwin' || 'linux' }}_${{
+            runner.arch == 'X64' && 'amd64' || 'arm64' }}
         run: |
           chmod +x "release/$ASSET"
           release/"$ASSET" version view --json | tee version.json
