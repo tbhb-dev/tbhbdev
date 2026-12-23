@@ -11,7 +11,7 @@ dependencies = []
 clipkg-layout = "clipkg.layout:main"
 
 [build-system]
-requires = ["uv_build>=0.13.0,<0.14"]
+requires = ["uv_build>=0.14,<0.15"]
 build-backend = "uv_build"
 
 # mutmut_test(chdir = "cli"): the member's own sources and tests.
