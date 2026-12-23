@@ -56,6 +56,8 @@ RULES = (
     "loop-build-starved",
     "loop-fatal",
     "loop-heartbeat",
+    "macos-runner-refusing",
+    "macos-runner-silent",
     "nats-node-down",
     "nats-quorum-lost",
     "o11y-alloy-export",
