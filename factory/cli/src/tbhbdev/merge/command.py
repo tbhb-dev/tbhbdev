@@ -39,6 +39,7 @@ from tbhbdev.merge.rules import requires_queue
 from tbhbdev.pull_request.attribution import posting_value
 from tbhbdev.pull_request.publish import scan_secrets
 from tbhbdev.pull_request.repository import repo_visibility
+from tbhbdev.pull_request.rerun import MANAGED_RUN_ENV
 from tbhbdev.support.tools import GH
 lazy from tbhbdev.support.json import JSON
 
@@ -64,6 +65,9 @@ def bypass_caller(request: PullRequest, target: str, number: int) -> dict[str, s
     """
     if target != BYPASS_REPO:
         error = f"{REFUSAL}only {BYPASS_REPO} may bypass"
+        raise SystemExit(error)
+    if any(os.environ.get(name) for name in MANAGED_RUN_ENV):
+        error = f"{REFUSAL}a managed agent run can't bypass the merge queue"
         raise SystemExit(error)
     caller = dict(ATTRIBUTION.attr_pattern.findall(posting_value(os.environ) or ""))
     messages = commit_messages(pull_commits(request, target, number), request.head)
@@ -218,7 +222,7 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     if not require_git_hooks(os.environ):
         return 1
     number = args.number
-    request, target, rules = verify_head(number, args.expect_head)
+    request, target, rules = verify_head(number, args.expect_head, bypass=args.bypass)
     check_repository(target)
     caller = bypass_caller(request, target, number) if args.bypass else {}
     queued = requires_queue(rules) and not args.bypass

@@ -50,6 +50,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:publish",
         "//factory/cli/src/tbhbdev/pull_request:repository",
+        "//factory/cli/src/tbhbdev/pull_request:rerun",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
         "@cli_pip//httpx2",

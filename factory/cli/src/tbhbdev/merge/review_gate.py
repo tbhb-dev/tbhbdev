@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 MIN_APPROVALS = 1
 
 HEAD_SHA = re.compile(r"[0-9a-f]{40}")
+PROVIDERS = frozenset({"anthropic", "openai", "gcp.gemini"})
 
 # The lines that name the run that wrote or opened a pull request.
 AUTHOR_LINE = re.compile(
@@ -143,7 +144,10 @@ def review_reasons(
         else:
             attrs = review_attribution(review["body"], attribution)
             if not attribution.known_harness(attrs.get("harness", "")):
-                reasons.append(f"review {review['id']} names no known harness")
+                reasons.append(
+                    f"review {review['id']} names no known harness "
+                    "in a Generated-by trailer"
+                )
             elif attribution.launch(attrs) in launches:
                 same_run.append(
                     f"review {review['id']} came from a run that wrote a commit"
@@ -184,6 +188,43 @@ def evaluate(app: str, pull: Pull, attribution: Attribution) -> list[str]:
     reasons.extend(check_reasons(pull))
     reasons.extend(attribution_reasons)
     return reasons
+
+
+def provider(attrs: Mapping[str, str]) -> str | None:
+    """The provider named by a canonical provider:model attribute."""
+    name, _, model = attrs.get("model", "").partition(":")
+    name = name.casefold()
+    return name if name in PROVIDERS and model else None
+
+
+def provider_refusal(app: str, pull: Pull, attribution: Attribution) -> str | None:
+    """Require provider attribution and an independent approval for bypass."""
+    builders: set[str] = set()
+    for sha in sorted(pull.own):
+        generated = attribution.generated_by_kind(pull.commits.get(sha, ""))
+        if not generated:
+            return f"commit {sha} has no Generated-by trailer"
+        for tool, attrs in generated:
+            if tool:
+                continue
+            if (name := provider(attrs)) is None:
+                return f"commit {sha} has no known provider in its Generated-by trailer"
+            builders.add(name)
+    if not builders:
+        return "the branch has no Generated-by trailer naming a provider"
+    review = next(
+        r
+        for r in reversed(pull.reviews)
+        if r["login"].casefold() == app.casefold() and r["commit_id"] == pull.head
+    )
+    reviewer = provider(review_attribution(review["body"], attribution))
+    if reviewer is None:
+        return (
+            f"review {review['id']} has no known provider in its Generated-by trailer"
+        )
+    if reviewer in builders:
+        return f"review {review['id']} came from branch provider {reviewer}"
+    return None
 
 
 def approving_review(

@@ -154,7 +154,7 @@ def test_other_authors_are_ignored() -> None:
 def test_an_approval_without_a_known_harness(body: str) -> None:
     bad = [GOOD, review(number=7, body=body)]
     assert evaluate(bad) == [
-        "review 7 names no known harness",
+        "review 7 names no known harness in a Generated-by trailer",
         "0 approvals at the head, need 1",
     ]
 
