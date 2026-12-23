@@ -44,7 +44,7 @@ def test_exec_profiles_and_lru_rotation() -> None:
     with pytest.raises(Invalid, match="unknown profile"):
         rotation.exec_profile_for(cfg, "missing")
     build, st, got = _p("build"), {}, []
-    for i in range(4):
+    for i in range(6):
         now = AFTER - 10 + i
         c = rotation.choose(build, st, claude_sources=SRCS, args=_a(), now=now)
         got.append((c.harness, c.claude_profile))
@@ -58,6 +58,8 @@ def test_exec_profiles_and_lru_rotation() -> None:
         (Harness.CODEX, None),
         (Harness.AGY, None),
         (Harness.CLAUDE, "admin"),
+        (Harness.CODEX, None),
+        (Harness.AGY, None),
     ]
     later = rotation.choose(build, st, claude_sources=SRCS, args=_a(), now=AFTER)
     assert (later.claude_profile, later.reason) == ("secondary", "profile build")
