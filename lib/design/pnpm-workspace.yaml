@@ -13,15 +13,18 @@ packages:
 
 allowBuilds: {}
 
-# svgo 4.1.0 and css-select 6.0.0, the latest releases, still depend on
-# css-what 7.0.0, which has three advisories (GHSA-4x64-245j-54h4,
-# GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). Drop this once they move to 8.1.0.
-# css-select 6.0.0 also depends on domutils 3, which has six advisories
+# svgo 4.1.0, the latest release, asks for css-select 6 and css-what 7.
+#
+# css-what 7.0.0 has three advisories (GHSA-4x64-245j-54h4,
+# GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff), fixed in 8.1.0. Drop that
+# override once svgo depends on 8.1.0 or later.
+#
+# css-select 6 asks for domutils 3, which has six advisories
 # (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr, GHSA-qx47-vpjg-465w,
-# GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp) fixed only
-# from 4.1.0. css-select 7 takes domutils 4. Overriding domutils alone breaks
-# css-select 6, which calls functions that domutils 4 dropped. Drop the
-# css-select override once svgo depends on 7.0.0 or later.
+# GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp), fixed in
+# 4.1.0. css-select 7 takes domutils 4. Overriding domutils alone breaks
+# css-select 6, which calls functions that domutils 4 dropped. Drop that
+# override once svgo depends on css-select 7 or later.
 overrides:
   css-select: ">=7.0.0"
   css-what: ">=8.1.0"
