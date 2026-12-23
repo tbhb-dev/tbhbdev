@@ -10,7 +10,7 @@ name = "tbhb-rules-python-tools"
 version = "0"
 description = "Pinned tools of tbhb_rules_python"
 requires-python = ">=3.15"
-dependencies = ["import-linter==2.17"]
+dependencies = ["import-linter==2.18"]
 
 [tool.uv]
 # Lock refreshes skip releases younger than 5 days, the same cooldown
