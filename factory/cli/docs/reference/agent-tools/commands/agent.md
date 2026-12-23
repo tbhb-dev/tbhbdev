@@ -29,6 +29,38 @@ Run `agent send RUN "MESSAGE"` to steer that turn. `send` applies the same crede
 Steering requires a build without `--schema`. If the run is unknown or its thread has no active turn, `send` returns an error.
 `agent send --harness claude RUN "MESSAGE"` prints `Claude delivery is not built` and exits with status 1.
 
+## Profiles and model selection
+
+`--profile` accepts the rotation profiles in the table below, plus the legacy `review` and `scratch` profiles.
+Default entries come from `Settings.launch_profiles` in `factory/cli`:
+
+| Profile | Models (rotated least recently used) | Execution profile | Claude capacity sources |
+| --- | --- | --- | --- |
+| `build` | `claude-sonnet-5-6`, `gpt-6.2-sol`, `gemini-helium-high` | `build` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
+| `build-review` | `claude-sonnet-5-6`, `gpt-6.2-sol`, `gemini-helium-high` | `review` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
+| `design`, `plan` | `claude-opus-5-6`, `gpt-6.3-astra`, `gemini-4-neon-high` | `build` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
+| `design-review`, `plan-review` | `claude-opus-5-6`, `gpt-6.3-astra`, `gemini-4-neon-high` | `review` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
+| `triage`, `merge` | `claude-haiku-5-5`, `gpt-6-luna`, `gemini-4-hydrogen-high` | `build` | `primary`, `admin`, and `secondary` from `2026-12-24T02:01Z` |
+| `security` | `claude-opus-5-6` | `build` | `primary` only |
+| `security-review` | `claude-opus-5-6` | `review` | `primary` only |
+| `security-build` | `claude-sonnet-5-6` | `build` | `primary` only |
+
+The default effort is `high` for every profile.
+`--model`, `--effort`, `--harness`, and `--claude-source` are optional for rotation profiles.
+For non-security profiles, passing any of those flags by hand overrides the default and the local run record lists it under `overrides` alongside `launch_profile`.
+Security profiles refuse `--harness`, `--model`, or `--claude-source` overrides that try to leave their pinned harness, model, or `primary` account.
+The operator's ruling of 2026-12-22 keeps hardening builds on `security-build` (`claude-sonnet-5-6` on `primary`).
+When the launcher selects Claude from a profile without `--reason` or manual model/source overrides, it records `profile <NAME>` as the reason.
+The legacy `review` and `scratch` profiles still require `--model` and `--effort`.
+
+Automatic exclusion of the builder's provider on `-review` profiles, fallback on refusal, `[agent.profiles.<name>]` TOML overrides, and `--wait` don't exist yet (later parts of `tbhb-dev/tbhbdev#4319`).
+Until part 2 merges, callers must pick a different provider by hand with `--harness` or `--model` when reviewing a build.
+
+Concurrent sessions share `launch-rotation.json` beside `agent-runs` under `$XDG_STATE_HOME/tbhbdev`, guarded by a sibling `launch-rotation.lock` file.
+Rotation skips unconfigured Claude capacity sources. Security profiles refuse to launch when `primary` isn't configured.
+Each `-review` profile uses the same checks and tools as `review`, including defaulting `--ref` to `HEAD`.
+`design`, `plan`, `triage`, `merge`, `security`, and `security-build` use the same checks and tools as `build`, including write credentials and `--expect-commit` by default (pass `--no-expect-commit` when a run doesn't make a commit).
+
 ## Version and launch options
 
 `agent launch` transfers its command-line tool bundle to the run host and checks the host's limits, admitted runs, and slots. Run `agent heal HOST...` to update a host to the latest build on `main`.
