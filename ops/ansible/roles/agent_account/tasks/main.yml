@@ -105,6 +105,12 @@
     group: "{{ '24368' if ansible_facts.system == 'Linux' else '33835' }}"
     mode: '0700'
 
+# The default of agent_account_bazel_remote_cache reads this result.
+- name: Look for the remote cache token
+  ansible.builtin.stat:
+    path: "{{ agent_account_home }}/.config/bazel-cache/token"
+  register: agent_account_bazel_token_file
+
 - name: Configure Bazel for the agent
   when: not (ansible_check_mode and agent_account_new_user)
   block:
