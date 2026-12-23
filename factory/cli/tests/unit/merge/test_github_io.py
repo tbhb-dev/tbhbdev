@@ -6,7 +6,7 @@
 import json
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -206,8 +206,10 @@ def test_pending_checks_need_the_option_and_are_logged(
 ) -> None:
     minted = SimpleNamespace(token=APPROVED_HEAD)
     monkeypatch.setattr("tbhbdev.merge.command.secrets.read", str)
-    monkeypatch.setattr("tbhbdev.merge.command.mint_token", lambda *_, **__: minted)
-    monkeypatch.setattr("tbhbdev.merge.command.put_merge", lambda *_: (200, "ok"))
+    monkeypatch.setattr("tbhbdev.merge.command.mint_token", Mock(return_value=minted))
+    monkeypatch.setattr(
+        "tbhbdev.merge.command.put_merge", Mock(return_value=(200, "ok"))
+    )
     bypass_view(coordinator, waiting)
     name = waiting.get("name") or waiting["context"]
     refused = (

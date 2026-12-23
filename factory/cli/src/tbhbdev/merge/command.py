@@ -73,14 +73,17 @@ def bypass_session() -> dict[str, str]:
     return caller
 
 
-def check_bypass_target(
+def check_target(
     request: PullRequest, target: str, number: int, caller: dict[str, str]
 ) -> None:
-    """Accept the repository, and a PR that the caller didn't write.
+    """Check the merge setting; a bypass caller also needs an allowed PR.
 
     Raises:
         SystemExit: Another repository or the caller's own PR.
     """
+    check_repository(target)
+    if not caller:
+        return
     if target not in BYPASS_REPOS:
         error = f"{REFUSAL}only {' and '.join(BYPASS_REPOS)} may bypass"
         raise SystemExit(error)
@@ -267,9 +270,7 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
         bypass=args.bypass,
         allow_pending=args.allow_pending,
     )
-    check_repository(target)
-    if args.bypass:
-        check_bypass_target(request, target, number, caller)
+    check_target(request, target, number, caller)
     queued = requires_queue(rules) and not args.bypass
     body, message = compose_message(request, number)
     # The queue ignores the subject and body passed to gh pr merge: it builds the
