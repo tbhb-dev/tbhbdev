@@ -51,7 +51,7 @@ When you pass any of those flags by hand, the flag overrides the default and the
 When the launcher selects Claude from a profile without `--reason`, it records `profile <NAME>` as the reason.
 The legacy `review` and `scratch` profiles still require `--model` and `--effort`.
 
-Concurrent sessions share rotation state in `launch-rotation.json` beside the `agent-runs` folder under `$XDG_STATE_HOME/tbhbdev`, guarded by a sibling `launch-rotation.lock` file.
+Concurrent sessions share `launch-rotation.json` beside `agent-runs` under `$XDG_STATE_HOME/tbhbdev`, guarded by a sibling `launch-rotation.lock` file.
 Rotation skips unconfigured Claude capacity sources. Security profiles refuse to launch when `primary` isn't configured.
 Each `-review` profile uses the same checks and tools as `review`, including defaulting `--ref` to `HEAD`.
 `design`, `plan`, `triage`, `merge`, `security`, and `security-build` use the same checks and tools as `build`, including write credentials and `--expect-commit` by default (pass `--no-expect-commit` when a run doesn't make a commit).
