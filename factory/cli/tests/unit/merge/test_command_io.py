@@ -763,9 +763,8 @@ def rows(name: str) -> list[dict[str, object]]:
 def test_bypass_refuses_another_repository(tools: Tools, bypass: Bypass) -> None:
     tools.view(reviews=[APP_REVIEW], commits=[{**commit(), "messageBody": GEN}])
     code = run_main(*BYPASS)
-    assert code == (
-        "not merging around the queue: "
-        "only tbhb-dev/afakt and tbhb-dev/tbhbdev may bypass"
+    assert (
+        code == f"{command.REFUSAL}only tbhb-dev/afakt and tbhb-dev/tbhbdev may bypass"
     )
     assert bypass.merges == []
     assert rows("bypass-merges.jsonl") == []

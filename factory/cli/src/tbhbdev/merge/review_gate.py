@@ -274,8 +274,7 @@ def caller_refusal(
     ``texts`` are the commit messages and the body. The caller is known by its
     session hash.
     """
-    if not (session := caller.get("session")):
-        return "can't establish the caller's identity"
+    session = caller["session"]
     for text in texts:
         for line in AUTHOR_LINE.findall(text):
             if dict(attribution.attr_pattern.findall(line)).get("session") == session:

@@ -20,16 +20,16 @@ type: Reference
 
 ## Merging around the queue
 
-`merge N --bypass --expect-head SHA --reason TEXT` merges a pull request of `tbhb-dev/afakt` or `tbhb-dev/tbhbdev` without the merge queue. It's for the coordinating session. Who counts? A Claude Code session with a session ID, outside a managed run, that neither wrote nor opened the pull request. Everyone else gets a refusal, including a run with `TBHBDEV_AGENT_RUN` or `TBHBDEV_RUN_NAME` set.
+`merge N --bypass --expect-head SHA --reason TEXT` merges a pull request of `tbhb-dev/afakt` or `tbhb-dev/tbhbdev` without the merge queue. It's for the coordinating session. Who counts? Only a Claude Code session with a session ID, outside a managed run, that neither wrote nor opened the pull request. Everyone else gets a refusal, including a run with `TBHBDEV_AGENT_RUN` or `TBHBDEV_RUN_NAME` set.
 
 The merge needs these:
 
 - An approval at `SHA`, the current head.
-- A `Generated-by` trailer on every branch commit. The commits and the approval name a known model provider, and the approving provider built none of the branch.
+- `Generated-by` trailers on every branch commit. The commits and the approval name a known model provider, and the approving provider built none of the branch.
 - No conflict, and no failed or cancelled check.
-- A reason in `--reason`.
+- Your reason, in `--reason`.
 
-A pending check stops the merge, unless you add `--allow-pending`. With that option, the checks that already ran must still pass, and GitHub may report the pull request as `BLOCKED` or `UNSTABLE`.
+While a check is pending, the merge stops unless you add `--allow-pending`. With that option, the checks that already ran must still pass, and GitHub may report the pull request as `BLOCKED` or `UNSTABLE`.
 
 The reason, the option and the names of the pending checks go into `bypass-merges.jsonl` in the user store. Pull requests from Renovate have no `Generated-by` trailer. The bypass refuses them.
 
