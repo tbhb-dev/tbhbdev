@@ -6,8 +6,8 @@ docs of afakt's `main` branch. All three return 404 until Wrangler uploads the
 sites. Wrangler manages later versions because the module ignores changes to
 script content.
 
-The directory keeps the name `afakt-previews`, although `afakt-latest-docs` is
-not a preview. A later rename could call it `afakt-workers`. That would also
+The directory keeps the name `afakt-previews`, although `afakt-latest-docs` isn't
+a preview. A later rename could call it `afakt-workers`. That would also
 move the companion settings folder.
 
 ## Deployment
