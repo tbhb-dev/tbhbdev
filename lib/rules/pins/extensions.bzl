@@ -733,8 +733,8 @@ def _tools_impl(mctx):
     http_file(
         name = "tbhb_rules_tla2tools_jar",
         downloaded_file_path = "tla2tools.jar",
-        sha256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
-        url = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
+        sha256 = "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7",
+        url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar",
     )
 
     # Alloy 6.2.0's distribution jar bundles the SAT solvers and its command-line
