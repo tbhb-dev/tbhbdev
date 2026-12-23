@@ -75,6 +75,22 @@ def test_record(older_record: bool, pressure: float | None) -> None:
     assert saved.launched_by == ((None, None) if older_record else expected.launched_by)
     assert saved.ignore_limits is (not older_record)
     assert saved.admission == (None if older_record else expected.admission)
+    assert saved.launch_profile is None
+    assert saved.overrides == ()
+
+
+def test_record_persists_launch_profile_and_overrides() -> None:
+    run = Run("sample", LINUX, BUILD, "today", "owner")
+    run.launch_profile = "design-review"
+    run.overrides = ("model", "effort")
+    fields = record_fields(run)
+    assert fields["launch_profile"] == "design-review"
+    assert fields["overrides"] == ["model", "effort"]
+    parsed = parse_record(settings(), "sample", json.dumps(fields))
+    assert (parsed.launch_profile, parsed.overrides) == (
+        "design-review",
+        ("model", "effort"),
+    )
 
 
 @pytest.mark.parametrize("field", ["load", "cpus"])

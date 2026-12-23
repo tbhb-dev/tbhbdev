@@ -58,6 +58,8 @@ class Run:
         self.admission: AdmissionReading | None = None
         self.ended: tuple[datetime, int] | None = None
         self.receipt: TerminalReceipt | None = None
+        self.launch_profile: str | None = None
+        self.overrides: tuple[str, ...] = ()
 
     @property
     def started(self) -> str:
@@ -112,6 +114,10 @@ def record_fields(run: Run) -> JSON:
         ended_at, exit_code = run.ended
         fields["ended_at"] = ended_at.astimezone(UTC).isoformat()
         fields["exit_code"] = exit_code
+    if run.launch_profile is not None:
+        fields["launch_profile"] = run.launch_profile
+    if run.overrides:
+        fields["overrides"] = list(run.overrides)
     return fields
 
 
@@ -169,6 +175,13 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     # A run still going has neither end field.
     ended_at = record.pop("ended_at", None)
     exit_code = record.pop("exit_code", None)
+    launch_profile = _maybe_text(record.pop("launch_profile", None))
+    raw_overrides = record.pop("overrides", None)
+    overrides = (
+        tuple(str(item) for item in raw_overrides)
+        if isinstance(raw_overrides, list)
+        else ()
+    )
     run = request.parse(record)
     result = Run(name, host, run, (started, run_id), owner)
     result.run_slug = run_slug
@@ -177,6 +190,8 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     result.cli_commit = cli_commit
     result.cli_sha256 = cli_sha256
     result.admission = admission
+    result.launch_profile = launch_profile
+    result.overrides = overrides
     if ended_at is not None:
         result.ended = (datetime.fromisoformat(str(ended_at)), _whole(exit_code))
     return result

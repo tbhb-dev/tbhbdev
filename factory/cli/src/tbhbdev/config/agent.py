@@ -13,10 +13,13 @@ from typing import cast
 from tbhbdev.config.model import (
     DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
     DEFAULT_CODEX_SUBAGENT_MODEL,
+    DEFAULT_LAUNCH_PROFILES,
     Claude,
     ClaudeProfile,
     Codex,
     Credentials,
+    LaunchProfile,
+    ProfileModel,
     Sandbox,
     SandboxPath,
     Settings,
@@ -34,6 +37,7 @@ from tbhbdev.support.model import (
 
 __all__ = [
     "bazel_base_min_age_days",
+    "find_launch_profile",
     "find_profile",
     "hosts",
     "parse",
@@ -53,6 +57,48 @@ def find_profile(
 ) -> ClaudeProfile | None:
     """The profile NAME selects, matching without regard to case."""
     return next((p for p in profiles if p.name.lower() == name.lower()), None)
+
+
+def find_launch_profile(
+    profiles: tuple[LaunchProfile, ...], name: str
+) -> LaunchProfile | None:
+    """The launch profile matching NAME, or None when absent."""
+    return next((p for p in profiles if p.name == name), None)
+
+
+def _launch_profiles(table: Table | None) -> tuple[LaunchProfile, ...]:
+    if table is None:
+        return DEFAULT_LAUNCH_PROFILES
+    by_name = {p.name: p for p in DEFAULT_LAUNCH_PROFILES}
+    for name in table.values:
+        if name not in by_name:
+            table.fail(name, "is not a recognized launch profile")
+        base = by_name[name]
+        entry = table.table(name)
+        allowed = {m.provider for m in base.models}
+        entry.only(*allowed, "effort", "claude_accounts")
+        models = tuple(
+            ProfileModel(m.provider, m.harness, entry.text(m.provider))
+            if m.provider in entry.values
+            else m
+            for m in base.models
+        )
+        effort = entry.text("effort") if "effort" in entry.values else base.effort
+        if "claude_accounts" in entry.values:
+            accounts = entry.strings("claude_accounts")
+            delayed = None
+        else:
+            accounts = base.claude_accounts
+            delayed = base.claude_delayed_account
+        by_name[name] = LaunchProfile(
+            name=base.name,
+            exec_profile=base.exec_profile,
+            models=models,
+            effort=effort,
+            claude_accounts=accounts,
+            claude_delayed_account=delayed,
+        )
+    return tuple(by_name[p.name] for p in DEFAULT_LAUNCH_PROFILES)
 
 
 def _write_roots(table: Table, key: str = "write_roots") -> tuple[str, ...]:
@@ -412,6 +458,7 @@ def parse(agent: dict[str, object]) -> Settings:
         "codex",
         "credentials",
         "claude",
+        "profiles",
         "host",
         "worker",
         # Accepted for compatibility with existing configs.
@@ -450,6 +497,9 @@ def parse(agent: dict[str, object]) -> Settings:
         else run_memory_mib,
         worker_path=_worker_path(root),
         bazel_base_min_age_days=bazel_base_min_age_days(agent),
+        launch_profiles=_launch_profiles(
+            root.table("profiles") if "profiles" in agent else None
+        ),
     )
     _check_host_accounts(settings)
     return settings

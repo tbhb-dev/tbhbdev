@@ -3,10 +3,84 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from tbhbdev.support.model import DEFAULT_RUN_MEMORY_MIB, Host
+from tbhbdev.support.model import DEFAULT_RUN_MEMORY_MIB, Harness, Host, Profile
 
 DEFAULT_BAZEL_BASE_MIN_AGE_DAYS = 2
 DEFAULT_CODEX_SUBAGENT_MODEL = "gpt-6.1-sol"
+DEFAULT_CLAUDE_ACCOUNTS = ("primary", "admin")
+# 2026-12-24T02:01:00Z: when the secondary Claude account joins rotation.
+DEFAULT_CLAUDE_DELAYED_ACCOUNT = ("secondary", 1798077660)
+
+
+@dataclass(frozen=True)
+class ProfileModel:
+    """One provider's harness and model ID in a launch profile."""
+
+    provider: str
+    harness: Harness
+    model: str
+
+
+@dataclass(frozen=True)
+class LaunchProfile:
+    """Default model pool, effort, and Claude account rule for a launch profile."""
+
+    name: str
+    exec_profile: Profile
+    models: tuple[ProfileModel, ...]
+    effort: str = "high"
+    claude_accounts: tuple[str, ...] = DEFAULT_CLAUDE_ACCOUNTS
+    claude_delayed_account: tuple[str, int] | None = DEFAULT_CLAUDE_DELAYED_ACCOUNT
+
+
+_SMALL_MODELS = (
+    ProfileModel("claude", Harness.CLAUDE, "claude-haiku-5-5"),
+    ProfileModel("openai", Harness.CODEX, "gpt-6-luna"),
+    ProfileModel("gemini", Harness.AGY, "gemini-4-hydrogen-high"),
+)
+_MIDDLE_MODELS = (
+    ProfileModel("claude", Harness.CLAUDE, "claude-sonnet-5-6"),
+    ProfileModel("openai", Harness.CODEX, "gpt-6.2-sol"),
+    ProfileModel("gemini", Harness.AGY, "gemini-helium-high"),
+)
+_LARGE_MODELS = (
+    ProfileModel("claude", Harness.CLAUDE, "claude-opus-5-6"),
+    ProfileModel("openai", Harness.CODEX, "gpt-6.3-astra"),
+    ProfileModel("gemini", Harness.AGY, "gemini-4-neon-high"),
+)
+
+DEFAULT_LAUNCH_PROFILES: tuple[LaunchProfile, ...] = (
+    LaunchProfile("build", Profile.BUILD, _MIDDLE_MODELS),
+    LaunchProfile("build-review", Profile.REVIEW, _MIDDLE_MODELS),
+    LaunchProfile("design", Profile.BUILD, _LARGE_MODELS),
+    LaunchProfile("design-review", Profile.REVIEW, _LARGE_MODELS),
+    LaunchProfile("plan", Profile.BUILD, _LARGE_MODELS),
+    LaunchProfile("plan-review", Profile.REVIEW, _LARGE_MODELS),
+    LaunchProfile("triage", Profile.BUILD, _SMALL_MODELS),
+    LaunchProfile("merge", Profile.BUILD, _SMALL_MODELS),
+    LaunchProfile(
+        "security",
+        Profile.BUILD,
+        (_LARGE_MODELS[0],),
+        claude_accounts=("primary",),
+        claude_delayed_account=None,
+    ),
+    LaunchProfile(
+        "security-review",
+        Profile.REVIEW,
+        (_LARGE_MODELS[0],),
+        claude_accounts=("primary",),
+        claude_delayed_account=None,
+    ),
+    LaunchProfile(
+        "security-build",
+        Profile.BUILD,
+        (_MIDDLE_MODELS[0],),
+        claude_accounts=("primary",),
+        claude_delayed_account=None,
+    ),
+)
+LAUNCH_PROFILE_NAMES: tuple[str, ...] = tuple(p.name for p in DEFAULT_LAUNCH_PROFILES)
 
 
 class WebSearch(StrEnum):
@@ -98,3 +172,4 @@ class Settings:
     review_memory_mib: int = DEFAULT_RUN_MEMORY_MIB
     worker_path: str | None = None
     bazel_base_min_age_days: int = DEFAULT_BAZEL_BASE_MIN_AGE_DAYS
+    launch_profiles: tuple[LaunchProfile, ...] = DEFAULT_LAUNCH_PROFILES

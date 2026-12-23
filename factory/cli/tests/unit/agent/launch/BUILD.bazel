@@ -64,3 +64,18 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_rotation",
+    srcs = ["test_rotation.py"],
+    imports = ["../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent/launch:rotation",
+        "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/config:model",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

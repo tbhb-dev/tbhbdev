@@ -27,6 +27,7 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":rotation",
         ":ship",
         ":usage",
         "//factory/cli/src/tbhbdev:secrets",
@@ -50,6 +51,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
         "//factory/cli/src/tbhbdev/config:agent",
         "//factory/cli/src/tbhbdev/config:host_names",
+        "//factory/cli/src/tbhbdev/config:model",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
         "//factory/cli/src/tbhbdev/scan_config:source",
         "//factory/cli/src/tbhbdev/support:arguments",
@@ -95,5 +97,20 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:timestamps",
+    ],
+)
+
+cli_py_library(
+    name = "rotation",
+    srcs = ["rotation.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/config:model"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:metadata",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )

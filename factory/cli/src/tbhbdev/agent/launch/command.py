@@ -22,13 +22,14 @@ from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver import dispatch, hosts, reviews, startup
 from tbhbdev.agent.driver import inputs as brief_inputs
 from tbhbdev.agent.driver import launch as driver_launch
-from tbhbdev.agent.launch import ship, usage
+from tbhbdev.agent.launch import rotation, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.model import OS, Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.config import agent as config
 from tbhbdev.config import host_names
+from tbhbdev.config import model as config_model
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
 from tbhbdev.support import arguments, host_tools, ssh
@@ -59,7 +60,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     target.add_argument("--host", help="launch on this host (default: pick one)")
     target.add_argument("--os", type=OS, choices=list(OS), default=OS.LINUX)
     for flag in ("--model", "--effort"):
-        p.add_argument(flag, required=True)
+        p.add_argument(flag)
     for flag in ("--repo", *_OPTIONAL, *_EXTRA):
         p.add_argument(flag)
     p.add_argument(
@@ -73,7 +74,11 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     )
     for flag in ("--allow-non-gemini", "--ignore-limits", "--steer"):
         p.add_argument(flag, action="store_true")
-    p.add_argument("--profile", choices=("build", "review", "scratch"), required=True)
+    p.add_argument(
+        "--profile",
+        choices=(*config_model.LAUNCH_PROFILE_NAMES, "review", "scratch"),
+        required=True,
+    )
     p.add_argument("--harness", choices=("codex", "claude", "agy"))
     p.add_argument("--fetch-ref", action="append", default=[])
     p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
@@ -171,33 +176,62 @@ def _execute(args: argparse.Namespace) -> int:
         )
 
 
-def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
-    began = perf_counter()
-    loaded = settings.load()
+def _validate_args(loaded: Settings, args: argparse.Namespace) -> tuple[str, Profile]:
+    launch_profile = args.profile
+    exec_profile = rotation.exec_profile_for(loaded, launch_profile)
+    args.profile = exec_profile.value
     _refuse_host_names(args, loaded)
     plan.check_steer(args)
     plan.check_repo(args)
-    if args.profile == "review" and not args.ref:
+    if args.model is not None:
+        plan.check_model(
+            plan.harness_for(args),
+            args.model,
+            allow_non_gemini=args.allow_non_gemini,
+        )
+    if exec_profile is Profile.REVIEW and not args.ref:
         args.ref = "HEAD"
     args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
+    return launch_profile, exec_profile
+
+
+def _prepare_run(
+    loaded: Settings,
+    args: argparse.Namespace,
+    launch_profile: str,
+    exec_profile: Profile,
+) -> Run:
     chosen = None
     if args.host is None:
         wait = time.monotonic() + loaded.launch_wait_seconds
         chosen, _ = hosts.launch_host(loaded, args, None, wait, heal=False)
+    selection = rotation.select(loaded, launch_profile, args)
+    rotation.apply(args, exec_profile, selection)
+    plan.check_steer(args)
     run = driver_launch.prepare(loaded, args, host=chosen)
+    run.launch_profile = launch_profile
+    run.overrides = selection.overrides
+    return run
+
+
+def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
+    began = perf_counter()
+    loaded = settings.load()
+    launch_profile, exec_profile = _validate_args(loaded, args)
+    prompt_text = brief_inputs.checked_prompt(args)
+    schema_text = brief_inputs.checked_schema(args)
+    scan = _scan_config(exec_profile)
+    run = _prepare_run(loaded, args, launch_profile, exec_profile)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
     if review:
         _resolve_review_commit(run, args.ref)
-    prompt_text = brief_inputs.checked_prompt(args)
-    schema_text = brief_inputs.checked_schema(args)
     designs = (
         design_context.collect(prompt_text)
         if run.request.profile in (Profile.BUILD, Profile.REVIEW)
         else None
     )
-    scan = _scan_config(run.request.profile)
     bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
     steps["prepare"] = perf_counter() - began
     deadline = time.monotonic() + loaded.launch_wait_seconds
