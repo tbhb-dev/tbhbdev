@@ -1866,3 +1866,79 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+
+  # The macOS CI runner's job script sends logfmt records to Loki as
+  # service_name="macos-runner": event=registered, event=listening every ten
+  # minutes while the runner runs, and event=refused with the count of
+  # refusals in a row. The rules leave notification_settings out, so the
+  # default policy routes them to event-gateway and the o11y contact point.
+  # The gateway skips an alert that has no host_name or agent_account label.
+  # The refusal rule takes host_name from the records. A silent runner may
+  # have sent none, so the silence rule sets a fixed one.
+  - orgId: 1
+    name: macos-runner
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: macos-runner-refusing
+        title: macOS runner refuses its jobs
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: macos-runner, severity: high, env: prd}
+        annotations:
+          summary: "The macOS runner on {{ $labels.host_name }} refused three times in a row."
+          description: >-
+            Read the refusal reason in the job service's log on the host or in
+            Loki under service_name="macos-runner".
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                max by (host_name) (max_over_time({service_name="macos-runner"}
+                | logfmt | event="refused" | unwrap streak | __error__="" [15m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [2]}
+
+      # absent_over_time also fires for a runner that never reported.
+      - uid: macos-runner-silent
+        title: macOS runner not registered for 45 minutes
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: macos-runner, severity: high, env: prd, host_name: macos-runner}
+        annotations:
+          summary: The macOS runner has reported no registration or heartbeat for 45 minutes.
+          description: >-
+            GitHub shows its jobs only as queued. Check that the host is up,
+            then the job service and its log.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 2700, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                absent_over_time({service_name="macos-runner"}
+                |~ "^event=(registered|listening)" [45m])
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
