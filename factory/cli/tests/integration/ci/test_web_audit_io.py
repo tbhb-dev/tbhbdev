@@ -4,12 +4,14 @@ import json
 import os
 import subprocess
 import sys
-lazy from pathlib import Path
+from pathlib import Path
 
 import pytest
 
-from tbhbdev.testing.ci_workflow import WORKSPACE
-
+# Found here, not imported from tbhbdev, which would add to its test reach.
+WORKSPACE = next(
+    p.parent for p in Path(__file__).resolve().parents if p.name == "factory"
+)
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
 LOCK = "web/package-lock.json"
 # Stands in for npm: the report is the audit.json next to the lockfile, so the

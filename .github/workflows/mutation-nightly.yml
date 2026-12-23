@@ -432,8 +432,12 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # Only this workflow's own issue: anyone can open one with this title.
-          number=$(gh issue list --state open --author app/github-actions --limit 200 \
-            --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          # The issues list is current, unlike the search that `gh issue list
+          # --author` runs. It holds pull requests too.
+          numbers=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '.[] | select(.title == env.TITLE and (has("pull_request") | not)) | .number')
+          number=${numbers%%$'\n'*}
           if [[ -z $number ]]; then
             gh issue create --title "$TITLE" --body-file "$FINDINGS"
           else

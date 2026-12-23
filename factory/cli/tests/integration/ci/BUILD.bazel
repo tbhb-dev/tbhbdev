@@ -132,7 +132,6 @@ cli_py_test(
     data = ["//:.github/actions/web-audit/audit.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/testing:ci_workflow",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
