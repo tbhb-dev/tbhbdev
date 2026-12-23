@@ -35,9 +35,9 @@ This page says which models tbhb-dev runs and what each suits. Read it before pi
 | `security`, `security-review` | `claude-opus-5-6` only | `high` | `primary` only |
 | `security-build` | `claude-sonnet-5-6` only | `high` | `primary` only |
 
-This table replaces the earlier 5.5 model routing rules below. For non-security profiles, explicit `--model`, `--effort`, `--harness`, and `--claude-source` flags override the table, and the run metadata records them. Security profiles refuse manual `--harness`, `--model`, or `--claude-source` overrides that try to move them off their pinned harness, model, or `primary` account. Hardening builds on `security-build` (`claude-sonnet-5-6` on `primary`) are intended by the operator's ruling of 2026-12-22.
+This table replaces the earlier 5.5 model routing rules below. For non-security profiles, explicit `--model`, `--effort`, `--harness`, and `--claude-source` flags override the table, and the run metadata records them. Security profiles refuse manual `--harness`, `--model`, or `--claude-source` overrides that try to move them off their pinned harness, model, or `primary` account. The operator's ruling of 2026-12-22 keeps hardening builds on `security-build` (`claude-sonnet-5-6` on `primary`).
 
-This implementation is part 1 of `tbhb-dev/tbhbdev#4319`: it rotates providers and Claude accounts by least recently used timestamp. Automatic exclusion of the builder's or author's provider on `-review` profiles (part 2), fallback on refusal, `[agent.profiles.<name>]` TOML overrides, and `--wait` are not built yet; until part 2 lands, callers must pick a different provider by hand with `--harness` or `--model` when reviewing a build.
+Part 1 of `tbhb-dev/tbhbdev#4319` rotates providers and Claude accounts by least recently used timestamp. Automatic exclusion of the builder's or author's provider on `-review` profiles (part 2), fallback on refusal, `[agent.profiles.<name>]` TOML overrides, and `--wait` don't exist yet. Until part 2 merges, callers must pick a different provider by hand with `--harness` or `--model` when reviewing a build.
 
 ## Standing rulings
 

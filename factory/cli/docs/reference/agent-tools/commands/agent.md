@@ -49,12 +49,12 @@ The default effort is `high` for every profile.
 `--model`, `--effort`, `--harness`, and `--claude-source` are optional for rotation profiles.
 For non-security profiles, passing any of those flags by hand overrides the default and the local run record lists it under `overrides` alongside `launch_profile`.
 Security profiles refuse `--harness`, `--model`, or `--claude-source` overrides that try to leave their pinned harness, model, or `primary` account.
-Hardening builds on `security-build` (`claude-sonnet-5-6` on `primary`) are intended by the operator's ruling of 2026-12-22.
+The operator's ruling of 2026-12-22 keeps hardening builds on `security-build` (`claude-sonnet-5-6` on `primary`).
 When the launcher selects Claude from a profile without `--reason` or manual model/source overrides, it records `profile <NAME>` as the reason.
 The legacy `review` and `scratch` profiles still require `--model` and `--effort`.
 
-Automatic exclusion of the builder's provider on `-review` profiles, fallback on refusal, `[agent.profiles.<name>]` TOML overrides, and `--wait` are not built yet (later parts of `tbhb-dev/tbhbdev#4319`).
-Until part 2 lands, callers must pick a different provider by hand with `--harness` or `--model` when reviewing a build.
+Automatic exclusion of the builder's provider on `-review` profiles, fallback on refusal, `[agent.profiles.<name>]` TOML overrides, and `--wait` don't exist yet (later parts of `tbhb-dev/tbhbdev#4319`).
+Until part 2 merges, callers must pick a different provider by hand with `--harness` or `--model` when reviewing a build.
 
 Concurrent sessions share `launch-rotation.json` beside `agent-runs` under `$XDG_STATE_HOME/tbhbdev`, guarded by a sibling `launch-rotation.lock` file.
 Rotation skips unconfigured Claude capacity sources. Security profiles refuse to launch when `primary` isn't configured.
