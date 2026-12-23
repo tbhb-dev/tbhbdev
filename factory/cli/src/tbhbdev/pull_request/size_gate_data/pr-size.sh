@@ -97,16 +97,18 @@ scan() {
 code=0 raw=0 imported_lines=null
 # Rename detection: a moved file counts only its edits. The per-file diffs
 # below take both paths of a rename, or git would show the new path in full.
-declare -A renamed_from=()
+# An array in file order, because Bash 3.2 on macOS has no associative arrays.
+renamed_from=() index=0
 "$git" diff -M --diff-filter=AMTR --name-status -z "$range" >"$work/status"
 : >"$work/files"
 while IFS= read -r -d '' status; do
+  old=
   IFS= read -r -d '' path
   if [[ $status == R* ]]; then
     old=$path
     IFS= read -r -d '' path
-    renamed_from[$path]=$old
   fi
+  renamed_from+=("$old")
   printf '%s\0' "$path" >>"$work/files"
 done <"$work/status"
 "$git" diff --no-renames --diff-filter=AMT --name-only -z "$range" \
@@ -121,6 +123,7 @@ if [[ -s $work/maps ]]; then
   done <"$work/imports"
 fi
 while IFS= read -r -d '' path; do
+  old=${renamed_from[index++]}
   exempt=0
   for pattern in "${paths[@]}"; do
     # shellcheck disable=SC2053 # The policy contains globs.
@@ -137,7 +140,7 @@ while IFS= read -r -d '' path; do
   attributes=$("$git" check-attr --source="$policy_base" pr-size -- "$path")
   if [[ $attributes == *': pr-size: unset' ]]; then continue; fi
   specs=("$path")
-  [[ -z ${renamed_from[$path]+x} ]] || specs=("${renamed_from[$path]}" "$path")
+  [[ -z $old ]] || specs=("$old" "$path")
   stat=$("$git" --literal-pathspecs diff -M --no-ext-diff --no-textconv --numstat "$range" -- "${specs[@]}")
   [[ $stat == -* ]] && continue
   name=${path##*/}
