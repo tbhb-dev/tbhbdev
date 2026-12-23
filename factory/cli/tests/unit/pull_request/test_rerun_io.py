@@ -477,3 +477,127 @@ def test_run_rerun_requires_a_run_id_and_failed(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as info:
         pr_rerun.main(argv, "tbhbdev run")
     assert info.value.code == 2
+
+
+def run_payload(
+    repo: str = "tbhb-dev/afakt",
+    path: str = ".github/workflows/ci.yml",
+    status: str = "in_progress",
+    conclusion: str = "",
+) -> dict[str, object]:
+    return gh_object(
+        {
+            "repository": {"full_name": repo},
+            "name": "CI",
+            "path": path,
+            "head_branch": "agent/demo",
+            "event": "pull_request",
+            "status": status,
+            "conclusion": conclusion,
+        }
+    )
+
+
+def test_run_cancel_refuses_managed_run(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("TBHBDEV_RUN_NAME", "demo-run")
+    assert pr_rerun.main(["cancel", "7", "--reason", "superseded"], "tbhbdev run") == 1
+    assert "TBHBDEV_RUN_NAME" in capsys.readouterr().err
+    assert world.calls("gh") == []
+
+
+def test_run_cancel_refuses_empty_reason(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+    assert pr_rerun.main(["cancel", "7", "--reason", "   "], "tbhbdev run") == 1
+    assert "--reason must not be empty" in capsys.readouterr().err
+    assert world.calls("gh") == []
+
+
+@pytest.mark.parametrize(
+    ("repo", "path", "expected"),
+    [
+        ("tbhb-dev/other", ".github/workflows/ci.yml", "tbhb-dev/other is not allowed"),
+        ("tbhb-dev/afakt", ".github/workflows/release.yml", "is not allowed"),
+        ("tbhb-dev/tbhbdev", ".github/workflows/release-components.yml", "is not allowed"),
+    ],
+)
+def test_run_cancel_refuses_disallowed_repo_or_workflow(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    repo: str,
+    path: str,
+    expected: str,
+) -> None:
+    monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+    world.fake("gh", cases={"api repos/": run_payload(repo=repo, path=path)})
+    assert pr_rerun.main(["cancel", "7", "--reason", "stale"], "tbhbdev run") == 1
+    assert expected in capsys.readouterr().err
+    assert len(world.calls("gh")) == 1
+
+
+def test_run_cancel_handles_unreadable_run(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+    world.fake("gh", rc=1, stderr="not found\n")
+    assert pr_rerun.main(["cancel", "7", "--reason", "stale"], "tbhbdev run") == 1
+    assert "cannot read run 7: not found" in capsys.readouterr().err
+
+
+def test_run_cancel_treats_completed_run_as_done(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+    world.fake(
+        "gh",
+        cases={"api repos/": run_payload(status="completed", conclusion="cancelled")},
+    )
+    assert pr_rerun.main(["cancel", "7", "--reason", "stale"], "tbhbdev run") == 0
+    out = capsys.readouterr().out
+    assert "run-cancel repo=tbhb-dev/afakt run=7" in out
+    assert "result=already-completed conclusion=cancelled reason=stale" in out
+    assert len(world.calls("gh")) == 1
+
+
+def test_run_cancel_stops_active_allowed_run(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+    world.fake(
+        "gh",
+        cases={
+            "api repos/": run_payload(
+                repo="tbhb-dev/tbhbdev", path=".github/workflows/linux-cache-fill.yml"
+            )
+        },
+    )
+    assert pr_rerun.main(["cancel", "9", "--reason", "new\nhead"], "tbhbdev run") == 0
+    captured = capsys.readouterr()
+    assert "stopping tbhb-dev/tbhbdev workflow=CI branch=agent/demo event=pull_request" in captured.err
+    assert "run-cancel repo=tbhb-dev/tbhbdev run=9" in captured.out
+    assert "result=cancelled reason=new head" in captured.out
+    assert [call["argv"] for call in world.calls("gh")][1] == [
+        "run",
+        "cancel",
+        "9",
+        "--repo",
+        "tbhb-dev/tbhbdev",
+    ]
+
+
+def test_run_cancel_propagates_cancel_failure(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+    world.fake(
+        "gh",
+        rc=2,
+        stderr="cannot cancel\n",
+        cases={"api repos/": run_payload()},
+    )
+    assert pr_rerun.main(["cancel", "9", "--reason", "stale"], "tbhbdev run") == 2
+    assert "cannot cancel" in capsys.readouterr().err

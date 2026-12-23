@@ -30,6 +30,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/merge:options",
         "//factory/cli/src/tbhbdev/pull_request:arguments",
         "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/pull_request:rerun",
         "//factory/cli/tests:conftest",
         "@cli_pip//hypothesis",
         "@cli_pip//pytest",

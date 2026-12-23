@@ -65,3 +65,14 @@ Exit code 3 means the head has no checks yet, or nothing failed but a check is s
 A check run that hasn't completed reads its status and never its conclusion.
 A commit status is green only for `SUCCESS`.
 A missing pull request, a failed read or a check with no name exits nonzero with an error.
+
+## Workflow run commands
+
+`tbhbdev run rerun RUN_ID --failed` reruns the failed jobs of workflow run `RUN_ID`.
+
+`tbhbdev run cancel RUN_ID --reason TEXT` cancels an allowed workflow run outside a managed agent run (`TBHBDEV_RUN_NAME`). It refuses runs inside a managed agent run, empty reasons, repositories other than `tbhb-dev/afakt` and `tbhb-dev/tbhbdev`, and workflows outside the allowlist:
+
+- `tbhb-dev/afakt`: `.github/workflows/ci.yml`, `.github/workflows/vz.yml`, `.github/workflows/previews-build.yml`, `.github/workflows/mac-cache.yml`
+- `tbhb-dev/tbhbdev`: `.github/workflows/ci.yml`, `.github/workflows/linux-cache-fill.yml`, `.github/workflows/macos-cache-fill.yml`
+
+It reads the run first, treats an already completed run as done (exit 0), prints the repository, workflow, branch and event to stderr before cancelling an active run, and prints one log line with the timestamp, `run-cancel`, repository, run ID, workflow, branch, event, result and reason.

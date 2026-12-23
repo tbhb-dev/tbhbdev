@@ -402,7 +402,9 @@ cli_py_library(
         ":metadata",
         ":run_results",
         ":tools",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:timestamps",
     ],
 )
 

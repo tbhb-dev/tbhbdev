@@ -30,6 +30,7 @@ ISSUE_CLOSE_RULE = "gh-issue-close"
 ISSUE_WRITE_RULE = "gh-issue-write"
 ISSUE_API_RULE = "gh-api-issue-write"
 ISSUE_GRAPHQL_RULE = "gh-graphql-issue-write"
+RUN_CANCEL_RULE = "gh-run-cancel"
 RUN_RERUN_RULE = "gh-run-rerun"
 PR_CLOSE_RULE = "gh-pr-close"
 PR_CREATE_RULE = "gh-pr-create"
@@ -42,7 +43,7 @@ PR_MERGE_RULE = "gh-pr-merge"
 SUBCOMMANDS = ("create", "edit", "merge", "ready", "close")
 
 
-GROUPS = {"pr": SUBCOMMANDS, "run": ("rerun",)}
+GROUPS = {"pr": SUBCOMMANDS, "run": ("rerun", "cancel")}
 
 
 HINT_LINE = "tbhbdev hint:"
@@ -279,6 +280,12 @@ def other_hint(found: Match, number: str) -> Refusal | None:
         )
     if found.group == "issue":
         return Refusal(ISSUE_WRITE_RULE, f"{blocked} {CHECKED_ISSUE}")
+    if found.group == "run" and found.sub == "cancel":
+        return Refusal(
+            RUN_CANCEL_RULE,
+            f"{blocked} Run `tbhbdev run cancel RUN_ID --reason TEXT` "
+            "for allowed workflows in tbhb-dev/afakt or tbhb-dev/tbhbdev.",
+        )
     if found.group == "run":
         return Refusal(
             RUN_RERUN_RULE,

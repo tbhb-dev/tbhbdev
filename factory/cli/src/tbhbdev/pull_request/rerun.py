@@ -4,15 +4,18 @@
 
 import argparse
 import datetime as dt
+import os
 import sys
 import time
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.gh_app.shim import RUN_NAME_ENV
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.metadata import pr_view_args
 from tbhbdev.pull_request.run_results import failures, in_progress, job_is_stale
 from tbhbdev.pull_request.tools import GH
+from tbhbdev.support.timestamps import utc_offset_now
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
@@ -20,6 +23,23 @@ if TYPE_CHECKING:
 
 CANCEL_POLLS = 12
 CANCEL_PAUSE = 5.0
+ALLOWED_CANCEL_WORKFLOWS: dict[str, frozenset[str]] = {
+    "tbhb-dev/afakt": frozenset(
+        {
+            ".github/workflows/ci.yml",
+            ".github/workflows/vz.yml",
+            ".github/workflows/previews-build.yml",
+            ".github/workflows/mac-cache.yml",
+        }
+    ),
+    "tbhb-dev/tbhbdev": frozenset(
+        {
+            ".github/workflows/ci.yml",
+            ".github/workflows/linux-cache-fill.yml",
+            ".github/workflows/macos-cache-fill.yml",
+        }
+    ),
+}
 
 
 def utcnow() -> dt.datetime:
@@ -209,10 +229,102 @@ def rerun_run(run_id: int) -> int:
     return code
 
 
-def main(argv: list[str], prog: str) -> int:
-    """Run `rerun RUN_ID --failed`."""
-    parser = argparse.ArgumentParser(prog=prog, description="Rerun a workflow run.")
-    again = parser.add_subparsers(dest="command", required=True).add_parser("rerun")
+def cancel_run(run_id: int, reason: str) -> int:
+    """Cancel an allowed workflow run outside a managed agent run."""
+    if os.environ.get(RUN_NAME_ENV, ""):
+        print(
+            f"refusing run cancel: cannot run inside a managed agent run "
+            f"({RUN_NAME_ENV})",
+            file=sys.stderr,
+        )
+        return 1
+    clean_reason = " ".join(reason.split())
+    if not clean_reason:
+        print("refusing run cancel: --reason must not be empty", file=sys.stderr)
+        return 1
+    done = pr_tools.run(
+        [
+            pr_tools.find_tool(GH),
+            "api",
+            f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}",
+        ]
+    )
+    data = pr_github.gh_data(done)
+    if not isinstance(data, dict):
+        why = " ".join((done.stderr or done.stdout).split())
+        print(f"cannot read run {run_id}: {why}", file=sys.stderr)
+        return 1
+    meta = cast("JSON", data)
+    repo_obj = meta.get("repository")
+    repo = (
+        str(cast("JSON", repo_obj).get("full_name") or "")
+        if isinstance(repo_obj, dict)
+        else ""
+    )
+    workflow_path = str(meta.get("path") or "")
+    workflow = str(meta.get("name") or workflow_path)
+    branch = str(meta.get("head_branch") or "")
+    event = str(meta.get("event") or "")
+    status = str(meta.get("status") or "")
+    conclusion = str(meta.get("conclusion") or "")
+    allowed = ALLOWED_CANCEL_WORKFLOWS.get(repo)
+    if allowed is None:
+        repos = ", ".join(sorted(ALLOWED_CANCEL_WORKFLOWS))
+        print(
+            f"refusing run cancel: {repo or '(unknown)'} is not allowed "
+            f"(only {repos})",
+            file=sys.stderr,
+        )
+        return 1
+    if workflow_path not in allowed:
+        print(
+            f"refusing run cancel: workflow {workflow} "
+            f"({workflow_path or 'unknown'}) in {repo} is not allowed",
+            file=sys.stderr,
+        )
+        return 1
+    stamp = utc_offset_now()
+    fields = (
+        f"run-cancel repo={repo} run={run_id} workflow={workflow!r} "
+        f"branch={branch} event={event}"
+    )
+    if status == "completed":
+        print(
+            f"{stamp} {fields} result=already-completed "
+            f"conclusion={conclusion} reason={clean_reason}"
+        )
+        return 0
+    print(f"stopping {repo} workflow={workflow} branch={branch} event={event}", file=sys.stderr)
+    stopped = pr_tools.run(
+        [pr_tools.find_tool(GH), "run", "cancel", str(run_id), "--repo", repo],
+        stdin="",
+    )
+    if stopped.returncode != 0:
+        print(stopped.stdout, end="")
+        print(stopped.stderr, end="", file=sys.stderr)
+        return stopped.returncode
+    print(f"{stamp} {fields} result=cancelled reason={clean_reason}")
+    return 0
+
+
+def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
+    """Build the parser for `tbhbdev run`."""
+    parser = argparse.ArgumentParser(
+        prog=prog, description="Manage a workflow run."
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+    again = sub.add_parser("rerun")
     again.add_argument("run_id", type=int)
     again.add_argument("--failed", action="store_true", required=True)
-    return rerun_run(parser.parse_args(argv).run_id)
+    cancel = sub.add_parser("cancel")
+    cancel.add_argument("run_id", type=int)
+    cancel.add_argument("--reason", required=True, metavar="TEXT")
+    return parser
+
+
+def main(argv: list[str], prog: str) -> int:
+    """Run `rerun RUN_ID --failed` or `cancel RUN_ID --reason TEXT`."""
+    args = build_parser(prog).parse_args(argv)
+    if args.command == "cancel":
+        return cancel_run(args.run_id, args.reason)
+    return rerun_run(args.run_id)

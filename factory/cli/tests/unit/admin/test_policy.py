@@ -502,19 +502,24 @@ def test_cache_account_id_rotation(stage: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("owner", "allowed", "code"),
-    [("tbhb-dev", True, "allowed"), ("other", False, "foreign_owner")],
+    ("action", "owner", "allowed", "code"),
+    [
+        ("rerun-failed-jobs", "tbhb-dev", True, "allowed"),
+        ("rerun-failed-jobs", "other", False, "foreign_owner"),
+        ("cancel", "tbhb-dev", True, "allowed"),
+        ("cancel", "other", False, "foreign_owner"),
+    ],
 )
-def test_rerun_failed_jobs_is_limited_to_owned_runs(
-    owner: str, allowed: bool, code: str
+def test_run_actions_are_limited_to_owned_runs(
+    action: str, owner: str, allowed: bool, code: str
 ) -> None:
-    path = f"/repos/{owner}/widget/actions/runs/7/rerun-failed-jobs"
+    path = f"/repos/{owner}/widget/actions/runs/7/{action}"
     decision = rules.check("POST", path)
     assert (decision.allowed, decision.code) == (allowed, code)
     assert decision.permission == ("actions" if allowed else "")
 
 
-@pytest.mark.parametrize("tail", ["x/rerun-failed-jobs", "7/rerun", "7/cancel"])
+@pytest.mark.parametrize("tail", ["x/rerun-failed-jobs", "x/cancel", "7/rerun"])
 def test_other_run_endpoints_stay_denied(tail: str) -> None:
     path = f"/repos/tbhb-dev/widget/actions/runs/{tail}"
     assert rules.check("POST", path).code == "endpoint_denied"

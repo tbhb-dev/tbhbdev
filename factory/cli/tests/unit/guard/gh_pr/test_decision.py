@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from tbhbdev.guard.gh_pr import decision as guard
 from tbhbdev.merge import options as squash_merge
-from tbhbdev.pull_request import close
+from tbhbdev.pull_request import close, rerun as run_cli
 from tbhbdev.pull_request.arguments import build_parser as pr_parser
 
 CREATE = (
@@ -39,6 +39,12 @@ ISSUE_CLOSE = (
     "`gh issue close` is blocked. From the repository clone, run "
     "`tbhbdev issue close {n} --reason completed|not-planned "
     "[--comment TEXT]` (no --repo)."
+)
+
+
+CANCEL = (
+    "`gh run cancel` is blocked. Run `tbhbdev run cancel RUN_ID --reason TEXT` "
+    "for allowed workflows in tbhb-dev/afakt or tbhb-dev/tbhbdev."
 )
 
 
@@ -203,6 +209,7 @@ def test_allowed(text: str) -> None:
         ("gh issue close 6 --reason 'not planned'", ISSUE_CLOSE.format(n=6)),
         ("gh -R a/b issue close 6", ISSUE_CLOSE.format(n=6)),
         ("gh run rerun 123 --failed", RERUN),
+        ("gh run cancel 123", CANCEL),
         (
             "gh api -X DELETE repos/a/b/git/refs/heads/feat/x",
             DELETE_BRANCH.format(n="<N>"),
@@ -268,6 +275,7 @@ def test_new_hints_leave_other_commands_alone(text: str) -> None:
         ("gh pr close 3", "tbhbdev pr close 3 --reason TEXT"),
         ("gh issue close 3", "tbhbdev issue close 3 --reason"),
         ("gh run rerun 9", "tbhbdev pr rerun N"),
+        ("gh run cancel 9", "tbhbdev run cancel RUN_ID --reason TEXT"),
         (
             "gh api -X DELETE repos/a/b/git/refs/heads/x",
             "tbhbdev pr delete-branch",
@@ -498,6 +506,7 @@ HINT_RULES = [
     ("gh pr close 5", "gh-pr-close"),
     ("gh issue close 6", "gh-issue-close"),
     ("gh run rerun 123 --failed", "gh-run-rerun"),
+    ("gh run cancel 123", "gh-run-cancel"),
     ("gh api -X DELETE repos/a/b/git/refs/heads/x", "gh-api-branch-delete"),
     (RESOLVE, "gh-api-review-thread"),
     (RESOLVE.replace("resolve", "unresolve"), "gh-api-review-thread"),
@@ -536,6 +545,7 @@ def test_every_refusal_has_its_own_rule() -> None:
 PLACEHOLDERS = {
     "N": "7",
     "<N>": "7",
+    "RUN_ID": "123",
     "TEXT": "why",
     "completed|not-planned": "completed",
 }
@@ -551,6 +561,7 @@ PLACEHOLDERS = {
         "gh pr close 3",
         "gh issue close 3",
         "gh run rerun 9",
+        "gh run cancel 9",
         "gh api -X DELETE repos/a/b/git/refs/heads/x",
     ],
 )
@@ -564,6 +575,8 @@ def test_every_hinted_command_line_parses_with_the_real_cli(command: str) -> Non
         words = [PLACEHOLDERS.get(token, token) for token in tokens]
         if words[0] == "merge":
             squash_merge.build_parser("x").parse_args(words[1:])
+        elif words[0] == "run":
+            run_cli.build_parser("x").parse_args(words[1:])
         elif words[:2] in (["pr", "close"], ["issue", "close"]):
             close.build_parser("x").parse_args(words)
         else:
