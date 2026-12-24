@@ -150,11 +150,21 @@ def _resolve_review_commit(run: Run, ref: str) -> None:
 
 
 def _claim(loaded: Settings, run: Run, *, review: bool) -> None:
+    """Reserve the name and key of RUN, and give them back if it's a duplicate.
+
+    Of two launches at the same moment, the later one finds the record of the
+    earlier one. The lock is free again before any host is asked.
+    """
     with metadata.launch_lock():
-        if review:
-            reviews.refuse_live_duplicate(loaded, run)
-        reviews.refuse_live_duplicate_build(loaded, run)
+        others = reviews.recorded_runs(loaded)
         metadata.save(run)
+    try:
+        if review:
+            reviews.refuse_live_duplicate(loaded, run, others)
+        reviews.refuse_live_duplicate_build(loaded, run, others)
+    except BaseException:
+        metadata.metadata_path(run.name).unlink(missing_ok=True)
+        raise
 
 
 @contextmanager
@@ -231,7 +241,10 @@ def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
     with _step(steps, "admit"):
         _admit(loaded, args, run, deadline)
     telemetry.attributes(**hosts.reading_attributes(run.admission))
+    claiming = time.monotonic()
     _claim(loaded, run, review=review)
+    # Waiting for other launches takes nothing from the time to start this one.
+    deadline += time.monotonic() - claiming
     body = json.dumps(request.to_dict(run.request))
     inputs = transport.Inputs(
         body, prompt_text, schema_text, run.owner, designs=designs

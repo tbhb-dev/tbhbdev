@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import time
+from contextlib import contextmanager
 from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
@@ -23,11 +24,16 @@ from tbhbdev.testing.builders.agent_driver import (
     Remote,
     setup,
 )
-from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
+from tbhbdev.testing.builders.driver_scenarios import (
+    COMMIT,
+    CONFIG,
+    arguments,
+    set_clock,
+)
 from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agent
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
     from pathlib import Path
 
     from pytest_mock import MockerFixture
@@ -224,6 +230,24 @@ def test_refuse_live_duplicate_build(
         in capsys.readouterr().err
     )
     assert not metadata.metadata_path("second").exists()
+
+
+def test_six_minutes_of_waiting_for_other_launches_do_not_end_in_not_owner(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    now = [0.0]
+    set_clock(monkeypatch, lambda: now[0])
+    launch_lock = metadata.launch_lock
+
+    @contextmanager
+    def busy_lock() -> Generator[None]:
+        now[0] += 360
+        with launch_lock():
+            yield
+
+    mocker.patch.object(metadata, "launch_lock", autospec=True, side_effect=busy_lock)
+    assert launch(remote) == 0
+    assert metadata.metadata_path("sample").exists()
 
 
 @pytest.mark.parametrize("name", ["../bad", "-bad", "a b", "a" * 65, ""])

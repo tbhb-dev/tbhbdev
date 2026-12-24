@@ -4,6 +4,8 @@ import datetime as dt
 import fcntl
 import json
 import os
+import threading
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -33,6 +35,23 @@ def test_the_launch_lock_excludes_a_second_holder() -> None:
                 fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         finally:
             os.close(descriptor)
+
+
+@pytest.mark.usefixtures("isolated_home")
+def test_only_a_long_wait_for_the_launch_lock_is_reported_and_only_once(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with metadata.launch_lock(notice_after=0.05):
+        time.sleep(0.2)
+    assert capsys.readouterr().err == ""
+    descriptor = os.open(metadata.directory() / "launch.lock", os.O_RDWR)
+    fcntl.flock(descriptor, fcntl.LOCK_EX)
+    release = threading.Timer(0.5, os.close, (descriptor,))
+    release.start()
+    with metadata.launch_lock(notice_after=0.05):
+        pass
+    err = capsys.readouterr().err
+    assert err == "waiting for launch.lock, which another launch holds\n"
 
 
 def test_metadata_round_trip_and_exclusive_create(remote: Remote) -> None:

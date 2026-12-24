@@ -14,8 +14,8 @@ from tbhbdev.agent.driver.decisions.lifecycle import clean as check_clean
 from tbhbdev.agent.metadata import (
     archive_metadata,
     directory,
+    find,
     load,
-    metadata_path,
 )
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support.timestamps import utc_compact_micro
@@ -36,7 +36,7 @@ def clean(
     archived: Path | None = None,
     now: Callable[[tzinfo], datetime] = datetime.now,
 ) -> str:
-    path = metadata_path(run.name) if archived is None else archived
+    path = find(run.name) if archived is None else archived
     # An archived record may only recover a missing claim. The host still
     # refuses an existing owner or a live run.
     ownerless_only = True

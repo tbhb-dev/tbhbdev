@@ -1,6 +1,7 @@
 """Exercise coordinator dispatch through fake tools and run records."""
 
 import json
+import os
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,7 +10,7 @@ from tbhbdev import version
 from tbhbdev.agent import metadata, process_group, runfiles, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions.run_state import Group
-from tbhbdev.agent.driver import dispatch
+from tbhbdev.agent.driver import dispatch, reviews
 from tbhbdev.agent.launch import ship
 from tbhbdev.install import version_check
 from tbhbdev.support import ssh
@@ -89,6 +90,32 @@ def test_verbs_without_remote_run_directory(
     assert "not owner" in capsys.readouterr().err
     assert not metadata.metadata_path("sample").exists()
     assert not remote.state.exists()
+
+
+@pytest.mark.parametrize("verb", ["status", "collect", "log", "diff", "clean"])
+def test_an_old_run_is_found_in_its_month_folder_without_reading_others(
+    remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture, verb: str
+) -> None:
+    assert launch(remote) == 0
+    remote.configure(session=False)
+    remote.file(".exit_code", "0\n")
+    path = metadata.metadata_path("sample")
+    os.utime(path, (0, 0))
+    assert reviews.recorded_runs(CONFIG) == []
+    month = metadata.directory() / "ended.d/1970-01"
+    assert [entry.name for entry in month.iterdir()] == ["sample.json"]
+    (month / "other.json").write_text("{")
+    capsys.readouterr()
+
+    assert launch(remote) == 1
+    assert "run metadata already exists" in capsys.readouterr().err
+    read = mocker.spy(metadata, "read_record")
+    assert command(verb, *(["--force"] if verb == "clean" else [])) == 0
+    read.assert_called_once_with(CONFIG, month / "sample.json")
+    if verb == "clean":
+        # The name is free again.
+        assert not metadata.find("sample").exists()
+        assert list((metadata.directory() / "trash").glob("*/sample.json"))
 
 
 @pytest.mark.usefixtures("remote")

@@ -19,9 +19,7 @@ from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.hosts import select_host
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.launch.decisions.metadata import Run, check_name
-from tbhbdev.agent.metadata import (
-    metadata_path,
-)
+from tbhbdev.agent.metadata import find
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.support import process, ssh
@@ -121,7 +119,7 @@ def prepare(
         run,
         settings,
         host,
-        existing_name=args.name if metadata_path(args.name).exists() else None,
+        existing_name=args.name if find(args.name).exists() else None,
         ref=args.ref,
     )
     usage.check_launch_usage(run)
