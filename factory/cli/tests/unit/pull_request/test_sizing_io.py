@@ -6,6 +6,8 @@
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+lazy import subprocess
 
 import pytest
 lazy from pytest_mock import MockerFixture
@@ -13,7 +15,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
-from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.builders.pr_draft_samples import BASE, GEN, OTHER
 from tbhbdev.testing.fixtures import pr_test_support
 from tbhbdev.testing.fixtures.pr_test_support import (
     REAL_GIT,
@@ -30,6 +32,9 @@ from tbhbdev.testing.fixtures.pr_test_support import (
     run_main,
     write_draft,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 host_names = pr_test_support.host_names
 world = pr_test_support.world
@@ -142,3 +147,81 @@ def test_create_counts_against_origin_fetch_repository(
     counter.assert_called_once()
     assert counter.call_args.args == ("refs/remotes/origin/main", "HEAD")
     assert not any("nameWithOwner,url" in argv for argv in gh_argvs(world))
+
+
+GITHUB = "https://github.com/tbhb-dev/example.git"
+
+
+def serve_github(path: Path) -> None:
+    """Answer Git's calls to the GitHub URL from the repository at PATH."""
+
+    def local(argv: Sequence[str]) -> list[str]:
+        return [str(path) if arg == GITHUB else arg for arg in argv]
+
+    def git(*argv: str, cwd: Path | None = None) -> tuple[int, str]:
+        return REAL_GIT(*local(argv), cwd=cwd)
+
+    def run(
+        argv: Sequence[str], *, cwd: Path | None = None, stdin: str = ""
+    ) -> subprocess.CompletedProcess[str]:
+        return REAL_RUN(local(argv), cwd=cwd, stdin=stdin)
+
+    as_mock(pr_tools.git).side_effect = git
+    as_mock(pr_tools.run).side_effect = run
+
+
+class Mains(NamedTuple):
+    """Which main each copy has, and the subject of the branch's merge of it."""
+
+    origin: str
+    github: str | None
+    tracking: str
+    subject: str
+    after: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        # The run fetched main from GitHub and merged it; origin is older.
+        Mains("old", "new", "new", "chore: merge main", "new"),
+        # Only GitHub knows the merged commit as main.
+        Mains("old", "new", "old", "chore: catch up", "new"),
+        # Without a network, the tracking ref stays and is enough.
+        Mains("old", None, "new", "chore: catch up", "new"),
+        # Without a network, the merge on the branch is enough.
+        Mains("old", None, "old", "chore: merge main", "old"),
+        # origin is ahead of the tracking ref.
+        Mains("new", None, "old", "chore: catch up", "new"),
+    ],
+    ids=["origin-behind", "github-ahead", "offline", "offline-merge", "origin-ahead"],
+)
+def test_create_credits_only_the_branchs_own_commits(
+    world: World, tmp_path: Path, case: Mains
+) -> None:
+    mains = {"old": world.git("rev-parse", "HEAD")}
+    world.git("switch", "-q", "-c", "topic")
+    world.commit(f"mine\n\nGenerated-by: {GEN}")
+    world.git("switch", "-q", "main")
+    world.commit(f"landed\n\nGenerated-by: {OTHER}")
+    mains["new"] = world.git("rev-parse", "HEAD")
+    remote_default(world, tmp_path, "main")
+    mirror = tmp_path / "remote.git"
+    world.git("push", "-q", "-f", str(mirror), f"{mains[case.origin]}:refs/heads/main")
+    served = tmp_path / "github.git"
+    if case.github is not None:
+        world.git("init", "-q", "--bare", "-b", "main", str(served))
+        world.git("push", "-q", str(served), f"{mains[case.github]}:refs/heads/main")
+    world.git("config", "remote.origin.pushurl", GITHUB)
+    world.git("switch", "-q", "topic")
+    world.git("merge", "-q", "--no-ff", "-m", case.subject, "main")
+    world.git("branch", "-f", "main", mains["old"])
+    world.git("update-ref", "refs/remotes/origin/main", mains[case.tracking])
+    serve_github(served)
+    write_draft(world)
+
+    assert run_main("create") == 0
+
+    assert world.git("rev-parse", "refs/remotes/origin/main") == mains[case.after]
+    body = str(world.calls("gh")[-1]["stdin"])
+    assert body.endswith(f"\n\nv\n\nGenerated-by: {GEN};part=build\n")

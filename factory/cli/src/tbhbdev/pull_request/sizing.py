@@ -14,6 +14,7 @@ from tbhbdev.pull_request.tools import SCC
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Mapping
 
     from tbhbdev.pull_request.draft import Checked
 
@@ -38,6 +39,54 @@ def _stacked_base_source(branch: str) -> str:
     return source
 
 
+def _fetch_bases(remote: str, sources: Mapping[str, str], default: str) -> str | None:
+    """Fetch each branch of SOURCES from REMOTE; the error, or None.
+
+    A DEFAULT that origin's tracking ref already contains is left alone, so an
+    old mirror never moves the ref back.
+    """
+    refspecs: list[str] = []
+    for branch, source in sources.items():
+        tracking = f"refs/remotes/origin/{branch}"
+        if branch == default:
+            _, advertised = pr_tools.git("ls-remote", remote, source)
+            tip = advertised.partition("\t")[0]
+            contains = ("merge-base", "--is-ancestor", tip, tracking)
+            if tip and pr_tools.git(*contains)[0] == 0:
+                continue
+        refspecs.append(f"+{source}:{tracking}")
+    if not refspecs:
+        return None
+    result = pr_tools.run(
+        [
+            pr_tools.git_executable(),
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--refmap=",
+            remote,
+            *refspecs,
+        ]
+    )
+    return result.stderr.strip() if result.returncode else None
+
+
+def _refresh_bases(branch: str, default: str, *, explicit_base: bool) -> None:
+    """Fetch BRANCH and DEFAULT from the first remote that has them."""
+    error: str | None = None
+    for remote in pr_repository.base_remotes():
+        sources = {name: f"refs/heads/{name}" for name in (branch, default)}
+        if explicit_base and remote == "origin":
+            sources[branch] = _stacked_base_source(branch)
+        error = _fetch_bases(remote, sources, default)
+        if error is None:
+            break
+    if error is not None:
+        message = f"cannot fetch {branch}: {error}".removesuffix(": ")
+        raise size_gate.SizeCountError(message)
+
+
 def _size_base(
     branch: str, *, explicit_base: bool, dry_run: bool
 ) -> tuple[str, str | None]:
@@ -49,26 +98,7 @@ def _size_base(
             default = pr_repository.default_base(origin_only=True)
     default_ref = f"refs/remotes/origin/{default}" if default != branch else None
     if not dry_run:
-        source = (
-            _stacked_base_source(branch) if explicit_base else f"refs/heads/{branch}"
-        )
-        fetch = (
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "--no-write-fetch-head",
-            "--refmap=",
-            "origin",
-            f"+{source}:{base}",
-        )
-        if default_ref is not None:
-            fetch += (f"+refs/heads/{default}:{default_ref}",)
-        result = pr_tools.run([pr_tools.git_executable(), *fetch])
-        if result.returncode != 0:
-            message = f"cannot fetch {branch}: {result.stderr.strip()}".removesuffix(
-                ": "
-            )
-            raise size_gate.SizeCountError(message)
+        _refresh_bases(branch, default, explicit_base=explicit_base)
     if pr_tools.git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")[0] != 0:
         message = f"base branch {base} not found"
         raise size_gate.SizeCountError(message)

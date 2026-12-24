@@ -492,8 +492,9 @@ def test_both_stacked_refs_are_refreshed_without_tags_then_counted(
         advertised += f"\nabc\t{topic_ref}"
     git = Mock(
         side_effect=[
-            (0, str(tmp_path / "mirror.git")),
+            *[(0, str(tmp_path / "mirror.git"))] * 3,
             (0, advertised),
+            (0, ""),
             (0, ""),
             (0, ""),
         ]
@@ -505,8 +506,11 @@ def test_both_stacked_refs_are_refreshed_without_tags_then_counted(
     checked = pr_draft.Checked([], meta={"base": "topic"})
     pr_sizing.check_size(argparse.Namespace(command="create", draft="d.md"), checked)
     assert checked.problems == []
-    assert git.call_args_list[0] == call("remote", "get-url", "origin")
-    assert git.call_args_list[1] == call("ls-remote", "origin", topic_ref, mirror_ref)
+    assert git.call_args_list[2:5] == [
+        call("remote", "get-url", "origin"),
+        call("ls-remote", "origin", topic_ref, mirror_ref),
+        call("ls-remote", "origin", "refs/heads/main"),
+    ]
     assert fetch_succeeds.call_args_list == [
         call(
             [
@@ -552,7 +556,6 @@ def test_a_failed_fetch_refuses_and_never_counts_a_stale_ref(
     assert capsys.readouterr().err == f"{message}\n"
     counter.assert_not_called()
     assert "--refmap=" in fetch_succeeds.call_args.args[0]
-    git.assert_not_called()
 
 
 def test_a_failed_fetch_without_git_output_still_names_the_branch(
@@ -572,14 +575,19 @@ def test_a_failed_stacked_fetch_from_github_refuses_without_retrying(
     counter = Mock()
     monkeypatch.setattr(sg, "size_counts", counter)
     fetch_succeeds.return_value = fetch_result(1, "boom")
-    git = Mock(side_effect=[(0, "https://github.com/o/r.git")])
+    url = (0, "https://github.com/o/r.git")
+    git = Mock(side_effect=[url, url, (0, "")])
     monkeypatch.setattr(pr_tools, "git", git)
     monkeypatch.setattr(pr_repository, "default_base", Mock(return_value="main"))
     checked = pr_draft.Checked([], meta={"base": "topic"})
     pr_sizing.check_size(argparse.Namespace(command="create", draft="d.md"), checked)
 
     assert checked.problems == [(1, "size count unavailable: cannot fetch topic: boom")]
-    assert git.call_args_list == [call("remote", "get-url", "origin")]
+    assert git.call_args_list == [
+        call("remote", "get-url", "origin"),
+        call("remote", "get-url", "origin"),
+        call("ls-remote", "origin", "refs/heads/main"),
+    ]
     fetch_succeeds.assert_called_once_with(
         [
             "git",
@@ -600,8 +608,9 @@ def test_a_mirror_base_without_a_default_branch_is_fetched_and_counted(
     mirror_ref = "refs/heads/fetched/heads/topic"
     git = Mock(
         side_effect=[
-            (0, str(tmp_path / "mirror.git")),
+            *[(0, str(tmp_path / "mirror.git"))] * 3,
             (0, f"def\t{mirror_ref}"),
+            (0, ""),
             (0, ""),
             (0, ""),
         ]

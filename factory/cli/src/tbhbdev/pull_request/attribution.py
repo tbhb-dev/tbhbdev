@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """Read pull request attribution from Git, GitHub, and the session."""
 
+import re
 import sys
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast
@@ -42,6 +43,12 @@ from tbhbdev.pull_request.description import (
 from tbhbdev.pull_request.metadata import valid_issue_reference
 from tbhbdev.pull_request.tools import GH, GIT
 
+# The subject of a merge of main, as size_gate_data/pr-size.sh reads it.
+MERGES_MAIN = re.compile(
+    r"Merge (remote-tracking )?(branch )?'(origin/)?main'"
+    r"|[a-z]+(\([^)]*\))?: (merge (origin/)?main|bring main into)( |$)"
+)
+
 
 def _base_ref(name: str) -> str | None:
     """The full ref of branch NAME: its remote branch if it exists, else local.
@@ -55,13 +62,28 @@ def _base_ref(name: str) -> str | None:
     return None
 
 
+def _merged_mains(main: str) -> list[str]:
+    """The commits newer than MAIN that this branch merged as main."""
+    _, out = pr_tools.git(
+        "log", "--first-parent", "--merges", "--format=%P %s", f"{main}..HEAD"
+    )
+    merges = [line.split(" ", 2) for line in out.splitlines()]
+    return [
+        parent
+        for _, parent, subject in merges
+        if MERGES_MAIN.match(subject)
+        and pr_tools.git("merge-base", "--is-ancestor", main, parent)[0] == 0
+    ]
+
+
 def branch_trailers(base: str) -> list[tuple[str, str]]:
     """The LLM trailers of the commits this branch adds, oldest first.
 
     The range is BASE..HEAD, which starts at the merge base. The PR targets the
     remote branch, so refs/remotes/origin/BASE is the base when it exists, else
     refs/heads/BASE. A stacked branch also carries main commits merged into it,
-    so the range excludes main: only commits the branch itself wrote count. Full
+    so the range excludes main: only commits the branch itself wrote count. The
+    main it merged can be newer than the known one, and is excluded too. Full
     ref names keep a tag named origin/BASE out. Git runs in the current
     directory, because the branch belongs to the repository the script is run
     from.
@@ -70,7 +92,7 @@ def branch_trailers(base: str) -> list[tuple[str, str]]:
     main = _base_ref("main")
     span = [f"{ref or f'refs/heads/{base}'}..HEAD"]
     if main:
-        span.append(f"^{main}")
+        span += [f"^{commit}" for commit in (main, *_merged_mains(main))]
     code, out = pr_tools.git(
         "log",
         "--reverse",

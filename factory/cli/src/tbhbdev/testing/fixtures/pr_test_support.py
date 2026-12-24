@@ -307,6 +307,8 @@ def draft_world(
     answers: dict[tuple[str, ...], tuple[int, str]] = {
         ("rev-parse", "--show-toplevel"): (0, str(made.root.resolve())),
         ("ls-remote", "--symref", "origin", "HEAD"): (128, ""),
+        ("remote", "get-url", "origin"): (0, ORIGIN),
+        ("ls-remote", "origin", "refs/heads/main"): (128, ""),
         ("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"): (0, base),
         ("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"): (0, ""),
         ("branch", "--show-current"): (0, "agent/topic"),
