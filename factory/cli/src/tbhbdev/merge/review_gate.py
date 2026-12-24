@@ -4,8 +4,7 @@
 
 A pull request passes at its current head when the reviews App's latest
 approving or changes-requesting review there approves it, and the conclusion
-check succeeded.
-An approval from a run that wrote a commit does not count.
+check succeeded. An approval from a run that wrote a commit does not count.
 """
 
 import re
@@ -22,6 +21,7 @@ if TYPE_CHECKING:
 MIN_APPROVALS = 1
 
 HEAD_SHA = re.compile(r"[0-9a-f]{40}")
+PROVIDERS = frozenset({"anthropic", "openai", "gcp.gemini"})
 
 # The lines that name the run that wrote or opened a pull request.
 AUTHOR_LINE = re.compile(
@@ -143,7 +143,10 @@ def review_reasons(
         else:
             attrs = review_attribution(review["body"], attribution)
             if not attribution.known_harness(attrs.get("harness", "")):
-                reasons.append(f"review {review['id']} names no known harness")
+                reasons.append(
+                    f"review {review['id']} names no known harness "
+                    "in a Generated-by trailer"
+                )
             elif attribution.launch(attrs) in launches:
                 same_run.append(
                     f"review {review['id']} came from a run that wrote a commit"
@@ -186,6 +189,53 @@ def evaluate(app: str, pull: Pull, attribution: Attribution) -> list[str]:
     return reasons
 
 
+def provider(attrs: Mapping[str, str]) -> str | None:
+    """The provider named by a canonical provider:model attribute."""
+    name, _, model = attrs.get("model", "").partition(":")
+    name = name.casefold()
+    return name if name in PROVIDERS and model else None
+
+
+def builder_providers(
+    pull: Pull, attribution: Attribution
+) -> tuple[set[str], str | None]:
+    """The providers that built the branch, or why they can't all be told."""
+    builders: set[str] = set()
+    for sha in sorted(pull.own):
+        generated = attribution.generated_by_kind(pull.commits.get(sha, ""))
+        if not generated:
+            return builders, f"commit {sha} has no Generated-by trailer"
+        named = [provider(attrs) for tool, attrs in generated if not tool]
+        if None in named:
+            return builders, (
+                f"commit {sha} has no known provider in its Generated-by trailer"
+            )
+        builders.update(name for name in named if name)
+    return builders, None
+
+
+def provider_refusal(app: str, pull: Pull, attribution: Attribution) -> str | None:
+    """Require provider attribution and an independent approval for bypass."""
+    builders, why = builder_providers(pull, attribution)
+    if why:
+        return why
+    if not builders:
+        return "the branch has no Generated-by trailer naming a provider"
+    review = next(
+        r
+        for r in reversed(pull.reviews)
+        if r["login"].casefold() == app.casefold() and r["commit_id"] == pull.head
+    )
+    reviewer = provider(review_attribution(review["body"], attribution))
+    if reviewer is None:
+        return (
+            f"review {review['id']} has no known provider in its Generated-by trailer"
+        )
+    if reviewer in builders:
+        return f"review {review['id']} came from branch provider {reviewer}"
+    return None
+
+
 def approving_review(
     app: str, head: str, reviews: Sequence[Review], attribution: Attribution
 ) -> tuple[str, str | None]:
@@ -214,13 +264,11 @@ def caller_refusal(
     """Why the caller may not merge a pull request its own run wrote or opened.
 
     ``texts`` are the commit messages and the body. The caller is known by its
-    launch hash, and its session hash when it has one.
+    session hash.
     """
-    if not caller.get("run"):
-        return "can't establish the caller's identity"
+    session = caller["session"]
     for text in texts:
         for line in AUTHOR_LINE.findall(text):
-            attrs = dict(attribution.attr_pattern.findall(line))
-            if any(attrs.get(key) == caller.get(key) for key in ("run", "session")):
-                return "the caller's own run wrote this PR"
+            if dict(attribution.attr_pattern.findall(line)).get("session") == session:
+                return "the caller's own session wrote this PR"
     return None

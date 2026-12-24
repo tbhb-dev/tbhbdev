@@ -18,6 +18,7 @@ from tbhbdev.merge.evidence import (
     approval_reasons,
     check_entry,
     commit_messages,
+    failing_checks,
     newest_checks,
     parse_pull_request,
     refusals,
@@ -26,7 +27,13 @@ from tbhbdev.merge.evidence import (
     view_entries,
 )
 from tbhbdev.merge.queue import parse_queue_state
-from tbhbdev.merge.review_gate import Attribution, Pull, Review, evaluate
+from tbhbdev.merge.review_gate import (
+    Attribution,
+    Pull,
+    Review,
+    evaluate,
+    provider_refusal,
+)
 from tbhbdev.merge.rules import (
     MERGE_FIELD,
     parse_branch_rules,
@@ -161,7 +168,7 @@ def pull_commits(request: PullRequest, target: str, number: int) -> list[object]
 
 
 def verify_head(
-    number: int, expected: str | None
+    number: int, expected: str | None, *, bypass: bool
 ) -> tuple[PullRequest, str, list[object]]:
     request = fetch(number)
     for delay in (0.5, 1, 2):
@@ -176,10 +183,8 @@ def verify_head(
     target = target_of_pr(request.url)
     try:
         reviews, total = fetch_reviews(target, number, request.head)
-        checks = [
-            check_entry(entry)
-            for entry in newest_checks(rollup_entries(request.rollup, total))
-        ]
+        latest = newest_checks(rollup_entries(request.rollup, total))
+        checks = [check_entry(entry) for entry in latest]
         entries = pull_commits(request, target, number)
         messages = commit_messages(entries, request.head)
         shas = [cast("dict[str, str]", entry)["oid"] for entry in entries]
@@ -189,6 +194,12 @@ def verify_head(
         if reasons := evaluate(REVIEWS_APP, pull, ATTRIBUTION):
             error = prefix + "; ".join(reasons)
             raise SystemExit(error)
+        if bypass:
+            if failed := failing_checks(latest):
+                error = prefix + "failing checks: " + ", ".join(failed)
+                raise SystemExit(error)
+            if why := provider_refusal(REVIEWS_APP, pull, ATTRIBUTION):
+                raise SystemExit(prefix + why)
         rules = branch_rules(target, request.base)
         if reasons := required_checks(rules, pull):
             error = prefix + "; ".join(reasons)

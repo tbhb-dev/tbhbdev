@@ -9,7 +9,7 @@ from unittest.mock import call, patch
 
 import pytest
 
-from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch
+from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch, verify_head
 from tbhbdev.testing.fakes.merge_github import (
     APPROVED_HEAD,
     OTHER_HEAD,
@@ -24,6 +24,200 @@ from tbhbdev.testing.fakes.merge_github import (
     run_main,
 )
 from tbhbdev.testing.files import read_jsonl
+
+BYPASS_URL = "https://github.com/tbhb-dev/tbhbdev/pull/12"
+BRANCH_GEN = "Generated-by: LLM harness=claude-code;model=anthropic:m"
+APP_REVIEW = REVIEWS[-1] | {
+    "body": "Generated-by: LLM harness=gemini;model=gcp.gemini:m"
+}
+
+
+def test_bypass_needs_an_expected_head(tools: Tools) -> None:
+    assert run_main("12", "--bypass", "--reason", "r") == (
+        "not merging around the queue: --bypass needs --expect-head"
+    )
+    assert not (tools.bin / "gh.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("message", "review_body", "reason"),
+    [
+        ("", APP_REVIEW["body"], "has no Generated-by trailer"),
+        (
+            BRANCH_GEN.replace("anthropic:", ""),
+            APP_REVIEW["body"],
+            "has no known provider",
+        ),
+        (
+            BRANCH_GEN,
+            "Generated-by: LLM harness=gemini;model=m",
+            "has no known provider",
+        ),
+        (BRANCH_GEN, "", "names no known harness in a Generated-by trailer"),
+        (
+            BRANCH_GEN.replace("anthropic:", "gcp.gemini:"),
+            APP_REVIEW["body"],
+            "came from branch provider",
+        ),
+        (
+            "Generated-by: tbhbdev command=pr-create",
+            APP_REVIEW["body"],
+            "branch has no Generated-by trailer naming a provider",
+        ),
+    ],
+)
+def test_bypass_requires_distinct_attributed_providers(
+    tools: Tools, message: str, review_body: str, reason: str
+) -> None:
+    tools.view(
+        url=BYPASS_URL,
+        reviews=[{**APP_REVIEW, "body": review_body}],
+        commits=[{**commit(), "messageBody": message}],
+    )
+    with pytest.raises(SystemExit, match=reason):
+        verify_head(12, APPROVED_HEAD, bypass=True)
+
+
+def test_bypass_refuses_a_provider_that_wrote_any_branch_commit(tools: Tools) -> None:
+    tools.view(
+        url=BYPASS_URL,
+        reviews=[APP_REVIEW, {**APP_REVIEW, "commit": {"oid": OTHER_HEAD}}],
+        commits=[
+            {
+                **commit(OTHER_HEAD),
+                "messageBody": BRANCH_GEN.replace("anthropic:", "gcp.gemini:"),
+            },
+            {**commit(), "messageBody": BRANCH_GEN},
+        ],
+    )
+    with pytest.raises(SystemExit, match=r"came from branch provider gcp\.gemini"):
+        verify_head(12, APPROVED_HEAD, bypass=True)
+    amend(tools, compare_out=APPROVED_HEAD)
+    assert verify_head(12, APPROVED_HEAD, bypass=True)[0].head == APPROVED_HEAD
+
+
+@pytest.mark.parametrize("conclusion", ["FAILURE", "CANCELLED"])
+def test_bypass_refuses_a_failed_check_even_with_a_successful_conclusion(
+    tools: Tools, conclusion: str
+) -> None:
+    tools.view(
+        url=BYPASS_URL,
+        reviews=[APP_REVIEW],
+        commits=[{**commit(), "messageBody": BRANCH_GEN}],
+        statusCheckRollup=[
+            {"name": "conclusion", "status": "COMPLETED", "conclusion": "SUCCESS"},
+            {"name": "other", "status": "COMPLETED", "conclusion": conclusion},
+        ],
+    )
+    with pytest.raises(SystemExit, match="failing checks: other"):
+        verify_head(12, APPROVED_HEAD, bypass=True)
+
+
+BYPASS = ("12", "--bypass", "--reason", "stuck", "--expect-head", APPROVED_HEAD)
+NOT_MERGING = "not merging around the queue: "
+
+
+@pytest.fixture
+def coordinator(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> Tools:
+    """The real identity of the one caller that may bypass; only GitHub is fake."""
+    monkeypatch.delenv("TBHBDEV_AGENT_RUN", raising=False)
+    monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "coordinator")
+    return tools
+
+
+def bypass_view(tools: Tools, *checks: dict[str, str], **fields: object) -> None:
+    """A bypassable PR with these checks, on a branch that requires two."""
+    view: dict[str, object] = {
+        "url": BYPASS_URL,
+        "reviews": [APP_REVIEW],
+        "commits": [{**commit(), "messageBody": BRANCH_GEN}],
+        "statusCheckRollup": list(checks),
+        "mergeStateStatus": "BLOCKED",
+    }
+    tools.view(**view | fields)
+    contexts = [{"context": "conclusion"}, {"context": "lint"}]
+    parameters = {"required_status_checks": contexts}
+    rule = {"type": "required_status_checks", "parameters": parameters}
+    amend(tools, rules_out=json.dumps([[rule]]))
+
+
+def check_run(name: str, status: str, conclusion: str = "") -> dict[str, str]:
+    return {"name": name, "status": status, "conclusion": conclusion}
+
+
+PASSED = check_run("conclusion", "COMPLETED", "SUCCESS")
+LINTED = check_run("lint", "COMPLETED", "SUCCESS")
+
+
+@pytest.mark.parametrize("repo", ["tbhb-dev/afakt", "tbhb-dev/tbhbdev"])
+def test_a_bypass_dry_run_as_the_coordinator_reaches_the_provider_check(
+    coordinator: Tools, capsys: pytest.CaptureFixture[str], repo: str
+) -> None:
+    url = f"https://github.com/{repo}/pull/12"
+    same = {**commit(), "messageBody": BRANCH_GEN.replace("anthropic:", "gcp.gemini:")}
+    view = {"url": url, "mergeStateStatus": "CLEAN"}
+    bypass_view(coordinator, PASSED, LINTED, **view, commits=[same])
+    assert run_main(*BYPASS, "--dry-run") == (
+        "not merging PR #12: review review-gemini came from branch provider gcp.gemini"
+    )
+    bypass_view(coordinator, PASSED, LINTED, **view)
+    assert run_main(*BYPASS, "--dry-run") == 0
+    assert "would bypass the merge queue for PR #12" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "why"),
+    [
+        ("TBHBDEV_AGENT_RUN", "1", "a managed agent run can't bypass the merge queue"),
+        ("TBHBDEV_RUN_NAME", "x", "a managed agent run can't bypass the merge queue"),
+        ("CLAUDE_CODE_SESSION_ID", "", "can't establish the caller's identity"),
+        (
+            "CODEX_SESSION_ID",
+            "x",
+            "only a Claude Code session may bypass the merge queue",
+        ),
+    ],
+)
+def test_a_bypass_dry_run_refuses_every_other_caller(
+    coordinator: Tools,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    value: str,
+    why: str,
+) -> None:
+    monkeypatch.setenv(name, value)
+    assert run_main(*BYPASS, "--dry-run") == NOT_MERGING + why
+    assert not (coordinator.bin / "gh.log").exists()
+
+
+@pytest.mark.parametrize(
+    "checks",
+    [
+        (PASSED, LINTED),
+        (check_run("conclusion", "IN_PROGRESS"),),
+    ],
+)
+def test_bypass_refuses_blocked_state_and_pending_checks(
+    coordinator: Tools, checks: tuple[dict[str, str], ...]
+) -> None:
+    bypass_view(coordinator, *checks)
+    assert run_main(*BYPASS, "--dry-run") == (
+        "not merging PR #12: gh reports mergeStateStatus=BLOCKED"
+    )
+
+
+@pytest.mark.parametrize(
+    ("flags", "why"),
+    [
+        (("--bypass",), f"{NOT_MERGING}--bypass needs a --reason"),
+        (("--bypass", "--reason", " "), f"{NOT_MERGING}--bypass needs a --reason"),
+        (("--reason", "r"), "not merging: --reason needs --bypass"),
+    ],
+)
+def test_bypass_flags(tools: Tools, flags: tuple[str, ...], why: str) -> None:
+    assert run_main("12", "--expect-head", APPROVED_HEAD, *flags) == why
+    assert not (tools.bin / "gh.log").exists()
 
 
 def settings_calls(tools: Tools) -> list[dict[str, object]]:

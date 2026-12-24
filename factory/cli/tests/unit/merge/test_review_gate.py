@@ -154,7 +154,7 @@ def test_other_authors_are_ignored() -> None:
 def test_an_approval_without_a_known_harness(body: str) -> None:
     bad = [GOOD, review(number=7, body=body)]
     assert evaluate(bad) == [
-        "review 7 names no known harness",
+        "review 7 names no known harness in a Generated-by trailer",
         "0 approvals at the head, need 1",
     ]
 
@@ -233,8 +233,8 @@ def test_a_trailer_value_on_the_line_after_its_key_names_its_harness() -> None:
 
 def test_a_wrapped_opened_by_line_still_names_the_caller() -> None:
     wrapped = "Opened-by: LLM\nharness=codex;session=s;run=" + LAUNCH
-    assert gate.caller_refusal([wrapped], {"run": LAUNCH}, ATTRIBUTION) == (
-        "the caller's own run wrote this PR"
+    assert gate.caller_refusal([wrapped], {"session": "s"}, ATTRIBUTION) == (
+        "the caller's own session wrote this PR"
     )
 
 

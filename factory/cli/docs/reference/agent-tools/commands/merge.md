@@ -2,12 +2,12 @@
 description: Merging an approved pull request.
 generated:
   - role: generated
-    harness: claude-code:2.1.319
-    model: anthropic:claude-sonnet-5-5
+    harness: codex:0.177.1
+    model: openai:gpt-6.2-sol
     effort: high
-    surface: sdk-cli
-    session: sha-256-64:e23dce32b8825437
-    at: "2026-11-26T03:16:54Z"
+    surface: exec
+    session: sha-256-64:e225e5bda2ce56ba
+    at: "2026-12-23T21:04:00Z"
 status: stable
 tags: [agent-tools]
 title: Merge
@@ -17,6 +17,19 @@ type: Reference
 # Merge
 
 `merge` merges an approved pull request, with a merge commit when the repository allows one and a squash otherwise.
+
+## Merging around the queue
+
+`merge N --bypass --expect-head SHA --reason TEXT` merges a pull request of `tbhb-dev/afakt` or `tbhb-dev/tbhbdev` without the merge queue. It's for the coordinating session. Who counts? Only a Claude Code session with a session ID, outside a managed run, that neither wrote nor opened the pull request. Everyone else gets a refusal, including a run with `TBHBDEV_AGENT_RUN` or `TBHBDEV_RUN_NAME` set.
+
+The merge needs these:
+
+- An approval at `SHA`, the current head.
+- `Generated-by` trailers on every branch commit. The commits and the approval name a known model provider, and the approving provider built none of the branch.
+- No conflict, every check finished and passed, and GitHub reports the pull request ready to merge without the queue.
+- Your reason, in `--reason`.
+
+The reason goes into `bypass-merges.jsonl` in the user store. Pull requests from Renovate have no `Generated-by` trailer. The bypass refuses them.
 
 ## Re-arming auto-merge
 

@@ -11,12 +11,12 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
-lazy from collections.abc import Mapping
 
 import pytest
 
 from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
+from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command
 from tbhbdev.merge.command import main
@@ -691,15 +691,17 @@ def test_pending_checks_with_auto_merge_armed_exit_zero(
 
 
 BYPASS_REPO = "tbhb-dev/tbhbdev"
+BYPASS = ("12", "--bypass", "--reason", "queue\n stuck", "--expect-head", APPROVED_HEAD)
 MINTED = "minted-app-value"
-CALLER_LAUNCH = "sha-256-64:" + "d" * 16
 REVIEW_LAUNCH = "sha-256-64:" + "e" * 16
-CALLER_SESSION = "sha-256-64:" + "c" * 16
-CALLER = f"LLM harness=claude-code:2.1.0;session={CALLER_SESSION};run={CALLER_LAUNCH}"
+CALLER_SESSION = sha256_64("coordinator")
 APP_REVIEW = {
     "id": "review-7",
     "author": {"login": "tbhb-dev-agent-reviews", "__typename": "Bot"},
-    "body": f"ok\n\nGenerated-by: LLM harness=gemini;model=m;run={REVIEW_LAUNCH}\n",
+    "body": (
+        "ok\n\nGenerated-by: LLM harness=gemini;"
+        f"model=gcp.gemini:m;run={REVIEW_LAUNCH}\n"
+    ),
     "state": "APPROVED",
     "commit": {"oid": APPROVED_HEAD},
 }
@@ -713,13 +715,12 @@ class Bypass:
         self.minted: list[dict[str, object]] = []
         self.merges: list[tuple[object, ...]] = []
         self.reply: tuple[int, str] = (200, "Pull Request successfully merged")
-        monkeypatch.setattr(command, "posting_value", self.caller)
+        monkeypatch.delenv("TBHBDEV_AGENT_RUN", raising=False)
+        monkeypatch.delenv("TBHBDEV_RUN_NAME", raising=False)
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "coordinator")
         monkeypatch.setattr(command.secrets, "read", self.read)
         monkeypatch.setattr(command, "mint_token", self.mint)
         monkeypatch.setattr(command, "put_merge", self.merge)
-
-    def caller(self, _env: Mapping[str, str]) -> str:
-        return CALLER
 
     def read(self, reference: str) -> str:
         self.reads.append(reference)
@@ -739,6 +740,7 @@ def bypass(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> Bypass:
     tools.view(
         url=f"https://github.com/{BYPASS_REPO}/pull/12",
         reviews=[APP_REVIEW],
+        commits=[{**commit(), "messageBody": GEN}],
         statusCheckRollup=[
             {
                 "name": "conclusion",
@@ -758,16 +760,12 @@ def rows(name: str) -> list[dict[str, object]]:
     return read_jsonl(path)
 
 
-def test_bypass_needs_an_expected_head(bypass: Bypass) -> None:
-    code = run_main("12", "--bypass")
-    assert code == "not merging around the queue: --bypass needs --expect-head"
-    assert bypass.merges == []
-
-
 def test_bypass_refuses_another_repository(tools: Tools, bypass: Bypass) -> None:
-    tools.view(reviews=[APP_REVIEW])
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert code == f"not merging around the queue: only {BYPASS_REPO} may bypass"
+    tools.view(reviews=[APP_REVIEW], commits=[{**commit(), "messageBody": GEN}])
+    code = run_main(*BYPASS)
+    assert (
+        code == f"{command.REFUSAL}only tbhb-dev/afakt and tbhb-dev/tbhbdev may bypass"
+    )
     assert bypass.merges == []
     assert rows("bypass-merges.jsonl") == []
 
@@ -776,7 +774,7 @@ def test_bypass_refuses_a_pull_request_not_approved_at_the_head(
     tools: Tools, bypass: Bypass
 ) -> None:
     tools.view(url=f"https://github.com/{BYPASS_REPO}/pull/12", reviews=[])
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
+    code = run_main(*BYPASS)
     assert str(code).startswith("not merging PR #12: 0 approvals at the head")
     assert bypass.minted == bypass.merges == []
     assert rows("bypass-merges.jsonl") == []
@@ -785,14 +783,14 @@ def test_bypass_refuses_a_pull_request_not_approved_at_the_head(
 @pytest.mark.parametrize(
     ("field", "line"),
     [
-        ("commit", f"Generated-by: LLM harness=codex;run={CALLER_LAUNCH}"),
+        ("commit", GEN.replace("sha-256-64:" + "a" * 16, CALLER_SESSION)),
         ("body", f"Opened-by: LLM harness=codex;session={CALLER_SESSION}"),
     ],
 )
 def test_bypass_refuses_the_callers_own_pull_request(
     tools: Tools, bypass: Bypass, field: str, line: str
 ) -> None:
-    own = {**commit(), "messageBody": line} if field == "commit" else commit()
+    own = {**commit(), "messageBody": line if field == "commit" else GEN}
     body = SECTIONS + f"\n{line}\n" if field == "body" else SECTIONS
     tools.view(
         url=f"https://github.com/{BYPASS_REPO}/pull/12",
@@ -800,29 +798,18 @@ def test_bypass_refuses_the_callers_own_pull_request(
         commits=[own],
         body=body,
     )
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert code == "not merging around the queue: the caller's own run wrote this PR"
+    code = run_main(*BYPASS)
+    assert (
+        code == "not merging around the queue: the caller's own session wrote this PR"
+    )
     assert bypass.minted == bypass.merges == []
     assert rows("bypass-merges.jsonl") == []
-
-
-def no_caller(_env: Mapping[str, str]) -> None:
-    return None
-
-
-def test_bypass_refuses_an_unknown_caller(
-    bypass: Bypass, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(command, "posting_value", no_caller)
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
-    assert code == "not merging around the queue: can't establish the caller's identity"
-    assert bypass.minted == bypass.merges == []
 
 
 def test_bypass_dry_run_writes_no_row_and_mints_nothing(
     bypass: Bypass, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert run_main("12", "--bypass", "--dry-run", "--expect-head", APPROVED_HEAD) == 0
+    assert run_main(*BYPASS, "--dry-run") == 0
     assert "would bypass the merge queue for PR #12" in capsys.readouterr().out
     assert bypass.reads == bypass.minted == bypass.merges == []
     assert rows("bypass-merges.jsonl") == rows("merge-writes.jsonl") == []
@@ -831,7 +818,7 @@ def test_bypass_dry_run_writes_no_row_and_mints_nothing(
 def test_bypass_merges_and_leaves_an_intent_row_and_a_result_row(
     tools: Tools, bypass: Bypass
 ) -> None:
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 0
+    assert run_main(*BYPASS) == 0
     item = "host-0-shared/github-app-tbhb-dev-agent-bypass-merge"
     assert bypass.reads == [f"{item}/app_id", f"{item}/private_key"]
     (minted,) = bypass.minted
@@ -852,7 +839,8 @@ def test_bypass_merges_and_leaves_an_intent_row_and_a_result_row(
         "review": "review-7",
         "review_launch": REVIEW_LAUNCH,
         "check_runs": [99],
-        "caller_launch": CALLER_LAUNCH,
+        "caller_session": CALLER_SESSION,
+        "reason": "queue stuck",
         "result": "intent",
     }
     assert result == intent | {"result": "merged"}
@@ -868,7 +856,7 @@ def test_bypass_records_a_refused_merge(
     bypass: Bypass, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bypass.reply = (405, "Head branch was modified")
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 1
+    assert run_main(*BYPASS) == 1
     assert "Head branch was modified" in capsys.readouterr().err
     assert [row["result"] for row in rows("bypass-merges.jsonl")] == [
         "intent",
@@ -884,7 +872,7 @@ def test_a_failed_intent_row_stops_the_bypass(
         raise OSError(message)
 
     monkeypatch.setattr(command.write, "bypass_row", refuse)
-    code = run_main("12", "--bypass", "--expect-head", APPROVED_HEAD)
+    code = run_main(*BYPASS)
     assert str(code).startswith("not merging: the audit row was not written")
     assert bypass.reads == bypass.minted == bypass.merges == []
 
@@ -897,7 +885,7 @@ def test_a_failed_token_mint_is_recorded_and_merges_nothing(
         raise ValueError(message)
 
     monkeypatch.setattr(command, "mint_token", refuse)
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 1
+    assert run_main(*BYPASS) == 1
     assert bypass.merges == []
     assert [row["result"] for row in rows("bypass-merges.jsonl")] == [
         "intent",
@@ -919,7 +907,7 @@ def test_a_failed_result_row_only_warns(
         written(row)
 
     monkeypatch.setattr(command.write, "bypass_row", intent_only)
-    assert run_main("12", "--bypass", "--expect-head", APPROVED_HEAD) == 0
+    assert run_main(*BYPASS) == 0
     captured = capsys.readouterr()
     assert "warning: the audit result was not written: disk full" in captured.err
     assert "PR #12 merged around the queue" in captured.out

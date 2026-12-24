@@ -36,7 +36,7 @@ from tbhbdev.merge.queue import queue_removal, queue_result
 from tbhbdev.merge.renovate import renovate_body
 from tbhbdev.merge.review_gate import approving_review, caller_refusal, check_run_ids
 from tbhbdev.merge.rules import requires_queue
-from tbhbdev.pull_request.attribution import posting_value
+from tbhbdev.pull_request.attribution import posting_value, session_refusal
 from tbhbdev.pull_request.publish import scan_secrets
 from tbhbdev.pull_request.repository import repo_visibility
 from tbhbdev.support.tools import GH
@@ -49,27 +49,47 @@ if TYPE_CHECKING:
     from tbhbdev.merge.evidence import PullRequest
     from tbhbdev.merge.message import Message
 
-BYPASS_REPO = "tbhb-dev/tbhbdev"
+BYPASS_REPOS = ("tbhb-dev/afakt", "tbhb-dev/tbhbdev")
+# The coordinator, the one caller that may bypass, is a Claude Code session.
+BYPASS_HARNESS = "claude-code"
 BYPASS_ITEM = "host-0-shared/github-app-tbhb-dev-agent-bypass-merge"
 BYPASS_PERMISSIONS = {"contents": "write", "pull_requests": "write"}
 REFUSAL = "not merging around the queue: "
 MERGED = 200
 
 
-def bypass_caller(request: PullRequest, target: str, number: int) -> dict[str, str]:
-    """The caller's attributes, once the repository and the caller are accepted.
+def bypass_session() -> dict[str, str]:
+    """The caller's attributes, once it is accepted as the coordinator.
 
     Raises:
-        SystemExit: Another repository, an unknown caller or the caller's own PR.
+        SystemExit: A managed run, an unknown caller or another harness.
     """
-    if target != BYPASS_REPO:
-        error = f"{REFUSAL}only {BYPASS_REPO} may bypass"
-        raise SystemExit(error)
+    if why := session_refusal(os.environ, "bypass the merge queue"):
+        raise SystemExit(REFUSAL + why)
     caller = dict(ATTRIBUTION.attr_pattern.findall(posting_value(os.environ) or ""))
+    if caller.get("harness", "").partition(":")[0] != BYPASS_HARNESS:
+        error = f"{REFUSAL}only a Claude Code session may bypass the merge queue"
+        raise SystemExit(error)
+    return caller
+
+
+def check_target(
+    request: PullRequest, target: str, number: int, caller: dict[str, str]
+) -> None:
+    """Check the merge setting; a bypass caller also needs an allowed PR.
+
+    Raises:
+        SystemExit: Another repository or the caller's own PR.
+    """
+    check_repository(target)
+    if not caller:
+        return
+    if target not in BYPASS_REPOS:
+        error = f"{REFUSAL}only {' and '.join(BYPASS_REPOS)} may bypass"
+        raise SystemExit(error)
     messages = commit_messages(pull_commits(request, target, number), request.head)
     if why := caller_refusal([*messages, request.body], caller, ATTRIBUTION):
         raise SystemExit(REFUSAL + why)
-    return caller
 
 
 def put_merge(
@@ -87,7 +107,7 @@ def put_merge(
 def bypass_merge(
     request: PullRequest,
     target: str,
-    number: int,
+    args: argparse.Namespace,
     caller: dict[str, str],
     message: Message,
 ) -> int:
@@ -96,6 +116,7 @@ def bypass_merge(
     The token lives in this process only. The intent row is written before the
     first call that needs the token, and a failed write stops the merge.
     """
+    number = args.number
     reviews, total = fetch_reviews(target, number, request.head)
     review, review_launch = approving_review(
         REVIEWS_APP, request.head, reviews, ATTRIBUTION
@@ -107,7 +128,8 @@ def bypass_merge(
         "review": review,
         "review_launch": review_launch,
         "check_runs": check_run_ids(rollup_entries(request.rollup, total)),
-        "caller_launch": caller["run"],
+        "caller_session": caller["session"],
+        "reason": " ".join(args.reason.split()),
         "result": "intent",
     }
     try:
@@ -166,11 +188,19 @@ def disarm(target: str, number: int) -> int:
 
 def check_flags(args: argparse.Namespace) -> None:
     """Refuse a flag combination that cannot work."""
-    if args.bypass and not args.expect_head:
+    if not args.bypass:
+        if args.reason is not None:
+            error = "not merging: --reason needs --bypass"
+            raise SystemExit(error)
+        return
+    if not args.expect_head:
         error = f"{REFUSAL}--bypass needs --expect-head"
         raise SystemExit(error)
-    if args.bypass and args.rearm:
+    if args.rearm:
         error = f"{REFUSAL}--rearm cannot go with --bypass"
+        raise SystemExit(error)
+    if not (args.reason or "").strip():
+        error = f"{REFUSAL}--bypass needs a --reason"
         raise SystemExit(error)
 
 
@@ -210,17 +240,16 @@ def compose_message(request: PullRequest, number: int) -> tuple[str, Message]:
 def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     """Preview or merge the verified head with an explicit subject and body."""
     parser = build_parser(prog)
-    parser.add_argument(
-        "--bypass", action="store_true", help="merge around the queue (--expect-head)"
-    )
+    parser.add_argument("--bypass", action="store_true", help="merge around the queue")
+    parser.add_argument("--reason", metavar="TEXT", help="why, for the bypass log")
     args = parser.parse_args(argv)
     check_flags(args)
     if not require_git_hooks(os.environ):
         return 1
     number = args.number
-    request, target, rules = verify_head(number, args.expect_head)
-    check_repository(target)
-    caller = bypass_caller(request, target, number) if args.bypass else {}
+    caller = bypass_session() if args.bypass else {}
+    request, target, rules = verify_head(number, args.expect_head, bypass=args.bypass)
+    check_target(request, target, number, caller)
     queued = requires_queue(rules) and not args.bypass
     body, message = compose_message(request, number)
     # The queue ignores the subject and body passed to gh pr merge: it builds the
@@ -240,7 +269,7 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
         print(dry_run_text(number, gh_args, message, new_body), end="")
         return 0
     if args.bypass:
-        return bypass_merge(request, target, number, caller, message)
+        return bypass_merge(request, target, args, caller, message)
     removal = previous_removal if queued else None
     if new_body is not None and (failed := set_body(target, number, new_body)):
         return failed

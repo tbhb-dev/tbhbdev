@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast
 
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
-from tbhbdev.pull_request.attribution import posting_value
+from tbhbdev.pull_request.attribution import session_refusal
 from tbhbdev.pull_request.metadata import pr_view_args
 from tbhbdev.pull_request.run_results import failures, in_progress, job_is_stale
 from tbhbdev.pull_request.tools import GH
@@ -24,8 +24,6 @@ if TYPE_CHECKING:
 CANCEL_POLLS = 12
 CANCEL_PAUSE = 5.0
 REFUSAL = "not cancelling: "
-# Exec marks every managed run; the run's git hooks also name it.
-MANAGED_RUN_ENV = ("TBHBDEV_AGENT_RUN", "TBHBDEV_RUN_NAME")
 # By repository, the workflow files a cancel may stop, each with its events
 # (None: any). Nothing that releases, publishes or deploys belongs here:
 # tbhbdev's ci.yml publishes on a push and releases on a dispatch.
@@ -243,16 +241,6 @@ def read_run(path: str) -> JSON:
     return cast("JSON", data)
 
 
-def cancel_refusal() -> str | None:
-    """Why this caller may not cancel; None for a session outside a managed run."""
-    if any(os.environ.get(name) for name in MANAGED_RUN_ENV):
-        return "a managed agent run can't cancel CI runs"
-    # A posting value always names the caller's session.
-    if posting_value(os.environ) is None:
-        return "can't establish the caller's identity"
-    return None
-
-
 def stop(repository: str, run: JSON) -> str:
     """Ask GitHub to cancel the run; what happened, for the log line.
 
@@ -288,7 +276,9 @@ def cancel_run(run_id: int, reason: str) -> int:
         SystemExit: A refused caller, repository or workflow, or a failed call.
     """
     reason = " ".join(reason.split())
-    why = cancel_refusal() if reason else "--reason is empty"
+    why = (
+        session_refusal(os.environ, "cancel CI runs") if reason else "--reason is empty"
+    )
     if why:
         raise SystemExit(REFUSAL + why)
     run = read_run(f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}")
