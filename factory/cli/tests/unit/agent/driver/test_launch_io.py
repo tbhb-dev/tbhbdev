@@ -19,16 +19,12 @@ from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.launch import ship, usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders import driver_scenarios
 from tbhbdev.testing.builders.agent_driver import (
     Remote,
     setup,
 )
-from tbhbdev.testing.builders.driver_scenarios import (
-    COMMIT,
-    CONFIG,
-    arguments,
-    set_clock,
-)
+from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agent
 
 if TYPE_CHECKING:
@@ -236,7 +232,7 @@ def test_six_minutes_of_waiting_for_other_launches_do_not_end_in_not_owner(
     remote: Remote, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     now = [0.0]
-    set_clock(monkeypatch, lambda: now[0])
+    driver_scenarios.set_clock(monkeypatch, lambda: now[0])
     launch_lock = metadata.launch_lock
 
     def busy_lock() -> AbstractContextManager[None]:

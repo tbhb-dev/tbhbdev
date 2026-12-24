@@ -46,12 +46,19 @@ def test_only_a_long_wait_for_the_launch_lock_is_reported_and_only_once(
     assert capsys.readouterr().err == ""
     descriptor = os.open(metadata.directory() / "launch.lock", os.O_RDWR)
     fcntl.flock(descriptor, fcntl.LOCK_EX)
-    release = threading.Timer(0.5, os.close, (descriptor,))
-    release.start()
+    threading.Timer(0.5, os.close, (descriptor,)).start()
     with metadata.launch_lock(notice_after=0.05):
         pass
     err = capsys.readouterr().err
     assert err == "waiting for launch.lock, which another launch holds\n"
+
+
+def test_the_record_of_another_run_with_the_same_name_stays(remote: Remote) -> None:
+    assert launch(remote) == 0
+    run = metadata.load(CONFIG, "sample")
+    run.owner = "another-owner"
+    metadata.use_own(run, os.unlink)
+    assert metadata.metadata_path("sample").exists()
 
 
 def test_metadata_round_trip_and_exclusive_create(remote: Remote) -> None:

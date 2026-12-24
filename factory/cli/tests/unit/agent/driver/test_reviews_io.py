@@ -14,13 +14,8 @@ from tbhbdev.agent.driver import reviews, startup
 from tbhbdev.agent.launch import ship
 from tbhbdev.agent.model import Invalid, Profile, RunRequest
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent import noop
-from tbhbdev.testing.builders.driver_scenarios import (
-    COMMIT,
-    CONFIG,
-    arguments,
-    set_clock,
-)
+from tbhbdev.testing.builders import driver_scenarios
+from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agent
 
 if TYPE_CHECKING:
@@ -283,20 +278,19 @@ def test_one_of_twenty_duplicate_launches_starts_and_reads_no_old_record(
     record = (folder / "sample.json").read_text()
     (folder / "sample.json").unlink()
     for name in ("live-1", "live-2", "live-3"):
-        text = record.replace('"brief"', f'"{name}"')
-        (folder / f"{name}.json").write_text(text)
+        (folder / f"{name}.json").write_text(record.replace('"brief"', f'"{name}"'))
     for number in range(25_000):
         old = folder / f"old-{number}.json"
         old.write_text("{}")
         os.utime(old, (0, 0))
 
-    set_clock(monkeypatch, lambda: 0)
+    driver_scenarios.set_clock(monkeypatch, lambda: 0)
     quiet = "0.5 4 33554432 16777216 100 0 - -"
     mocker.patch.object(transport, "shell", autospec=True, return_value=quiet)
-    mocker.patch.object(transport, "call", autospec=True, side_effect=noop)
+    mocker.patch.object(transport, "call", autospec=True, return_value="")
     mocker.patch.object(transport, "read", autospec=True, return_value=RUNNING)
     mocker.patch.object(startup, "poll_launch", autospec=True, return_value=0)
-    send = mocker.patch.object(ship, "send", autospec=True, side_effect=noop)
+    send = mocker.patch.object(ship, "send", autospec=True, return_value=None)
     read = mocker.spy(reviews, "read_record")
     with ThreadPoolExecutor(20) as pool:
         names = [f"new-{number}" for number in range(20)]

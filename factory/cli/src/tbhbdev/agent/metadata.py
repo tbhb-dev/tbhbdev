@@ -189,12 +189,8 @@ def launch_lock(*, notice_after: float = 5) -> Generator[None]:
     folder = directory()
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.chmod(0o700)
-    notice = threading.Timer(
-        notice_after,
-        print,
-        ("waiting for launch.lock, which another launch holds",),
-        {"file": sys.stderr},
-    )
+    waiting = "waiting for launch.lock, which another launch holds"
+    notice = threading.Timer(notice_after, print, (waiting,), {"file": sys.stderr})
     notice.start()
     try:
         with locks.locked_path(
