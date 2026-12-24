@@ -292,25 +292,25 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_tombi_macos_arm64",
         build_file_content = _EXPORT.format("tombi"),
-        sha256 = "84b81a11b2ad176496d8e244aab65cc92643ca873d500d8e6a83052250e0c15a",
-        strip_prefix = "tombi-cli-1.12.0-aarch64-apple-darwin",
-        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.0/tombi-cli-1.12.0-aarch64-apple-darwin.tar.gz",
+        sha256 = "1ca8be7d5be04c18287559d5021056e85669e36d3e770e65eff5b1674bbbf21e",
+        strip_prefix = "tombi-cli-1.12.1-aarch64-apple-darwin",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.1/tombi-cli-1.12.1-aarch64-apple-darwin.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_tombi_linux_x86_64",
         build_file_content = _EXPORT.format("tombi"),
-        sha256 = "54dc0e8041b5e0cf4e8ad51687789a88c251cc478f299899bf0d2a2a7dc9b474",
-        strip_prefix = "tombi-cli-1.12.0-x86_64-unknown-linux-musl",
-        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.0/tombi-cli-1.12.0-x86_64-unknown-linux-musl.tar.gz",
+        sha256 = "d7b4d8e8934e28fce9675e6bab8208c0f640867c1fffc32f611da0203c6b3f3c",
+        strip_prefix = "tombi-cli-1.12.1-x86_64-unknown-linux-musl",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.1/tombi-cli-1.12.1-x86_64-unknown-linux-musl.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_tombi_linux_arm64",
         build_file_content = _EXPORT.format("tombi"),
-        sha256 = "cddbe3a4cf0ca32e1ad92041d5db28f27feb4403c784aca53e25bae5245179b3",
-        strip_prefix = "tombi-cli-1.12.0-aarch64-unknown-linux-musl",
-        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.0/tombi-cli-1.12.0-aarch64-unknown-linux-musl.tar.gz",
+        sha256 = "44cb07157f8638423b6c3f78f5f7c99286cbc2ff7c70d0de12f68039c4a63d61",
+        strip_prefix = "tombi-cli-1.12.1-aarch64-unknown-linux-musl",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.1/tombi-cli-1.12.1-aarch64-unknown-linux-musl.tar.gz",
     )
 
     http_archive(
@@ -451,8 +451,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_tombi_windows_x86_64",
         build_file_content = _EXPORT.format("tombi.exe"),
-        sha256 = "9e58fccae8a9af1d293ab905cc12cfa3a019c6ba6cdd70af8ac8ec6ccc3ea2a3",
-        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.0/tombi-cli-1.12.0-x86_64-pc-windows-msvc.zip",
+        sha256 = "0eb30c574f434a2037e7785d5a9de54574d5424bc9249826493003aa33a39d40",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.1/tombi-cli-1.12.1-x86_64-pc-windows-msvc.zip",
     )
 
     http_archive(
