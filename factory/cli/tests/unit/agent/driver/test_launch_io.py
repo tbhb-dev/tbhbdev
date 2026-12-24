@@ -4,7 +4,6 @@ import json
 import re
 import subprocess
 import time
-from contextlib import contextmanager
 from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
@@ -33,7 +32,8 @@ from tbhbdev.testing.builders.driver_scenarios import (
 from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agent
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from pytest_mock import MockerFixture
@@ -239,11 +239,9 @@ def test_six_minutes_of_waiting_for_other_launches_do_not_end_in_not_owner(
     set_clock(monkeypatch, lambda: now[0])
     launch_lock = metadata.launch_lock
 
-    @contextmanager
-    def busy_lock() -> Generator[None]:
+    def busy_lock() -> AbstractContextManager[None]:
         now[0] += 360
-        with launch_lock():
-            yield
+        return launch_lock()
 
     mocker.patch.object(metadata, "launch_lock", autospec=True, side_effect=busy_lock)
     assert launch(remote) == 0

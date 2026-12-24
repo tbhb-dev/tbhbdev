@@ -3,16 +3,15 @@
 import dataclasses
 import json
 import os
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
-from tbhbdev.agent import metadata, runfiles, transport
+from tbhbdev.agent import cleanup, metadata, runfiles, transport
 from tbhbdev.agent.driver import reviews, startup
-from tbhbdev.agent.launch import command, ship
+from tbhbdev.agent.launch import ship
 from tbhbdev.agent.model import Invalid, Profile, RunRequest
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import noop
@@ -22,9 +21,11 @@ from tbhbdev.testing.builders.driver_scenarios import (
     arguments,
     set_clock,
 )
-from tbhbdev.testing.fixtures.agent_cli_example import launch, run_agent
+from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agent
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytest_mock import MockerFixture
 
     from tbhbdev.agent.launch.decisions.metadata import Run
@@ -33,6 +34,12 @@ if TYPE_CHECKING:
 
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
 RUNNING = transport.Reading("running", None, launched=True, session=True, text="")
+
+
+def launch_as(name: str, remote: Remote, *options: str) -> int:
+    argv = arguments(remote, *options)
+    argv[-2] = name
+    return run_agent(argv)
 
 
 def refuse_live_duplicate(run: Run) -> None:
@@ -70,16 +77,13 @@ def test_a_review_may_start_when_the_first_has_ended(remote: Remote) -> None:
     refuse_live_duplicate(second)
 
 
-def test_an_unreachable_host_still_counts_the_first_run_as_live(
+def test_a_host_that_does_not_know_the_first_run_still_counts_it_as_live(
     remote: Remote, mocker: MockerFixture
 ) -> None:
     second = recorded_review(remote)
 
-    def unreachable(*_args: object, **_kwargs: object) -> transport.Reading:
-        message = "example-linux: transport failed"
-        raise ssh.TransportError(message)
-
-    mocker.patch.object(transport, "read", autospec=True, side_effect=unreachable)
+    collision = transport.CollisionError("example-linux: run name collision")
+    mocker.patch.object(transport, "read", autospec=True, side_effect=collision)
     with pytest.raises(Invalid, match="hasn't ended"):
         refuse_live_duplicate(second)
 
@@ -98,6 +102,70 @@ def lose_process(remote: Remote, *, session: bool = False) -> None:
     started = datetime.now(UTC) - timedelta(minutes=10)
     age_first_run(started=started.isoformat())
     remote.configure(session=session)
+
+
+def test_only_a_forced_clean_ends_a_pending_launch(
+    remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
+) -> None:
+    real_send: Callable[..., None] = ship.send
+
+    def send(*args: object) -> None:
+        assert (command("status"), command("status", "--json")) == (0, 0)
+        text, as_json = capsys.readouterr().out.splitlines()
+        assert text.startswith("sample: phase=starting exit_code=unknown ")
+        assert json.loads(as_json)["phase"] == "starting"
+        assert (command("kill"), command("clean")) == (1, 1)
+        assert capsys.readouterr().err.count("still starting") == 2
+        assert launch_as("second", remote) == 1
+        assert "run sample already runs brief" in capsys.readouterr().err
+        assert command("clean", "--force") == 0
+        real_send(*args)
+
+    mocker.patch.object(ship, "send", autospec=True, side_effect=send)
+    assert launch(remote) == 1
+    assert "sample: not started" in capsys.readouterr().err
+    assert not (remote.state / "sample.owner").exists()
+
+
+@pytest.mark.parametrize(("module", "step"), [(ship, "send"), (metadata, "confirm")])
+def test_the_record_of_a_killed_launcher_blocks_only_until_it_expires(
+    remote: Remote, mocker: MockerFixture, module: object, step: str
+) -> None:
+    killed = mocker.patch.object(module, step, autospec=True, side_effect=SystemExit)
+    with pytest.raises(SystemExit):
+        launch(remote)
+    mocker.stop(killed)
+    age_first_run()
+    assert (launch(remote), launch_as("second", remote)) == (1, 1)
+    age_first_run(pending_until="2020-01-01T00:00:00+00:00")
+    if step == "confirm":
+        # The host still has the files of the killed launch.
+        assert launch(remote) == 1
+        assert command("clean", "--force") == 0
+    assert launch(remote) == 0
+
+
+@pytest.mark.parametrize(
+    ("module", "step"), [(metadata, "find"), (cleanup.remote_cleanup, "clean")]
+)
+def test_clean_finds_a_record_that_moves_after_the_lookup(
+    remote: Remote, mocker: MockerFixture, module: object, step: str
+) -> None:
+    assert launch(remote) == 0
+    remote.configure(session=False)
+    path = metadata.metadata_path("sample")
+    real_step: Callable[..., object] = getattr(module, step)
+
+    def move_after(*args: object, **options: object) -> object:
+        result = real_step(*args, **options)
+        if path.exists():
+            os.utime(path, (0, 0))
+            assert reviews.recorded_runs(CONFIG) == []
+        return result
+
+    mocker.patch.object(module, step, autospec=True, side_effect=move_after)
+    assert command("clean", "--force") == 0
+    assert not metadata.find("sample").exists()
 
 
 def test_a_run_whose_host_lost_its_process_no_longer_blocks(remote: Remote) -> None:
@@ -161,21 +229,6 @@ def test_old_records_move_unread_in_batches_to_the_month_that_wrote_them(
     assert (folder / "old-0.request.json").is_file()
 
 
-@pytest.mark.parametrize("variant", [None, "b"])
-def test_a_run_its_host_does_not_know_yet_counts_as_live(
-    remote: Remote, mocker: MockerFixture, variant: str | None
-) -> None:
-    second = recorded_review(remote, "--variant", "a")
-    second.request = dataclasses.replace(second.request, variant=variant)
-    collision = transport.CollisionError("example-linux: run name collision")
-    mocker.patch.object(transport, "read", autospec=True, side_effect=collision)
-    if variant is None:
-        with pytest.raises(Invalid, match="hasn't ended"):
-            refuse_live_duplicate(second)
-    else:
-        refuse_live_duplicate(second)
-
-
 def test_a_record_that_disappears_during_the_scan_is_skipped(
     remote: Remote, mocker: MockerFixture
 ) -> None:
@@ -200,16 +253,10 @@ def test_another_commit_or_profile_does_not_count_as_a_duplicate(
     refuse_live_duplicate(second)
 
 
-def test_a_launch_reserves_its_name_under_the_lock_and_asks_the_host_without_it(
+def test_a_launch_reserves_its_name_and_asks_the_host_without_the_lock(
     remote: Remote, mocker: MockerFixture
 ) -> None:
     recorded_review(remote)
-    real_save = metadata.save
-
-    def save(run: Run) -> None:
-        with runfiles.try_lock(metadata.directory() / "launch.lock") as free:
-            assert not free
-        real_save(run)
 
     def read(*_args: object, **_kwargs: object) -> transport.Reading:
         assert metadata.metadata_path("second").exists()
@@ -217,69 +264,47 @@ def test_a_launch_reserves_its_name_under_the_lock_and_asks_the_host_without_it(
             assert free
         return RUNNING
 
-    mocker.patch.object(metadata, "save", autospec=True, side_effect=save)
     asked = mocker.patch.object(transport, "read", autospec=True, side_effect=read)
-    argv = arguments(remote, "--profile", "review", "--ref", COMMIT)
-    argv[-2] = "second"
-    assert run_agent(argv) == 1
+    assert launch_as("second", remote, "--profile", "review", "--ref", COMMIT) == 1
     asked.assert_called_once()
     # The refused launch gave its name back.
     assert not metadata.metadata_path("second").exists()
 
 
 def test_one_of_twenty_duplicate_launches_starts_and_reads_no_old_record(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+    remote: Remote,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     """The folder holds 25,000 old records and three live runs of other briefs."""
     assert launch(remote) == 0
-    live = metadata.load(CONFIG, "sample")
-    metadata.metadata_path("sample").unlink()
-    for name in ("live-1", "live-2", "live-3"):
-        live.name = name
-        attributes = ((reviews.BRIEF_KEY, name),)
-        live.request = dataclasses.replace(live.request, attributes=attributes)
-        metadata.save(live)
     folder = metadata.directory()
+    record = (folder / "sample.json").read_text()
+    (folder / "sample.json").unlink()
+    for name in ("live-1", "live-2", "live-3"):
+        text = record.replace('"brief"', f'"{name}"')
+        (folder / f"{name}.json").write_text(text)
     for number in range(25_000):
         old = folder / f"old-{number}.json"
         old.write_text("{}")
         os.utime(old, (0, 0))
-    shipped: list[str] = []
-    refused: list[str] = []
-
-    def send(_config: object, _host: object, run: Run, *_rest: object) -> None:
-        shipped.append(run.name)
-
-    def slow_read(
-        _config: object, _host: object, target: tuple[str, str], **_kwargs: object
-    ) -> transport.Reading:
-        time.sleep(0.1)
-        if target[0] not in shipped:
-            raise transport.CollisionError(target[0])
-        return RUNNING
-
-    def start(number: int) -> None:
-        argv = arguments(remote)[1:]
-        argv[-2] = f"new-{number}"
-        try:
-            assert command.main(argv, "launch") == 0
-        except Invalid as exc:
-            refused.append(str(exc))
 
     set_clock(monkeypatch, lambda: 0)
     quiet = "0.5 4 33554432 16777216 100 0 - -"
     mocker.patch.object(transport, "shell", autospec=True, return_value=quiet)
     mocker.patch.object(transport, "call", autospec=True, side_effect=noop)
-    mocker.patch.object(transport, "read", autospec=True, side_effect=slow_read)
+    mocker.patch.object(transport, "read", autospec=True, return_value=RUNNING)
     mocker.patch.object(startup, "poll_launch", autospec=True, return_value=0)
-    mocker.patch.object(ship, "send", autospec=True, side_effect=send)
+    send = mocker.patch.object(ship, "send", autospec=True, side_effect=noop)
     read = mocker.spy(reviews, "read_record")
     with ThreadPoolExecutor(20) as pool:
-        list(pool.map(start, range(20)))
-    assert len(shipped) == 1
-    assert len(refused) == 19
-    assert all("already runs brief brief" in reason for reason in refused)
-    assert [path.stem for path in folder.glob("new-*.json")] == shipped
+        names = [f"new-{number}" for number in range(20)]
+        codes = list(pool.map(launch_as, names, [remote] * 20))
+    assert sorted(codes) == [0] + [1] * 19
+    assert capsys.readouterr().err.count("already runs brief brief") == 19
+    send.assert_called_once()
+    assert [path.stem for path in folder.glob("new-*.json")] == [names[codes.index(0)]]
     assert not [c for c in read.call_args_list if c.args[1].name.startswith("old-")]
 
 

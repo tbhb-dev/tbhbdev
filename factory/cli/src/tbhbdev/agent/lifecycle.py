@@ -190,9 +190,16 @@ def process_lost(settings: Settings, run: Run, reading: transport.Reading) -> bo
     ) and transport.log_idle(settings, run.host, (run.name, run.owner))
 
 
+def _starting(*_args: object, **_kwargs: object) -> transport.Reading:
+    """The reading of a pending run, without asking its host."""
+    text = "\n" * len(END_FIELDS)
+    return transport.Reading("starting", None, launched=False, session=False, text=text)
+
+
 def status(settings: Settings, run: Run, *, as_json: bool = False) -> int:
+    read = _starting if metadata.pending(run) else transport.read
     try:
-        reading = transport.read(
+        reading = read(
             settings,
             run.host,
             (run.name, run.owner),

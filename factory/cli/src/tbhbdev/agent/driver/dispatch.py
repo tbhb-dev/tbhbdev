@@ -56,6 +56,10 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
         run = metadata.load(settings, args.name)
     except FileNotFoundError as missing:
         return dispatch_without_record(settings, args, missing)
+    forced = args.verb == "clean" and args.force
+    if metadata.pending(run) and args.verb != "status" and not forced:
+        message = f"{run.name}: still starting, so {args.verb} can't run yet"
+        raise Invalid(message)
     verbs = {
         "wait": life.wait,
         "collect": life.collect,

@@ -15,7 +15,7 @@ from tbhbdev.agent.driver.decisions.reviews import (
     probe_note,
     review_key,
 )
-from tbhbdev.agent.metadata import file_ended, read_record, records
+from tbhbdev.agent.metadata import file_ended, pending, read_record, records
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.support import ssh
 
@@ -36,7 +36,8 @@ def recorded_runs(settings: Settings) -> list[Run]:
     """The recorded runs that can still be live, the oldest record first.
 
     A record past its run's time limit moves to its month folder, so the next
-    launch doesn't see it. Most are too old for any limit, and move unread. The
+    launch doesn't see it. Most are too old for any limit, and move unread. A
+    pending record stays until it expires, and then its launcher was killed. The
     caller holds ``launch_lock``.
     """
     now = datetime.now(UTC)
@@ -53,7 +54,8 @@ def recorded_runs(settings: Settings) -> list[Run]:
             run = read_record(settings, Path(entry))
         except Invalid, ValueError, FileNotFoundError:
             continue
-        if past_time_limit(settings, run, now):
+        over = run.pending_until or past_time_limit(settings, run, now)
+        if over and not pending(run):
             ended.append(entry)
         else:
             runs.append((written, run))
@@ -131,10 +133,13 @@ def _live_runs(
 ) -> Iterator[tuple[Run, str | None]]:
     """Yield each live run with the probe failure that kept it counted, if any.
 
-    A host knows nothing of a run that another launch is still sending it, and
-    answers with a collision. That run counts as live.
+    A pending run counts as live, and its host isn't asked. So does a run whose
+    host answers with a collision, because it doesn't know the run.
     """
     for other in filter(matches, others):
+        if other.pending_until is not None:
+            yield other, None
+            continue
         try:
             reading = transport.read(settings, other.host, (other.name, other.owner))
             if reading.exit_code is not None or lifecycle.process_lost(

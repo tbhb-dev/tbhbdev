@@ -6,7 +6,9 @@ import sys
 import time
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from importlib import metadata as pkg
+from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING
 
@@ -18,6 +20,7 @@ from tbhbdev.agent import (
     settings,
     transport,
 )
+from tbhbdev.agent.cleanup import clean
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver import dispatch, hosts, reviews, startup
 from tbhbdev.agent.driver import inputs as brief_inputs
@@ -153,17 +156,31 @@ def _claim(loaded: Settings, run: Run, *, review: bool) -> None:
     """Reserve the name and key of RUN, and give them back if it's a duplicate.
 
     Of two launches at the same moment, the later one finds the record of the
-    earlier one. The lock is free again before any host is asked.
+    earlier one. The lock is free again before any host is asked. The record is
+    pending until the host has the files, so that no other command removes it. It
+    expires after twice ``launch_wait_seconds``: once to ask the hosts, and once to
+    send the files.
     """
+    longest = timedelta(seconds=2 * loaded.launch_wait_seconds)
     with metadata.launch_lock():
         others = reviews.recorded_runs(loaded)
+        run.pending_until = datetime.now(UTC) + longest
         metadata.save(run)
     try:
         if review:
             reviews.refuse_live_duplicate(loaded, run, others)
         reviews.refuse_live_duplicate_build(loaded, run, others)
     except BaseException:
-        metadata.metadata_path(run.name).unlink(missing_ok=True)
+        metadata.use_own(run, Path.unlink)
+        raise
+
+
+def _confirm(loaded: Settings, run: Run) -> None:
+    try:
+        metadata.confirm(run)
+    except Invalid:
+        # Without its record, no other command can clean up the run's files.
+        clean(loaded, run, force=True)
         raise
 
 
@@ -255,6 +272,9 @@ def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
             ship.send(
                 loaded, run.host, run, bundle, inputs, deadline - shipping, scan.text
             )
+        confirming = time.monotonic()
+        _confirm(loaded, run)
+        deadline += time.monotonic() - confirming
         owner = transport.Stdin(run.owner, f"{time.monotonic() - shipping}\n".encode())
         cmd = bootstrap.start(
             run.name,
@@ -268,9 +288,10 @@ def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
                 loaded, run.host, cmd, owner, timeout=deadline - time.monotonic()
             )
     except transport.CollisionError:
-        metadata.archive_metadata(metadata.metadata_path(run.name), run.started)
+        metadata.use_own(run, lambda p: metadata.archive_metadata(p, run.started))
         raise
     except ssh.TransportError as exc:
+        _confirm(loaded, run)
         return startup.start_error(loaded, run, exc)
     with _step(steps, "poll"):
         try:
