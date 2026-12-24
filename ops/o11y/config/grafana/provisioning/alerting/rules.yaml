@@ -1942,3 +1942,82 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+
+  # A user timer runs afakt-list-clock every 15 minutes. It renews the signed
+  # list of afakt releases and checks that commits on main get released. Alloy
+  # ships its journal lines as service_name="afakt-list-clock". A run prints
+  # one ERROR line per fault, and always a closing "checked" line. These rules
+  # match how the script's lines begin, so change both together.
+  - orgId: 1
+    name: afakt-list-clock
+    folder: o11y
+    interval: 1m
+    rules:
+      # A run prints each fault at most once, so three lines are three runs.
+      # Runs start up to a minute late and last up to two, so 55 minutes hold
+      # the last four runs after each run, and never a fifth.
+      - uid: afakt-list-clock-fault
+        title: Afakt release list clock reports a lasting fault
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: afakt-list-clock, severity: high, env: prd}
+        annotations:
+          summary: "Afakt's release list clock: {{ $labels.fault }}, in three of the last four runs."
+          description: >-
+            Hosts refuse the release list a day after its last renewal. Read
+            the ERROR lines in Loki under service_name="afakt-list-clock".
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 3300, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (host_name, fault) (count_over_time({service_name="afakt-list-clock"}
+                |~ "^ERROR: (list not renewed|renewal job not started|releases stopped|release check failed)"
+                | regexp "^ERROR: (?P<fault>[^:]+)" | label_format host_name=host [55m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [2]}
+
+      # `or vector(0)` answers 0 when there are no lines, so an empty hour and
+      # no data both alert. That leaves no host_name from the lines, and the
+      # gateway skips an alert without one, so the rule sets a fixed one.
+      - uid: afakt-list-clock-silent
+        title: Afakt release list clock silent for an hour
+        condition: C
+        for: 0s
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {service: afakt-list-clock, severity: warning, env: prd, host_name: afakt-list-clock}
+        annotations:
+          summary: Afakt's release list clock has finished no run for an hour.
+          description: >-
+            Nothing renews the release list or notices that releases stopped.
+            Check afakt-list-clock.timer and log delivery.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum(count_over_time({service_name="afakt-list-clock"}
+                |~ "^afakt-list-clock: checked" [1h])) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}

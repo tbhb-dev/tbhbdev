@@ -42,6 +42,8 @@ RULES = (
     "ac-proj-full-6h",
     "ac-proj-reset-hours",
     "ac-projection-6h",
+    "afakt-list-clock-fault",
+    "afakt-list-clock-silent",
     "ca-backup-unhealthy",
     "ci-target-selection-fallback",
     "host-fs-inodes-high",
