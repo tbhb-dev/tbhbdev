@@ -35,6 +35,10 @@ The role derives its default endpoint, `http://otlp.<MagicDNS suffix>:4318`, fro
 
 An entry with `format: otel-json` reads each line as a JSON record with the keys `time` (a timestamp), `severity`, `service_name`, `namespace`, and `body`. The record's time becomes the entry time, its body the line, and the other three become the severity, service name, and namespace of the OpenTelemetry record.
 
+## A configuration that another play writes
+
+`host_telemetry_config_owner` names another play that writes `/etc/alloy/config.alloy`. On a host where the inventory sets it, the role skips that file and prints which play owns it. The role still installs and starts Alloy there, and still sets up host metrics. Changes to the role's own `config.alloy.j2` don't reach that host. By default the variable is empty, and the role writes the file.
+
 ## Check a run
 
 After a run, search Tempo for its trace:
