@@ -137,16 +137,16 @@ def _live_runs(
     host answers with a collision, because it doesn't know the run.
     """
     for other in filter(matches, others):
-        if other.pending_until is not None:
-            yield other, None
-            continue
-        try:
-            reading = transport.read(settings, other.host, (other.name, other.owner))
-            if reading.exit_code is not None or lifecycle.process_lost(
-                settings, other, reading
-            ):
-                continue
-        except (ssh.TransportError, transport.CollisionError) as exc:
-            yield other, str(exc)
-        else:
-            yield other, None
+        failure = None
+        if other.pending_until is None:
+            try:
+                reading = transport.read(
+                    settings, other.host, (other.name, other.owner)
+                )
+                if reading.exit_code is not None or lifecycle.process_lost(
+                    settings, other, reading
+                ):
+                    continue
+            except (ssh.TransportError, transport.CollisionError) as exc:
+                failure = str(exc)
+        yield other, failure
