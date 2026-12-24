@@ -39,6 +39,12 @@ argument_specs:
         type: bool
         default: true
         description: Start Alloy and restart journald. False only where systemd isn't running.
+      host_telemetry_config_owner:
+        type: str
+        default: ""
+        description: >-
+          The name of another play that writes /etc/alloy/config.alloy. The role then skips
+          that file and prints the name. Empty means the role writes the file.
       host_telemetry_recorder_log:
         type: bool
         default: false

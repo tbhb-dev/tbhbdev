@@ -17,6 +17,11 @@ host_telemetry_otlp_service: otlp
 # container has no systemd running.
 host_telemetry_run: true
 
+# Set this to a play's name when that play writes /etc/alloy/config.alloy.
+# The role then keeps its hands off that one file. Empty means the role
+# writes it.
+host_telemetry_config_owner: ""
+
 # Ship the system-call recorder's log file as its own Loki stream. Off, so
 # a host outside the Linux agent host class never gets the block. The
 # recorder's installer lives outside this repository; the path and labels
