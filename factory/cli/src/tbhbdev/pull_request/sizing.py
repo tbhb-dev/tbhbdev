@@ -72,6 +72,21 @@ def _fetch_bases(remote: str, sources: Mapping[str, str], default: str) -> str |
     return result.stderr.strip() if result.returncode else None
 
 
+def _refresh_bases(branch: str, default: str, *, explicit_base: bool) -> None:
+    """Fetch BRANCH and DEFAULT from the first remote that has them."""
+    error: str | None = None
+    for remote in pr_repository.base_remotes():
+        sources = {name: f"refs/heads/{name}" for name in (branch, default)}
+        if explicit_base and remote == "origin":
+            sources[branch] = _stacked_base_source(branch)
+        error = _fetch_bases(remote, sources, default)
+        if error is None:
+            break
+    if error is not None:
+        message = f"cannot fetch {branch}: {error}".removesuffix(": ")
+        raise size_gate.SizeCountError(message)
+
+
 def _size_base(
     branch: str, *, explicit_base: bool, dry_run: bool
 ) -> tuple[str, str | None]:
@@ -83,17 +98,7 @@ def _size_base(
             default = pr_repository.default_base(origin_only=True)
     default_ref = f"refs/remotes/origin/{default}" if default != branch else None
     if not dry_run:
-        error: str | None = None
-        for remote in pr_repository.base_remotes():
-            sources = {name: f"refs/heads/{name}" for name in (branch, default)}
-            if explicit_base and remote == "origin":
-                sources[branch] = _stacked_base_source(branch)
-            error = _fetch_bases(remote, sources, default)
-            if error is None:
-                break
-        if error is not None:
-            message = f"cannot fetch {branch}: {error}".removesuffix(": ")
-            raise size_gate.SizeCountError(message)
+        _refresh_bases(branch, default, explicit_base=explicit_base)
     if pr_tools.git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")[0] != 0:
         message = f"base branch {base} not found"
         raise size_gate.SizeCountError(message)
