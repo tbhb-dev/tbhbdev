@@ -11,6 +11,7 @@ from tbhbdev.admin.policy import rules
 
 ARCHIVE: dict[str, object] = {"archived": True}
 PREVIEWS = "/repos/tbhb-dev/afakt/environments/cloudflare-previews"
+RENOVATE_APPROVAL = "/repos/tbhb-dev/afakt/environments/renovate-approval"
 VANITY_ENVIRONMENTS = [
     f"/repos/tbhb-dev/tbhbdev/environments/go-vanity-{stage}"
     for stage in ("staging", "production")
@@ -403,7 +404,7 @@ def test_org_container_packages_are_readable_only(
     )
 
 
-@pytest.mark.parametrize("path", [*VANITY_ENVIRONMENTS, PREVIEWS])
+@pytest.mark.parametrize("path", [*VANITY_ENVIRONMENTS, PREVIEWS, RENOVATE_APPROVAL])
 @pytest.mark.parametrize(
     ("method", "suffix", "body"),
     [
@@ -424,7 +425,7 @@ def test_main_only_environments_deploy_only_from_main(
     )
 
 
-@pytest.mark.parametrize("path", [*VANITY_ENVIRONMENTS, PREVIEWS])
+@pytest.mark.parametrize("path", [*VANITY_ENVIRONMENTS, PREVIEWS, RENOVATE_APPROVAL])
 @pytest.mark.parametrize(
     ("code", "method", "suffix", "body"),
     [
@@ -437,6 +438,7 @@ def test_main_only_environments_deploy_only_from_main(
             {**MAIN_ONLY, "deployment_branch_policy": PROTECTED_BRANCHES},
         ),
         ("protection_weakening", "PUT", "", {**MAIN_ONLY, "wait_timer": 0}),
+        ("endpoint_denied", "POST", "/deployment-branch-policies", {"name": "dev"}),
         ("endpoint_denied", "POST", "/deployment-branch-policies", {"name": "*"}),
         ("endpoint_denied", "POST", "/deployment-branch-policies", NO_FIELDS),
         (
@@ -493,6 +495,37 @@ def test_preview_secret_names() -> None:
     assert rules.check("PUT", f"{PREVIEWS}/secrets/OTHER").code == "endpoint_denied"
     latest = f"{PREVIEWS}/secrets/CLOUDFLARE_API_TOKEN_STORYBOOK_LATEST_OTHER"
     assert rules.check("PUT", latest).code == "endpoint_denied"
+
+
+def test_renovate_approval_requires_custom_branch_policies_and_no_reviewers() -> None:
+    body = {
+        "reviewers": [{"type": "User", "id": 1}],
+        "can_admins_bypass": False,
+        "prevent_self_review": True,
+        "deployment_branch_policy": PROTECTED_BRANCHES,
+    }
+    assert rules.check("PUT", RENOVATE_APPROVAL, body).code == "protection_weakening"
+
+
+@pytest.mark.parametrize("name", ["PIN_APPROVER_CLIENT_ID", "PIN_APPROVER_PRIVATE_KEY"])
+@pytest.mark.parametrize("lowercase", [False, True])
+def test_renovate_approval_secret_writes(name: str, lowercase: bool) -> None:
+    if lowercase:
+        name = name.lower()
+    path = f"{RENOVATE_APPROVAL}/secrets/{name}"
+    assert rules.check("PUT", path).permission == "environments"
+    assert rules.check("DELETE", path).code == "endpoint_denied"
+    for other in (PREVIEWS, *OTHER_ENVIRONMENTS):
+        assert rules.check("PUT", f"{other}/secrets/{name}").code == "endpoint_denied"
+
+
+def test_renovate_approval_secret_names() -> None:
+    secrets = f"{RENOVATE_APPROVAL}/secrets"
+    assert rules.check("GET", f"{secrets}/public-key").allowed
+    assert (
+        rules.check("PUT", f"{secrets}/CLOUDFLARE_ACCOUNT_ID").code == "endpoint_denied"
+    )
+    assert rules.check("PUT", secrets).code == "endpoint_denied"
 
 
 @pytest.mark.parametrize("stage", ["staging", "production"])

@@ -3,10 +3,11 @@ description: Policy-controlled GitHub administration and audit records.
 generated:
   - role: generated
     harness: codex:0.171.0
-    model: openai:gpt-6.3-astra
-    effort: medium
+    model: openai:gpt-6.2-sol
+    effort: high
     surface: exec
-    at: "2026-12-19T23:50:26Z"
+    session: sha-256-64:79d8eb016f84326a
+    at: "2026-12-24T04:30:19Z"
 status: stable
 tags: [administration]
 title: GitHub administration
@@ -45,7 +46,9 @@ A repository ruleset `PUT` that policy would otherwise refuse can use an approva
 
 Path normalization folds names to lower case to check the policy and decodes percent escapes once. The request sends the path with its original case, which keeps a contents path such as `README.md` intact. It drops query strings and strips trailing slashes before checking for routing ambiguity. GitHub receives the path alone, except that a `GET` of the organization package listing (`/orgs/tbhb-dev/packages`) always carries `?package_type=container`, because GitHub requires a package type there and the policy reads only container packages. Encoded separators, repeated slashes, dot segments, fragments, and absolute URLs fail closed. The request uses that normalized path. Write parameters belong in JSON bodies. HTTP calls have a timeout and a 1 MiB response cap. Redirects fail closed.
 
-Before an environment write to an existing environment, the tool reads that environment. Its reviewers must match the reviewers in the write. Its branch policy must be unset or `{"protected_branches": true, "custom_branch_policies": false}`. A positive wait timer refuses the write, because a write would reset the timer to 0. These refusals use the `protection_weakening` code. GitHub offers only unconditional writes between the read and the write. The tool doesn't see a concurrent change in that window and accepts that risk.
+Before an environment write to an existing environment, the tool reads that environment. Its reviewers must match the reviewers in the write. Its branch policy must be unset or match the policy required for that environment. A positive wait timer refuses the write, because a write would reset the timer to 0. These refusals use the `protection_weakening` code. GitHub offers only unconditional writes between the read and the write. The tool doesn't see a concurrent change in that window and accepts that risk.
+
+For `tbhb-dev/afakt`, the `renovate-approval` environment requires empty `reviewers`, `can_admins_bypass: false`, and `{"protected_branches": false, "custom_branch_policies": true}`. The only deployment branch policy it accepts is the `main` branch. The tool accepts `PUT` for exactly two secrets in this environment, `PIN_APPROVER_CLIENT_ID` and `PIN_APPROVER_PRIVATE_KEY`, and refuses writes to those names in every other environment.
 
 Repository creation and settings updates accept `visibility: public`, `visibility: private`, and a boolean `private` field. A create request can omit both fields and use GitHub's default visibility.
 
@@ -65,7 +68,7 @@ A refusal exits 3 with its code on standard error. Usage errors exit 2. HTTP err
 
 | Code | Meaning |
 | --- | --- |
-| `protection_weakening` | Protection deletion, bypass actors, an unclassified protection write, or an environment write unless it's a `PUT` that lists reviewers with only `type` and `id` keys and omits `wait_timer`. The body must also state `can_admins_bypass: false` and `prevent_self_review: true`, plus the deployment branch policy `{"protected_branches": true, "custom_branch_policies": false}`. A repository `default_branch` change, `allow_auto_merge: true`, or `web_commit_signoff_required: false` also counts |
+| `protection_weakening` | Protection deletion, bypass actors, an unclassified protection write, or an environment write that fails its policy. The default environment policy requires a `PUT` that lists reviewers with only `type` and `id` keys and omits `wait_timer`. The body must also state `can_admins_bypass: false` and `prevent_self_review: true`, plus the deployment branch policy `{"protected_branches": true, "custom_branch_policies": false}`. A repository `default_branch` change, `allow_auto_merge: true`, or `web_commit_signoff_required: false` also counts |
 | `environment_unreadable` | An environment write where the lookup returned a status other than 200 or 404. Also a lookup whose JSON has a missing field or a malformed reviewer id or wait timer, or whose nesting is too deep. |
 | `broad_visibility` | An organization secret, variable, or runner group whose visibility isn't `selected`, a new runner group that omits it, a runner group that allows public repositories outside the afakt exception, a runner group whose `restricted_to_workflows` isn't true, or a workflow selection outside the afakt exception |
 | `membership_change` | Membership, invitations, collaborators, or role changes |
