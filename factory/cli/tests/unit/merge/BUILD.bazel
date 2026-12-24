@@ -75,7 +75,6 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/merge:github",
         "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/src/tbhbdev/testing/fakes:merge_github",
