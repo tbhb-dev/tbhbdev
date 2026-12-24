@@ -19,6 +19,7 @@ from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.launch import ship, usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders import driver_scenarios
 from tbhbdev.testing.builders.agent_driver import (
     Remote,
     setup,
@@ -28,6 +29,7 @@ from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agen
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from pytest_mock import MockerFixture
@@ -224,6 +226,22 @@ def test_refuse_live_duplicate_build(
         in capsys.readouterr().err
     )
     assert not metadata.metadata_path("second").exists()
+
+
+def test_six_minutes_of_waiting_for_other_launches_do_not_end_in_not_owner(
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    now = [0.0]
+    driver_scenarios.set_clock(monkeypatch, lambda: now[0])
+    launch_lock = metadata.launch_lock
+
+    def busy_lock() -> AbstractContextManager[None]:
+        now[0] += 360
+        return launch_lock()
+
+    mocker.patch.object(metadata, "launch_lock", autospec=True, side_effect=busy_lock)
+    assert launch(remote) == 0
+    assert metadata.metadata_path("sample").exists()
 
 
 @pytest.mark.parametrize("name", ["../bad", "-bad", "a b", "a" * 65, ""])

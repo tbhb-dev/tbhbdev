@@ -49,6 +49,8 @@ class Run:
             started if isinstance(started, tuple) else (started, None)
         )
         self.owner = owner
+        # Set while only the launch itself knows whether the run will start.
+        self.pending_until: datetime | None = None
         # Records from before run IDs have neither.
         self.run_slug: str | None = None
         self.launched_by: tuple[str | None, str | None] = (None, None)
@@ -110,6 +112,8 @@ def record_fields(run: Run) -> JSON:
         "cli_sha256": run.cli_sha256,
         "admission": None if run.admission is None else run.admission.to_dict(),
     }
+    if run.pending_until is not None:
+        fields["pending_until"] = run.pending_until.isoformat()
     if run.ended is not None:
         ended_at, exit_code = run.ended
         fields["ended_at"] = ended_at.astimezone(UTC).isoformat()
@@ -172,6 +176,7 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     cli_commit = _maybe_text(record.pop("cli_commit", None))
     cli_sha256 = _maybe_text(record.pop("cli_sha256", None))
     admission = _maybe_admission(record.pop("admission", None))
+    pending_until = record.pop("pending_until", None)
     # A run still going has neither end field.
     ended_at = record.pop("ended_at", None)
     exit_code = record.pop("exit_code", None)
@@ -181,6 +186,8 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     overrides = tuple(str(item) for item in items)
     run = request.parse(record)
     result = Run(name, host, run, (started, run_id), owner)
+    if pending_until is not None:
+        result.pending_until = datetime.fromisoformat(str(pending_until))
     result.run_slug = run_slug
     result.launched_by = launched_by
     result.ignore_limits = bool(ignore_limits)

@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.model import Invalid
+from tbhbdev.config.table import MAX_SECONDS
 
 if TYPE_CHECKING:
     from tbhbdev.agent.launch.decisions.metadata import Run
@@ -34,6 +35,13 @@ def past_time_limit(settings: Settings, run: Run, now: datetime) -> bool:
     seconds += settings.launch_wait_seconds + settings.kill_grace_seconds
     age = now - datetime.fromisoformat(run.started)
     return age.total_seconds() > seconds
+
+
+def longest_run(settings: Settings) -> int:
+    """The seconds after which no run can be live, whatever its request says."""
+    maximum = settings.max_run_minutes
+    longest = MAX_SECONDS if maximum is None else maximum * 60
+    return longest + settings.launch_wait_seconds + settings.kill_grace_seconds
 
 
 def canonical_repo(repo: str) -> str:

@@ -5,7 +5,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from tbhbdev.agent.driver.decisions.reviews import past_time_limit, review_key
+from tbhbdev.agent.driver.decisions.reviews import (
+    longest_run,
+    past_time_limit,
+    review_key,
+)
 from tbhbdev.agent.launch.decisions.metadata import Run
 from tbhbdev.testing.builders.agent import LINUX, settings
 from tbhbdev.testing.builders.driver_run import BUILD
@@ -28,6 +32,8 @@ def test_time_limit(timeout: int | None, host_minutes: int | None, limit: int) -
     deadline = started + timedelta(seconds=limit + 135)
     assert not past_time_limit(config, record, deadline)
     assert past_time_limit(config, record, deadline + timedelta(seconds=1))
+    # No request can ask for more than seven days.
+    assert longest_run(config) == (host_minutes or 7 * 24 * 60) * 60 + 135
 
 
 @pytest.mark.parametrize(

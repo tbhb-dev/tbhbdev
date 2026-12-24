@@ -15,7 +15,7 @@ from tbhbdev.agent.metadata import (
     archive_metadata,
     directory,
     load,
-    metadata_path,
+    use_own,
 )
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support.timestamps import utc_compact_micro
@@ -36,7 +36,6 @@ def clean(
     archived: Path | None = None,
     now: Callable[[tzinfo], datetime] = datetime.now,
 ) -> str:
-    path = metadata_path(run.name) if archived is None else archived
     # An archived record may only recover a missing claim. The host still
     # refuses an existing owner or a live run.
     ownerless_only = True
@@ -62,10 +61,13 @@ def clean(
         ),
         transport.Stdin(run.owner),
     )
-    if archived is None or not archived.parent.name.endswith("Z"):
-        archive_metadata(path, stamp)
-        moved += f"moved {path.name}\n"
-    return moved
+    if archived is None:
+        use_own(run, lambda path: archive_metadata(path, stamp))
+    elif archived.parent.name.endswith("Z"):
+        return moved
+    else:
+        archive_metadata(archived, stamp)
+    return moved + f"moved {run.name}.json\n"
 
 
 def clean_archived(settings: Settings, name: str, *, force: bool) -> int:

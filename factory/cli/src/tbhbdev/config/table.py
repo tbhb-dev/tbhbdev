@@ -13,7 +13,7 @@ from tbhbdev.support.model import Invalid
 
 _DURATION = re.compile(r"([0-9]+)([smh]?)")
 _UNIT_SECONDS = {"": 1, "s": 1, "m": 60, "h": 3600}
-_MAX_SECONDS = 7 * 24 * 3600
+MAX_SECONDS = 7 * 24 * 3600
 _REFERENCE_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _SIGNING_REFERENCE = re.compile(
     rf"{_REFERENCE_PART.pattern}/{_REFERENCE_PART.pattern}/"
@@ -29,14 +29,14 @@ def parse_duration(value: object) -> int | None:
     `900s`, `15m` or `1h`.
     """
     if type(value) is int:
-        return value if 0 < value <= _MAX_SECONDS else None
+        return value if 0 < value <= MAX_SECONDS else None
     if not isinstance(value, str):
         return None
     found = _DURATION.fullmatch(value)
     if found is None:
         return None
     seconds = int(found[1]) * _UNIT_SECONDS[found[2]]
-    return seconds if 0 < seconds <= _MAX_SECONDS else None
+    return seconds if 0 < seconds <= MAX_SECONDS else None
 
 
 @dataclass(frozen=True)
