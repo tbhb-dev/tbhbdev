@@ -15,7 +15,7 @@ from tbhbdev.gh_app.runtime import GitHubAppError, default_env
 from tbhbdev.install.git.hooks import require_git_hooks
 from tbhbdev.merge import write
 from tbhbdev.merge.compose import build_message
-from tbhbdev.merge.evidence import commit_messages, pending_checks, rollup_entries
+from tbhbdev.merge.evidence import commit_messages, rollup_entries
 from tbhbdev.merge.github import (
     ATTRIBUTION,
     REVIEWS_APP,
@@ -130,8 +130,6 @@ def bypass_merge(
         "check_runs": check_run_ids(rollup_entries(request.rollup, total)),
         "caller_session": caller["session"],
         "reason": " ".join(args.reason.split()),
-        "allow_pending": args.allow_pending,
-        "pending_checks": pending_checks(request.rollup),
         "result": "intent",
     }
     try:
@@ -191,8 +189,8 @@ def disarm(target: str, number: int) -> int:
 def check_flags(args: argparse.Namespace) -> None:
     """Refuse a flag combination that cannot work."""
     if not args.bypass:
-        if args.reason is not None or args.allow_pending:
-            error = "not merging: --reason and --allow-pending need --bypass"
+        if args.reason is not None:
+            error = "not merging: --reason needs --bypass"
             raise SystemExit(error)
         return
     if not args.expect_head:
@@ -244,19 +242,13 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     parser = build_parser(prog)
     parser.add_argument("--bypass", action="store_true", help="merge around the queue")
     parser.add_argument("--reason", metavar="TEXT", help="why, for the bypass log")
-    parser.add_argument("--allow-pending", action="store_true", help="for --bypass")
     args = parser.parse_args(argv)
     check_flags(args)
     if not require_git_hooks(os.environ):
         return 1
     number = args.number
     caller = bypass_session() if args.bypass else {}
-    request, target, rules = verify_head(
-        number,
-        args.expect_head,
-        bypass=args.bypass,
-        allow_pending=args.allow_pending,
-    )
+    request, target, rules = verify_head(number, args.expect_head, bypass=args.bypass)
     check_target(request, target, number, caller)
     queued = requires_queue(rules) and not args.bypass
     body, message = compose_message(request, number)

@@ -26,12 +26,10 @@ The merge needs these:
 
 - An approval at `SHA`, the current head.
 - `Generated-by` trailers on every branch commit. The commits and the approval name a known model provider, and the approving provider built none of the branch.
-- No conflict, and no failed or cancelled check.
+- No conflict, every check finished and passed, and GitHub reports the pull request ready to merge without the queue.
 - Your reason, in `--reason`.
 
-While a check is pending, the merge stops unless you add `--allow-pending`. With that option, the checks that already ran must still pass, and GitHub may report the pull request as `BLOCKED` or `UNSTABLE`.
-
-The reason, the option and the names of the pending checks go into `bypass-merges.jsonl` in the user store. Pull requests from Renovate have no `Generated-by` trailer. The bypass refuses them.
+The reason goes into `bypass-merges.jsonl` in the user store. Pull requests from Renovate have no `Generated-by` trailer. The bypass refuses them.
 
 ## Re-arming auto-merge
 

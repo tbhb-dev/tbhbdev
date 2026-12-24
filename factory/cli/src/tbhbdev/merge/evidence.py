@@ -18,9 +18,6 @@ FAILED_CONCLUSIONS = (
     "STARTUP_FAILURE",
 )
 FAILED_STATES = ("FAILURE", "ERROR")
-PENDING_STATES = ("PENDING", "EXPECTED")
-# What gh reports instead of CLEAN while a check is still running.
-WAITING_MERGE_STATES = frozenset({"BLOCKED", "UNSTABLE"})
 # gh pr view returns up to 100 commits without page data, but every check.
 VIEW_LIMIT = 100
 RENOVATE = "renovate"
@@ -50,22 +47,9 @@ class EvidenceError(ValueError):
     """GitHub did not return usable evidence for the merge decision."""
 
 
-def refusals(
-    request: PullRequest, *, bypass: bool = False, allow_pending: bool = False
-) -> list[str]:
-    """Why this PR may not merge now, in gh's own words.
-
-    A bypass skips the queue that waits for checks, so it names the pending
-    ones and refuses them unless it allows them.
-    """
+def refusals(request: PullRequest) -> list[str]:
+    """Why this PR may not merge now, in gh's own words."""
     reasons: list[str] = []
-    states = PASSING_STATES
-    waiting = pending_checks(request.rollup) if bypass else []
-    if waiting and allow_pending:
-        states |= WAITING_MERGE_STATES
-    elif waiting:
-        names = ", ".join(waiting)
-        reasons.append(f"pending checks (--allow-pending merges anyway): {names}")
     if request.state != "OPEN":
         reasons.append(f"the PR is {request.state.lower()}")
     if request.draft:
@@ -74,7 +58,7 @@ def refusals(
         reasons.append("GitHub is still computing mergeability (mergeable=UNKNOWN)")
     elif request.mergeable != "MERGEABLE":
         reasons.append(f"gh reports mergeable={request.mergeable}")
-    if request.merge_state not in states:
+    if request.merge_state not in PASSING_STATES:
         reasons.append(f"gh reports mergeStateStatus={request.merge_state}")
     if reasons and (failed := failing_checks(request.rollup)):
         reasons.append("failing checks: " + ", ".join(failed))
@@ -96,18 +80,6 @@ def failing_checks(rollup: object) -> list[str]:
     """Names of the failed entries in gh's statusCheckRollup."""
     entries = cast("list[object]", rollup) if isinstance(rollup, list) else []
     return [name for entry in entries if (name := failed_name(entry))]
-
-
-def pending_checks(rollup: object) -> list[str]:
-    """Names of the pending entries in gh's statusCheckRollup."""
-    entries = cast("list[object]", rollup) if isinstance(rollup, list) else []
-    return [
-        str(fields.get("name") or fields.get("context"))
-        for entry in entries
-        if (fields := object_fields(entry) or {}).get("status", "COMPLETED")
-        != "COMPLETED"
-        or fields.get("state") in PENDING_STATES
-    ]
 
 
 def view_entries(value: object) -> list[object]:

@@ -5,11 +5,10 @@
 
 import json
 from typing import cast
-from unittest.mock import Mock, call, patch
+from unittest.mock import call, patch
 
 import pytest
 
-from tbhbdev.identity.storage import user_store
 from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch, verify_head
 from tbhbdev.testing.fakes.merge_github import (
     APPROVED_HEAD,
@@ -193,52 +192,17 @@ def test_a_bypass_dry_run_refuses_every_other_caller(
 
 
 @pytest.mark.parametrize(
-    "waiting",
+    "checks",
     [
-        check_run("conclusion", "IN_PROGRESS"),
-        {"context": "external", "state": "PENDING"},
+        (PASSED, LINTED),
+        (check_run("conclusion", "IN_PROGRESS"),),
     ],
 )
-def test_pending_checks_need_the_option_and_are_logged(
-    coordinator: Tools, monkeypatch: pytest.MonkeyPatch, waiting: dict[str, str]
+def test_bypass_refuses_blocked_state_and_pending_checks(
+    coordinator: Tools, checks: tuple[dict[str, str], ...]
 ) -> None:
-    monkeypatch.setattr("tbhbdev.merge.command.secrets.read", str)
-    monkeypatch.setattr("tbhbdev.merge.command.mint_token", Mock())
-    monkeypatch.setattr(
-        "tbhbdev.merge.command.put_merge", Mock(return_value=(200, "ok"))
-    )
-    bypass_view(coordinator, waiting)
-    name = waiting.get("name") or waiting["context"]
-    refused = (
-        f"not merging PR #12: pending checks (--allow-pending merges anyway): {name};"
-    )
-    assert str(run_main(*BYPASS)).startswith(refused)
-    assert run_main(*BYPASS, "--allow-pending") == 0
-    intent = read_jsonl(user_store() / "bypass-merges.jsonl")[0]
-    assert (intent["reason"], intent["pending_checks"]) == ("stuck", [name])
-    assert intent["allow_pending"]
-
-
-@pytest.mark.parametrize(
-    ("check", "fields", "why"),
-    [
-        (check_run("test", "COMPLETED", "FAILURE"), {}, "failing checks: test"),
-        (LINTED, {"mergeable": "CONFLICTING"}, "mergeable=CONFLICTING"),
-        (LINTED, {"mergeStateStatus": "DIRTY"}, "mergeStateStatus=DIRTY"),
-        (check_run("conclusion", "COMPLETED", "SKIPPED"), {}, "conclusion is skipped"),
-        (check_run("lint", "COMPLETED", "NEUTRAL"), {}, "lint has no success"),
-    ],
-)
-def test_allow_pending_waives_only_pending_checks(
-    coordinator: Tools, check: dict[str, str], fields: dict[str, str], why: str
-) -> None:
-    bypass_view(coordinator, check_run("slow", "QUEUED"), check, **fields)
-    assert why in str(run_main(*BYPASS, "--dry-run", "--allow-pending"))
-
-
-def test_allow_pending_needs_a_pending_check(coordinator: Tools) -> None:
-    bypass_view(coordinator, PASSED, LINTED)
-    assert run_main(*BYPASS, "--dry-run", "--allow-pending") == (
+    bypass_view(coordinator, *checks)
+    assert run_main(*BYPASS, "--dry-run") == (
         "not merging PR #12: gh reports mergeStateStatus=BLOCKED"
     )
 
@@ -248,7 +212,7 @@ def test_allow_pending_needs_a_pending_check(coordinator: Tools) -> None:
     [
         (("--bypass",), f"{NOT_MERGING}--bypass needs a --reason"),
         (("--bypass", "--reason", " "), f"{NOT_MERGING}--bypass needs a --reason"),
-        (("--reason", "r"), "not merging: --reason and --allow-pending need --bypass"),
+        (("--reason", "r"), "not merging: --reason needs --bypass"),
     ],
 )
 def test_bypass_flags(tools: Tools, flags: tuple[str, ...], why: str) -> None:

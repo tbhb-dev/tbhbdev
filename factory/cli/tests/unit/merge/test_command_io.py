@@ -841,8 +841,6 @@ def test_bypass_merges_and_leaves_an_intent_row_and_a_result_row(
         "check_runs": [99],
         "caller_session": CALLER_SESSION,
         "reason": "queue stuck",
-        "allow_pending": False,
-        "pending_checks": [],
         "result": "intent",
     }
     assert result == intent | {"result": "merged"}

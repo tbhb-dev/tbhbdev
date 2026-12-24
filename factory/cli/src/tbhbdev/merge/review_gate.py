@@ -4,8 +4,7 @@
 
 A pull request passes at its current head when the reviews App's latest
 approving or changes-requesting review there approves it, and the conclusion
-check succeeded. A bypass with --allow-pending also passes while it is pending.
-An approval from a run that wrote a commit does not count.
+check succeeded. An approval from a run that wrote a commit does not count.
 """
 
 import re
@@ -54,7 +53,6 @@ class Pull:
     checks: Sequence[Check]
     commits: Mapping[str, str]  # SHA to message, every commit the PR lists
     own: Collection[str]  # SHAs of the commits main does not hold
-    waiting: bool = False  # a bypass allows the checks still pending
 
 
 @dataclass(frozen=True)
@@ -169,16 +167,10 @@ def _outcome(check: Check) -> str:
 
 
 def check_reasons(pull: Pull) -> list[str]:
-    """The reasons the conclusion check has not succeeded.
-
-    While the pull request is ``waiting``, a pending or not yet listed
-    conclusion check is no reason.
-    """
+    """The reasons the conclusion check has not succeeded."""
     checks = [check for check in pull.checks if check["name"] == "conclusion"]
     if not checks:
-        return [] if pull.waiting else ["no checks to verify"]
-    if pull.waiting:
-        checks = [check for check in checks if check["status"] == "completed"]
+        return ["no checks to verify"]
     return [
         f"check {check['name']} is {_outcome(check)}"
         for check in checks
