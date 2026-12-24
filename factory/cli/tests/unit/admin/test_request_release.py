@@ -13,6 +13,7 @@ from tbhbdev.testing.fixtures.admin_request import Fake, environment_with
 fake = admin_request.fake
 
 PREVIEWS = "/repos/tbhb-dev/afakt/environments/cloudflare-previews"
+RENOVATE_APPROVAL = "/repos/tbhb-dev/afakt/environments/renovate-approval"
 RELEASE_ENVIRONMENT = "/repos/tbhb-dev/tbhbdev/environments/go-module-release"
 RELEASE_BRANCH_POLICIES = f"{RELEASE_ENVIRONMENT}/deployment-branch-policies"
 VANITY_STAGING = "/repos/tbhb-dev/tbhbdev/environments/go-vanity-staging"
@@ -68,7 +69,7 @@ def test_release_tag_bypass_uses_the_installed_release_app(
     assert any(req.url.path == RELEASE_RULESET for req in fake.requests) == allowed
 
 
-@pytest.mark.parametrize("path", [RELEASE_ENVIRONMENT, PREVIEWS])
+@pytest.mark.parametrize("path", [RELEASE_ENVIRONMENT, PREVIEWS, RENOVATE_APPROVAL])
 @pytest.mark.parametrize("branch_status", [200, 422])
 def test_new_environment_deploys_only_from_main(
     fake: Fake, path: str, branch_status: int

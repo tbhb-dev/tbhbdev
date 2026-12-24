@@ -12,12 +12,15 @@ lazy from tbhbdev.support.json import JSON
 ENVIRONMENT = re.compile(rf"{_REPO}/environments/{_PART}")
 RELEASE_ENVIRONMENT = f"/repos/{SELF_REPOSITORY}/environments/go-module-release"
 AFAKT_PREVIEWS = "/repos/tbhb-dev/afakt/environments/cloudflare-previews"
+AFAKT_RENOVATE_APPROVAL = "/repos/tbhb-dev/afakt/environments/renovate-approval"
 VANITY = rf"/repos/{SELF_REPOSITORY}/environments/go-vanity-(?:staging|production)"
-MAIN_ONLY_ENVIRONMENT = re.compile(rf"{RELEASE_ENVIRONMENT}|{VANITY}|{AFAKT_PREVIEWS}")
-MAIN_BRANCH_POLICIES = re.compile(
-    rf"(?:{VANITY}|{AFAKT_PREVIEWS})/deployment-branch-policies"
+MAIN_ONLY_ENVIRONMENT = re.compile(
+    rf"{RELEASE_ENVIRONMENT}|{VANITY}|{AFAKT_PREVIEWS}|{AFAKT_RENOVATE_APPROVAL}"
 )
-PREVIEW_SECRET = re.compile(rf"{AFAKT_PREVIEWS}/secrets/({_PART})")
+MAIN_BRANCH_POLICIES = re.compile(
+    rf"(?:{VANITY}|{AFAKT_PREVIEWS}|{AFAKT_RENOVATE_APPROVAL})/deployment-branch-policies"
+)
+ENVIRONMENT_SECRET = re.compile(rf"({ENVIRONMENT.pattern})/secrets(?:/({_PART}))?")
 PREVIEW_SECRETS = {
     "cloudflare_api_token_storybook",
     "cloudflare_api_token_docs",
@@ -25,6 +28,7 @@ PREVIEW_SECRETS = {
     "cloudflare_api_token_storybook_latest",
     "cloudflare_account_id",
 }
+RENOVATE_APPROVAL_SECRETS = {"pin_approver_client_id", "pin_approver_private_key"}
 MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
@@ -90,7 +94,11 @@ def weakens_environment(method: str, path: str, body: JSON) -> bool:
             "can_admins_bypass",
             "deployment_branch_policy",
         } or not safe_branch_policy(branches, custom=True)
-    if not isinstance(reviewers, list) or not reviewers:
+    if (
+        path == AFAKT_RENOVATE_APPROVAL
+        or not isinstance(reviewers, list)
+        or not reviewers
+    ):
         return True
     items: list[object] = reviewers
     return (
@@ -220,6 +228,21 @@ def sharing_refusal(method: str, path: str, body: JSON) -> str:
     return ""
 
 
+def refuses_environment_secret(method: str, path: str) -> bool:
+    if not (secret := ENVIRONMENT_SECRET.fullmatch(path)):
+        return False
+    environment, name = secret.groups()
+    if environment == AFAKT_RENOVATE_APPROVAL:
+        return method != "PUT" or name not in RENOVATE_APPROVAL_SECRETS
+    if name in RENOVATE_APPROVAL_SECRETS:
+        return True
+    return (
+        environment == AFAKT_PREVIEWS
+        and name is not None
+        and (method != "PUT" or name not in PREVIEW_SECRETS)
+    )
+
+
 def deployment_refusal(method: str, path: str, body: JSON | None) -> str:
     """Refuse environment changes that drop protection and broad org sharing.
 
@@ -228,8 +251,7 @@ def deployment_refusal(method: str, path: str, body: JSON | None) -> str:
     Only the two afakt repository PUTs can pass the live scope check.
     Removing a repository narrows the group and passes. A GET never gets here.
     """
-    secret = PREVIEW_SECRET.fullmatch(path)
-    if secret and (method != "PUT" or secret[1] not in PREVIEW_SECRETS):
+    if refuses_environment_secret(method, path):
         return "endpoint_denied"
     if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body or {}):
         return "protection_weakening"
