@@ -132,6 +132,32 @@ def test_branch_trailers_include_merge_commits_made_on_the_branch(
     ]
 
 
+@pytest.mark.parametrize(
+    ("subject", "newer", "credited"),
+    [
+        ("chore: merge main", True, [GEN]),
+        ("Merge remote-tracking branch 'origin/main' into topic", True, [GEN]),
+        ("chore: merge the other topic", True, [GEN, OTHER]),
+        ("chore: merge main", False, [GEN, OTHER]),
+    ],
+)
+def test_branch_trailers_skip_a_merged_main_newer_than_the_known_one(
+    world: World, subject: str, newer: bool, credited: list[str]
+) -> None:
+    world.git("switch", "-q", "-c", "topic")
+    world.commit(f"mine\n\nGenerated-by: {GEN}")
+    world.git("switch", "-q", "-c", "landed", "main")
+    world.commit(f"landed\n\nGenerated-by: {OTHER}")
+    if not newer:
+        world.git("switch", "-q", "main")
+        world.commit("known main without the merged commit")
+        world.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    world.git("switch", "-q", "topic")
+    world.git("merge", "-q", "--no-ff", "-m", subject, "landed")
+    found = pr_attribution.branch_trailers("main")
+    assert sorted(value for _, value in found) == sorted(credited)
+
+
 def test_branch_trailers_prefer_the_remote_base(world: World) -> None:
     world.commit(f"upstream\n\nGenerated-by: {OTHER}")
     world.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -475,11 +501,7 @@ def test_branch_git_calls_run_in_the_current_directory() -> None:
     git = as_mock(pr_tools.git)
     git.reset_mock()
     pr_attribution.branch_trailers("main")
-    assert [call.kwargs.get("cwd") for call in git.call_args_list] == [
-        None,
-        None,
-        None,
-    ]
+    assert [call.kwargs.get("cwd") for call in git.call_args_list] == [None] * 4
 
 
 @pytest.mark.usefixtures("world")

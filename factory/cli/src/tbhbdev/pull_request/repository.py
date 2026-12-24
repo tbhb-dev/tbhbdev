@@ -124,6 +124,19 @@ def origin_repository(*, allow_push_fallback: bool = False) -> str:
     return repository_name(data)
 
 
+def base_remotes() -> list[str]:
+    """Where to fetch a base branch from, the newest copy first.
+
+    An agent run's origin is a local mirror as old as the run, and only its push
+    URL names GitHub. The mirror still answers when GitHub can't be reached.
+    """
+    _, url = pr_tools.git("remote", "get-url", "origin")
+    if GITHUB_REMOTE.match(url):
+        return ["origin"]
+    _, push = pr_tools.git("remote", "get-url", "--push", "origin")
+    return [push, "origin"] if GITHUB_REMOTE.match(push) else ["origin"]
+
+
 def target_is_origin() -> bool:
     """Whether ``gh pr create`` posts to origin's repository.
 
