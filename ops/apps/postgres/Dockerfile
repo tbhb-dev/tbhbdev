@@ -15,6 +15,8 @@ RUN apt-get update \
         postgresql-server-dev-19 \
     && rm -rf /var/lib/apt/lists/*
 
+# The server doesn't load AGE. It's installed so that a backup with the extension
+# restores. README.md says why.
 RUN git clone --depth 1 --branch PG19/v1.8.0-rc0 https://github.com/apache/age.git /usr/src/age \
     && test "$(git -C /usr/src/age rev-parse HEAD)" = d03d1cb07aab5919bb6b6019863143d0e46db024 \
     && make -C /usr/src/age PG_CONFIG=/usr/bin/pg_config \
@@ -77,7 +79,7 @@ RUN apt-get update \
 COPY --from=builder /staging/usr/ /usr/
 COPY --from=vectorscale-builder /out/usr/ /usr/
 
-RUN echo "shared_preload_libraries = 'age,pg_textsearch'" >> "/usr/share/postgresql/${PG_MAJOR}/postgresql.conf.sample" \
+RUN echo "shared_preload_libraries = 'pg_textsearch'" >> "/usr/share/postgresql/${PG_MAJOR}/postgresql.conf.sample" \
     && mkdir -p /var/log/pgbackrest /var/spool/pgbackrest /var/lib/pgbackrest /etc/pgbackrest \
     && chown -R 999:999 /var/log/pgbackrest /var/spool/pgbackrest /var/lib/pgbackrest /etc/pgbackrest
 

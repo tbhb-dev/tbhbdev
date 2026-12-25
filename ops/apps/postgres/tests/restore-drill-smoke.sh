@@ -16,6 +16,11 @@ CREATE DATABASE restore_sample OWNER restore_owner;
 \connect restore_sample
 CREATE TABLE samples (id integer PRIMARY KEY);
 INSERT INTO samples SELECT generate_series(1, 3);
+-- Backups from when the server preloaded AGE have the extension in them. The
+-- graph adds one row to ag_graph and two to ag_label.
+CREATE EXTENSION age VERSION '1.8.0';
+SET search_path = ag_catalog, public;
+SELECT create_graph('restore_graph');
 SQL
 
 # Direct the production container and image names at the verifier's resources.
@@ -73,4 +78,4 @@ export AWS_ACCESS_KEY_ID=fixture AWS_SECRET_ACCESS_KEY=fixture
 POSTGRES_DUMP_AGE_RECIPIENT=${recipient} "${backup}/postgres-dump.sh"
 result=$("${backup}/restore-drill.sh")
 printf '%s\n' "${result}"
-grep -Eq '^backup=[0-9]{8}T[0-9]{6}Z database=restore_sample rows=3$' <<<"${result}"
+grep -Eq '^backup=[0-9]{8}T[0-9]{6}Z database=restore_sample rows=6$' <<<"${result}"

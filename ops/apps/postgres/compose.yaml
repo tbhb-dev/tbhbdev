@@ -43,7 +43,7 @@ services:
     command:
       - postgres
       - -c
-      - shared_preload_libraries=age,pg_textsearch
+      - shared_preload_libraries=pg_textsearch
       - -c
       - max_connections=200
       - -c

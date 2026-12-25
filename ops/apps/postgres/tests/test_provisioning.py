@@ -51,7 +51,7 @@ def test_provision_sql_databases_grants_and_revokes() -> None:
         )
 
 
-def test_provision_sql_pins_extensions_and_scopes_graph_search_path() -> None:
+def test_provision_sql_pins_extensions_and_leaves_out_age() -> None:
     sql = PROVISION_SQL.read_text(encoding="utf-8")
     database_sections = re.split(r"^\\connect (\w+)\n", sql, flags=re.MULTILINE)
     extensions = {}
@@ -63,16 +63,9 @@ def test_provision_sql_pins_extensions_and_scopes_graph_search_path() -> None:
             extensions[database] = statements
 
     assert extensions == {
-        "factory": ["CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';"],
-        "graph": [
-            "CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';",
-            "CREATE EXTENSION IF NOT EXISTS pg_textsearch VERSION '1.6.1';",
-        ],
+        "graph": ["CREATE EXTENSION IF NOT EXISTS pg_textsearch VERSION '1.6.1';"],
     }
-    assert re.findall(r"^ALTER ROLE .*search_path.*;$", sql, re.MULTILINE) == [
-        f'ALTER ROLE {role} IN DATABASE graph SET search_path = ag_catalog, "$user", public;'
-        for role in DATABASES["graph"][1]
-    ]
+    assert "ag_catalog" not in sql
 
 
 def test_provision_sql_logins_limits_timeouts_and_infra() -> None:

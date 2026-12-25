@@ -28,7 +28,16 @@ def test_dockerfile_pins_postgres_19_and_extensions() -> None:
     assert "postgresql-server-dev-19" in text
     assert "postgresql-server-dev-17" not in text
     assert "pgbackrest" in text
-    assert "shared_preload_libraries = 'age,pg_textsearch'" in text
+    assert "shared_preload_libraries = 'pg_textsearch'" in text
+
+
+def test_server_and_restore_drill_preload_only_pg_textsearch() -> None:
+    # AGE 1.8.0 leaks a lock when it's loaded: tbhb-dev/tbhbdev#4342.
+    for name in ("compose.yaml", "backup/restore-drill.sh"):
+        text = (APP / name).read_text(encoding="utf-8")
+        assert re.findall(r"shared_preload_libraries=([\w,]+)", text) == [
+            "pg_textsearch"
+        ], name
 
 
 def test_dockerfile_pins_each_extension_to_a_version_and_commit() -> None:
@@ -189,7 +198,6 @@ def test_verify_script_proves_each_extension_with_a_query_and_no_load() -> None:
     for statement in (
         "CREATE EXTENSION vector VERSION '1.0.0';",
         "CREATE EXTENSION pg_textsearch VERSION '1.6.1';",
-        "CREATE EXTENSION age VERSION '1.8.0';",
         "CREATE EXTENSION vectorscale VERSION '0.9.2-dev';",
         "USING diskann (embedding vector_cosine_ops)",
         "ORDER BY embedding <=> '[0.5,0.5,0.5]' LIMIT 5",
@@ -197,9 +205,6 @@ def test_verify_script_proves_each_extension_with_a_query_and_no_load() -> None:
         "ORDER BY embedding <-> '[0.5,0.5,0.5]' LIMIT 5",
         "USING bm25 (content) WITH (text_config = 'english')",
         "ORDER BY content <@> 'database system' LIMIT 1",
-        "SET search_path = ag_catalog",
-        "create_graph('scratch_graph')",
-        "MATCH (a:Person)-[:KNOWS]->(b) RETURN a.name, b.name",
     ):
         assert statement in text
     assert "items_embedding_idx" in text

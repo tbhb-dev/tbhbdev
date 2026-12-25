@@ -148,7 +148,7 @@ def test_pgbackrest_smoke_exercises_stanza_check_and_full_backup(
             str(APP / "tests" / "pgbackrest-smoke.sh"),
             "shared-postgres:test",
             "/var/lib/postgresql/data/pgdata",
-            "shared_preload_libraries=age,pg_textsearch",
+            "shared_preload_libraries=pg_textsearch",
             "archive_command=pgbackrest --stanza=main archive-push %p",
             str(fixture),
         ],

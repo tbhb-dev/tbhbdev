@@ -77,8 +77,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO factory_a
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO factory_ro;
 ALTER DEFAULT PRIVILEGES FOR ROLE factory_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO factory_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE factory_owner IN SCHEMA public GRANT SELECT ON TABLES TO factory_ro;
--- The server preloads age, so the migration tool's TRUNCATE needs ag_catalog here too.
-CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';
 \connect gateway
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO gateway_app, gateway_ro;
@@ -94,14 +92,8 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO graph_ro;
 ALTER DEFAULT PRIVILEGES FOR ROLE graph_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO graph_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE graph_owner IN SCHEMA public GRANT SELECT ON TABLES TO graph_ro;
 
--- Graph extensions at the versions provided by the shared image.
-CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';
+-- The version that the shared image provides.
 CREATE EXTENSION IF NOT EXISTS pg_textsearch VERSION '1.6.1';
-
--- New graph connections get AGE's catalog even through transaction pooling.
-ALTER ROLE graph_owner IN DATABASE graph SET search_path = ag_catalog, "$user", public;
-ALTER ROLE graph_app IN DATABASE graph SET search_path = ag_catalog, "$user", public;
-ALTER ROLE graph_ro IN DATABASE graph SET search_path = ag_catalog, "$user", public;
 
 -- PgBouncer authentication query in the postgres database.
 \connect postgres

@@ -70,6 +70,27 @@ the Docker-network proof on its own, leave `postgres_service_host` unset.
 To stop the stack while keeping its volumes, run
 `docker compose --profile tailscale stop` in the project directory.
 
+## Preloaded extensions
+
+The server preloads `pg_textsearch` alone, and provisioning doesn't create the
+extension `age`, the Apache Graph Extension (AGE). AGE 1.8.0 has a bug: after an
+error in a transaction, the `ROLLBACK` can leak a lock. PostgreSQL then refuses
+some connections with `failed to re-find shared lock object` until it restarts.
+See [the issue](https://github.com/tbhb-dev/tbhbdev/issues/4342).
+
+The image still installs AGE, because a backup of a database with the extension
+doesn't restore without its files. A session that loads the library itself, with
+`LOAD 'age'` or by calling one of its functions, can still cause the leak. Don't
+do either on the shared server.
+
+Upstream fixed the bug in
+[commit `06ce678d`](https://github.com/apache/age/commit/06ce678d74210539705c77e2dc7c9fa861e2a331).
+Once a release for PostgreSQL 19 has it, update the version in `Dockerfile` and
+add `age` to `shared_preload_libraries` in `Dockerfile`, `compose.yaml` and
+`backup/restore-drill.sh`. In the same change, create the extension in
+`provision.sql` for each database that runs `TRUNCATE`. With AGE preloaded,
+`TRUNCATE` fails in a database without the extension.
+
 ## Backups
 
 `pgbackrest.conf` configures the `main` stanza for write-ahead log archiving,
