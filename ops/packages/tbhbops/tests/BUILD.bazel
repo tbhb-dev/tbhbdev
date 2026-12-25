@@ -207,6 +207,8 @@ OBSERVABILITY_TESTS = glob(
 ops_py_test(
     name = "observability_test",
     size = "small",
+    # Alone it takes 10 s, but it ran past 60 s beside an image build in CI.
+    timeout = "moderate",
     srcs = OBSERVABILITY_TESTS,
     data = TEST_DATA + ["@promtool_test_tool//:promtool"],
     env = {"TBHB_PROMTOOL": "$(rlocationpath @promtool_test_tool//:promtool)"},
