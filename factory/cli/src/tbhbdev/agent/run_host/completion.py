@@ -178,6 +178,15 @@ def record_index(
     record_export.append(run, index_entry(facts, rc, ended=ended) | details)
 
 
+def _usage_output(run: Run) -> str:
+    if not (run.request.harness is Harness.CLAUDE or run.request.no_tools):
+        return ""
+    path = run.files.path("out")
+    if not path.is_file():
+        path = run.files.path("plan.out")
+    return read_tail(path, OUTPUT_LIMIT)
+
+
 def run_outcome(run: Run, rc: int) -> JSON:
     """The end record's usage, phases, published state, limit and error tail."""
     setup = run.setup_seconds
@@ -198,12 +207,7 @@ def run_outcome(run: Run, rc: int) -> JSON:
     tail: list[str] = []
     with suppress(Exception):
         harness = run.request.harness
-        out = ""
-        if harness is Harness.CLAUDE:
-            out_path = run.files.path("out")
-            if not out_path.is_file():
-                out_path = run.files.path("plan.out")
-            out = read_tail(out_path, OUTPUT_LIMIT)
+        out = _usage_output(run)
         want_tail = rc not in _RC_REASONS
         log = read_tail(
             run.files.path("log"),

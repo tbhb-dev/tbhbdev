@@ -123,6 +123,7 @@ class RunRequest:
     max_concurrent_runs: int | None = None
     expect_commit: bool = False
     no_commit: bool = False
+    no_tools: bool = False
     attributes: tuple[tuple[str, str], ...] = ()
     job_kind: str | None = None
     plan_model: str | None = None

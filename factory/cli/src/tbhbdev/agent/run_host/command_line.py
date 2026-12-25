@@ -31,6 +31,19 @@ _HANDOFF = (
     "TMPDIR",
     "TMPPREFIX",
 )
+_CODEX_TOOL_FEATURES = (
+    "shell_tool",
+    "unified_exec",
+    "code_mode_host",
+    "view_image",
+    "image_generation",
+    "apps",
+    "plugins",
+    "browser_use",
+    "computer_use",
+    "multi_agent",
+    "sleep_tool",
+)
 
 
 def _toml(text: str) -> str:
@@ -51,25 +64,29 @@ def _codex(
         "-C",
         worktree,
         "-s",
-        "danger-full-access",
+        "read-only" if request.no_tools else "danger-full-access",
     ]
     # Quoting a path inside a dotted override key loses dots in some CLIs.
     # Override the table as TOML so project trust is decided before layer loading.
     argv += ["-c", f'projects={{{_toml(worktree)}={{trust_level="untrusted"}}}}']
+    web_search = "disabled" if request.no_tools else detail.web_search.value
     argv += [
-        "-c",
-        "sandbox_workspace_write.network_access=true",
         "-c",
         f"approval_policy={_toml(detail.approval_policy)}",
         "-c",
-        f"web_search={_toml(detail.web_search.value)}",
+        f"web_search={_toml(web_search)}",
     ]
-    # A spawn that names a model keeps it. One that names none gets this model
-    # and not the run's.
-    argv += [
-        "-c",
-        f"agents.default_subagent_model={_toml(detail.subagent_model)}",
-    ]
+    if request.no_tools:
+        argv += ["-c", "agents.enabled=false", "--json"]
+        for feature in _CODEX_TOOL_FEATURES:
+            argv += ["--disable", feature]
+    else:
+        argv += [
+            "-c",
+            "sandbox_workspace_write.network_access=true",
+            "-c",
+            f"agents.default_subagent_model={_toml(detail.subagent_model)}",
+        ]
     argv += ["-c", "features.network_proxy.enabled=false"]
     # A codex policy's environment holds every handoff variable. Excluding
     # `GIT_*` already drops inherited config pairs; setting a count of 0 would
@@ -129,6 +146,7 @@ def _claude(
         "--setting-sources",
         "",
         "--strict-mcp-config",
+        *(("--tools", "", "--disable-slash-commands") if request.no_tools else ()),
     )
 
 

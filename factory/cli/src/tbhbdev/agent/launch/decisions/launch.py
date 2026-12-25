@@ -136,6 +136,8 @@ def check_steer(args: argparse.Namespace) -> None:
 
 def check_repo(args: argparse.Namespace) -> None:
     """Refuse a repository option on a scratch run, and a repository run without one."""
+    if args.no_tools:
+        request.check_no_tools(Profile(args.profile), args.harness)
     if args.profile != Profile.SCRATCH:
         if not args.repo:
             message = "--repo is required"
@@ -210,6 +212,7 @@ def launch_request(
         if expect_commit is None
         else expect_commit,
         no_commit=expect_commit is False,
+        no_tools=args.no_tools,
         job_kind=getattr(args, "job_kind", None),
         plan_model=getattr(args, "plan_model", None),
     )

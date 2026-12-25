@@ -60,6 +60,7 @@ _FIELDS = frozenset(
         "max_concurrent_runs",
         "expect_commit",
         "no_commit",
+        "no_tools",
         "attributes",
         "job_kind",
         "plan_model",
@@ -71,6 +72,7 @@ _REQUIRED_FIELDS = _FIELDS - {
     "start_ref",
     "max_concurrent_runs",
     "no_commit",
+    "no_tools",
     "attributes",
     "job_kind",
     "plan_model",
@@ -199,12 +201,24 @@ def _check_repo(request: RunRequest) -> None:
         repo.parts(request.repo)
 
 
+def check_no_tools(profile: Profile, harness: str | None) -> None:
+    """Refuse a tool-free run outside the supported profile and harnesses."""
+    if profile is not Profile.SCRATCH:
+        message = "--no-tools applies only to a scratch run"
+        raise Invalid(message)
+    if harness == Harness.AGY:
+        message = "--no-tools doesn't support agy yet"
+        raise Invalid(message)
+
+
 def validate(request: RunRequest) -> None:
     """Refuse REQUEST unless every field and every rule holds.
 
     Raises:
         Invalid: The message names the field.
     """
+    if request.no_tools:
+        check_no_tools(request.profile, request.harness)
     _check_repo(request)
     check_start_ref(request)
     check_fetch_refs(request.fetch_refs)
@@ -272,6 +286,8 @@ def to_dict(request: RunRequest) -> JSON:
         data["start_ref"] = request.start_ref
     if request.no_commit:
         data["no_commit"] = True
+    if request.no_tools:
+        data["no_tools"] = True
     if request.attributes:
         data["attributes"] = dict(request.attributes)
     if request.job_kind is not None:
@@ -394,6 +410,7 @@ def parse(data: JSON) -> RunRequest:
         max_concurrent_runs=_maybe_number(data, "max_concurrent_runs"),
         expect_commit=_flag(data, "expect_commit"),
         no_commit=_flag(data, "no_commit"),
+        no_tools=_flag(data, "no_tools"),
         attributes=_attributes(data.get("attributes")),
         job_kind=_maybe_text(data, "job_kind"),
         plan_model=_maybe_text(data, "plan_model"),
