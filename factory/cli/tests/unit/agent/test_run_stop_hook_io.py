@@ -106,6 +106,37 @@ def test_review_uses_current_reply_and_limits_retries(
     )
 
 
+def test_review_without_a_verdict_is_sent_back(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+) -> None:
+    payload = {**CLAUDE, "last_assistant_message": "Done"}
+    assert json.loads(stop("claude", payload)) == {
+        "decision": "block",
+        "reason": "Finish the review and include a VERDICT: GO, VERDICT: BLOCK or "
+        "VERDICT: NO-GO line.",
+    }
+    head = "a" * 40
+    run["size_head"] = head
+    payload["last_assistant_message"] = f"VERDICT: GO {head}"
+    assert json.loads(stop("claude", payload)) == {
+        "decision": "block",
+        "reason": f"Finish the sizing review with VERDICT: SPLIT {head} "
+        f"or VERDICT: OVERRIDE {head} as the final line.",
+    }
+
+
+@pytest.mark.parametrize("profile", ["scratch", "read"])
+def test_other_profiles_stop_without_a_verdict(
+    profile: str,
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+) -> None:
+    run["profile"] = profile
+    assert stop("claude", {**CLAUDE, "last_assistant_message": "Done"}) == ""
+    assert not Path(run["counter"]).exists()
+
+
 def test_agy_reads_final_planner_output(
     stop: Callable[[str, Mapping[str, object]], str],
     tmp_path: Path,

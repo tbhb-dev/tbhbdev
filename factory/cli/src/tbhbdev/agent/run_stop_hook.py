@@ -268,8 +268,10 @@ def main(argv: list[str], prog: str) -> int:
     run = cast("StopRun", json.loads(context))
     if run["profile"] == "build":
         reason = build_reason(run)
-    else:
+    elif run["profile"] == "review":
         reason = review_reason(run, final_output(harness, data))
+    else:
+        reason = None
     try:
         if reason and retry(run, reason):
             decision = "continue" if harness == "antigravity" else "block"
