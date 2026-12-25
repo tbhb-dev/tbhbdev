@@ -59,7 +59,16 @@ def refused(data: Data) -> str:
 
 @pytest.mark.parametrize(
     "data",
-    [BUILD, REVIEW, CLAUDE, AGY, FULL, UNSANDBOXED, BUILD | {"expect_commit": True}],
+    [
+        BUILD,
+        REVIEW,
+        CLAUDE,
+        AGY,
+        FULL,
+        UNSANDBOXED,
+        BUILD | {"expect_commit": True},
+        SCRATCH | {"no_tools": True},
+    ],
     ids=lambda d: str(d["kind"]),
 )
 def test_round_trips_through_json(data: Data) -> None:
@@ -151,8 +160,15 @@ def test_no_commit_requires_a_build_without_expect_commit(
     )
 
 
+def test_validate_refuses_no_tools_outside_scratch() -> None:
+    assert refused(BUILD | {"no_tools": True}) == (
+        "--no-tools applies only to a scratch run"
+    )
+
+
 def test_a_scratch_run_has_no_repo_commit_or_fetch_ref() -> None:
     assert request.parse(SCRATCH).repo == ""
+    assert not request.parse(SCRATCH).no_tools
     assert refused(made(SCRATCH, repo="example-org/example-repo")) == (
         "request repo applies only to a repository run"
     )
@@ -207,7 +223,7 @@ def test_the_startup_deadline_is_not_optional() -> None:
     )
 
 
-@pytest.mark.parametrize("key", ["unsandboxed", "expect_commit"])
+@pytest.mark.parametrize("key", ["unsandboxed", "expect_commit", "no_tools"])
 @pytest.mark.parametrize("bad", ["yes", 1, 0, None, "true"])
 def test_flags_must_be_booleans(key: str, bad: object) -> None:
     assert refused(made(BUILD, **{key: bad})) == f"request {key} must be true or false"

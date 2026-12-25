@@ -33,6 +33,7 @@ from tbhbdev.agent.run_host import (
     publication,
     run_usage,
     sweep_first,
+    tool_use,
     trace,
     workspace,
 )
@@ -71,8 +72,9 @@ def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
                 run.request.profile,
                 run.request.max_concurrent_runs,
             )
-            with run.measure_setup("caches"):
-                sweep_first.run_sweep(run)
+            if not run.request.no_tools:
+                with run.measure_setup("caches"):
+                    sweep_first.run_sweep(run)
             try:
                 stack.enter_context(admission.reserve(*slot))
             except admission.SlotFullError as exc:
@@ -160,6 +162,11 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
 
         rc = push.run(run, prepared, stack, launch)
         result = _check(run, prepared, rc)
+        if run.request.no_tools and result == 0 and tool_use.used_tool(run):
+            reason = "the run used a tool"
+            run.files.write("log", f"{reason}\n")
+            run.end_reason = (1, reason)
+            result = 1
         # The harness set the status when it exited with it and the checks left
         # it as it was. Exit 124 is the wrapper's own conversion of the harness
         # wait timeout, and the commit check can return a code of its own.
@@ -262,6 +269,10 @@ def _check(run: Run, prepared: Prepared, rc: int) -> int:
 def prepare_brief(
     run: Run, workspace: Path, text: str, *, preflight_only: bool
 ) -> None:
+    if run.request.no_tools:
+        run.files.write("prompt", text)
+        run.files.write("phase", "brief")
+        return
     needs_shims = not preflight_only and shims.needed(workspace, run.request.profile)
     if needs_shims:
         build_shims(run, workspace)

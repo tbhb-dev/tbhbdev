@@ -140,7 +140,11 @@ cli_py_library(
     srcs = ["run_usage.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent:model"],
+    deps = [
+        ":tool_use",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -277,6 +281,7 @@ cli_py_library(
         ":run_usage",
         ":state",
         ":sweep_first",
+        ":tool_use",
         ":trace",
         ":workspace",
         "//factory/cli/src/tbhbdev/agent:admission",
@@ -462,5 +467,17 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support/github:rest",
         "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
+    name = "tool_use",
+    srcs = ["tool_use.py"],
+    imports = ["../../.."],
+    pyi_deps = [":state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )

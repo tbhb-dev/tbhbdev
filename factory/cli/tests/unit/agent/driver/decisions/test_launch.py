@@ -5,6 +5,7 @@ import dataclasses
 
 import pytest
 
+from tbhbdev.agent.launch import command
 from tbhbdev.agent.launch.decisions import launch
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.identity.models import AGY_MODELS
@@ -165,6 +166,7 @@ def test_plan_model_accepted_for_claude_build_and_refused_otherwise() -> None:
         fetch_ref=[],
         start_ref=None,
         expect_commit=None,
+        no_tools=False,
         allow_non_gemini=False,
         job_kind=None,
         plan_model="claude-opus-4-6",
@@ -192,3 +194,36 @@ def test_plan_model_accepted_for_claude_build_and_refused_otherwise() -> None:
             existing_name=None,
             ref="topic",
         )
+
+
+@pytest.mark.parametrize(
+    ("profile", "harness", "reason"),
+    [
+        ("build", "codex", "applies only to a scratch run"),
+        ("review", "claude", "applies only to a scratch run"),
+        ("scratch", "agy", "doesn't support agy yet"),
+    ],
+)
+def test_no_tools_refuses_unsupported_launches(
+    profile: str, harness: str, reason: str
+) -> None:
+    args = argparse.Namespace(profile=profile, harness=harness, no_tools=True)
+    with pytest.raises(Invalid, match=f"--no-tools {reason}"):
+        launch.check_repo(args)
+
+
+def test_no_tools_is_passed_to_the_launch_request() -> None:
+    args = command.build_parser("agent launch").parse_args(
+        [
+            "--profile",
+            "scratch",
+            "--model",
+            "example",
+            "--effort",
+            "high",
+            "--no-tools",
+            "sample",
+            "brief.md",
+        ]
+    )
+    assert launch.launch_request(CONFIG, args, LINUX).no_tools

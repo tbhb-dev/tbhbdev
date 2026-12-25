@@ -87,6 +87,12 @@ The approved descriptions are grouped by issue type and issue field. [Organizati
 3. Reopen each entry as an administrator and compare its description to the approved text. Use a separate member session to check the descriptions on an issue the member can access. Record the results for both roles, including any descriptions the member cannot see.
 4. To roll back, restore the saved descriptions through the same organization settings. Repeat the administrator and member readbacks against the saved text.
 
+## Tool-free scratch runs
+
+Use `tbhbdev agent launch --profile scratch --no-tools` with Claude or Codex to
+evaluate a prompt without model tools. The launcher passes the brief directly
+to the harness and fails a Codex run that records a tool attempt.
+
 ## Agent SSH interface
 
 `tbhbdev agent ssh-serve` is the forced command for the `agent` account. Put the controller's public key in that account's `authorized_keys` behind this prefix, with `<agent home>` replaced by its absolute home path:

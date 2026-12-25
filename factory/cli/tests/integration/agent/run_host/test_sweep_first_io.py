@@ -72,14 +72,31 @@ def log(run: Run) -> str:
     return path.read_text() if path.exists() else ""
 
 
-def test_the_sweep_runs_once_in_process_before_admission(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+@pytest.mark.parametrize("no_tools", [False, True])
+def test_the_sweep_runs_once_in_process_before_admission_unless_tool_free(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    no_tools: bool,
 ) -> None:
     harness = Harness(monkeypatch, mocker)
-    run = make_run(tmp_path)
+    run = make_run(tmp_path, profile="scratch", repo="", no_tools=no_tools)
     assert execution.execute(run, "brief") == 0
-    assert harness.events == ["sweep", "reserve", "body"]
+    assert harness.events == (
+        ["reserve", "body"] if no_tools else ["sweep", "reserve", "body"]
+    )
     assert log(run) == ""
+
+
+@pytest.mark.parametrize("no_tools", [False, True])
+def test_tool_free_brief_has_no_preamble(tmp_path: Path, no_tools: bool) -> None:
+    run = make_run(tmp_path, profile="scratch", repo="", no_tools=no_tools)
+    brief = "  Reply with one code block.\n\n"
+    execution.prepare_brief(run, tmp_path, brief, preflight_only=False)
+    prompt = run.files.path("prompt").read_text()
+    assert prompt.endswith(brief)
+    assert (prompt == brief) is no_tools
+    assert run.files.path("phase").read_text() == "brief"
 
 
 @pytest.mark.parametrize("rc", [1, 2, 137])

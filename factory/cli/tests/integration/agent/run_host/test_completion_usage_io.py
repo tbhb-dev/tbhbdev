@@ -2,17 +2,20 @@
 
 import json
 import time
+from contextlib import ExitStack
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from tbhbdev.agent import runfiles
-from tbhbdev.agent.run_host import completion
-from tbhbdev.testing.builders.agent_host_example import make_run
+from tbhbdev.agent.run_host import completion, execution, harness
+from tbhbdev.testing.builders.agent_host_example import make_run, preparation
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 pytestmark = pytest.mark.usefixtures("host_run")
@@ -226,3 +229,54 @@ def test_split_sub_runs_combine_into_top_level_usage(tmp_path: Path) -> None:
         [{"phase": "plan", "model": "opus", "exit_code": 1, "usage": plan_usage}]
     )
     assert plan_only["usage"] == plan_usage
+
+
+@pytest.mark.parametrize("event_type", [None, "item.started", "item.completed"])
+def test_tool_free_codex_checks_output_and_reports_usage(
+    tmp_path: Path, mocker: MockerFixture, event_type: str | None
+) -> None:
+    run = make_run(tmp_path, profile="scratch", repo="", no_tools=True)
+    events: list[dict[str, object]] = [
+        {"type": "item.completed", "item": {"type": kind}}
+        for kind in ("agent_message", "reasoning", "error")
+    ]
+    if event_type:
+        events.append({"type": event_type, "item": {"type": "command_execution"}})
+    events.extend(
+        {
+            "type": "turn.completed",
+            "usage": {"input_tokens": n, "cached_input_tokens": 3, "output_tokens": 5},
+        }
+        for n in (9, 10)
+    )
+    run.files.write("out", "\n".join(map(json.dumps, events)) + "\n")
+    mocker.patch.object(harness, "run_harness", autospec=True, return_value=0)
+    rc = execution.run_and_check(run, preparation(run), ExitStack())
+    assert rc == int(event_type is not None)
+    if event_type:
+        assert run.end_reason == (1, "the run used a tool")
+        assert run.files.path("log").read_text() == "the run used a tool\n"
+    assert completion.run_outcome(run, rc)["usage"] == {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "total_tokens": 15,
+        "source": "codex json",
+        "cost_usd": "not reported",
+    }
+
+
+def test_tool_free_claude_accepts_plain_output(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    run = make_run(
+        tmp_path,
+        profile="scratch",
+        repo="",
+        no_tools=True,
+        harness="claude",
+        claude_profile="primary",
+        reason="example",
+    )
+    run.files.write("out", "A plain answer.\n")
+    mocker.patch.object(harness, "run_harness", autospec=True, return_value=0)
+    assert execution.run_and_check(run, preparation(run), ExitStack()) == 0

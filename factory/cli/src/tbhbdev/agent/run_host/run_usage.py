@@ -5,6 +5,8 @@ import re
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.agent.model import Harness
+from tbhbdev.agent.run_host.tool_use import codex_events
+from tbhbdev.support.json import as_dict
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -76,17 +78,36 @@ def parse(harness: Harness, log_tail: str, out: str) -> dict[str, Value]:
     """The usage record of a run, from the end of its log and from its output.
 
     A figure the harness did not report is `"not reported"`, never zero. Codex
-    reports a total on its log. Claude reports a result object on the output
-    when it ran with `--output-format json`. Any other harness, and text that
-    is not one such object, gives an all-unreported record, never an exception.
+    reports usage in JSON output or a total in its log. Claude reports a result
+    object on the output when it ran with `--output-format json`. Other harnesses
+    and output without usage give an all-unreported record.
     """
     if harness is Harness.CODEX:
+        if out:
+            return _codex_result(out)
         found = _CODEX_TOKENS.findall(log_tail)
         if not found:
             return unreported()
         return _record("codex log", total_tokens=int(found[-1].replace(",", "")))
     if harness is Harness.CLAUDE:
         return _result(out)
+    return unreported()
+
+
+def _codex_result(out: str) -> dict[str, Value]:
+    for event in codex_events(reversed(out.splitlines())):
+        if event.get("type") == "turn.completed":
+            usage = as_dict(event.get("usage")) or {}
+            inputs = _number(usage.get("input_tokens"))
+            outputs = _number(usage.get("output_tokens"))
+            return _record(
+                "codex json",
+                input_tokens=inputs,
+                output_tokens=outputs,
+                total_tokens=inputs + outputs
+                if inputs is not None and outputs is not None
+                else None,
+            )
     return unreported()
 
 

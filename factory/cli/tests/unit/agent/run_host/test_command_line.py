@@ -54,6 +54,8 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         assert command[1] == "exec"
         assert command[command.index("-s") + 1] == "danger-full-access"
         assert "--ephemeral" not in command
+        assert "--json" not in command
+        assert "--disable" not in command
         assert command[-5:] == (
             "--output-schema",
             "/example/schema",
@@ -67,6 +69,7 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         config = tomllib.loads(overrides)
         assert config["projects"] == {files.worktree: {"trust_level": "untrusted"}}
         assert config["features"]["network_proxy"] == {"enabled": False}
+        assert config["sandbox_workspace_write"] == {"network_access": True}
         assert (
             config["agents"]["default_subagent_model"]
             == settings().codex.subagent_model
@@ -84,6 +87,8 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         assert command[1] == "-p"
         assert command[command.index("--permission-mode") + 1] == "bypassPermissions"
         assert command[command.index("--setting-sources") + 1] == ""
+        assert "--tools" not in command
+        assert "--disable-slash-commands" not in command
         config = json.loads(command[command.index("--settings") + 1])
         assert config["sandbox"] == {"enabled": False}
         assert config["env"]["CLAUDE_CODE_FORK_SUBAGENT"] == "0"
@@ -228,3 +233,37 @@ def test_claude_json_output_without_schema() -> None:
     )
     assert command[-2:] == ("--output-format", "json")
     assert "--json-schema" not in command
+
+
+@pytest.mark.parametrize("harness", [Harness.CLAUDE, Harness.CODEX])
+def test_tool_free_arguments(harness: Harness) -> None:
+    base = CLAUDE if harness is Harness.CLAUDE else BUILD
+    value = request.parse(base | {"profile": "scratch", "repo": "", "no_tools": True})
+    files = paths("agent")
+    policy = environment.build(settings(), LINUX, value, files, "/example/bin")
+    command = command_line.harness(
+        value,
+        policy,
+        worktree=files.worktree,
+        executable="/example/tool",
+        final_message="/example/final",
+        stop_hooks={},
+    )
+    if harness is Harness.CLAUDE:
+        assert command[-3:] == ("--tools", "", "--disable-slash-commands")
+        return
+    assert command[command.index("-s") + 1] == "read-only"
+    assert "--json" in command
+    assert command[-3:] == ("--output-last-message", "/example/final", "-")
+    config = tomllib.loads(
+        "\n".join(item for flag, item in itertools.pairwise(command) if flag == "-c")
+    )
+    assert config["agents"] == {"enabled": False}
+    assert config["web_search"] == "disabled"
+    assert "sandbox_workspace_write" not in config
+    assert " ".join(
+        item for flag, item in itertools.pairwise(command) if flag == "--disable"
+    ) == (
+        "shell_tool unified_exec code_mode_host view_image image_generation "
+        "apps plugins browser_use computer_use multi_agent sleep_tool"
+    )

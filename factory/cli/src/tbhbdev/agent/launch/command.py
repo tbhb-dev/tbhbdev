@@ -83,6 +83,9 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
         required=True,
     )
     p.add_argument("--harness", choices=("codex", "claude", "agy"))
+    p.add_argument(
+        "--no-tools", action="store_true", help="disable tools for a scratch run"
+    )
     p.add_argument("--fetch-ref", action="append", default=[])
     p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--expect-commit", action=argparse.BooleanOptionalAction)
