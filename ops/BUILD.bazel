@@ -145,7 +145,9 @@ POSTGRES_TEST_AGE = select({
 
 sh_test(
     name = "postgres_docker_test",
-    timeout = "long",
+    # A CI runner starts with no Docker layers, so the test compiles every
+    # extension in the image first.
+    timeout = "eternal",
     srcs = ["apps/postgres/verify.sh"],
     data = [
         "apps/postgres/Dockerfile",
