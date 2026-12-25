@@ -112,6 +112,10 @@ def test_pgbackrest_smoke_exercises_stanza_check_and_full_backup(
         '    if [[ "$*" == *"info --output=json"* ]]; then\n'
         '      printf \'[{"name":"main","status":{"code":0},"backup":[{"type":"full"}]}]\\n\'\n'
         "    fi\n"
+        # The server is in recovery at the first look, and a primary at the second.
+        '    if [[ "$*" == *pg_is_in_recovery* ]]; then\n'
+        f'      if (($(grep -c pg_is_in_recovery "{log}") > 1)); then echo f; else echo t; fi\n'
+        "    fi\n"
         "    ;;\n"
         "  rm) ;;\n"
         "  *) exit 1 ;;\n"
@@ -187,7 +191,10 @@ def test_pgbackrest_smoke_exercises_stanza_check_and_full_backup(
         assert flag in run_call
 
     assert calls[1:] == [
-        "exec pgbackrest-smoke-ctr pg_isready -h 127.0.0.1 -U postgres -d postgres",
+        *[
+            "exec pgbackrest-smoke-ctr psql -h 127.0.0.1 -U postgres -Atc SELECT pg_is_in_recovery()"
+        ]
+        * 2,
         "exec pgbackrest-smoke-ctr pgbackrest --stanza=main stanza-create",
         "exec pgbackrest-smoke-ctr pgbackrest --stanza=main check",
         "exec pgbackrest-smoke-ctr pgbackrest --stanza=main --type=full backup",

@@ -48,7 +48,9 @@ container=$("${real_docker}" run -d \
 
 ready=0
 for _ in $(seq 1 30); do
-  if "${real_docker}" exec "${container}" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then
+  # pgBackRest needs a primary, so wait until the server is out of recovery.
+  recovery=$("${real_docker}" exec "${container}" psql -h 127.0.0.1 -U postgres -Atc 'SELECT pg_is_in_recovery()' 2>/dev/null) || true
+  if [[ "${recovery}" == f ]]; then
     ready=1
     break
   fi

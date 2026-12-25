@@ -91,6 +91,16 @@ add `age` to `shared_preload_libraries` in `Dockerfile`, `compose.yaml` and
 `provision.sql` for each database that runs `TRUNCATE`. With AGE preloaded,
 `TRUNCATE` fails in a database without the extension.
 
+To deploy that change, first rename the image on the host, because the playbook
+builds `shared-postgres:19` only when it's missing:
+
+```sh
+docker tag shared-postgres:19 shared-postgres:previous
+docker image rm shared-postgres:19
+```
+
+Then run `postgres.yml`, and hold database migrations until it has finished.
+
 ## Backups
 
 `pgbackrest.conf` configures the `main` stanza for write-ahead log archiving,
