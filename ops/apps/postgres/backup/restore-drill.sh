@@ -67,7 +67,7 @@ fi
 container=$(docker create --pull=never --runtime runc --network none \
   --user 999:999 --cap-drop=ALL --security-opt=no-new-privileges:true \
   -e POSTGRES_PASSWORD=restore-drill shared-postgres:19 postgres \
-  -c shared_preload_libraries=age,pg_textsearch)
+  -c shared_preload_libraries=pg_textsearch)
 docker start "${container}" >/dev/null
 
 # Probe TCP to wait for the final server after the socket-only init server exits.

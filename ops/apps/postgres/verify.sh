@@ -92,6 +92,20 @@ fail() {
   exit 1
 }
 
+# tbhb-dev/tbhbdev#4342: with AGE preloaded, the ROLLBACK of a failed transaction
+# leaks a lock into its backend slot, and each later connection on that slot
+# fails. Connections take the slots in turn, so use more connections than slots.
+psql_run -v ON_ERROR_STOP=0 <<'SQL'
+BEGIN;
+CREATE EXTENSION age;
+SELECT 1/0;
+ROLLBACK;
+SQL
+slots=$(psql_run -c 'SHOW max_connections')
+for ((connection = 0; connection < slots + 50; connection++)); do
+  psql_run -c 'SELECT 1' >/dev/null || fail "A connection failed after a failed transaction."
+done
+
 bash "${build_script%/*}/tests/restore-drill-smoke.sh" "${container_name}" "${image_tag}" "${scratch}/restore"
 psql_run -c 'DROP DATABASE restore_sample' -c 'DROP ROLE restore_owner'
 
@@ -100,13 +114,12 @@ CREATE DATABASE scratch;
 \connect scratch
 CREATE EXTENSION vector VERSION '1.0.0';
 CREATE EXTENSION pg_textsearch VERSION '1.6.1';
-CREATE EXTENSION age VERSION '1.8.0';
 CREATE EXTENSION vectorscale VERSION '0.9.2-dev';
 SELECT extname, extversion FROM pg_extension ORDER BY 1;
 SQL
 )
 printf '%s\n' "${extensions}"
-for expected in 'age|1.8.0' 'pg_textsearch|1.6.1' 'vector|1.0.0' 'vectorscale|0.9.2-dev'; do
+for expected in 'pg_textsearch|1.6.1' 'vector|1.0.0' 'vectorscale|0.9.2-dev'; do
   grep -Fxq "${expected}" <<<"${extensions}" || fail "Missing extension ${expected}."
 done
 
@@ -153,21 +166,6 @@ SQL
 printf '%s\n' "${text}"
 last=$(tail -n 1 <<<"${text}")
 [[ "${last}" == 1 ]] || fail "The text search did not rank document 1 first."
-
-# AGE: search_path is set in this session only.
-graph=$(psql_run -d scratch <<'SQL'
-SET search_path = ag_catalog, "$user", public;
-SELECT create_graph('scratch_graph');
-SELECT * FROM cypher('scratch_graph', $$ CREATE (:Person {name: 'a'})-[:KNOWS]->(:Person {name: 'b'}) $$) AS (v agtype);
-SELECT * FROM cypher('scratch_graph', $$ MATCH (a:Person)-[:KNOWS]->(b) RETURN a.name, b.name $$) AS (a agtype, b agtype);
-SQL
-)
-printf '%s\n' "${graph}"
-last=$(tail -n 1 <<<"${graph}")
-rows=$(grep -Fxc '"a"|"b"' <<<"${graph}" || true)
-if [[ "${last}" != '"a"|"b"' || "${rows}" != 1 ]]; then
-  fail "The graph query did not return one row of \"a\" and \"b\"."
-fi
 
 docker exec "${container_name}" pgbackrest version
 bash "${build_script%/*}/tests/pgbackrest-smoke.sh" "${image_tag}" "${pgdata}" "${preload}" "${archive_command}" "${scratch}/pgbackrest"
@@ -258,15 +256,7 @@ second_snapshot=$(snapshot_state)
 diff -u <(printf '%s\n' "${first_snapshot}") <(printf '%s\n' "${second_snapshot}")
 
 extensions=$(awk -F'|' '$1 == "extension" && $4 != "plpgsql" {print $2 "|" $4 "|" $5}' <<<"${first_snapshot}")
-diff -u <(printf '%s\n' 'factory|age|1.8.0' 'graph|age|1.8.0' 'graph|pg_textsearch|1.6.1') \
-  <(printf '%s\n' "${extensions}")
-
-# Supply schema access as a test fixture. Graph schema grants belong to graph setup.
-docker exec -i -e 'PGOPTIONS=-c search_path=ag_catalog' "${container_name}" \
-  psql -U postgres -d graph -v ON_ERROR_STOP=1 <<'SQL'
-SELECT create_graph('provisioning_probe');
-GRANT USAGE ON SCHEMA ag_catalog TO graph_app;
-SQL
+diff -u <(printf '%s\n' 'graph|pg_textsearch|1.6.1') <(printf '%s\n' "${extensions}")
 
 # Compose escapes dollars when serializing the config. Docker env files use literal dollars.
 jq -er '.services.pgbouncer.environment | to_entries[] | "\(.key)=\(.value | gsub("\\$\\$"; "$"))"' \
@@ -292,13 +282,9 @@ if ((attempt > 30)); then
   exit 1
 fi
 
-answer=$(docker exec -i -e "PGPASSWORD=${GRAPH_APP_PASSWORD}" "${container_name}" \
-  psql -h pgbouncer -p 6432 -U graph_app -d graph -At -v ON_ERROR_STOP=1 <<'SQL'
-SELECT current_user, answer
-FROM cypher('provisioning_probe', $$ RETURN 42 $$) AS (answer agtype);
-SQL
-)
-diff -u <(printf '%s\n' 'graph_app|42') <(printf '%s\n' "${answer}")
+login=$(docker exec -e "PGPASSWORD=${GRAPH_APP_PASSWORD}" "${container_name}" \
+  psql -h pgbouncer -p 6432 -U graph_app -d graph -At -c 'SELECT current_user')
+[[ "${login}" == graph_app ]] || fail "The login through PgBouncer failed."
 
 docker run -d --runtime runc --name "${exporter_name}" \
   --network "${network_name}" --network-alias pg-exporter \
