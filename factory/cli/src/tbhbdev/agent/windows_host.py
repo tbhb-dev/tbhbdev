@@ -11,7 +11,7 @@ import socket
 import subprocess  # nosec B404
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 lazy from collections.abc import Generator
 
@@ -19,8 +19,7 @@ FLOOR, STOPPED, REFUSED = 6 * 2**30, 137, 75
 # No harness hooks run here, so this one writes the attribution line.
 HOOK = """#!/bin/sh
 grep -viE '^(co-authored-by|signed-off-by):' "$1" >"$1.run" && mv "$1.run" "$1"
-git interpret-trailers --in-place --if-exists doNothing \\
-    --trailer "Generated-by: {}" "$1"
+git interpret-trailers --in-place --if-exists doNothing --trailer "{}" "$1"
 """
 
 
@@ -35,12 +34,11 @@ class Windows:  # pragma: no cover -- Windows calls; tests pass a fake
 
         self.c, self.msvcrt = ctypes, msvcrt
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        self.kernel.CreateJobObjectW.restype = ctypes.c_void_p
 
     def join_job(self) -> None:
         """Put this process, and so all it starts, in a kill-on-close job."""
         c, k = self.c, self.kernel
-        job = c.c_void_p(k.CreateJobObjectW(None, None))
+        job = k.CreateJobObjectW(None, None)  # a small kernel handle
         limits = (c.c_uint32 * 36)()  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
         limits[4] = 0x2000  # LimitFlags: KILL_ON_JOB_CLOSE
         ok = k.SetInformationJobObject(job, 9, limits, c.sizeof(limits))
@@ -55,13 +53,11 @@ class Windows:  # pragma: no cover -- Windows calls; tests pass a fake
     @contextmanager
     def lock(self, path: Path) -> Generator[bool]:
         with path.open("a+b") as file:
-            file.seek(0)
-            try:
+            mine = False
+            with suppress(OSError):
                 self.msvcrt.locking(file.fileno(), self.msvcrt.LK_NBLCK, 1)
-            except OSError:
-                yield False
-            else:
-                yield True
+                mine = True
+            yield mine
 
     def spawn(self, argv: list[str], cwd: Path) -> None:
         """Start ARGV outside the SSH session, which ends its own processes."""
@@ -86,10 +82,6 @@ def write(path: Path, text: str) -> None:
     part.replace(path)
 
 
-def load(run: Path) -> dict:
-    return json.loads((run / "request.json").read_text(encoding="utf-8"))
-
-
 def harness(request: dict) -> list[str]:
     """The unmodified harness. Each one reads the brief on standard input."""
     if request["harness"] == "script":
@@ -101,19 +93,20 @@ def harness(request: dict) -> list[str]:
 
 def start(root: Path, name: str, system: Windows) -> int:
     run = root / "runs" / name
-    request = load(run)
+    request = json.loads((run / "request.json").read_text("utf-8"))
     if held(system, root / "lock"):
         print("another run is active; this machine takes one at a time")
         return REFUSED
-    made_by = "tbhbdev command=agent-windows;version=1"
+    made_by = "Generated-by: tbhbdev command=agent-windows;version=1"
     if request["harness"] == "claude":
-        made_by = f"LLM harness=claude-code;model=anthropic:{request['model']}"
+        llm = f"harness=claude-code;model=anthropic:{request['model']}"
+        made_by = f"Generated-by: LLM {llm}"
     repo = root / "repos" / f"{request['repo']}.git"
     git(root, "init", "--quiet", "--bare", str(repo))
     # The launching host signs. An empty credential helper gives the run no token.
     config = {"user.name": request["user"], "user.email": request["email"]}
-    config |= {"commit.gpgsign": "false", "credential.helper": ""}
-    for key, value in (config | {"core.autocrlf": "false"}).items():
+    config |= {"credential.helper": "", "core.autocrlf": "false"}
+    for key, value in config.items():
         git(repo, "config", key, value)
     hook = repo / "hooks" / "commit-msg"
     hook.write_text(HOOK.format(made_by), newline="\n")
@@ -128,7 +121,7 @@ def start(root: Path, name: str, system: Windows) -> int:
 def watch(run: Path, system: Windows) -> tuple[int, str]:
     """Run the harness until it ends, is stopped, or memory runs short."""
     env = {**os.environ, "GH_CONFIG_DIR": str(run / "gh"), "GIT_TERMINAL_PROMPT": "0"}
-    argv = harness(load(run))
+    argv = harness(json.loads((run / "request.json").read_text("utf-8")))
     with (run / "brief").open("rb") as brief, (run / "out").open("wb") as out:
         streams = {"stdin": brief, "stdout": out, "stderr": subprocess.STDOUT}
         child = subprocess.Popen(argv, cwd=run / "tree", env=env, **streams)  # nosec B603
@@ -140,8 +133,7 @@ def watch(run: Path, system: Windows) -> tuple[int, str]:
                 reason = "less than 6 GB of memory free"
             else:
                 time.sleep(0.5)
-        if reason:
-            child.kill()
+        child.kill()  # does nothing when it has ended
         child.wait()
     return (STOPPED if reason else child.returncode), reason
 
@@ -150,11 +142,10 @@ def supervise(root: Path, name: str, system: Windows) -> int:
     run = root / "runs" / name
     with system.lock(run / "lock"), system.lock(root / "lock") as alone:
         write(run / "phase", "running")
-        if not alone:
-            write(run / "exit_code", f"{REFUSED}\nanother run is active")
-            return 0
-        system.join_job()
-        code, reason = watch(run, system)
+        code, reason = REFUSED, "another run is active"
+        if alone:
+            system.join_job()
+            code, reason = watch(run, system)
         # Exiting closes the job, which ends whatever the harness left behind.
         write(run / "exit_code", f"{code}\n{reason}")
     return 0
@@ -176,7 +167,7 @@ def status(root: Path, name: str, system: Windows, *, as_json: bool) -> int:
         answer |= dict.fromkeys(("branch", "pr", "publication", "exit_producer"))
         print(json.dumps(answer))
         return 0
-    request = load(run)
+    request = json.loads((run / "request.json").read_text("utf-8"))
     print(
         f"{name}: phase={phase} exit_code={code}{f' ({reason})' if reason else ''} "
         f"host={socket.gethostname()} account={getpass.getuser()} "

@@ -4,8 +4,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry, userconfig
-from tbhbdev.agent import admission, app_server, settings, ssh_serve, sweep
-from tbhbdev.agent import windows_run as windows
+from tbhbdev.agent import admission, app_server, settings, ssh_serve, sweep, windows
 from tbhbdev.agent.bundle import run
 from tbhbdev.agent.driver import arguments
 from tbhbdev.agent.driver import dispatch as coordinator

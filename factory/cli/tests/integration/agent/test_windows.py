@@ -1,7 +1,6 @@
 """Both halves of a Windows run, with a local folder as the machine."""
 
 import contextlib
-import fcntl
 import io
 import json
 import shutil
@@ -13,10 +12,14 @@ lazy from pathlib import Path
 
 import pytest
 
+from tbhbdev.agent import runfiles
+from tbhbdev.agent import windows as command
 from tbhbdev.agent import windows_host as host
-from tbhbdev.agent import windows_run as command
 
-SETUP = """git init -q repo && cd repo && git config user.name Agent &&
+# The fake claude.exe runs the brief as a shell script.
+SETUP = """mkdir -p .local/bin && cd .local/bin &&
+printf '#!/bin/sh\\nexec sh\\n' >claude.exe && chmod 755 claude.exe && cd ../.. &&
+git init -q repo && cd repo && git config user.name Agent &&
 git config user.email agent@example.com && git commit -q --allow-empty -m base &&
 git remote add origin https://x.invalid/o/demo.git"""
 UNPUBLISHED = dict.fromkeys(("branch", "pr", "publication", "exit_producer"))
@@ -35,13 +38,9 @@ class System:
 
     @contextlib.contextmanager
     def lock(self, path: Path) -> Generator[bool]:
-        with path.open("a+b") as file:
-            try:
-                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                yield False
-            else:
-                yield True
+        path.touch()
+        with runfiles.try_lock(path) as mine:
+            yield mine
 
     def spawn(self, argv: list[str], cwd: Path) -> None:
         self.thread = threading.Thread(target=host.main, args=(argv[2:], cwd, self))
@@ -51,8 +50,8 @@ class System:
 class Run:
     """Call the command in a clone, against a machine in a temporary folder."""
 
-    def __init__(self, base: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        self.base, self.capsys, self.system = base, capsys, System()
+    def __init__(self, base: Path) -> None:
+        self.base, self.system = base, System()
         self.root = base / "agent-runs"
 
     def connect(self, destination: str) -> command.Machine:
@@ -76,25 +75,19 @@ class Run:
         (self.base / "brief").write_text(brief)
         argv = [verb, name, "--host", "a@host.invalid", *extra]
         argv += ["--brief", str(self.base / "brief"), "--harness", "claude"]
-        argv += ["--model", "claude-x", "--repo", str(self.base / "repo")]
-        code = command.main(argv, "windows", connect=self.connect)
-        return code, "".join(self.capsys.readouterr())
+        argv += ["--model", "claude-x"]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = command.main(argv, "windows", connect=self.connect)
+        return code, out.getvalue()
 
 
 @pytest.fixture
-def run(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> Run:
-    claude = tmp_path / ".local/bin/claude.exe"  # runs the brief as a shell script
-    claude.parent.mkdir(parents=True)
-    claude.write_text("#!/bin/sh\nexec sh\n")
-    claude.chmod(0o755)
+def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Run:
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     subprocess.run(["sh", "-c", SETUP], cwd=tmp_path, check=True)
-    return Run(tmp_path, capsys)
+    monkeypatch.chdir(tmp_path / "repo")
+    return Run(tmp_path)
 
 
 def test_a_run_commits_and_answers_like_agent_status(run: Run) -> None:

@@ -451,7 +451,7 @@ cli_py_library(
         ":settings",
         ":ssh_serve",
         ":sweep",
-        ":windows_run",
+        ":windows",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent/bundle:run",
@@ -532,8 +532,8 @@ py_binary(
 )
 
 cli_py_library(
-    name = "windows_run",
-    srcs = ["windows_run.py"],
+    name = "windows",
+    srcs = ["windows.py"],
     data = ["windows_host.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],

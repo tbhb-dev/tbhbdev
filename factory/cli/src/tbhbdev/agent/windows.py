@@ -43,28 +43,24 @@ class Machine:
         subprocess.run([*scp, folder, target], check=True)  # nosec B603
 
 
-def git(repo: Path, *args: str) -> str:
-    argv = ["git", "-C", str(repo), *args]
-    return subprocess.check_output(argv, text=True).strip()  # nosec B603
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", *args], text=True).strip()  # nosec
 
 
 def launch(args: argparse.Namespace, machine: Machine) -> int:
-    name, repo = args.name, args.repo
-    lacks = not (args.brief and args.harness)
-    if lacks or (args.harness == "claude" and not args.model):
-        message = "launch needs --brief and --harness, and claude needs --model"
+    name, claude = args.name, args.harness == "claude"
+    lacks = not (args.brief and args.harness) or claude != bool(args.model)
+    if lacks or machine.host("status", name)[0] == 0:
+        message = f"{name}: name is taken, or lacks --brief, --harness or --model"
         raise Invalid(message)
-    if machine.host("status", name)[0] == 0:
-        message = f"{name}: the name is taken"
-        raise Invalid(message)
-    origin = git(repo, "remote", "get-url", "origin")
+    origin = git("remote", "get-url", "origin")
     request = {
         "repo": PurePosixPath(origin).name.removesuffix(".git"),
-        "base": git(repo, "rev-parse", "HEAD"),
+        "base": git("rev-parse", "HEAD"),
         "harness": args.harness,
         "model": args.model,
-        "user": git(repo, "config", "user.name"),
-        "email": git(repo, "config", "user.email"),
+        "user": git("config", "user.name"),
+        "email": git("config", "user.email"),
         "launcher": socket.gethostname().split(".")[0],
         "started": datetime.now(UTC).isoformat(timespec="seconds"),
     }
@@ -74,7 +70,7 @@ def launch(args: argparse.Namespace, machine: Machine) -> int:
         run.mkdir(parents=True)
         shutil.copy(HOST, root / "host.py")
         shutil.copy(args.brief, run / "brief")
-        git(repo, "bundle", "create", "--quiet", str(run / "base.bundle"), "HEAD")
+        git("bundle", "create", "--quiet", str(run / "base.bundle"), "HEAD")
         (run / "request.json").write_text(json.dumps(request))
         machine.put(root)
     code, out = machine.host("start", name)
@@ -108,7 +104,6 @@ def main(
     command.add_argument("name")
     command.add_argument("--host", required=True, help="USER@HOST")
     command.add_argument("--json", action="store_true", help="for status")
-    command.add_argument("--repo", type=Path, default=Path(), help="local clone")
     command.add_argument("--brief", type=Path)
     command.add_argument("--harness", choices=("claude", "script"))
     command.add_argument("--model", default="")
@@ -120,9 +115,8 @@ def main(
     if not re.fullmatch(r"\w[\w.@-]*/\w[\w.@-]*/[\w.-]*", words):
         print(f"{prog}: invalid name, host or model: {words}", file=sys.stderr)
         return 2
-    handler = launch if args.verb == "launch" else relay
     try:
-        return handler(args, connect(args.host))
+        return (launch if args.verb == "launch" else relay)(args, connect(args.host))
     except (Invalid, OSError, subprocess.CalledProcessError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 1

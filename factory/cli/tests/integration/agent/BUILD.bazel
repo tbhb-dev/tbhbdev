@@ -264,13 +264,14 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_windows_run",
-    srcs = ["test_windows_run.py"],
+    name = "test_windows",
+    srcs = ["test_windows.py"],
     imports = ["../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:windows",
         "//factory/cli/src/tbhbdev/agent:windows_host",
-        "//factory/cli/src/tbhbdev/agent:windows_run",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
