@@ -1,8 +1,8 @@
 # Run an agent on a Windows machine
 
-`tbhbdev agent windows` starts a run on a Windows machine over SSH. The harness works in a worktree there and commits in it. It doesn't get a GitHub token, so it can't push. You fetch its branch and sign the commits on the launching host before you push them.
+Use `tbhbdev agent windows` to run a coding agent on a Windows machine that you reach over SSH, so that it can edit, build, and test in one place. It commits there. Without a GitHub token it can't push, which leaves that step to you: once the run ends, you fetch its branch and sign the commits on the launching host before pushing them.
 
-The machine takes one run at a time. The harness runs without a sandbox and can use whatever the account there can use.
+One run fits at a time. Because the harness runs without a sandbox, treat whatever the account on that machine can do as something the run can do, too.
 
 ## Prepare the machine once
 
