@@ -26,7 +26,9 @@ tbhbdev agent windows status NAME --host agent@HOST [--json]
 tbhbdev agent windows kill NAME --host agent@HOST
 ```
 
-`launch` prints `base=SHA repo=REPO`. Keep both for the next section. `status` and `kill` answer like `tbhbdev agent status` and `tbhbdev agent kill`. The fields `branch`, `pr`, `publication` and `exit_producer` are always null, because the run doesn't publish.
+`launch` prints `base=SHA repo=REPO` when the supervisor has claimed the run. Keep both for the next section. If the connection drops, `launch` asks the machine if the supervisor claimed the upload. If it says the run didn't start, you can reuse the name. If the state is unknown, run the `status` command it prints. A status request that times out returns `phase` and `exit_code` as `unknown` in JSON.
+
+The upload has a two-minute limit. Text status shows the name, phase, exit code, and reason when present. The JSON fields `branch`, `pr`, `publication` and `exit_producer` are always null, because the run doesn't publish.
 
 `--harness script` runs the brief as a Python script. Use it to try the machine without a model.
 
@@ -67,9 +69,10 @@ A hook in the clone on the Windows machine writes the `Generated-by` line, and d
 
 ## Remove old runs
 
-Each run stays in `E:\agent-runs\runs\NAME`, and its branch in `E:\agent-runs\repos\REPO.git`. Remove them when no run is active. Use `rmdir`, because `Remove-Item -Recurse` in Windows PowerShell can follow a link into its target:
+Each run stays in `E:\agent-runs\runs\NAME`, and its branch in `E:\agent-runs\repos\REPO.git`. Remove old runs created before launch recovery and use fresh run records. Remove records when no run is active. Use `rmdir`, because `Remove-Item -Recurse` in Windows PowerShell can follow a link into its target:
 
 ```sh
 ssh agent@HOST 'cmd /c rmdir /s /q E:\agent-runs\runs\NAME'
+ssh agent@HOST 'Remove-Item E:\agent-runs\NAME.lock -ErrorAction SilentlyContinue'
 ssh agent@HOST 'git -C E:\agent-runs\repos\REPO.git worktree prune; git -C E:\agent-runs\repos\REPO.git branch -D agent/NAME'
 ```
