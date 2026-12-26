@@ -12,7 +12,7 @@ The `build-cache` Compose project runs [`factory/cache-server`](../../../factory
 
 ## Who reaches it
 
-The network policy lets build hosts and lab hosts connect to TCP port 8480 on the host's `Tailscale` address, and it blocks everyone else. CI on GitHub's runners goes on using the Worker.
+The network policy lets build hosts and lab hosts connect to TCP port 8480 on the host's `Tailscale` address, and the operator's own devices can connect too. It blocks everyone else. CI on GitHub's runners goes on using the Worker.
 
 `CACHE_BIND_ADDR` in `compose.env` has to be the `Tailscale` address. The server speaks plain HTTP, and clients send their token in a header. `WireGuard` encrypts that traffic, and no other network on the host does.
 
@@ -24,7 +24,7 @@ The tokens are the Worker's. Main's token writes `ac/main`, a pull request's tok
 
 One container runs four processes on a local disk. In the background, the server copies each entry to a bucket in the S3 store on the same host. It reads from the bucket when the disk lacks an entry. A server on an empty disk fills itself from the bucket that way.
 
-CI writes to the Worker, and hosts have read tokens. When neither the disk nor the bucket has an entry, the server fetches it from the Worker and keeps it. That gives the hosts CI's results. An action result from the Worker stays for one day, because the Worker may delete the blobs that the result refers to.
+CI writes to the Worker, and hosts have read tokens. When neither the disk nor the bucket has an entry, the server fetches it from the Worker and keeps it. That gives the hosts CI's results. An action result from the Worker stays for one day, because the Worker may delete the blobs that the result refers to. It doesn't go to the bucket.
 
 ## Expiry and size
 

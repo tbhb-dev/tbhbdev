@@ -335,11 +335,19 @@ describe("an upstream cache", () => {
     expect(upstream.counts).toEqual({ hit: 0, miss: 0, failed: 1 });
   });
 
-  test("copies what it got to S3", async () => {
+  test("copies blobs to S3, and action results neither go there nor last longer", async () => {
     const s3 = await fakeS3();
     const { far, upstream } = await pair();
-    await far.put(cas("blob"), Buffer.from("blob"));
-    await new DiskStore(root, s3.client, { upstream }).get(cas("blob"));
-    await vi.waitFor(() => expect([...s3.objects.keys()]).toEqual([`/b/${cas("blob")}`]));
+    const store = new DiskStore(root, s3.client, { upstream, pauseMs: 0 });
+    const [action, blob] = [`ac/main/${sha("action")}`, cas("blob")];
+    for (const key of [action, blob]) {
+      await far.put(key, Buffer.from("blob"));
+      await store.get(key);
+    }
+    await vi.waitFor(() => expect(s3.objects.has(`/b/${blob}`)).toBe(true));
+    expect([...s3.objects.keys()]).toEqual([`/b/${blob}`]);
+    await sweep(root, Date.now() + 1.5 * DAY);
+    await store.get(action);
+    expect(upstream.counts.hit).toBe(3);
   });
 });

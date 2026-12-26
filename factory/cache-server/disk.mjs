@@ -96,7 +96,9 @@ export class DiskStore {
       const copy = (await source?.get(key)) ?? null;
       if (copy !== null) {
         await this.#write(key, copy.body, copy.modified);
-        if (source === this.#upstream) {
+        // An action result would come back from S3 as if it were new, and
+        // stay longer than the upstream keeps the blobs that it names.
+        if (source === this.#upstream && key.startsWith("cas/")) {
           this.#enqueue(key);
         }
         return this.#stat(key);
