@@ -46,7 +46,7 @@ def git(*args: str) -> str:
 
 
 def launch(args: argparse.Namespace, machine: Machine) -> int:
-    name, claude = args.name, args.harness == "claude"
+    name, claude = args.name, str(args.harness) == "claude"
     lacks = not (args.brief and args.harness) or claude != bool(args.model)
     if lacks or machine.host("status", name)[0] == 0:
         message = f"{name}: name is taken, or lacks --brief, --harness or --model"

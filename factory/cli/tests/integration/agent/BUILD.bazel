@@ -205,7 +205,10 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:settings",
+        "//factory/cli/src/tbhbdev/agent:windows",
+        "//factory/cli/src/tbhbdev/agent:windows_host",
         "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/src/tbhbdev/testing/fixtures:agent_cli_example",
@@ -258,20 +261,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing:cue",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_windows",
-    srcs = ["test_windows.py"],
-    imports = ["../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent:windows",
-        "//factory/cli/src/tbhbdev/agent:windows_host",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

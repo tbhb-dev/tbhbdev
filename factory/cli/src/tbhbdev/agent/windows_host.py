@@ -33,6 +33,7 @@ class Windows:  # pragma: no cover -- Windows calls; tests pass a fake
         import msvcrt  # noqa: PLC0415
 
         self.c, self.msvcrt = ctypes, msvcrt
+        # pyrefly: ignore[missing-attribute] -- Windows only, and pyrefly checks Linux
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 
     def join_job(self) -> None:
@@ -43,18 +44,20 @@ class Windows:  # pragma: no cover -- Windows calls; tests pass a fake
         limits[4] = 0x2000  # LimitFlags: KILL_ON_JOB_CLOSE
         ok = k.SetInformationJobObject(job, 9, limits, c.sizeof(limits))
         if not ok or not k.AssignProcessToJobObject(job, c.c_void_p(-1)):
+            # pyrefly: ignore[missing-attribute] -- Windows only, and pyrefly checks Linux
             raise c.WinError(c.get_last_error())
 
     def free_bytes(self) -> int:
         status = (self.c.c_uint64 * 8)(64)  # MEMORYSTATUSEX, dwLength 64
         self.kernel.GlobalMemoryStatusEx(status)
-        return status[2]  # ullAvailPhys
+        return int(status[2])  # ullAvailPhys
 
     @contextmanager
     def lock(self, path: Path) -> Generator[bool]:
         with path.open("a+b") as file:
             mine = False
             with suppress(OSError):
+                # pyrefly: ignore[missing-attribute] -- Windows only, and pyrefly checks Linux
                 self.msvcrt.locking(file.fileno(), self.msvcrt.LK_NBLCK, 1)
                 mine = True
             yield mine
@@ -82,7 +85,7 @@ def write(path: Path, text: str) -> None:
     part.replace(path)
 
 
-def harness(request: dict) -> list[str]:
+def harness(request: dict[str, str]) -> list[str]:
     """The unmodified harness. Each one reads the brief on standard input."""
     if request["harness"] == "script":
         return [sys.executable, "-"]
@@ -180,14 +183,15 @@ def status(root: Path, name: str, system: Windows, *, as_json: bool) -> int:
 def kill(root: Path, name: str, system: Windows) -> int:
     run = root / "runs" / name
     (run / "stop").touch()
-    for _ in range(system.patience):
-        if not held(system, run / "lock"):
-            if not (run / "exit_code").exists():
-                write(run / "exit_code", f"{STOPPED}\nsupervisor lost")
-            return 0
+    deadline = time.monotonic() + system.patience / 10
+    while held(system, run / "lock"):
+        if time.monotonic() >= deadline:
+            print(f"{name}: still running. Stop not confirmed.")
+            return 1
         time.sleep(0.1)
-    print(f"{name}: still running. Stop not confirmed.")
-    return 1
+    if not (run / "exit_code").exists():
+        write(run / "exit_code", f"{STOPPED}\nsupervisor lost")
+    return 0
 
 
 def main(argv: list[str], root: Path, system: Windows) -> int:
