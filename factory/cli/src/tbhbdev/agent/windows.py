@@ -31,7 +31,7 @@ class Machine:
         script = f"py -3.15 {self.root}/host.py {' '.join(args)}; exit $LASTEXITCODE"
         options = ("-o", "BatchMode=yes", "-o", "ConnectTimeout=15")
         argv = (ssh.executable("ssh"), *options, self.destination, script)
-        code, out, _ = ssh.run_args(self.destination, argv, timeout=600)
+        code, out, _ = ssh.run_args(self.destination, argv, timeout=120)
         return code, out.decode(errors="replace")
 
     def put(self, folder: Path) -> None:
