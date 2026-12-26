@@ -35,7 +35,7 @@ Pin the standalone repository's `.github/actions/remote-cache` action by commit 
 
 The action writes `common:ci` settings for `--remote_timeout` and `--remote_retries` to `~/.bazelrc`. Bazel reads this file after the repository configuration. The action's timeout overrides the preset value of 3,600 seconds when Bazel uses `--config=ci`. Plain `common` lines load before the `--config=ci` settings.
 
-By default, a stalled HTTP read or write fails after 120 seconds. An upload can continue while bytes move. With three retries, a stalled lookup can take about 480 seconds plus backoff. To change either setting, pass a whole number for `remote-timeout` or `remote-retries`.
+If an HTTP read or write stalls, it fails after 120 seconds. An upload can continue while bytes move. With three retries, a stalled lookup can take about 480 seconds plus backoff. To change either setting, pass a whole number for `remote-timeout` or `remote-retries`.
 
 A failed cache read counts as a miss. Upload failures log a warning. The `--remote_local_fallback` flag applies to remote execution.
 
@@ -48,6 +48,20 @@ With a read or host token, set `common --remote_header=Bazel-Cache-Repository=ow
 Require approval before queueing. Dismiss stale reviews before a pull request can enter the merge queue, because the queue builds the proposed merge with permission to write main entries.
 
 To read the main token in a merge queue job, set `environment: cache`. Allow the queue's `gh-readonly-queue/main/*` refs in the environment's deployment branch rules alongside `main`.
+
+## Run the cache on your own host
+
+[`cache-server`](../cache-server) serves the same request handler from Node, so tokens, namespaces, and digest checks match the Worker. It keeps entries on a local disk.
+
+Give it a JSON file with the Worker's token secrets as keys. Set `CONFIG_FILE`, `DATA_DIR`, and `PORT` to change the defaults.
+
+```sh
+CONFIG_FILE=config.json DATA_DIR=data PORT=8080 node factory/cache-server/main.mjs
+```
+
+The server refuses uploads while the disk has less than `MIN_FREE_BYTES` free, and goes on answering reads. It doesn't delete anything yet.
+
+The server speaks plain HTTP. Publish its port only on a network that encrypts traffic, as [the container definition](../../ops/apps/build-cache/compose.yaml) does.
 
 ## Cache metrics
 
