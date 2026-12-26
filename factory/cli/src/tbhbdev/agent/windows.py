@@ -16,8 +16,6 @@ lazy from collections.abc import Callable
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import arguments, ssh
 
-# The other half, copied to the machine at each launch.
-HOST = Path(__file__).with_name("windows_host.py")
 UNREACHABLE = 255
 
 
@@ -68,7 +66,8 @@ def launch(args: argparse.Namespace, machine: Machine) -> int:
         root = Path(temporary) / PurePosixPath(machine.root).name
         run = root / "runs" / name
         run.mkdir(parents=True)
-        shutil.copy(HOST, root / "host.py")
+        # The other half goes with each launch.
+        shutil.copy(Path(__file__).with_name("windows_host.py"), root / "host.py")
         shutil.copy(args.brief, run / "brief")
         git("bundle", "create", "--quiet", str(run / "base.bundle"), "HEAD")
         (run / "request.json").write_text(json.dumps(request))

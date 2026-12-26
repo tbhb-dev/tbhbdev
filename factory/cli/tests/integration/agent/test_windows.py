@@ -21,6 +21,7 @@ SETUP = """mkdir -p .local/bin && printf '#!/bin/sh\\nexec sh\\n' >.local/bin/cl
 chmod 755 .local/bin/claude.exe && git init -q repo && cd repo
 git config user.name Agent && git config user.email agent@example.com
 git commit -q --allow-empty -m base && git remote add origin https://x.invalid/o/demo.git"""
+SCRIPT = ("--harness", "script", "--model", "")
 UNPUBLISHED = dict.fromkeys(("branch", "pr", "publication", "exit_producer"))
 
 
@@ -50,8 +51,7 @@ class Run:
     """Call the command in a clone, against a machine in a temporary folder."""
 
     def __init__(self, base: Path) -> None:
-        self.base, self.system = base, System()
-        self.root = base / "agent-runs"
+        self.base, self.system, self.root = base, System(), base / "agent-runs"
 
     def connect(self, destination: str) -> command.Machine:
         system, root = self.system, self.root
@@ -59,8 +59,7 @@ class Run:
         class Local(command.Machine):
             def host(self, *args: str) -> tuple[int, str]:
                 with contextlib.redirect_stdout(io.StringIO()) as out:
-                    there = root.exists()
-                    code = host.main(list(args), root, system) if there else 2
+                    code = host.main(list(args), root, system) if root.exists() else 2
                 return code, out.getvalue()
 
             def put(self, folder: Path) -> None:
@@ -72,9 +71,9 @@ class Run:
         self, verb: str, name: str, *extra: str, brief: str = "sleep 60"
     ) -> tuple[int, str]:
         (self.base / "brief").write_text(brief)
-        argv = [verb, name, "--host", "a@host.invalid", *extra]
+        argv = [verb, name, "--host", "a@host.invalid"]
         argv += ["--brief", str(self.base / "brief"), "--harness", "claude"]
-        argv += ["--model", "claude-x"]
+        argv += ["--model", "claude-x", *extra]
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = command.main(argv, "windows", connect=self.connect)
@@ -107,6 +106,7 @@ def test_one_run_at_a_time_until_it_is_killed(run: Run) -> None:
     assert run("launch", "one")[0] == 0
     while not (run.root / "runs/one/phase").exists():
         time.sleep(0.05)
+    assert "phase=running" in run("status", "one")[1]
     assert "another run is active" in run("launch", "two")[1]
     assert "exit_code=75" in run("status", "two")[1]
     assert host.main(["supervise", "two"], run.root, run.system) == 0
@@ -119,7 +119,7 @@ def test_one_run_at_a_time_until_it_is_killed(run: Run) -> None:
 
 def test_short_memory_stops_a_run(run: Run) -> None:
     run.system.free = host.FLOOR - 1
-    assert run("launch", "one")[0] == 0
+    assert run("launch", "one", *SCRIPT, brief="import time; time.sleep(60)")[0] == 0
     run.system.thread.join(30)
     assert "exit_code=137 (less than 6 GB" in run("status", "one")[1]
 
@@ -139,5 +139,6 @@ def test_an_unreachable_host_leaves_the_state_unknown(run: Run) -> None:
     run.connect = command.Machine
     code, text = run("status", "one", "--json")
     assert (code, '"exit_code": "unknown"' in text) == (1, True)
-    assert run("launch", "one")[0] == 1
+    assert run("status", "one")[0] == run("launch", "one")[0] == 1
+    assert command.main([], "windows") == 2
     assert "invalid name" in run("kill", "one; reboot")[1]
