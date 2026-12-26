@@ -73,9 +73,9 @@ jobs:
       # so a restore there finds each of them. The key matches the one in
       # post-merge-checks.yml.
       - name: Set up the CI tools and save the cache
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
         with:
-          version: 2026.12.6
+          version: 2026.12.14
           cache_key: mise-ci-{{platform}}-{{version}}-{{file_hash}}
           cache_save: true
           install_args: vale rumdl cspell node

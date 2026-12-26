@@ -63,7 +63,7 @@ jobs:
 
       - name: Get the module release App token
         id: release-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
         with:
           client-id: ${{ secrets.GO_MODULE_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.GO_MODULE_RELEASE_PRIVATE_KEY }}
@@ -280,7 +280,7 @@ jobs:
       - name: Get the issue token
         id: issue-token
         if: matrix.shard == 1 && github.event_name == 'merge_group'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
         with:
           client-id: ${{ secrets.RENOVATE_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_PRIVATE_KEY }}
@@ -416,7 +416,7 @@ jobs:
         id: live-issues
         if: steps.live-select.outputs.run == 'true'
         # The action masks the installation token before publishing its output.
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
         with:
           client-id: ${{ secrets.ISSUES_CLIENT_ID }}
           private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
@@ -428,7 +428,7 @@ jobs:
       - name: Mint the Requests App token
         id: live-requests
         if: steps.live-issues.outcome == 'success'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
         with:
           client-id: ${{ secrets.REQUESTS_CLIENT_ID }}
           private-key: ${{ secrets.REQUESTS_PRIVATE_KEY }}
@@ -440,9 +440,9 @@ jobs:
       # supply a stale tool.
       - name: Install the pinned Vale
         if: steps.live-requests.outcome == 'success'
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
         with:
-          version: 2026.12.6
+          version: 2026.12.14
           cache: false
           install_args: vale
 
@@ -1151,7 +1151,7 @@ jobs:
       audit: ${{ steps.scope.outputs.audit }}
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
         with:
           egress-policy: audit
 
@@ -1353,9 +1353,9 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Install the pinned uv
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
         with:
-          version: 2026.12.6
+          version: 2026.12.14
           cache: false
           install_args: uv
 
@@ -1398,7 +1398,7 @@ jobs:
       id-token: write
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
         with:
           egress-policy: audit
 
@@ -1449,7 +1449,7 @@ jobs:
       id-token: write
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
         with:
           egress-policy: audit
 
@@ -1516,7 +1516,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
         with:
           egress-policy: audit
 
