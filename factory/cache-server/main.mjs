@@ -21,6 +21,15 @@ const {
 } = process.env;
 const log = (line) => console.log(JSON.stringify(line));
 
+let config;
+try {
+  config = JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
+} catch (error) {
+  // The parser's message quotes the file, which holds tokens.
+  log({ event: "config unusable", file: CONFIG_FILE, reason: error.code ?? "invalid JSON" });
+  process.exit(1);
+}
+
 if (cluster.isPrimary) {
   for (let i = 0; i < Number(WORKERS); i++) {
     cluster.fork();
@@ -39,7 +48,7 @@ if (cluster.isPrimary) {
   };
   setTimeout(clean, 60_000);
 } else {
-  const { s3, ...tokens } = JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
+  const { s3, ...tokens } = config;
   const store = new DiskStore(DATA_DIR, s3 ? new S3(s3) : null);
   const server = serve({ ...tokens, CACHE: store }, { version: VERSION });
   await store.checkSpace(Number(MIN_FREE_BYTES));
