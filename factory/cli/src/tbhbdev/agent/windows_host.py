@@ -13,6 +13,8 @@ import sys
 import time
 from contextlib import contextmanager, suppress
 from pathlib import Path
+lazy import ctypes
+lazy import msvcrt
 lazy from collections.abc import Generator
 
 FLOOR, STOPPED, REFUSED = 6 * 2**30, 137, 75
@@ -29,26 +31,22 @@ class Windows:  # pragma: no cover -- Windows calls; tests pass a fake
     patience = 300  # tenths of a second that `kill` waits
 
     def __init__(self) -> None:
-        import ctypes  # noqa: PLC0415 -- WinDLL exists on Windows only
-        import msvcrt  # noqa: PLC0415
-
-        self.c, self.msvcrt = ctypes, msvcrt
         # pyrefly: ignore[missing-attribute] -- Windows only, and pyrefly checks Linux
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 
     def join_job(self) -> None:
         """Put this process, and so all it starts, in a kill-on-close job."""
-        c, k = self.c, self.kernel
+        k = self.kernel
         job = k.CreateJobObjectW(None, None)  # a small kernel handle
-        limits = (c.c_uint32 * 36)()  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        limits = (ctypes.c_uint32 * 36)()  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
         limits[4] = 0x2000  # LimitFlags: KILL_ON_JOB_CLOSE
-        ok = k.SetInformationJobObject(job, 9, limits, c.sizeof(limits))
-        if not ok or not k.AssignProcessToJobObject(job, c.c_void_p(-1)):
+        ok = k.SetInformationJobObject(job, 9, limits, ctypes.sizeof(limits))
+        if not ok or not k.AssignProcessToJobObject(job, ctypes.c_void_p(-1)):
             # pyrefly: ignore[missing-attribute] -- Windows only, and pyrefly checks Linux
-            raise c.WinError(c.get_last_error())
+            raise ctypes.WinError(ctypes.get_last_error())
 
     def free_bytes(self) -> int:
-        status = (self.c.c_uint64 * 8)(64)  # MEMORYSTATUSEX, dwLength 64
+        status = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX, dwLength 64
         self.kernel.GlobalMemoryStatusEx(status)
         return int(status[2])  # ullAvailPhys
 
@@ -58,7 +56,7 @@ class Windows:  # pragma: no cover -- Windows calls; tests pass a fake
             mine = False
             with suppress(OSError):
                 # pyrefly: ignore[missing-attribute] -- Windows only, and pyrefly checks Linux
-                self.msvcrt.locking(file.fileno(), self.msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
                 mine = True
             yield mine
 

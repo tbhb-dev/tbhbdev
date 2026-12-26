@@ -1,8 +1,8 @@
 # Run an agent on a Windows machine
 
-`tbhbdev agent windows` starts a run on a Windows machine over SSH. The harness edits, builds and tests there, and commits in a worktree of its own. It gets no GitHub token and doesn't push. You fetch its branch, sign the commits and push them from the launching host.
+`tbhbdev agent windows` starts a run on a Windows machine over SSH. The harness works in a worktree there and commits in it. It doesn't get a GitHub token, so it can't push. You fetch its branch and sign the commits on the launching host before you push them.
 
-The machine takes one run at a time. A run has no sandbox: the harness has everything the account there can reach.
+The machine takes one run at a time. The harness runs without a sandbox and can use whatever the account there can use.
 
 ## Prepare the machine once
 
@@ -15,9 +15,9 @@ ssh agent@HOST '& "$env:USERPROFILE\.local\bin\claude.exe" auth status'
 ssh -t agent@HOST '& "$env:USERPROFILE\.local\bin\claude.exe" auth login'
 ```
 
-## Start, watch and stop a run
+## Start, watch, and stop a run
 
-Run `launch` from a clone. The run starts at that clone's `HEAD`, with its Git name and email.
+Run `launch` from a clone. The run starts at that clone's `HEAD` and commits under that clone's Git identity.
 
 ```sh
 tbhbdev agent windows launch NAME --host agent@HOST --brief brief.md \
@@ -38,7 +38,7 @@ Read the output, which is in the harness's own format:
 ssh agent@HOST 'Get-Content E:\agent-runs\runs\NAME\out -Tail 50'
 ```
 
-## Fetch, sign and push
+## Fetch, sign, and push
 
 In a worktree that stands at `BASE`, fetch the branch and look at its commits. Each must be the agent's.
 
@@ -58,11 +58,11 @@ git push --set-upstream origin HEAD
 
 A hook in the clone on the Windows machine writes the `Generated-by` line, and drops `Co-Authored-By` lines. The clone there has no remote, so merge the default branch here, after signing.
 
-## What a run there can't do yet
+## Limits
 
-- **Bazel.** Windows refuses to follow a junction or folder link that an account without administrator rights made, in a process that came in over SSH: `The path cannot be traversed because it contains an untrusted mount point.` Bazel needs those links, so it stops with `MODULE.bazel expected but not found at .../external/bazel_tools`. `go test` works, for packages that need no generated code.
-- **Codex and agy.** The command starts neither.
-- **Push, issues and pull requests.** The run has no GitHub token.
+- **Bazel.** Windows refuses to follow a junction or folder link that an account without administrator rights made, in a process that came in over SSH: `The path cannot be traversed because it contains an untrusted mount point.` Bazel needs those links, so it stops with `MODULE.bazel expected but not found at .../external/bazel_tools`. `go test` works for packages that don't need generated code.
+- **Codex and agy.** The command starts Claude Code and scripts. It doesn't start these two.
+- **Push, issues, and pull requests.** These need a GitHub token, which the run doesn't have.
 - **Run records.** `tbhbdev agent` `wait`, `log`, `diff` and `collect` don't know these runs.
 
 ## Remove old runs
