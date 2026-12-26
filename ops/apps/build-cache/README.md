@@ -36,11 +36,17 @@ Docker can start before `Tailscale` has set the address, and then it leaves the 
 /bin/sh /path/to/build-cache/start-on-boot.sh
 ```
 
+Until that task exists, start the cache by hand after a reboot. In its folder on the host, run:
+
+```sh
+docker-compose --env-file compose.env up -d
+```
+
 ## Files on the host
 
 | Path | Content |
 | --- | --- |
-| `compose.env` | `CACHE_BIND_ADDR`, `APP_DIR`, and `APP_COMMIT` |
+| `compose.env` | `CACHE_BIND_ADDR`, `REGISTRY_CACHE_HOST`, `APP_DIR`, and `APP_COMMIT` |
 | `app/COMMIT` | The code at that commit, which `APP_DIR` points to |
 | `secrets/config.json` | The tokens and the `s3` object, mode 400 for user 10002 |
 | `data` | The entries, for user 10002 |
