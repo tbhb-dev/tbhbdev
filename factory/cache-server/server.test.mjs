@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { run } from "../bazel-r2-cache/e2e/check.mjs";
 import { DiskStore } from "./disk.mjs";
@@ -151,5 +153,22 @@ describe("a disk that fails", () => {
     await fs.mkdir(file(cas("x")), { recursive: true });
     await expect(store.put(cas("x"), Buffer.from("x"))).rejects.toThrow();
     expect(await fs.readdir(join(root, "tmp"))).toEqual([]);
+  });
+});
+
+describe("main.mjs", () => {
+  test.each([
+    ["invalid JSON", '{ "E2E_TOKEN": "secret", }'],
+    ["EISDIR", null],
+  ])("names a config that it can't use, and never quotes it: %s", async (reason, content) => {
+    const config = content === null ? root : join(root, "config.json");
+    if (content !== null) {
+      await fs.writeFile(config, content);
+    }
+    const main = fileURLToPath(new URL("main.mjs", import.meta.url));
+    const env = { ...process.env, CONFIG_FILE: config };
+    const { status, stdout, stderr } = spawnSync(process.execPath, [main], { env, timeout: 5000 });
+    expect(JSON.parse(stdout)).toEqual({ event: "config unusable", file: config, reason });
+    expect([status, String(stderr)]).toEqual([1, ""]);
   });
 });
