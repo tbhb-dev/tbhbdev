@@ -51,15 +51,15 @@ To read the main token in a merge queue job, set `environment: cache`. Allow the
 
 ## Run the cache on your own host
 
-[`cache-server`](../cache-server) serves the same request handler from Node, so tokens, namespaces, and digest checks match the Worker. It keeps entries on a local disk.
+[`cache-server`](../cache-server) serves the same request handler from Node, so tokens, namespaces, and digest checks match the Worker. It keeps entries on a local disk and copies each one to an S3 bucket in the background. Requests never wait for that copy. The server reads the bucket only for an entry that the disk doesn't have.
 
-Give it a JSON file with the Worker's token secrets as keys. Set `CONFIG_FILE`, `DATA_DIR`, and `PORT` to change the defaults.
+Give it a JSON file with the Worker's token secrets as keys. To turn on the copy, add an `s3` object with `endpoint`, `bucket`, `accessKey`, and `secretKey`. Set `CONFIG_FILE`, `DATA_DIR`, and `PORT` to change the defaults.
 
 ```sh
 CONFIG_FILE=config.json DATA_DIR=data PORT=8080 node factory/cache-server/main.mjs
 ```
 
-The server refuses uploads while the disk has less than `MIN_FREE_BYTES` free, and goes on answering reads. It doesn't delete anything yet.
+The server refuses uploads while the disk has less than `MIN_FREE_BYTES` free, and goes on answering reads. It deletes a blob 21 days after its last use, and an action result 7 or 14 days after its upload.
 
 The server speaks plain HTTP. Publish its port only on a network that encrypts traffic, as [the container definition](../../ops/apps/build-cache/compose.yaml) does.
 
