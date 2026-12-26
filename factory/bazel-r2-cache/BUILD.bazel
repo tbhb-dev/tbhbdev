@@ -38,14 +38,17 @@ WORKER = glob(["src/**"]) + [
     "wrangler.jsonc",
 ]
 
-# The handler's sources, for //factory/bazel-r2-cache/e2e:check_test, which serves them from Node.
+# The handler's sources, for the packages that serve them from Node.
 filegroup(
     name = "worker_srcs",
     srcs = glob(
         ["src/*.ts"],
         exclude = ["src/*.test.ts"],
     ),
-    visibility = ["//factory/bazel-r2-cache/e2e:__pkg__"],
+    visibility = [
+        "//factory/bazel-r2-cache/e2e:__pkg__",
+        "//factory/cache-server:__pkg__",
+    ],
 )
 
 worker_bundle(

@@ -9,6 +9,12 @@ package(default_visibility = ["//factory:__subpackages__"])
 
 repo_files(visibility = ["//factory/bazel-r2-cache:__pkg__"])
 
+# //factory/cache-server:server_test runs the check against the Node server.
+exports_files(
+    ["check.mjs"],
+    visibility = ["//factory/cache-server:__pkg__"],
+)
+
 # The deploys' pre- and post-deploy check against a deployed Worker.
 js_binary(
     name = "check",
