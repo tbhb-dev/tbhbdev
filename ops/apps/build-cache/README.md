@@ -24,6 +24,8 @@ The tokens are the Worker's. Main's token writes `ac/main`, a pull request's tok
 
 One container runs four processes on a local disk. In the background, the server copies each entry to a bucket in the S3 store on the same host. It reads from the bucket when the disk lacks an entry. A server on an empty disk fills itself from the bucket that way.
 
+CI writes to the Worker, and hosts have read tokens. When neither the disk nor the bucket has an entry, the server fetches it from the Worker and keeps it. That gives the hosts CI's results. An action result from the Worker stays for one day, because the Worker may delete the blobs that the result refers to.
+
 ## Expiry and size
 
 The server deletes a blob 21 days after its last use, and an action result 7 or 14 days after its upload. A lifecycle rule on the bucket deletes each object 21 days after its upload. The bucket and the disk share one volume, and the server refuses uploads while it has less than 2 TiB free.
@@ -42,7 +44,7 @@ Docker can start before `Tailscale` has set the address, and then it leaves the 
 | --- | --- |
 | `compose.env` | `CACHE_BIND_ADDR`, `APP_DIR`, and `APP_COMMIT` |
 | `app/COMMIT` | The code at that commit, which `APP_DIR` points to |
-| `secrets/config.json` | The tokens and the `s3` object, mode 400 for user 10002 |
+| `secrets/config.json` | The tokens, and the `s3` and `upstream` objects, mode 400 for user 10002 |
 | `data` | The entries, for user 10002 |
 
 To go back to an older commit, set `APP_DIR` and `APP_COMMIT` to it and run `docker-compose --env-file compose.env up -d`.
