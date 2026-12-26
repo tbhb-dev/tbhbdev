@@ -223,22 +223,22 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_ryl_macos_arm64",
         build_file_content = _EXPORT.format("ryl"),
-        sha256 = "d3d0010227870a6e4b2764eb26cff52efe0570508f2c52369d17eae3889575eb",
-        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.0/ryl-aarch64-apple-darwin.tar.gz",
+        sha256 = "4967162fa22171ca1218f36f30e80524574229002678b6e61654cb9a9835542e",
+        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.1/ryl-aarch64-apple-darwin.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_ryl_linux_x86_64",
         build_file_content = _EXPORT.format("ryl"),
-        sha256 = "37ee3c236005117886949cb413b467a9f4ec06072e2233a1727222b06e54ea3e",
-        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.0/ryl-x86_64-unknown-linux-gnu.tar.gz",
+        sha256 = "3dc46787e1b1374d7429541c198b61445ae40d5e1e730f86a07672ede28d6bce",
+        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.1/ryl-x86_64-unknown-linux-gnu.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_ryl_linux_arm64",
         build_file_content = _EXPORT.format("ryl"),
-        sha256 = "2e4a765434d63986c858678df0573349da44abc162b7b698a4395e5b586a1e10",
-        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.0/ryl-aarch64-unknown-linux-gnu.tar.gz",
+        sha256 = "00411a1b11f04e26a6e2e4c8bfbd241a56f1ed414d08d548f72f19d7ab35accc",
+        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.1/ryl-aarch64-unknown-linux-gnu.tar.gz",
     )
 
     http_archive(
@@ -408,8 +408,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_ryl_windows_x86_64",
         build_file_content = _EXPORT.format("ryl.exe"),
-        sha256 = "4debe78d5945908c2d561230e3b60c2a960ea153e1d9684a4ecec5a8608d96c9",
-        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.0/ryl-x86_64-pc-windows-msvc.zip",
+        sha256 = "03798d44459c51fc12b0581394aea41753b9ec43dcfef0fd2b82bb65fe373d41",
+        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.1/ryl-x86_64-pc-windows-msvc.zip",
     )
 
     http_archive(
