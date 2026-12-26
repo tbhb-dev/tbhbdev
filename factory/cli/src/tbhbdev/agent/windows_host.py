@@ -8,7 +8,7 @@ import getpass
 import json
 import os
 import socket
-import subprocess  # nosec B404
+import subprocess  # nosec B404 -- starts git, PowerShell and the harness
 import sys
 import time
 from contextlib import contextmanager, suppress
@@ -65,11 +65,11 @@ class Windows:  # pragma: no cover -- Windows calls; tests pass a fake
         script = "exit (Invoke-CimMethod Win32_Process -MethodName Create -Arguments "
         script += "@{CommandLine=$env:LINE; CurrentDirectory=$env:CWD}).ReturnValue"
         env = {**os.environ, "LINE": subprocess.list2cmdline(argv), "CWD": str(cwd)}
-        subprocess.run(["powershell", "-Command", script], env=env, check=True)  # nosec
+        subprocess.run(["powershell", "-Command", script], env=env, check=True)  # nosec B603 B607 -- fixed script, values pass as env
 
 
 def git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(repo), *args], check=True)  # nosec B603 B607
+    subprocess.run(["git", "-C", str(repo), *args], check=True)  # nosec B603 B607 -- fixed git subcommands, no shell
 
 
 def held(system: Windows, path: Path) -> bool:
@@ -126,7 +126,7 @@ def watch(run: Path, system: Windows) -> tuple[int, str]:
     argv = harness(json.loads((run / "request.json").read_text("utf-8")))
     with (run / "brief").open("rb") as brief, (run / "out").open("wb") as out:
         streams = {"stdin": brief, "stdout": out, "stderr": subprocess.STDOUT}
-        child = subprocess.Popen(argv, cwd=run / "tree", env=env, **streams)  # nosec B603
+        child = subprocess.Popen(argv, cwd=run / "tree", env=env, **streams)  # nosec B603 -- starting the chosen harness is intended
         reason = ""
         while not reason and child.poll() is None:
             if (run / "stop").exists():

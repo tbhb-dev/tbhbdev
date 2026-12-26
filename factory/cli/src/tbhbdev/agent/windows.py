@@ -5,7 +5,7 @@ import json
 import re
 import shutil
 import socket
-import subprocess  # nosec B404
+import subprocess  # nosec B404 -- runs git and scp by design
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -38,11 +38,11 @@ class Machine:
         """Merge FOLDER into the root folder there."""
         scp = (ssh.executable("scp"), "-q", "-r", "-o", "BatchMode=yes")
         target = f"{self.destination}:{PurePosixPath(self.root).parent}/"
-        subprocess.run([*scp, folder, target], check=True)  # nosec B603
+        subprocess.run([*scp, folder, target], check=True)  # nosec B603 -- fixed argv, no shell here
 
 
 def git(*args: str) -> str:
-    return subprocess.check_output(["git", *args], text=True).strip()  # nosec
+    return subprocess.check_output(["git", *args], text=True).strip()  # nosec B603 B607 -- fixed git subcommands only
 
 
 def launch(args: argparse.Namespace, machine: Machine) -> int:

@@ -5,7 +5,7 @@ import io
 import json
 import shutil
 import socket
-import subprocess  # nosec B404
+import subprocess  # nosec B404 -- the tests build a git clone
 import threading
 import time
 from typing import cast, override
