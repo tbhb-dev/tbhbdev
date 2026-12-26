@@ -17,11 +17,10 @@ from tbhbdev.agent import windows as command
 from tbhbdev.agent import windows_host as host
 
 # The fake claude.exe runs the brief as a shell script.
-SETUP = """mkdir -p .local/bin && cd .local/bin &&
-printf '#!/bin/sh\\nexec sh\\n' >claude.exe && chmod 755 claude.exe && cd ../.. &&
-git init -q repo && cd repo && git config user.name Agent &&
-git config user.email agent@example.com && git commit -q --allow-empty -m base &&
-git remote add origin https://x.invalid/o/demo.git"""
+SETUP = """mkdir -p .local/bin && printf '#!/bin/sh\\nexec sh\\n' >.local/bin/claude.exe
+chmod 755 .local/bin/claude.exe && git init -q repo && cd repo
+git config user.name Agent && git config user.email agent@example.com
+git commit -q --allow-empty -m base && git remote add origin https://x.invalid/o/demo.git"""
 UNPUBLISHED = dict.fromkeys(("branch", "pr", "publication", "exit_producer"))
 
 
@@ -85,7 +84,7 @@ class Run:
 @pytest.fixture
 def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Run:
     monkeypatch.setenv("HOME", str(tmp_path))
-    subprocess.run(["sh", "-c", SETUP], cwd=tmp_path, check=True)
+    subprocess.run(["sh", "-ec", SETUP], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path / "repo")
     return Run(tmp_path)
 
@@ -109,8 +108,8 @@ def test_one_run_at_a_time_until_it_is_killed(run: Run) -> None:
     while not (run.root / "runs/one/phase").exists():
         time.sleep(0.05)
     assert "another run is active" in run("launch", "two")[1]
-    assert host.main(["supervise", "two"], run.root, run.system) == 0
     assert "exit_code=75" in run("status", "two")[1]
+    assert host.main(["supervise", "two"], run.root, run.system) == 0
     run.system.patience = 0
     assert "Stop not confirmed" in run("kill", "one")[1]
     run.system.patience = 100

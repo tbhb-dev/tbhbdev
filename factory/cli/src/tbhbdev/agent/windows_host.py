@@ -95,6 +95,7 @@ def start(root: Path, name: str, system: Windows) -> int:
     run = root / "runs" / name
     request = json.loads((run / "request.json").read_text("utf-8"))
     if held(system, root / "lock"):
+        write(run / "exit_code", f"{REFUSED}\nanother run is active")
         print("another run is active; this machine takes one at a time")
         return REFUSED
     made_by = "Generated-by: tbhbdev command=agent-windows;version=1"
