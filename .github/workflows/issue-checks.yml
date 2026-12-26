@@ -88,7 +88,7 @@ jobs:
       # Issues write lets it set the issue's Readiness value and post comments.
       - name: Mint the issues app token
         id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.ISSUES_CLIENT_ID }}
           private-key: ${{ secrets.ISSUES_PRIVATE_KEY }}
@@ -100,9 +100,9 @@ jobs:
       # The command resolves the checkout's pinned cue and raw gitleaks from
       # mise. Nothing is cached, so a restore cannot supply a stale tool.
       - name: Install the pinned tools
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca  # v5.6.0
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01  # v5.6.2
         with:
-          version: 2026.12.6
+          version: 2026.12.14
           cache: false
           install_args: cue gitleaks
 
