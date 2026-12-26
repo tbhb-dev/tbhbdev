@@ -262,3 +262,16 @@ cli_py_test(
         "@cli_pip//pytest",
     ],
 )
+
+cli_py_test(
+    name = "test_windows_run",
+    srcs = ["test_windows_run.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:windows_host",
+        "//factory/cli/src/tbhbdev/agent:windows_run",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

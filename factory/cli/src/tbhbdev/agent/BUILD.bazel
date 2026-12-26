@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@rules_python//python:defs.bzl", "py_binary")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
 
@@ -450,6 +451,7 @@ cli_py_library(
         ":settings",
         ":ssh_serve",
         ":sweep",
+        ":windows_run",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent/bundle:run",
@@ -519,5 +521,25 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:locks",
+    ],
+)
+
+py_binary(
+    name = "windows_host",
+    srcs = ["windows_host.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "windows_run",
+    srcs = ["windows_run.py"],
+    data = ["windows_host.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        "//factory/cli/src/tbhbdev/support:arguments",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
