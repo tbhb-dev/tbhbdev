@@ -31,6 +31,12 @@ argument_specs:
           the credential helper under ~/.config/bazel-cache/. Defaults to true on
           a host that has ~/.config/bazel-cache/token and false elsewhere. Place
           that file before turning this on.
+      agent_account_bazel_remote_cache_url:
+        type: str
+        default: https://bazel-cache.tbhb.dev
+        description: >-
+          Address of the remote cache, with its port if that isn't the scheme's own. Use http only
+          for a cache that the host reaches over an encrypted network.
       agent_account_bazel_remote_proxy_socket:
         type: str
         description: >-

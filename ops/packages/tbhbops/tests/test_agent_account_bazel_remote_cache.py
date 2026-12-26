@@ -58,6 +58,8 @@ def render(template_path: Path = TEMPLATE, /, **variables: object) -> str:
     merged = {"ansible_facts": {"system": "Linux"}} | DEFAULTS | variables
     templar = Templar(loader=DataLoader(), variables=merged)
     for name in (
+        "agent_account_bazel_remote_cache_host",
+        "agent_account_bazel_remote_cache_port",
         "agent_account_bazel_remote_proxy_socket",
         "agent_account_bazel_remote_proxy_socat",
     ):
@@ -210,6 +212,21 @@ def test_macos_forwarder_daemon_runs_as_agent_and_stays_up() -> None:
         "UNIX-LISTEN:/Users/agent/.config/bazel-cache/proxy.sock,fork,mode=600,unlink-early",
         "TCP:bazel-cache.tbhb.dev:443",
     ]
+
+
+def test_another_cache_address_reaches_every_file() -> None:
+    settings = {
+        "agent_account_home": "/home/agent",
+        "agent_account_bazel_remote_cache": True,
+        "agent_account_bazel_remote_cache_url": "http://cache.example.internal:8480",
+    }
+    bazelrc = render(**settings)
+    assert "common --remote_cache=http://cache.example.internal:8480\n" in bazelrc
+    assert "--credential_helper=cache.example.internal=/home/agent/" in bazelrc
+    for template in (SERVICE_TEMPLATE, PLIST_TEMPLATE):
+        assert "TCP:cache.example.internal:8480" in render(template, **settings)
+    for path in (TEMPLATE, SERVICE_TEMPLATE, PLIST_TEMPLATE):
+        assert "tbhb.dev:443" not in render(path, **settings)
 
 
 def test_forwarder_tasks_run_only_with_the_remote_cache() -> None:

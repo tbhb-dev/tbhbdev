@@ -10,7 +10,7 @@
     <array>
         <string>{{ agent_account_bazel_remote_proxy_socat | e }}</string>
         <string>UNIX-LISTEN:{{ agent_account_bazel_remote_proxy_socket | e }},fork,mode=600,unlink-early</string>
-        <string>TCP:bazel-cache.tbhb.dev:443</string>
+        <string>TCP:{{ agent_account_bazel_remote_cache_host | e }}:{{ agent_account_bazel_remote_cache_port }}</string>
     </array>
     <key>KeepAlive</key>
     <true/>
