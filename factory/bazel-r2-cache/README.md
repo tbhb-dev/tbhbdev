@@ -1,6 +1,6 @@
 # Bazel remote cache
 
-A Bazel HTTP remote cache served by a Cloudflare Worker over R2, shared by the tbhb-dev repositories.
+The request handler of the Bazel HTTP remote cache. [`factory/cache-server`](../cache-server) serves it from Node. It began as a Cloudflare Worker over R2, and nothing deploys that Worker anymore.
 
 ## Build and test
 
@@ -10,9 +10,9 @@ From the monorepo root, run the Worker checks.
 bazelisk test --config=ci //factory/bazel-r2-cache/...
 ```
 
-Both bundles build during the test run. Local end-to-end tests serve the Worker with an in-memory store. TypeScript and Cloudflare rules come from `lib/rules`.
+Local end-to-end tests serve the handler with an in-memory store. TypeScript and Cloudflare rules come from `lib/rules`.
 
-For runtime types, the build uses the pinned `@cloudflare/workers-types` release dated October 22, 2026. The Worker declares its own binding types. Wrangler can generate `worker-configuration.d.ts` with `wrangler types`. Deployment stays in the standalone repository.
+For runtime types, the build uses the pinned `@cloudflare/workers-types` release dated October 22, 2026. The Worker declares its own binding types.
 
 ## Use the cache in CI
 
