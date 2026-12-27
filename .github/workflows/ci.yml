@@ -271,7 +271,7 @@ jobs:
 
       - name: Test the Bazel remote cache's handler
         if: matrix.shard == 1
-        run: bazelisk test --config=ci //factory/bazel-r2-cache/...
+        run: bazelisk test --config=ci //factory/cache-server/...
 
       # In the queue, a module over its line ceiling files a split issue, not a
       # failure. The token has no permission but issues.

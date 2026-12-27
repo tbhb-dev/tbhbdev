@@ -1,5 +1,5 @@
 {
-  "name": "bazel-r2-cache",
+  "name": "cache-server-handler",
   "private": true,
   "type": "module",
   "description": "The request handler of a Bazel HTTP remote cache.",

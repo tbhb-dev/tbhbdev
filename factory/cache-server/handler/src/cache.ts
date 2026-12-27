@@ -33,7 +33,7 @@ const PATH = /^\/(ac|cas)\/[0-9a-f]{64}$/;
 /**
  * The header in which a pull request's workflow names its repository and
  * number, for example
- * `--remote_header=Bazel-Cache-Pull-Request=tbhb-dev/bazel-r2-cache/42`.
+ * `--remote_header=Bazel-Cache-Pull-Request=tbhb-dev/tbhbdev/42`.
  * Only the pr role may send it, and the pr role must. Repositories share
  * the pr token, so the repository keeps their pull requests apart.
  */

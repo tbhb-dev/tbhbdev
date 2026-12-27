@@ -1,3 +1,0 @@
-# Handles the requests of the Bazel remote cache for factory/cache-server.
-# Depends on the TypeScript rules in lib/rules.
-@tbhb

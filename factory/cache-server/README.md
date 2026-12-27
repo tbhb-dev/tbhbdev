@@ -1,13 +1,13 @@
 # Bazel remote cache
 
-The request handler of the Bazel HTTP remote cache. [`factory/cache-server`](../cache-server) serves it, and [`ops/apps/build-cache`](../../ops/apps/build-cache/README.md) runs that server on the storage host. The handler checks the token, the size, and the digest of each request, and decides which entries a token can read and write.
+The server of the Bazel HTTP remote cache. [`ops/apps/build-cache`](../../ops/apps/build-cache/README.md) runs it on the storage host. The request handler in [`handler`](handler) checks the token, the size, and the digest of each request, and decides which entries a token can read and write.
 
 ## Build and test
 
-From the monorepo root, run the checks of both folders.
+From the monorepo root, run the checks of the server and its handler.
 
 ```sh
-bazelisk test --config=ci //factory/bazel-r2-cache/... //factory/cache-server/...
+bazelisk test --config=ci //factory/cache-server/...
 ```
 
 For runtime types, the build uses the pinned `@cloudflare/workers-types` release dated December 10, 2026.
@@ -55,4 +55,4 @@ The server refuses uploads while the disk has less than `MIN_FREE_BYTES` free, a
 
 The server speaks plain HTTP. Publish its port only on a network that encrypts traffic, as [the container definition](../../ops/apps/build-cache/compose.yaml) does.
 
-After a deploy, `run` in [`e2e.mjs`](../cache-server/e2e.mjs) checks the running server with the `E2E_TOKEN`, and that the new version answers.
+After a deploy, `run` in [`e2e.mjs`](e2e.mjs) checks the running server with the `E2E_TOKEN`, and that the new version answers.

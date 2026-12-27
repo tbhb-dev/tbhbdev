@@ -49,7 +49,7 @@ def _deploy_env(job: str) -> dict[str, str]:
         ("factory/go-vanity/src/vanity.ts", True),
         ("factory/go-vanity/wrangler.jsonc", True),
         ("docs/standards/typescript-service.md", False),
-        ("factory/bazel-r2-cache/src/cache.ts", False),
+        ("factory/cache-server/handler/src/cache.ts", False),
         (".github/workflows/ci.yml", False),
     ],
 )

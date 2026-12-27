@@ -8,7 +8,7 @@ status: draft
 
 # Bazel remote cache on the storage host
 
-The `build-cache` Compose project runs [`factory/cache-server`](../../../factory/cache-server) on the primary storage host. It answers with the request handler in [`factory/bazel-r2-cache`](../../../factory/bazel-r2-cache/README.md).
+The `build-cache` Compose project runs [`factory/cache-server`](../../../factory/cache-server/README.md) on the primary storage host.
 
 ## Who reaches it
 
