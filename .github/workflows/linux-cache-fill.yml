@@ -27,7 +27,7 @@ jobs:
   linux:
     name: linux cache fill
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     # The `cache` environment holds BAZEL_CACHE_TOKEN, the main token.
     environment: cache
     steps:
@@ -53,27 +53,43 @@ jobs:
 
       # Download every output: this job saves the disk cache for the others, and
       # a result without its files sends them to the slow remote cache after all.
+      #
+      # A step that hits its limit fails, and the job can still save. A job that hits
+      # its limit gets canceled, and saves nothing.
       - name: Build
+        timeout-minutes: 50
         shell: bash
         run: bazel build --config=ci --remote_download_outputs=all //...
 
       # The history scan needs a commit range that a whole-tree run cannot
       # give. The ci workflow runs it on every pull request, with its range.
       - name: Test
+        timeout-minutes: 25
         shell: bash
         run: bazel test --config=ci --build_tests_only -- //... -//:gitleaks_history_test
+
+      - name: Shut down Bazel
+        id: disk
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          bazel shutdown
+          size=$(du -sm ~/.cache/bazel-disk)
+          echo "mb=${size%%[!0-9]*}" >> "$GITHUB_OUTPUT"
 
       # The `bazel` jobs of the ci workflow restore this. Without the files that
       # this run didn't use, it doesn't grow from run to run.
       - name: Drop unused files from Bazel's disk cache
         shell: bash
         run: |
-          bazel shutdown
           find ~/.cache/bazel-disk -type f ! -newer "$RUNNER_TEMP/bazel-disk-start" -delete
           du -sh ~/.cache/bazel-disk
           df -h ~
 
+      # Also after a failed run, because each result in it is still right. But one that
+      # fails early can have an almost empty cache, which later jobs would load.
       - name: Save Bazel's disk cache
+        if: success() || !cancelled() && steps.disk.outputs.mb > 500
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/bazel-disk
