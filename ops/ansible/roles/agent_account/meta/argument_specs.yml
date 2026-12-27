@@ -29,14 +29,15 @@ argument_specs:
         description: >-
           When true, add the read-only remote cache block to ~/.bazelrc and install
           the credential helper under ~/.config/bazel-cache/. Defaults to true on
-          a host that has ~/.config/bazel-cache/token and false elsewhere. Place
+          a host that has ~/.config/bazel-cache/token if inventory sets
+          agent_account_bazel_remote_cache_url, and false elsewhere. Place
           that file before turning this on.
       agent_account_bazel_remote_cache_url:
         type: str
-        default: https://bazel-cache.tbhb.dev
+        default: ''
         description: >-
-          Address of the remote cache, with its port if that isn't the scheme's own. Use http only
-          for a cache that the host reaches over an encrypted network.
+          Address of the remote cache, with its port if that isn't the scheme's own. Empty means no
+          remote cache. Use http only for a cache that the host reaches over an encrypted network.
       agent_account_bazel_remote_proxy_socket:
         type: str
         description: >-

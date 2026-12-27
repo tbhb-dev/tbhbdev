@@ -31,6 +31,8 @@ FORWARDER_TASKS = yaml.safe_load(
 )
 MAIN_TASKS = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
 HELPER_SCRIPT = ROLE / "files/credential-helper.sh"
+# The role has no address of its own, so the tests set one, as inventory does.
+URL = {"agent_account_bazel_remote_cache_url": "https://cache.example.com"}
 
 BASE_BAZELRC = (
     "# Managed by Ansible (agent_account).\n"
@@ -55,7 +57,7 @@ def render(template_path: Path = TEMPLATE, /, **variables: object) -> str:
     )
     environment.filters["quote"] = shlex.quote
     template = environment.from_string(template_path.read_text(encoding="utf-8"))
-    merged = {"ansible_facts": {"system": "Linux"}} | DEFAULTS | variables
+    merged = {"ansible_facts": {"system": "Linux"}} | DEFAULTS | URL | variables
     templar = Templar(loader=DataLoader(), variables=merged)
     for name in (
         "agent_account_bazel_remote_cache_host",
@@ -69,17 +71,18 @@ def render(template_path: Path = TEMPLATE, /, **variables: object) -> str:
 
 @pytest.mark.parametrize("system", ["Darwin", "Linux"])
 @pytest.mark.parametrize(
-    ("registered", "expected"),
+    ("address", "registered", "expected"),
     [
-        ({"stat": {"exists": True}}, True),
-        ({"stat": {"exists": False}}, False),
-        (None, False),
+        (URL, {"stat": {"exists": True}}, True),
+        (URL, {"stat": {"exists": False}}, False),
+        (URL, None, False),
+        ({}, {"stat": {"exists": True}}, False),
     ],
 )
-def test_remote_cache_defaults_to_on_for_hosts_with_the_token_file(
-    system: str, registered: object, expected: bool
+def test_remote_cache_defaults_to_on_for_hosts_with_an_address_and_the_token_file(
+    system: str, address: dict[str, str], registered: object, expected: bool
 ) -> None:
-    variables = DEFAULTS | {"ansible_facts": {"system": system}}
+    variables = DEFAULTS | address | {"ansible_facts": {"system": system}}
     if registered is not None:
         variables["agent_account_bazel_token_file"] = registered
     templar = Templar(loader=DataLoader(), variables=variables)
@@ -121,8 +124,8 @@ def test_bazelrc_with_remote_cache_on_renders_read_only_block(home: str) -> None
         agent_account_bazel_remote_cache=True,
     )
     expected_block = (
-        "common --remote_cache=https://bazel-cache.tbhb.dev\n"
-        f"common --credential_helper=bazel-cache.tbhb.dev={home}/.config/bazel-cache/credential-helper\n"
+        "common --remote_cache=https://cache.example.com\n"
+        f"common --credential_helper=cache.example.com={home}/.config/bazel-cache/credential-helper\n"
         f"common --remote_proxy=unix:{home}/.config/bazel-cache/proxy.sock\n"
         "common --noremote_upload_local_results\n"
         "common:ci --noremote_upload_local_results\n"
@@ -192,7 +195,7 @@ def test_linux_forwarder_unit_relays_one_socket_to_the_cache_port() -> None:
     assert shlex.split(exec_start.removeprefix("ExecStart=")) == [
         "/usr/bin/socat",
         "UNIX-LISTEN:/home/agent/.config/bazel-cache/proxy.sock,fork,mode=600,unlink-early",
-        "TCP:bazel-cache.tbhb.dev:443",
+        "TCP:cache.example.com:443",
     ]
     assert "Restart=always" in rendered
     assert "WantedBy=default.target" in rendered
@@ -211,7 +214,7 @@ def test_macos_forwarder_daemon_runs_as_agent_and_stays_up() -> None:
     assert plist["ProgramArguments"] == [
         "/opt/homebrew/bin/socat",
         "UNIX-LISTEN:/Users/agent/.config/bazel-cache/proxy.sock,fork,mode=600,unlink-early",
-        "TCP:bazel-cache.tbhb.dev:443",
+        "TCP:cache.example.com:443",
     ]
 
 
@@ -227,7 +230,7 @@ def test_another_cache_address_reaches_every_file() -> None:
     for template in (SERVICE_TEMPLATE, PLIST_TEMPLATE):
         assert "TCP:cache.example.internal:8480" in render(template, **settings)
     for path in (TEMPLATE, SERVICE_TEMPLATE, PLIST_TEMPLATE):
-        assert "tbhb.dev:443" not in render(path, **settings)
+        assert "cache.example.com" not in render(path, **settings)
 
 
 def test_forwarder_tasks_run_only_with_the_remote_cache() -> None:
@@ -288,7 +291,7 @@ def test_credential_helper_prints_json_header_from_token_file(tmp_path: Path) ->
 
     result = subprocess.run(
         [str(helper), "get"],
-        input='{"uri":"https://bazel-cache.tbhb.dev/ac/0123456789abcdef"}\n',
+        input='{"uri":"https://cache.example.com/ac/0123456789abcdef"}\n',
         text=True,
         capture_output=True,
         check=False,
@@ -313,7 +316,7 @@ def test_credential_helper_fails_when_token_is_missing_or_empty(
 
     result = subprocess.run(
         [str(helper), "get"],
-        input='{"uri":"https://bazel-cache.tbhb.dev/ac/0123456789abcdef"}\n',
+        input='{"uri":"https://cache.example.com/ac/0123456789abcdef"}\n',
         text=True,
         capture_output=True,
         check=False,
