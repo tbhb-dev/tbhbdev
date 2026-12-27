@@ -1,8 +1,8 @@
 [Unit]
-Description=Forward the Bazel remote cache socket to bazel-cache.tbhb.dev
+Description=Forward the Bazel remote cache socket to {{ agent_account_bazel_remote_cache_host }}
 
 [Service]
-ExecStart={{ agent_account_bazel_remote_proxy_socat }} UNIX-LISTEN:{{ agent_account_bazel_remote_proxy_socket }},fork,mode=600,unlink-early TCP:bazel-cache.tbhb.dev:443
+ExecStart={{ agent_account_bazel_remote_proxy_socat }} UNIX-LISTEN:{{ agent_account_bazel_remote_proxy_socket }},fork,mode=600,unlink-early TCP:{{ agent_account_bazel_remote_cache_host }}:{{ agent_account_bazel_remote_cache_port }}
 Restart=always
 RestartSec=2
 

@@ -72,3 +72,8 @@
     launch_daemon_label: dev.tbhb.agent.bazel-cache-forwarder
     launch_daemon_source: "{{ role_path }}/templates/dev.tbhb.agent.bazel-cache-forwarder.plist.j2"
   when: ansible_facts.system == 'Darwin'
+
+# The role writes ~/.bazelrc next. Without this, Bazel could send its token
+# through a forwarder that still runs for the previous address.
+- name: cache-forwarder | Restart a changed Linux forwarder now
+  ansible.builtin.meta: flush_handlers
