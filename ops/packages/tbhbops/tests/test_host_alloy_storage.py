@@ -229,3 +229,20 @@ def test_the_proof_needs_every_answer(
         ["/bin/bash", "-c", f"{stand_ins}\n{checks}"], cwd=tmp_path, check=False
     )
     assert (done.returncode == 0) is passes
+
+
+def test_the_build_cache_alerts_select_the_job_of_this_scrape() -> None:
+    rules = ANSIBLE.parent / "o11y/config/grafana/provisioning/alerting/rules.yaml"
+    (group,) = [
+        group
+        for group in yaml.safe_load(rules.read_text(encoding="utf-8"))["groups"]
+        if group["name"] == "build-cache"
+    ]
+    assert {rule["uid"] for rule in group["rules"]} == {
+        "build-cache-down",
+        "build-cache-disk-low",
+        "build-cache-errors",
+    }
+    for rule in group["rules"]:
+        jobs = re.findall(r'job="([^"]+)"', rule["data"][0]["model"]["expr"])
+        assert set(jobs) == {"prometheus.scrape.build_cache"}, rule["uid"]
