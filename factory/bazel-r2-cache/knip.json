@@ -1,5 +1,5 @@
 {
-  "entry": ["src/cache.ts"],
+  "entry": ["src/auth.ts", "src/cache.ts"],
   "project": ["src/**/*.ts"],
   "ignoreDependencies": ["@vitest/coverage-v8", "vitest"],
   "typescript": {

@@ -96,10 +96,11 @@ export class DiskStore {
     }
   }
 
-  /** Whether the disk has less than `bytes` free. */
+  /** Counts the free bytes, and is full with less than `bytes`. */
   async checkSpace(bytes) {
     const { bavail, bsize } = await fs.statfs(this.#root);
     this.full = bavail * bsize < bytes;
+    return bavail * bsize;
   }
 }
 
@@ -199,7 +200,8 @@ const EMPTY = createHash("sha256").digest("hex");
 /**
  * Deletes every action result that names a blob which the disk doesn't have,
  * directly or in a folder's listing. Bazel trusts such a result, and its build
- * fails later. The numbers are those of Bazel's remote execution API.
+ * fails later. The numbers are those of Bazel's remote execution API. Returns
+ * how many results it read, and how many it deleted from each part.
  */
 export async function check(root) {
   const blob = (digest) => join(root, "cas", digest.slice(0, 2), digest.slice(2));
@@ -249,12 +251,16 @@ export async function check(root) {
     }
     return true;
   };
-  const counts = { results: 0, removed: 0 };
-  for await (const path of files(join(root, "ac"))) {
-    counts.results++;
-    if (!(await isWhole(await read(path)))) {
-      await fs.rm(path, { force: true });
-      counts.removed++;
+  const counts = { results: 0, main: 0, pr: 0 };
+  for (const part of ["main", "pr"]) {
+    for await (const path of files(join(root, "ac", part))) {
+      counts.results++;
+      const before = await stat(path);
+      // An upload is always a new file, so one with another number is newer.
+      if (!(await isWhole(await read(path))) && (await stat(path))?.ino === before?.ino) {
+        await fs.rm(path, { force: true });
+        counts[part]++;
+      }
     }
   }
   return counts;

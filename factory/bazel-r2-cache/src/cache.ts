@@ -18,6 +18,14 @@ export interface CacheEnv extends Tokens {
   readonly CACHE: BlobStore;
 }
 
+/** Who sent a request, and what for. */
+export interface Served {
+  readonly role: Role;
+  /** `owner/repo` in lowercase, which can be a name that a client made up. */
+  readonly repo: string | null;
+  readonly kind: Kind;
+}
+
 // Bazel's HTTP cache protocol: the action cache and content-addressable
 // storage, each keyed by a lowercase SHA-256 hex digest.
 const PATH = /^\/(ac|cas)\/[0-9a-f]{64}$/;
@@ -155,10 +163,14 @@ async function put(
   return status(200, "");
 }
 
-/** Serves one Bazel HTTP cache request against `env`. */
+/**
+ * Serves one Bazel HTTP cache request against `env`. It calls `onServed` once
+ * it knows that the token and the headers are valid.
+ */
 export async function handle(
   request: Request,
   env: CacheEnv,
+  onServed?: (served: Served) => void,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (!PATH.test(path)) {
@@ -188,6 +200,11 @@ export async function handle(
       }
     }
   }
+  onServed?.({
+    role,
+    repo: pr === null ? repo : pr.split("/").slice(0, 2).join("/"),
+    kind,
+  });
   const keys = namespace(role, kind, digest, pr, repo);
   switch (request.method) {
     case "GET":

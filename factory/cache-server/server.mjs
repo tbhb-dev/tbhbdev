@@ -7,8 +7,9 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { constants, createZstdCompress } from "node:zlib";
-import { authorize } from "../bazel-r2-cache/src/auth.ts";
+import { repositories } from "../bazel-r2-cache/src/auth.ts";
 import { handle, MAX_UPLOAD_BYTES } from "../bazel-r2-cache/src/cache.ts";
+import { Metrics } from "./metrics.mjs";
 
 /** Names the deployed commit in every response, which the deploy's check reads. */
 const VERSION_HEADER = "Bazel-Cache-Version";
@@ -51,23 +52,40 @@ async function read(req, length) {
  * Whether to compress the blob that answers `req`. Bazel asks everywhere, but
  * only CI's runners fetch over a slow line, and their files shrink to a third.
  */
-async function compresses(req, size, env) {
-  if (
-    req.method !== "GET" ||
-    !req.url.startsWith("/cas/") ||
-    size < 4096 ||
-    !req.headers["accept-encoding"]?.includes("zstd")
-  ) {
-    return false;
-  }
-  const { role } = await authorize(req.headers.authorization, env);
-  return role !== "read" && role !== "host";
+function compresses(req, size, role) {
+  return (
+    role !== "read" &&
+    req.method === "GET" &&
+    req.url.startsWith("/cas/") &&
+    size >= 4096 &&
+    Boolean(req.headers["accept-encoding"]?.includes("zstd"))
+  );
 }
 
-/** A server for `env`, whose CACHE is a DiskStore. `counts` totals its answers. */
-export function serve(env, { version = "dev", memory = 1024 ** 3 } = {}) {
+/** A server for `env`, whose CACHE is a DiskStore. It counts into `metrics`. */
+export function serve(
+  env,
+  { version = "dev", memory = 1024 ** 3, metrics = new Metrics() } = {},
+) {
   const uploads = budget(Math.max(memory, MAX_UPLOAD_BYTES));
-  const counts = { hit: 0, miss: 0, put: 0, refused: 0, error: 0, bytes: 0 };
+  const known = repositories(env);
+
+  // `served` is null for a request that the handler refused right away. The
+  // entries of the deploy's check don't count.
+  function count(served, result, start, bytes) {
+    if (served?.role === "e2e") {
+      return;
+    }
+    const { role = "none", repo = null, kind = "none" } = served ?? {};
+    // Any client can make up a name, and each new one would cost memory.
+    const repository = known.has(repo) ? repo : "other";
+    metrics.add("requests_total", { repository, role, kind, result });
+    const direction = result === "hit" ? "read" : result === "stored" ? "written" : null;
+    if (direction !== null) {
+      metrics.add("bytes_total", { repository, direction }, bytes);
+    }
+    metrics.time("request_seconds", (performance.now() - start) / 1000, { kind, result });
+  }
 
   async function answer(req, res) {
     if (req.url === "/healthz") {
@@ -83,7 +101,9 @@ export function serve(env, { version = "dev", memory = 1024 ** 3 } = {}) {
       res.writeHead(507).end("the cache's disk is full");
       return;
     }
-    let held = 0;
+    const start = performance.now();
+    let held = null;
+    let served = null;
     try {
       // The handler reads a body only after it has checked token and size.
       const response = await handle(
@@ -98,15 +118,20 @@ export function serve(env, { version = "dev", memory = 1024 ** 3 } = {}) {
           },
         },
         env,
+        (request) => {
+          served = request;
+        },
       );
       const { status } = response;
-      if (status === 200) {
-        counts[req.method === "PUT" ? "put" : "hit"]++;
-      } else {
-        counts[status === 404 ? "miss" : "refused"]++;
-      }
       const size = Number(response.headers.get("Content-Length") ?? 0);
-      const zstd = status === 200 && (await compresses(req, size, env));
+      const zstd = status === 200 && compresses(req, size, served.role);
+      let sent = zstd ? 0 : size;
+      async function* tally(chunks) {
+        for await (const chunk of chunks) {
+          sent += chunk.length;
+          yield chunk;
+        }
+      }
       if (zstd) {
         response.headers.delete("Content-Length");
         response.headers.set("Content-Encoding", "zstd");
@@ -117,24 +142,35 @@ export function serve(env, { version = "dev", memory = 1024 ** 3 } = {}) {
       });
       if (response.body === null || req.method === "HEAD") {
         res.end();
-      } else if (zstd) {
+        sent = 0;
+      } else if (zstd || size > 1024 * 1024) {
+        const blob = Readable.fromWeb(response.body);
         const params = { [constants.ZSTD_c_compressionLevel]: 1 };
-        await pipeline(Readable.fromWeb(response.body), createZstdCompress({ params }), res);
-      } else if (size > 1024 * 1024) {
-        await pipeline(Readable.fromWeb(response.body), res);
+        const steps = zstd ? [createZstdCompress({ params }), tally] : [];
+        try {
+          await pipeline(blob, ...steps, res);
+        } finally {
+          // When the client is already gone, pipeline leaves the file open.
+          blob.destroy();
+        }
       } else {
         res.end(Buffer.from(await response.arrayBuffer()));
       }
-      counts.bytes += req.method === "GET" ? size : 0;
+      // The handler doesn't read the body of a blob that's already there.
+      const upload = held === null ? "present" : "stored";
+      const found = req.method === "PUT" ? upload : "hit";
+      const result = { 200: found, 404: "miss" }[status] ?? "refused";
+      count(served, result, start, held ?? sent);
     } finally {
-      uploads.give(held);
+      uploads.give(held ?? 0);
     }
   }
 
   const server = createServer((req, res) => {
     answer(req, res).catch((error) => {
-      counts.error++;
-      if (!req.destroyed && error.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+      const gone = req.destroyed || error.code === "ERR_STREAM_PREMATURE_CLOSE";
+      metrics.add("errors_total", { cause: gone ? "client" : "server" });
+      if (!gone) {
         console.error(`${req.method} failed: ${error.message}`);
       }
       if (res.headersSent) {
@@ -146,5 +182,5 @@ export function serve(env, { version = "dev", memory = 1024 ** 3 } = {}) {
   });
   // Bazel reuses idle connections, so close them later than it does.
   server.keepAliveTimeout = 120_000;
-  return Object.assign(server, { counts });
+  return server;
 }

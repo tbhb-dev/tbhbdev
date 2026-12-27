@@ -28,7 +28,30 @@ One container runs four processes on a local disk, which holds the only copy of 
 
 A blob goes 21 days after its last use. The server counts an action result's 7 or 14 days from its upload. The server also refuses uploads while the volume has less than 2 TiB free.
 
-Once the disk lacks a blob, Bazel can't use the action results that name it. Every six hours, the server deletes such results. It then logs the event `check` with two numbers: the results that it read, and the results that it deleted.
+Once the disk lacks a blob, Bazel can't use the action results that name it. Every six hours, the server deletes such results. It then logs the event `check` with the number of results that it read, and the number that it deleted from each part.
+
+## Numbers
+
+On port 9464 of the container, the server offers its numbers in Prometheus's text format. A collector has to join the project's network, because the Compose project doesn't publish that port. To look at them by hand, run this on the host:
+
+```sh
+docker exec build-cache-cache-1 node -e "fetch('http://127.0.0.1:9464').then((r) => r.text()).then(console.log)"
+```
+
+| Name, after `bazel_cache_` | Content |
+| --- | --- |
+| `requests_total` | Requests by `repository`, `role`, `kind`, and `result`. The kind is `ac` for action results and `cas` for blobs. |
+| `bytes_total` | Bytes read and written by `repository`. A blob that the server compresses counts with its compressed size. |
+| `request_seconds` | How long requests take, as a histogram |
+| `errors_total` | Failed requests by `cause`: the server, or a client that hung up |
+| `incomplete_results_total` | Results without all their blobs, which the server deleted |
+| `expired_total` | Entries that the server deleted because of their age |
+| `results` | Action results at the last check |
+| `check_finished_seconds` | When the last check finished, or when the server started |
+| `disk_free_bytes`, `disk_reserve_bytes` | Free space, and the limit under which the server refuses uploads |
+| `worker_exits_total` | How often one of the four processes ended |
+
+For the hit rate, use the kind `ac` alone, because Bazel asks for a blob only after a hit. The label `repository` names repositories with a main token, and `other` stands for the rest. The entries of the check after a deploy don't count.
 
 ## Delete a wrong result
 

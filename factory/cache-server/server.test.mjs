@@ -8,12 +8,14 @@ import * as fs from "node:fs/promises";
 import { get } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { zstdDecompressSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { check, DiskStore, forget, KEEP_DAYS, sweep } from "./disk.mjs";
 import { run } from "./e2e.mjs";
+import { Metrics } from "./metrics.mjs";
 import { budget, serve } from "./server.mjs";
 
 const DAY = 86_400_000;
@@ -106,7 +108,8 @@ describe("serve", () => {
 
   test("compresses blobs for CI's runners, and not for the hosts", async () => {
     const env = { CACHE: new DiskStore(root), PR_TOKEN: "pr", READ_TOKENS: "host" };
-    const url = await listen(serve(env));
+    const metrics = new Metrics();
+    const url = await listen(serve(env, { metrics }));
     const [blob, small] = [Buffer.alloc(2 << 20, "package "), Buffer.from("small")];
     for (const body of [blob, small]) {
       await fetch(`${url}/${cas(body)}`, { method: "PUT", headers: PR, body });
@@ -122,6 +125,8 @@ describe("serve", () => {
     expect(encoding).toBe("zstd");
     expect(sent.length).toBeLessThan(blob.length / 100);
     expect(sha(zstdDecompressSync(sent))).toBe(sha(blob));
+    const bytes = `bytes_total{repository="other",direction="read"} ${sent.length}\n`;
+    await vi.waitFor(() => expect(metrics.text()).toContain(bytes));
     expect(await read(small, { ...PR, ...zstd })).toEqual({ sent: small });
     for (const headers of [PR, auth("host", zstd)]) {
       const plain = await read(blob, headers);
@@ -168,8 +173,57 @@ describe("serve", () => {
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
     const store = new DiskStore(root);
     store.get = () => Promise.reject(new Error("disk"));
-    const url = await start(store);
+    const metrics = new Metrics();
+    const url = await start(store, { metrics });
     expect((await fetch(`${url}/${cas("x")}`, { headers: PR })).status).toBe(500);
+    expect(metrics.text()).toContain('bazel_cache_errors_total{cause="server"} 1\n');
+  });
+});
+
+describe("the numbers", () => {
+  const put = (url, body, headers) => fetch(url, { method: "PUT", headers, body });
+  const drive = async (use) => {
+    const metrics = new Metrics();
+    const url = await start(new DiskStore(root), { metrics });
+    await use(url);
+    return metrics.text().split("\n");
+  };
+
+  test("tell hits, misses, uploads and refusals apart", async () => {
+    const action = `ac/${sha("action")}`;
+    const lines = await drive(async (url) => {
+      await fetch(`${url}/${action}`, { headers: MAIN });
+      await put(`${url}/${action}`, "result", MAIN);
+      await fetch(`${url}/${action}`, { headers: PR });
+      await fetch(`${url}/${action}`, { method: "HEAD", headers: PR });
+      await put(`${url}/${cas("blob")}`, "blob", PR);
+      await put(`${url}/${cas("blob")}`, "blob", MAIN);
+      await fetch(`${url}/${action}`);
+    });
+    const of = (labels) => `bazel_cache_requests_total{${labels}}`;
+    expect(lines.filter((l) => /^bazel_cache_(requests|bytes)/.test(l))).toEqual([
+      'bazel_cache_bytes_total{repository="o/r",direction="read"} 6',
+      'bazel_cache_bytes_total{repository="o/r",direction="written"} 10',
+      `${of('repository="o/r",role="main",kind="ac",result="miss"')} 1`,
+      `${of('repository="o/r",role="main",kind="ac",result="stored"')} 1`,
+      `${of('repository="o/r",role="main",kind="cas",result="present"')} 1`,
+      `${of('repository="o/r",role="pr",kind="ac",result="hit"')} 2`,
+      `${of('repository="o/r",role="pr",kind="cas",result="stored"')} 1`,
+      `${of('repository="other",role="none",kind="none",result="refused"')} 1`,
+    ]);
+  });
+
+  test("keep a made-up repository and the deploy's check out", async () => {
+    const lines = await drive(async (url) => {
+      const made = (n) => ({ ...PR, "Bazel-Cache-Pull-Request": `made/up${n}/1` });
+      for (let n = 0; n < 5; n++) {
+        await fetch(`${url}/${cas("x")}`, { headers: made(n) });
+      }
+      await fetch(`${url}/${cas("x")}`, { headers: auth("e2e") });
+    });
+    expect(lines.filter((l) => l.startsWith("bazel_cache_requests"))).toEqual([
+      'bazel_cache_requests_total{repository="other",role="pr",kind="cas",result="miss"} 5',
+    ]);
   });
 });
 
@@ -227,6 +281,39 @@ test("breaks off the answer when a blob can't be read to its end", async () => {
   const read = fetch(url, { headers: PR }).then((r) => r.bytes());
   await expect(read).rejects.toThrow();
 });
+
+test.each([
+  ["before the answer", PR],
+  ["before the answer", { ...PR, "Accept-Encoding": "zstd" }],
+  ["in the middle", PR],
+])(
+  "closes a large blob's file when the client hangs up %s, with %o",
+  async (moment, headers) => {
+    const size = 64 << 20;
+    await fs.writeFile(join(root, "large"), "");
+    await fs.truncate(join(root, "large"), size);
+    const large = await fs.open(join(root, "large"));
+    const store = new DiskStore(root);
+    const url = await start(store);
+    const left = new Promise((r) => servers[0].on("request", (_, res) => res.on("close", r)));
+    const abort = new AbortController();
+    store.get = async () => {
+      if (moment === "before the answer") {
+        abort.abort();
+        await left;
+      }
+      return { body: Readable.toWeb(large.createReadStream()), size };
+    };
+    const download = async () => {
+      const answer = await fetch(`${url}/${cas("x")}`, { headers, signal: abort.signal });
+      await answer.body.getReader().read();
+      abort.abort();
+    };
+    await download().catch(() => {});
+    // A closed file has the number -1.
+    await vi.waitFor(() => expect(large.fd).toBe(-1));
+  },
+);
 
 describe("a disk that fails", () => {
   // A plain file where a folder should be makes every call under it fail.
@@ -287,11 +374,28 @@ describe("a result that names a missing blob", () => {
     }
     const left = () =>
       Promise.all(Object.keys(results).map((name) => store.head(`ac/main/o/r/${sha(name)}`)));
-    expect(await check(root)).toEqual({ results: 4, removed: 3 });
+    expect(await check(root)).toEqual({ results: 4, main: 3, pr: 0 });
     expect(await left()).toEqual([{ size: results.whole.length }, null, null, null]);
     await fs.rm(file(cas("inside")));
-    expect(await check(root)).toEqual({ results: 1, removed: 1 });
-    expect(await check(root)).toEqual({ results: 0, removed: 0 });
+    expect(await check(root)).toEqual({ results: 1, main: 1, pr: 0 });
+    expect(await check(root)).toEqual({ results: 0, main: 0, pr: 0 });
+  });
+
+  test("stays when a build replaces it while the check reads it", async () => {
+    const store = new DiskStore(root);
+    const key = `ac/main/o/r/${sha("x")}`;
+    await store.put(key, folder(listing));
+    // The listing is a pipe, so the check waits until someone writes to it.
+    const pipe = file(cas(listing));
+    await fs.mkdir(dirname(pipe), { recursive: true });
+    spawnSync("mkfifo", [pipe]);
+    const checked = check(root);
+    const writer = await fs.open(pipe, "w");
+    await store.put(key, output(""));
+    await writer.writeFile(listing);
+    await writer.close();
+    expect(await checked).toEqual({ results: 1, main: 0, pr: 0 });
+    expect(await store.head(key)).toEqual({ size: output("").length });
   });
 
   test("goes when it names a folder with 200,000 files, over and over", async () => {
@@ -302,9 +406,9 @@ describe("a result that names a missing blob", () => {
       await store.put(cas(blob), Buffer.from(blob));
     }
     await store.put(`ac/pr/o/r/7/${sha("x")}`, Buffer.concat(Array(500).fill(folder(large))));
-    expect(await check(root)).toEqual({ results: 1, removed: 0 });
+    expect(await check(root)).toEqual({ results: 1, main: 0, pr: 0 });
     await fs.rm(join(root, "cas", sha("inside").slice(0, 2)), { recursive: true });
-    expect(await check(root)).toEqual({ results: 1, removed: 1 });
+    expect(await check(root)).toEqual({ results: 1, main: 0, pr: 1 });
   });
 
   test("a result with half a million fields doesn't fill the memory", async () => {
@@ -315,7 +419,7 @@ describe("a result that names a missing blob", () => {
       console.log(JSON.stringify(await check(${JSON.stringify(root)})));`;
     const args = ["--max-old-space-size=32", "--input-type=module", "-e", script];
     const { status, stdout } = spawnSync(process.execPath, args);
-    expect([status, String(stdout)]).toEqual([0, '{"results":1,"removed":0}\n']);
+    expect([status, String(stdout)]).toEqual([0, '{"results":1,"main":0,"pr":0}\n']);
   });
 });
 

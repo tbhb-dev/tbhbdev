@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 import { describe, expect, it } from "vitest";
-import { authorize } from "./auth.ts";
+import { authorize, repositories } from "./auth.ts";
 
 const tokens = {
   READ_TOKENS: "reader-a, reader-b",
@@ -242,5 +242,14 @@ describe("authorize", () => {
       role: "read",
       repo: null,
     });
+  });
+});
+
+describe("repositories", () => {
+  it("lists those with a main token", () => {
+    expect(repositories(tokens)).toEqual(
+      new Set(["org-a/repo-one", "org-a/repo-two"]),
+    );
+    expect(repositories({})).toEqual(new Set());
   });
 });
