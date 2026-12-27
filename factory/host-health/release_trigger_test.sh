@@ -33,7 +33,8 @@ job() {
 step() {
   job "$1" | awk -v name="      - name: $2" '
     $0 == name { in_step = 1; next }
-    in_step && /^      - name:/ { exit }
+    # Read on to the end: an early exit can break the pipe of the first awk.
+    /^      - name:/ { in_step = in_run = 0 }
     in_step && /^        run: \|$/ { in_run = 1; next }
     in_run { sub(/^          /, ""); print }
   '
