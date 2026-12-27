@@ -1,0 +1,23 @@
+---
+# A storage host runs DiskStation Manager. ops may use Docker there, so nothing
+# here needs root. Compose is the docker-compose command there, not a plugin.
+- name: storage | Create the project directory
+  ansible.builtin.file:
+    path: "{{ host_alloy_storage_root }}"
+    state: directory
+    mode: '0755'
+
+- name: storage | Write the Compose project and the Alloy configuration
+  ansible.builtin.template:
+    src: "storage/{{ item }}.j2"
+    dest: "{{ host_alloy_storage_root }}/{{ item }}"
+    mode: '0644'
+  loop: [compose.yaml, config.alloy]
+
+- name: storage | Start the Compose project and wait for it
+  ansible.builtin.command:
+    argv: [/usr/local/bin/docker-compose, up, -d, --wait, --remove-orphans]
+    chdir: "{{ host_alloy_storage_root }}"
+  register: host_alloy_storage_up
+  changed_when: host_alloy_storage_up.stderr is search('Created|Recreated|Started')
+  when: not ansible_check_mode

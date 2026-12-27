@@ -1,0 +1,52 @@
+// {{ ansible_managed }}
+// The Alloy of a storage host. It scrapes the build cache and sends the metrics to the stack.
+// NATS on the same host still has an Alloy of its own.
+
+prometheus.scrape "build_cache" {
+	targets  = [{"__address__" = "cache:9464", "instance" = "{{ host_alloy_build_cache_instance }}"}]
+	job_name = "prometheus.scrape.build_cache"
+	// Grafana's data source expects this interval.
+	scrape_interval = "30s"
+	forward_to      = [otelcol.receiver.prometheus.local.receiver]
+}
+
+otelcol.receiver.prometheus "local" {
+	output {
+		metrics = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+otelcol.processor.attributes "environment" {
+	action {
+		key    = "environment"
+		value  = sys.env("ALLOY_ENVIRONMENT")
+		action = "upsert"
+	}
+
+	output {
+		metrics = [otelcol.processor.batch.default.input]
+	}
+}
+
+otelcol.processor.batch "default" {
+	timeout = "1s"
+
+	output {
+		metrics = [otelcol.exporter.otlphttp.mimir.input]
+	}
+}
+
+otelcol.storage.file "queue" {
+	directory        = "/var/lib/alloy/data/queue"
+	create_directory = true
+}
+
+otelcol.exporter.otlphttp "mimir" {
+	client {
+		endpoint = sys.env("ALLOY_MIMIR_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}

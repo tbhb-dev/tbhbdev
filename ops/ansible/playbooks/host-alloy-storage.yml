@@ -1,0 +1,42 @@
+---
+# host_alloy_storage is a placeholder group: the deployment inventory names the
+# storage hosts, which are never in host_alloy too.
+- name: Run the Alloy of a storage host
+  hosts: host_alloy_storage
+  gather_facts: false
+  tasks:
+    - name: Install Alloy without the Docker socket
+      ansible.builtin.import_role:
+        name: host_alloy
+        # Without the ending, so that Ansible checks the inputs of this entry point.
+        tasks_from: storage
+
+    # Alloy counts a point as sent only after the stack has accepted it. It also
+    # sends points about a scrape that failed, so check the build cache first.
+    - name: Prove that the build cache's metrics reach the stack
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/docker-compose
+          - exec
+          - -T
+          - alloy
+          - /bin/bash
+          - -c
+          - >-
+            exec 3<>/dev/tcp/{{ item.address }} &&
+            printf 'GET /metrics HTTP/1.0\r\n\r\n' >&3 &&
+            grep -E '{{ item.pattern }}' <&3
+        chdir: "{{ host_alloy_storage_root }}"
+      loop:
+        - address: cache/9464
+          pattern: ^bazel_cache_requests_total
+        - address: 127.0.0.1/12345
+          pattern: ^otelcol_exporter_sent_metric_points_total.* [1-9]
+      loop_control:
+        label: "{{ item.address }}"
+      register: host_alloy_storage_proof
+      until: host_alloy_storage_proof.rc == 0
+      retries: 12
+      delay: 10
+      changed_when: false
+      when: not ansible_check_mode

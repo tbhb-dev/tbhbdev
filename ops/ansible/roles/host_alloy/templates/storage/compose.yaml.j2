@@ -1,0 +1,43 @@
+# {{ ansible_managed }}
+name: alloy
+
+services:
+  alloy:
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    restart: unless-stopped
+    user: "{{ host_alloy_container_id }}:{{ host_alloy_container_id }}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # The kernel there can't limit processors, and a container with `cpus` doesn't start.
+    cpu_shares: 256
+    mem_limit: {{ host_alloy_memory }}
+    command:
+      - run
+      - --disable-reporting
+      - --stability.level=public-preview
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    # The project publishes no port, and it never gets the Docker socket.
+    networks: [build-cache]
+    tmpfs: [/tmp]
+    environment:
+      ALLOY_CONFIG_SHA256: "{{ lookup('ansible.builtin.template', 'storage/config.alloy.j2') | hash('sha256') }}"
+      ALLOY_ENVIRONMENT: "{{ host_alloy_environment }}"
+      ALLOY_MIMIR_OTLP_ENDPOINT: "{{ host_alloy_mimir_otlp_endpoint }}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+
+volumes:
+  alloy-data:
+
+networks:
+  build-cache:
+    name: build-cache_default
+    external: true
