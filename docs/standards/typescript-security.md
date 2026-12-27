@@ -50,8 +50,7 @@ Reviewers check rules that cite pull request review against changed files and ci
 
 ## Exceptions
 
-`typescript-security-007`: the two `fetch` calls in `factory/bazel-r2-cache/src/metrics.ts` predate this rule and have no deadline. Add one when you next change that file.
-Otherwise this standard has no exceptions.
+This standard has no exceptions.
 
 ## Related
 

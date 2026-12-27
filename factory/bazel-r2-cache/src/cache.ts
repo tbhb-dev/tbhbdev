@@ -5,7 +5,7 @@ import { authorize, type Role, type Tokens } from "./auth.ts";
 import { sha256Hex } from "./digest.ts";
 import { type Kind, type Namespace, namespace } from "./keys.ts";
 
-/** The part of an R2 bucket the cache uses. */
+/** The store that holds the cache's entries. */
 export interface BlobStore {
   get(
     key: string,
@@ -16,31 +16,14 @@ export interface BlobStore {
 
 export interface CacheEnv extends Tokens {
   readonly CACHE: BlobStore;
-  readonly CACHE_METRICS?:
-    | Pick<AnalyticsEngineDataset, "writeDataPoint">
-    | undefined;
 }
 
-interface Measurement {
+/** Who sent a request, and what for. */
+export interface Served {
   readonly role: Role;
+  /** `owner/repo` in lowercase, which can be a name that a client made up. */
   readonly repo: string | null;
   readonly kind: Kind;
-}
-
-function record(
-  metrics: CacheEnv["CACHE_METRICS"],
-  { role, repo, kind }: Measurement,
-  doubles: [reads: number, hits: number, misses: number, writes: number],
-): void {
-  if (metrics === undefined || role === "e2e") {
-    return;
-  }
-  const scope = role === "pr" ? "pr" : repo === null ? "main" : "repo";
-  try {
-    metrics.writeDataPoint({ indexes: [scope], blobs: [scope, kind], doubles });
-  } catch {
-    console.warn("Bazel cache metrics recording failed");
-  }
 }
 
 // Bazel's HTTP cache protocol: the action cache and content-addressable
@@ -57,7 +40,7 @@ const PATH = /^\/(ac|cas)\/[0-9a-f]{64}$/;
 export const PR_HEADER = "Bazel-Cache-Pull-Request";
 
 /**
- * The optional header that scopes read and host action cache lookups. A
+ * The optional header that scopes a read token's action cache lookups. A
  * repository's `.bazelrc` sends it. Bazel reads that file before a home file
  * and sends each `--remote_header` it reads, so the first name wins.
  */
@@ -133,21 +116,23 @@ async function head(keys: Namespace, env: CacheEnv): Promise<Response> {
 }
 
 /**
- * The largest upload the cache stores, 64 MiB. The Worker reads an upload
- * into memory to check its digest, and a Worker has 128 MB, so one upload
- * stays at half of that. Outputs this large are copies of downloaded tool
+ * The largest upload the cache stores, 64 MiB. An upload is read into memory
+ * to check its digest. Outputs this large are copies of downloaded tool
  * binaries, which Bazel rebuilds with a local copy, and each version of one
  * would cost storage.
  */
 export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
 
-function tooLarge(): Response {
-  return status(413, `upload is larger than ${String(MAX_UPLOAD_BYTES)} bytes`);
+/** The largest action result the cache stores. Real ones have a few KiB. */
+export const MAX_RESULT_BYTES = 4 * 1024 * 1024;
+
+function tooLarge(limit: number): Response {
+  return status(413, `upload is larger than ${String(limit)} bytes`);
 }
 
 async function put(
   request: Request,
-  measurement: Measurement,
+  kind: Kind,
   digest: string,
   keys: Namespace,
   env: CacheEnv,
@@ -155,37 +140,37 @@ async function put(
   if (keys.write === null) {
     return status(403, "forbidden");
   }
-  if (Number(request.headers.get("Content-Length")) > MAX_UPLOAD_BYTES) {
-    return tooLarge();
+  const limit = kind === "ac" ? MAX_RESULT_BYTES : MAX_UPLOAD_BYTES;
+  if (Number(request.headers.get("Content-Length")) > limit) {
+    return tooLarge(limit);
   }
-  // A stored blob is the same bytes as any upload of it, so the write
-  // is skipped: R2 bills a write at 12.5 times a read, and Bazel uploads
-  // every output, stored or not.
-  if (
-    measurement.kind === "cas" &&
-    (await env.CACHE.head(keys.write)) !== null
-  ) {
+  // A stored blob is the same bytes as any upload of it, so the write is
+  // skipped: Bazel uploads every output, stored or not.
+  if (kind === "cas" && (await env.CACHE.head(keys.write)) !== null) {
     return status(200, "");
   }
   const body = await request.arrayBuffer();
-  if (body.byteLength > MAX_UPLOAD_BYTES) {
-    return tooLarge();
+  if (body.byteLength > limit) {
+    return tooLarge(limit);
   }
   // A blob is stored under its own digest, so any writer can add one
   // safely; an action cache entry can't be checked this way, so each
   // role writes only its own namespace.
-  if (measurement.kind === "cas" && (await sha256Hex(body)) !== digest) {
+  if (kind === "cas" && (await sha256Hex(body)) !== digest) {
     return status(400, "body does not match its digest");
   }
   await env.CACHE.put(keys.write, body);
-  record(env.CACHE_METRICS, measurement, [0, 0, 0, 1]);
   return status(200, "");
 }
 
-/** Serves one Bazel HTTP cache request against `env`. */
+/**
+ * Serves one Bazel HTTP cache request against `env`. It calls `onServed` once
+ * it knows that the token and the headers are valid.
+ */
 export async function handle(
   request: Request,
   env: CacheEnv,
+  onServed?: (served: Served) => void,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (!PATH.test(path)) {
@@ -204,35 +189,27 @@ export async function handle(
   }
   // Only the pr role reads the pull request; the others ignore it.
   const pr = prHeader === null ? null : pullRequest(prHeader);
-  let repo = identity.repo;
-  // Only lookups use the repository; an upload never reads the header.
-  if (
-    kind === "ac" &&
-    (role === "read" || role === "host") &&
-    request.method !== "PUT"
-  ) {
-    const repoHeader = request.headers.get(REPO_HEADER);
-    if (repoHeader !== null) {
-      repo = repository(repoHeader);
-      if (repo === null) {
-        return status(400, `${REPO_HEADER} must be owner/repo`);
-      }
-    }
+  // A host names its repository in every request, and only lookups use it.
+  const repoHeader = role === "read" ? request.headers.get(REPO_HEADER) : null;
+  const named = repoHeader === null ? identity.repo : repository(repoHeader);
+  const looksUp = kind === "ac" && request.method !== "PUT";
+  if (looksUp && repoHeader !== null && named === null) {
+    return status(400, `${REPO_HEADER} must be owner/repo`);
   }
+  const repo = looksUp ? named : identity.repo;
+  onServed?.({
+    role,
+    repo: pr === null ? named : pr.split("/").slice(0, 2).join("/"),
+    kind,
+  });
   const keys = namespace(role, kind, digest, pr, repo);
-  const measurement = { role, repo, kind };
   switch (request.method) {
     case "GET":
-    case "HEAD": {
-      const response = await (request.method === "GET"
-        ? get(keys, env)
-        : head(keys, env));
-      const hit = response.ok;
-      record(env.CACHE_METRICS, measurement, [1, Number(hit), Number(!hit), 0]);
-      return response;
-    }
+      return get(keys, env);
+    case "HEAD":
+      return head(keys, env);
     case "PUT":
-      return put(request, measurement, digest, keys, env);
+      return put(request, kind, digest, keys, env);
     default:
       return status(405, "method not allowed", { Allow: "GET, HEAD, PUT" });
   }

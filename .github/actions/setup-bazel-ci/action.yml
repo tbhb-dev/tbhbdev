@@ -25,7 +25,7 @@ inputs:
   cache-save:
     description: >-
       Whether this run may save the Bazel caches. The push-to-main cache-fill
-      workflows and the merge-queue CI jobs pass true.
+      workflows pass true. No other run can read what a merge queue run saves.
     required: false
     default: "false"
   targets:

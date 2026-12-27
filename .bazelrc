@@ -9,6 +9,11 @@ common --repo_env=DO_NOT_TRACK=1
 # Names this repository to the remote cache, which then reads its CI results
 # first. It does nothing without --remote_cache.
 common --remote_header=Bazel-Cache-Repository=tbhb-dev/tbhbdev
+# When a download from the remote cache breaks off, Bazel 9.3.3 rebuilds the
+# lost file in the same build, and can fail there: a tool that's a symlink, such
+# as rules_go's builder, is then missing. With this, it starts the build again
+# instead, and keeps what's done.
+common --norewind_lost_inputs
 common --symlink_prefix=.bazel-
 common --lockfile_mode=error
 common --check_direct_dependencies=error

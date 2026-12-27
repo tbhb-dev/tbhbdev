@@ -1,78 +1,58 @@
 # Bazel remote cache
 
-A Bazel HTTP remote cache served by a Cloudflare Worker over R2, shared by the tbhb-dev repositories.
+The request handler of the Bazel HTTP remote cache. [`factory/cache-server`](../cache-server) serves it, and [`ops/apps/build-cache`](../../ops/apps/build-cache/README.md) runs that server on the storage host. The handler checks the token, the size, and the digest of each request, and decides which entries a token can read and write.
 
 ## Build and test
 
-From the monorepo root, run the Worker checks.
+From the monorepo root, run the checks of both folders.
 
 ```sh
-bazelisk test --config=ci //factory/bazel-r2-cache/...
+bazelisk test --config=ci //factory/bazel-r2-cache/... //factory/cache-server/...
 ```
 
-Both bundles build during the test run. Local end-to-end tests serve the Worker with an in-memory store. TypeScript and Cloudflare rules come from `lib/rules`.
+For runtime types, the build uses the pinned `@cloudflare/workers-types` release dated December 10, 2026.
 
-For runtime types, the build uses the pinned `@cloudflare/workers-types` release dated October 22, 2026. The Worker declares its own binding types. Wrangler can generate `worker-configuration.d.ts` with `wrangler types`. Deployment stays in the standalone repository.
+## Tokens
+
+The server reads its tokens from a JSON file. For most keys, the value is one token. `READ_TOKENS` and `REPO_MAIN_TOKENS` take a list with commas.
+
+| Key | Reads | Writes |
+| --- | --- | --- |
+| `REPO_MAIN_TOKENS`, as `owner/repo=token` | The repository's main results, and all blobs | The same |
+| `PR_TOKEN` | The pull request's results, then its repository's main results, and all blobs | The pull request's results, and blobs |
+| `READ_TOKENS` | A repository's main results, and all blobs | Nothing |
+| `E2E_TOKEN` | Entries of the check after a deploy | The same |
+
+A request with the pull request token names its pull request in the header `Bazel-Cache-Pull-Request`, as `owner/repo/number`. With a read token, the header `Bazel-Cache-Repository` says which repository's results to read. Put this line in the repository's own `.bazelrc`, because `~/.bazelrc` serves every repository:
+
+```sh
+common --remote_header=Bazel-Cache-Repository=owner/repo
+```
+
+Without that header, the cache has no results for a read token.
 
 ## Use the cache in CI
 
-Pin the standalone repository's `.github/actions/remote-cache` action by commit and pass both tokens. The action chooses a token based on the GitHub event.
+The action [`remote-cache`](../../.github/actions/remote-cache/action.yml) joins the private network, checks that the cache answers, and only then writes its address and one of two tokens into Bazel's settings, because a job has to build without the cache too.
 
 | Event | Token | Pull request header |
 | --- | --- | --- |
 | Push to `main`, or `merge_group` | The repository's main token | None |
-| `pull_request` | Organization-wide PR token | `owner/repo/number` |
+| `pull_request` | The organization's pull request token | `owner/repo/number` |
 | Anything else | None. The job builds without the cache. | None |
 
-```yaml
-- uses: tbhb-dev/bazel-r2-cache/.github/actions/remote-cache@<commit>
-  with:
-    main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-    pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-```
-
-### Cache timeouts
-
-The action writes `common:ci` settings for `--remote_timeout` and `--remote_retries` to `~/.bazelrc`. Bazel reads this file after the repository configuration. The action's timeout overrides the preset value of 3,600 seconds when Bazel uses `--config=ci`. Plain `common` lines load before the `--config=ci` settings.
-
-By default, a stalled HTTP read or write fails after 120 seconds. An upload can continue while bytes move. With three retries, a stalled lookup can take about 480 seconds plus backoff. To change either setting, pass a whole number for `remote-timeout` or `remote-retries`.
-
-A failed cache read counts as a miss. Upload failures log a warning. The `--remote_local_fallback` flag applies to remote execution.
-
-### Repository tokens and the merge queue
-
-Pass the repository's token from `REPO_MAIN_TOKENS` to scope writes to its `ac/main/<owner>/<repo>/` namespace. Merge queue jobs then write the same entries as a push to `main`.
-
-With a read or host token, set `common --remote_header=Bazel-Cache-Repository=owner/repo` in the repository's own `.bazelrc` to look up repository entries before the shared main entries. Don't set it in `~/.bazelrc`, which serves every repository. Bazel reads the repository's file before the home file and sends the header from both, and the Worker takes the first value it receives. Host tokens grant read access.
-
-Require approval before queueing. Dismiss stale reviews before a pull request can enter the merge queue, because the queue builds the proposed merge with permission to write main entries.
+Merge queue jobs write the same entries as a push to `main`. Require approval before queueing, and dismiss stale reviews before a pull request can enter the queue.
 
 To read the main token in a merge queue job, set `environment: cache`. Allow the queue's `gh-readonly-queue/main/*` refs in the environment's deployment branch rules alongside `main`.
 
-## Cache metrics
+## Run the server
 
-To enable metrics for a Worker, set its `CACHE_METRICS_CONFIG` secret to a JSON object with `account`, `apiToken`, `scrapeToken`, and `environment`. Use a Cloudflare API token with Account Analytics Read access. Generate a separate bearer token for Alloy and use the Worker's environment, `stg` or `prd`.
-
-Configure Alloy to scrape the Worker's HTTPS `/metrics` endpoint with the bearer token. Forward the samples to Mimir through the existing writer.
-
-```alloy
-prometheus.scrape "bazel_cache" {
-  targets         = [{"__address__" = sys.env("BAZEL_CACHE_WORKER_ADDRESS")}]
-  scheme          = "https"
-  scrape_interval = "5m"
-  authorization {
-    credentials = sys.env("BAZEL_CACHE_METRICS_SCRAPE_TOKEN")
-  }
-  forward_to = [prometheus.remote_write.mimir.receiver]
-}
+```sh
+CONFIG_FILE=config.json DATA_DIR=data PORT=8080 node factory/cache-server/main.mjs
 ```
 
-Each completed read counts once for its request's namespace even if it hits a fallback. Writes count successful R2 puts. Labels identify the `namespace` (`main`, `pr`, or `repo`) and `kind` (`ac` or `cas`). The Worker excludes deployment probes. Counters weight sampled Analytics Engine points and reset five minutes after midnight in Coordinated Universal Time. Both R2 gauges use the most recent storage snapshot from the past day. Storage bytes include payload and metadata sizes.
+The server refuses uploads while the disk has less than `MIN_FREE_BYTES` free, and goes on answering reads. It deletes a blob 21 days after its last use, and an action result 7 or 14 days after its upload. An upload has at most 64 MiB, and an action result at most 4 MiB.
 
-After a CI run and two scrapes, query the hit ratio by namespace in Mimir.
+The server speaks plain HTTP. Publish its port only on a network that encrypts traffic, as [the container definition](../../ops/apps/build-cache/compose.yaml) does.
 
-```promql
-sum by (namespace) (rate(bazel_cache_hits_total[30m]))
-/
-sum by (namespace) (rate(bazel_cache_reads_total[30m]))
-```
+After a deploy, `run` in [`e2e.mjs`](../cache-server/e2e.mjs) checks the running server with the `E2E_TOKEN`, and that the new version answers.

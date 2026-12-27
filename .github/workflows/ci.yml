@@ -149,13 +149,12 @@ jobs:
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'merge_group' }}
 
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
@@ -259,19 +258,18 @@ jobs:
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ matrix.runner }}
-          cache-save: ${{ github.event_name == 'merge_group' }}
 
-      # The bazel-r2-cache remote cache, through the local action. A fork's
-      # pull request gets no secrets and builds without the cache.
+      # A fork's pull request gets no secrets and builds without the remote cache.
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+          disk-cache: "true"
 
-      - name: Test the Bazel remote cache Worker
+      - name: Test the Bazel remote cache's handler
         if: matrix.shard == 1
         run: bazelisk test --config=ci //factory/bazel-r2-cache/...
 
@@ -563,13 +561,12 @@ jobs:
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'merge_group' }}
 
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
@@ -616,14 +613,14 @@ jobs:
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'merge_group' }}
           # `bazel mod tidy` needs the registry without prefetching build targets.
           targets: ""
 
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
@@ -1114,6 +1111,8 @@ jobs:
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Compare design metrics
@@ -1208,13 +1207,13 @@ jobs:
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'merge_group' }}
           targets: ""
 
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
@@ -1349,6 +1348,8 @@ jobs:
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 

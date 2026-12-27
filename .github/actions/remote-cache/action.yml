@@ -2,19 +2,34 @@
 # Copyright Tony Burns
 
 ---
-# Points the job's Bazel at the bazel-r2-cache remote cache. Every
-# workflow in this repository uses this action, so the setup lives in one
-# place. The caller checks out first: a local action is only reachable by
-# path after checkout. The action takes both tokens and picks one by the
-# event: the main token on a push to main or in a merge queue run, the
-# org's PR token on a pull request, and no cache for anything else. The token goes to a
-# mode-600 file that a credential helper reads, so it never appears in a
-# flag or the build's logs. An empty chosen token, as a fork's pull request
-# gets, leaves the cache off.
-name: Use the bazel-r2-cache remote cache
-description: Configure Bazel to read and write the bazel-r2-cache remote cache.
+# Gives the job's Bazel its caches. Every workflow in this repository uses this
+# action, so the setup lives in one place. The caller checks out first: a local
+# action is only reachable by path after checkout.
+#
+# GitHub keeps a disk cache. The remote cache runs in our private network, so
+# the job joins that network first. Without an address or a key, as in a fork's
+# pull request, or when the cache doesn't answer, the job builds without it.
+#
+# The action takes both tokens and picks one by the event: the main token on a
+# push to main or in a merge queue run, the PR token on a pull request, and no
+# remote cache for anything else. A credential helper reads the token from a
+# mode-600 file, so it never appears in a flag or the build's logs.
+name: Use Bazel's caches
+description: Configure Bazel's disk cache and its remote cache.
 
 inputs:
+  cache-url:
+    description: >-
+      The address of the remote cache in the private network. Without it, the
+      job builds without the remote cache.
+    required: false
+    default: ""
+  tailnet-key:
+    description: >-
+      The key that lets the job join the private network. It reaches the cache
+      and nothing else.
+    required: false
+    default: ""
   main-token:
     description: >-
       The repository's main token, used on a push to main and in a merge
@@ -27,16 +42,71 @@ inputs:
       request's own namespace.
     required: false
     default: ""
+  disk-cache:
+    description: >-
+      Whether to put Bazel's disk cache in front of the remote cache. It takes
+      a download of one large file, so pass true only in a job that reads many
+      results. It has results for Linux on x64 alone.
+    required: false
+    default: "false"
 
 runs:
   using: composite
   steps:
+    # Bazel asks its disk cache first and the remote cache only for the rest.
+    # GitHub keeps the disk cache. The linux-cache-fill workflow saves it on
+    # main, because no other run can read what a merge queue run saves.
+    - name: Restore Bazel's disk cache
+      if: inputs.disk-cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cache/bazel-disk
+        key: bazel-disk-linux-x64-${{ github.sha }}
+        restore-keys: bazel-disk-linux-x64-
+
+    - name: Use the disk cache
+      if: inputs.disk-cache == 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/.cache/bazel-disk
+        # Bazel renews a file's time when it uses it, so older files are unused.
+        touch "${RUNNER_TEMP}/bazel-disk-start"
+        printf '\ncommon --disk_cache=%s\n' "${HOME}/.cache/bazel-disk" >> "${HOME}/.bazelrc"
+
+    # A job that can't join goes on without the remote cache. It accepts no
+    # connections and keeps its own DNS. The action itself passes
+    # --accept-routes, and Tailscale refuses that option twice.
+    - name: Join the private network
+      id: join
+      if: inputs.cache-url != '' && inputs.tailnet-key != ''
+      continue-on-error: true
+      uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+      with:
+        authkey: ${{ inputs.tailnet-key }}
+        # Tailnet Lock needs a folder for its state.
+        statedir: /tmp/tailscale-state/
+        args: --shields-up --accept-dns=false
+        timeout: 30s
+        retry: "2"
+        log-mode: quiet
+
+    # On macOS, the Tailscale action always sets its own DNS server, and it
+    # leaves Tailscale's source in the checkout.
+    - name: Clean up after joining
+      if: runner.os == 'macOS' && steps.join.outcome != 'skipped'
+      shell: bash
+      run: |
+        networksetup -setdnsservers Ethernet Empty
+        rm -rf tailscale
+
     - name: Use the remote cache
       shell: bash
       env:
+        CACHE_URL: ${{ inputs.cache-url }}
+        JOINED: ${{ steps.join.outcome }}
         # The expressions pick the token before the shell starts, so a token
         # the event doesn't use never reaches it. The main token is bound to
-        # this repository's main namespace on the Worker and goes with no
+        # this repository's main namespace in the cache and goes with no
         # pull request header; the PR token goes with one. An expression
         # compares text without case, so the shell checks a push's ref
         # exactly and drops the token for any branch but `main`.
@@ -58,10 +128,51 @@ runs:
           echo "::notice::no cache token for this ${EVENT} run; building without the remote cache"
           exit 0
         fi
+        if [[ "${JOINED}" == "skipped" ]]; then
+          echo "::notice::no address or key for the remote cache; building without it"
+          exit 0
+        fi
+        # Bazel prints its options, and these logs are public. GitHub masks the
+        # address, which is a secret, but not the host alone.
+        host="${CACHE_URL#*://}"
+        host="${host%%[:/]*}"
+        echo "::add-mask::${host}"
+        if [[ "${JOINED}" != "success" ]] ||
+          ! curl --silent --fail --max-time 10 --retry 2 --output /dev/null "${CACHE_URL}/healthz"; then
+          echo "::warning::the remote cache can't be reached; building without it"
+          exit 0
+        fi
         dir="${RUNNER_TEMP}/bazel-cache"
         mkdir -p "${dir}"
         chmod 700 "${dir}"
         (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
+        # Many jobs share the line to the cache. When it's full, a build with
+        # the cache takes longer than one without it. A short answer is fast
+        # even then, so give a blob of 1 MiB three seconds. Several jobs start at
+        # once and share the line, so a larger blob would fail on a free one.
+        # It's all zeros, and a job that finds it missing uploads it.
+        (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "${TOKEN}" > "${dir}/curl")
+        if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
+          printf 'header = "Bazel-Cache-Pull-Request: %s"\n' \
+            "${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}" >> "${dir}/curl"
+        fi
+        zeros() {
+          curl --config "${dir}/curl" --silent --fail --output /dev/null "$@" \
+            "${CACHE_URL}/cas/30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58"
+        }
+        failed=0
+        zeros --max-time 3 || failed=$?
+        if [[ "${failed}" == 22 ]]; then  # The server doesn't have it yet.
+          failed=0
+          head -c 1048576 /dev/zero > "${dir}/zeros"
+          zeros --max-time 20 --upload-file "${dir}/zeros" || failed=$?
+          [[ "${failed}" != 0 ]] || zeros --max-time 3 || failed=$?
+        fi
+        if [[ "${failed}" != 0 ]]; then
+          rm -rf "${dir}"
+          echo "::warning::the remote cache is too slow or refused the token (curl error ${failed})"
+          exit 0
+        fi
         cat > "${dir}/credential-helper" <<'HELPER'
         #!/bin/sh
         cat >/dev/null
@@ -72,8 +183,11 @@ runs:
           # An existing ~/.bazelrc may end without a newline; start a new line
           # so the first flag does not fuse onto its last one.
           echo
-          echo "common --remote_cache=https://bazel-cache.tbhb.dev"
-          echo "common --credential_helper=bazel-cache.tbhb.dev=${dir}/credential-helper"
+          echo "common --remote_cache=${CACHE_URL}"
+          echo "common --credential_helper=${host}=${dir}/credential-helper"
+          # If the cache goes away during a build, don't wait long for it.
+          echo "common --remote_timeout=15"
+          echo "common --remote_retries=1"
           if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
             echo "common --remote_header=Bazel-Cache-Pull-Request=${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}"
           fi

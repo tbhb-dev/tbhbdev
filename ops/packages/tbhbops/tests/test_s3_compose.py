@@ -156,10 +156,16 @@ def test_default_bind_is_not_a_wildcard() -> None:
     assert match.group(1) not in WILDCARDS
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX shell")
-@pytest.mark.parametrize("available", ["plugin", "standalone", "neither"])
-def test_boot_selects_compose(tmp_path: Path, available: str) -> None:
-    script = tmp_path / "start-on-boot.sh"
+def _boot(
+    tmp_path: Path, available: str, cache: str = "absent", bind: str = "192.0.2.1"
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    script = tmp_path / "s3/start-on-boot.sh"
+    script.parent.mkdir()
+    if cache != "absent":
+        build_cache = tmp_path / "build-cache/start-on-boot.sh"
+        build_cache.parent.mkdir()
+        status = "0" if cache == "starts" else "1"
+        build_cache.write_text(f'echo build-cache >> "$CALLS"\nexit {status}\n')
     source = (ROOT / "apps/s3" / script.name).read_text()
     # Keep the test independent of Compose binaries in the system directories.
     script.write_text(source.replace(":/usr/local/bin:/usr/sbin:/sbin\n", "\n"))
@@ -181,7 +187,7 @@ if [ "${0##*/}" = docker ]; then
   fi
 fi
 case "$*" in
-  '--env-file compose.env config rustfs') printf '    host_ip: 192.0.2.1\n' ;;
+  '--env-file compose.env config rustfs') printf '    host_ip: %s\n' "$BIND" ;;
   '--env-file compose.env up -d rustfs') exit 0 ;;
   *) exit 2 ;;
 esac
@@ -204,13 +210,37 @@ esac
         check=False,
         env={
             "PATH": str(bin_dir),
+            "BIND": bind,
             "CALLS": str(calls),
             "PLUGIN_STATUS": "0" if available == "plugin" else "1",
         },
         text=True,
         timeout=10,
     )
+    return result, calls.read_text().splitlines()
 
+
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX shell")
+@pytest.mark.parametrize("cache", ["absent", "starts", "fails"])
+def test_boot_starts_the_bazel_cache_without_changing_the_result(
+    tmp_path: Path, cache: str
+) -> None:
+    expected = [] if cache == "absent" else ["build-cache"]
+    (tmp_path / "up").mkdir()
+    result, calls = _boot(tmp_path / "up", "plugin", cache)
+    assert result.returncode == 0, result.stderr
+    assert calls[3:] == expected
+    # RustFS refuses to start on every interface.
+    (tmp_path / "refused").mkdir()
+    result, calls = _boot(tmp_path / "refused", "plugin", cache, bind="0.0.0.0")
+    assert result.returncode == 1
+    assert calls[2:] == expected
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX shell")
+@pytest.mark.parametrize("available", ["plugin", "standalone", "neither"])
+def test_boot_selects_compose(tmp_path: Path, available: str) -> None:
+    result, calls = _boot(tmp_path, available)
     assert result.stdout == ""
     if available == "neither":
         assert result.returncode == 1
@@ -218,12 +248,12 @@ esac
             "RustFS boot failed: install the Docker Compose plugin or put "
             "docker-compose on PATH.\n"
         )
-        assert calls.read_text().splitlines() == ["docker compose version"]
+        assert calls == ["docker compose version"]
     else:
         assert result.returncode == 0, result.stderr
         assert result.stderr == ""
         compose = "docker compose" if available == "plugin" else "docker-compose"
-        assert calls.read_text().splitlines() == [
+        assert calls == [
             "docker compose version",
             f"{compose} --env-file compose.env config rustfs",
             f"{compose} --env-file compose.env up -d rustfs",

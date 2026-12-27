@@ -1,0 +1,50 @@
+---
+# The Bazel remote cache on the primary storage host. APP_DIR holds the deployed
+# commit's factory/cache-server and factory/bazel-r2-cache/src, so the image is
+# Node alone. The port is published on the host's tailnet address only, and
+# WireGuard encrypts the traffic, so the server speaks plain HTTP.
+name: build-cache
+
+services:
+  cache:
+    # Node 24 from https://hub.docker.com/_/node, tag 24-bookworm-slim
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      library/node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202"
+    command: [node, /app/cache-server/main.mjs]
+    user: "10002:10002"
+    restart: unless-stopped
+    stop_grace_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 6g
+    pids_limit: 512
+    tmpfs: [/tmp]
+    ports:
+      - "${CACHE_BIND_ADDR:-127.0.0.1}:8480:8080/tcp"
+    environment:
+      VERSION: ${APP_COMMIT:?Set the deployed commit}
+    volumes:
+      - ${APP_DIR:?Set the folder with the code}:/app:ro
+      - ./data:/data
+      - type: bind
+        source: ./secrets/config.json
+        target: /run/cache/config.json
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
