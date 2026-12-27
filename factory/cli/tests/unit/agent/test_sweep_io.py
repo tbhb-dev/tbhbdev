@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -25,6 +26,8 @@ from tbhbdev.testing.fixtures.agent_cli_example import run_agent
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+REAL_BUSY = bazel_servers.busy
 
 
 def _age(base: Path) -> None:
@@ -118,6 +121,7 @@ def env(
     monkeypatch.setattr(bazel_cache, "VAR_TMP", isolated_home / "vt")
     monkeypatch.setattr(bazel_servers, "MEMORY_DISK", isolated_home / "shm")
     monkeypatch.setattr(bazel_servers, "listing", Mock(return_value=""))
+    monkeypatch.setattr(bazel_servers, "busy", Mock(return_value=False))
     monkeypatch.setattr(shutil, "disk_usage", Mock(return_value=disk))
     runs = runfiles.state_home(isolated_home) / runfiles_names.DIRECTORY
     return _Env(isolated_home, runfiles.private_dir(runs), monkeypatch, capsys)
@@ -474,6 +478,53 @@ def test_server_without_a_live_run_is_reclaimed_with_its_processes(env: _Env) ->
         0, False, True, True,
     )  # fmt: skip
     assert "stop bazel server" in out
+
+
+def test_busy_server_without_a_live_run_is_kept(env: _Env) -> None:
+    lost = env.h / "Code/github.com/example/repo/.worktrees/by-hand"
+    lost.mkdir(parents=True)
+    base = bazel_cache.bazel_bases(env.h, str(lost))[0]
+    env.mp.setattr(bazel_servers, "busy", Mock(return_value=True))
+    with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"]) as p:
+        try:
+            env.srvs(_srv(base, lost, p.pid))
+            rc, out, _ = env.run()
+            assert p.poll() is None
+        finally:
+            p.kill()
+    assert (rc, base.is_dir()) == (0, True)
+    assert "stop bazel server" not in out
+    env.check(out, (0, 0, 0, 0))
+
+
+@pytest.mark.skipif(
+    shutil.which("lsof", path="/usr/bin:/usr/sbin") is None, reason="no lsof"
+)
+def test_server_is_busy_while_a_client_is_connected(tmp_path: Path) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        port = listener.getsockname()[1]
+        (tmp_path / "server").mkdir()
+        (tmp_path / "server/command_port").write_text(f"127.0.0.1:{port}\n")
+        assert not REAL_BUSY(tmp_path, os.getpid())
+        with socket.create_connection(("127.0.0.1", port)):
+            conn, _ = listener.accept()
+            with conn:
+                assert REAL_BUSY(tmp_path, os.getpid())
+        assert not REAL_BUSY(tmp_path, os.getpid())
+
+
+def test_server_whose_port_cannot_be_read_counts_as_busy(tmp_path: Path) -> None:
+    assert REAL_BUSY(tmp_path, os.getpid())
+
+
+def test_server_whose_client_list_fails_counts_as_busy(
+    env: _Env, tmp_path: Path
+) -> None:
+    (tmp_path / "server").mkdir()
+    (tmp_path / "server/command_port").write_text("[::1]:1\n")
+    failed = subprocess.CompletedProcess([], 2, stdout="")
+    env.mp.setattr(subprocess, "run", Mock(return_value=failed))
+    assert REAL_BUSY(tmp_path, os.getpid())
 
 
 def test_hung_server_stop_does_not_stop_sweep(env: _Env) -> None:

@@ -167,6 +167,38 @@ def running() -> tuple[dict[Path, tuple[Server, Path]], tuple[str, ...]]:
     return servers, tuple(p.command for p in processes.values())
 
 
+def busy(base: Path, pid: int) -> bool:
+    """Return whether a client is connected to the server; true if unreadable.
+
+    A running command holds a connection to the server's command port for its
+    whole length, while Bazel's lock file is only held as the command starts.
+    """
+    try:
+        text = runfiles.read_owned(base / "server/command_port", 64, "Bazel port")
+        port = int(text.strip().rsplit(":", 1)[-1])
+        out = subprocess.run(  # nosec B603
+            [
+                host_tools.resolve("lsof"),
+                *("-nP", "-a", "-p", str(pid), "-iTCP", "-sTCP:ESTABLISHED", "-Fn"),
+            ],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+    except Invalid, OSError, ValueError, subprocess.SubprocessError:
+        return True
+    # lsof exits 1 when it finds nothing; any other failure leaves the server be.
+    if out.returncode not in {0, 1}:
+        return True
+    return any(
+        line.startswith("n") and line.split("->")[0].endswith(f":{port}")
+        for line in out.stdout.splitlines()
+        if "->" in line
+    )
+
+
 def names_output_base(commands: Sequence[str], base: Path) -> bool:
     """Return whether any process command line names BASE as its output base."""
     targets = dict.fromkeys((str(base), str(base.resolve())))

@@ -220,7 +220,8 @@ class _Sweeper:
         )
         ew = [r.worktree.resolve() for r in self.ended_runs.values() if r.worktree]
         in_lw = {b for b, (_, p) in sv.items() if any(p.is_relative_to(w) for w in lw)}
-        prot = set(self._bases(lw, set())) | in_lw
+        busy = {b for b, (s, _) in sv.items() if bazel_servers.busy(b, s.pid)}
+        prot = set(self._bases(lw, set())) | in_lw | busy
         cands = self._bases(ew, prot)
         stopped = self._stop_ended(cands, ew, prot)
         self._remove_bases(cands, stopped)
