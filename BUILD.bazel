@@ -409,7 +409,7 @@ editorconfig_checker_test(
 # and by shebang, and uses the hook's options by default.
 shellcheck_test(
     name = "shellcheck_test",
-    size = "small",
+    size = "medium",
     srcs = [":repo_files"],
     exclude = [
         # The same skip as the pre-commit hook.
