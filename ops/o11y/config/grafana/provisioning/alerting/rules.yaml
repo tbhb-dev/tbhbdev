@@ -1314,11 +1314,16 @@ groups:
             model:
               refId: A
               instant: true
+              # The count now minus the last one from before the window. Prometheus'
+              # increase() extrapolates beyond the samples, so 5 errors became 5.26.
+              # If the server restarted, or never failed before, the count itself.
               expr: >-
                 sum by (job) (
-                  (bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}
-                    unless bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"} offset 10m)
-                  or increase(bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[10m]))
+                  max_over_time(bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[10m])
+                    - last_over_time(
+                      bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[1d] offset 10m)
+                    >= 0
+                  or max_over_time(bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[10m]))
           - refId: C
             datasourceUid: __expr__
             model:
