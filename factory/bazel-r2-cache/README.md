@@ -14,17 +14,16 @@ For runtime types, the build uses the pinned `@cloudflare/workers-types` release
 
 ## Tokens
 
-The server reads its tokens from a JSON file. For most keys, the value is one token. `READ_TOKENS`, `HOST_TOKENS`, and `REPO_MAIN_TOKENS` take a list with commas.
+The server reads its tokens from a JSON file. For most keys, the value is one token. `READ_TOKENS` and `REPO_MAIN_TOKENS` take a list with commas.
 
 | Key | Reads | Writes |
 | --- | --- | --- |
 | `REPO_MAIN_TOKENS`, as `owner/repo=token` | The repository's main results, and all blobs | The same |
 | `PR_TOKEN` | The pull request's results, then its repository's main results, and all blobs | The pull request's results, and blobs |
 | `READ_TOKENS` | A repository's main results, and all blobs | Nothing |
-| `HOST_TOKENS` | A repository's main results, then the hosts' results, and all blobs | The hosts' results, and blobs |
 | `E2E_TOKEN` | Entries of the check after a deploy | The same |
 
-A request with the pull request token names its pull request in the header `Bazel-Cache-Pull-Request`, as `owner/repo/number`. A request with a read or host token names the repository. Put this line in the repository's own `.bazelrc`, because `~/.bazelrc` serves every repository:
+A request with the pull request token names its pull request in the header `Bazel-Cache-Pull-Request`, as `owner/repo/number`. With a read token, the header `Bazel-Cache-Repository` says which repository's results to read. Put this line in the repository's own `.bazelrc`, because `~/.bazelrc` serves every repository:
 
 ```sh
 common --remote_header=Bazel-Cache-Repository=owner/repo

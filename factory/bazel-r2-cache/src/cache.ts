@@ -32,7 +32,7 @@ const PATH = /^\/(ac|cas)\/[0-9a-f]{64}$/;
 export const PR_HEADER = "Bazel-Cache-Pull-Request";
 
 /**
- * The optional header that scopes read and host action cache lookups. A
+ * The optional header that scopes a read token's action cache lookups. A
  * repository's `.bazelrc` sends it. Bazel reads that file before a home file
  * and sends each `--remote_header` it reads, so the first name wins.
  */
@@ -179,11 +179,7 @@ export async function handle(
   const pr = prHeader === null ? null : pullRequest(prHeader);
   let repo = identity.repo;
   // Only lookups use the repository; an upload never reads the header.
-  if (
-    kind === "ac" &&
-    (role === "read" || role === "host") &&
-    request.method !== "PUT"
-  ) {
+  if (kind === "ac" && role === "read" && request.method !== "PUT") {
     const repoHeader = request.headers.get(REPO_HEADER);
     if (repoHeader !== null) {
       repo = repository(repoHeader);

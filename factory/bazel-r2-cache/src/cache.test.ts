@@ -26,7 +26,6 @@ beforeEach(() => {
   env = {
     CACHE: store,
     READ_TOKENS: "read-secret",
-    HOST_TOKENS: "host-secret",
     PR_TOKEN: "pr-secret",
     E2E_TOKEN: "e2e-secret",
     REPO_MAIN_TOKENS: "o/m=main-secret, o/r=r-secret, o/q=q-secret",
@@ -119,7 +118,7 @@ describe("the pull request header", () => {
     );
   });
 
-  it.each(["read-secret", "main-secret", "host-secret", "e2e-secret"])(
+  it.each(["read-secret", "main-secret", "e2e-secret"])(
     "is refused with %s",
     async (token) => {
       const response = await handle(
@@ -203,10 +202,11 @@ describe("the pull request header", () => {
 });
 
 describe("the repository header", () => {
-  describe.each(["read-secret", "host-secret"])("with %s", (token) => {
-    it.each(["o/r", "O/R"])("reads %s's main entry first", async (repo) => {
+  describe("with a read token", () => {
+    const token = "read-secret";
+
+    it.each(["o/r", "O/R"])("reads %s's main entry", async (repo) => {
       put(`ac/main/o/r/${HELLO}`, "entry");
-      put(`ac/host/${HELLO}`, "host");
       const get = await handle(
         request("GET", `/ac/${HELLO}`, { token, repo }),
         env,
@@ -294,13 +294,8 @@ describe("the repository header", () => {
           request("PUT", `/ac/${HELLO}`, { token, repo, body: "x" }),
           env,
         );
-        if (token === "host-secret") {
-          expect(response.status).toBe(200);
-          expect(stored(`ac/host/${HELLO}`)).toBe("x");
-        } else {
-          expect(response.status).toBe(403);
-          expect(await response.text()).toBe("forbidden");
-        }
+        expect(response.status).toBe(403);
+        expect(await response.text()).toBe("forbidden");
       },
     );
 
@@ -327,18 +322,6 @@ describe("the repository header", () => {
     expect(await response.text()).toBe("entry");
   });
 
-  it("falls back to the hosts' entry for a host", async () => {
-    put(`ac/host/${HELLO}`, "host");
-    const get = await handle(
-      request("GET", `/ac/${HELLO}`, {
-        token: "host-secret",
-        repo: "o/unknown",
-      }),
-      env,
-    );
-    expect(await get.text()).toBe("host");
-  });
-
   it.each(["ac", "cas"])("keeps a read token from writing %s", async (kind) => {
     const response = await handle(
       request("PUT", `/${kind}/${HELLO}`, {
@@ -350,38 +333,6 @@ describe("the repository header", () => {
     );
     expect(response.status).toBe(403);
     expect(store.objects.size).toBe(0);
-  });
-
-  it("keeps a host's write in the host action cache", async () => {
-    const main = `ac/main/o/r/${HELLO}`;
-    const host = `ac/host/${HELLO}`;
-    put(main, "entry");
-    const response = await handle(
-      request("PUT", `/ac/${HELLO}`, {
-        token: "host-secret",
-        repo: "o/r",
-        body: "host",
-      }),
-      env,
-    );
-    expect(response.status).toBe(200);
-    expect([...store.objects.keys()]).toEqual([main, host]);
-    expect(stored(main)).toBe("entry");
-    expect(stored(host)).toBe("host");
-  });
-
-  it("keeps a host's blob write in the shared pool", async () => {
-    const response = await handle(
-      request("PUT", `/cas/${HELLO}`, {
-        token: "host-secret",
-        repo: "o/..",
-        body: "hello",
-      }),
-      env,
-    );
-    expect(response.status).toBe(200);
-    expect([...store.objects.keys()]).toEqual([`cas/${HELLO}`]);
-    expect(stored(`cas/${HELLO}`)).toBe("hello");
   });
 
   it.each([
@@ -473,34 +424,6 @@ describe("reads", () => {
     expect(await get.text()).toBe("main");
     const head = await handle(request("HEAD", `/ac/${HELLO}`, pr), env);
     expect(head.headers.get("Content-Length")).toBe("4");
-  });
-
-  it("gives a host main's entry before the hosts'", async () => {
-    put(`ac/main/o/r/${HELLO}`, "main");
-    put(`ac/host/${HELLO}`, "host");
-    const host = { token: "host-secret", repo: "o/r" };
-    const get = await handle(request("GET", `/ac/${HELLO}`, host), env);
-    expect(await get.text()).toBe("main");
-  });
-
-  it("falls back to the hosts' entry for a host", async () => {
-    put(`ac/host/${HELLO}`, "host");
-    const host = { token: "host-secret" };
-    const get = await handle(request("GET", `/ac/${HELLO}`, host), env);
-    expect(await get.text()).toBe("host");
-    const head = await handle(request("HEAD", `/ac/${HELLO}`, host), env);
-    expect(head.headers.get("Content-Length")).toBe("4");
-  });
-
-  it.each([
-    ["read-secret", undefined],
-    ["main-secret", undefined],
-    ["pr-secret", "o/r/7"],
-  ])("keeps the hosts' entries from %s", async (token, pr) => {
-    put(`ac/host/${HELLO}`, "host");
-    const options = pr === undefined ? { token } : { token, pr };
-    const get = await handle(request("GET", `/ac/${HELLO}`, options), env);
-    expect(get.status).toBe(404);
   });
 
   it("writes a repository's main token to that repository's part of main", async () => {
@@ -616,7 +539,6 @@ describe("writes", () => {
   it.each([
     ["main-secret", undefined, `ac/main/o/m/${OTHER}`],
     ["pr-secret", "o/r/42", `ac/pr/o/r/42/${OTHER}`],
-    ["host-secret", undefined, `ac/host/${OTHER}`],
     ["e2e-secret", undefined, `e2e/ac/${OTHER}`],
   ])(
     "stores %s's action cache entries in its namespace",
@@ -695,14 +617,6 @@ describe("writes", () => {
     );
   });
 
-  it("stores a host's blob in the shared pool", async () => {
-    await handle(
-      request("PUT", `/cas/${HELLO}`, { token: "host-secret", body: "hello" }),
-      env,
-    );
-    expect([...store.objects.keys()]).toEqual([`cas/${HELLO}`]);
-  });
-
   it("stores an end-to-end blob in its namespace", async () => {
     await handle(
       request("PUT", `/cas/${HELLO}`, { token: "e2e-secret", body: "hello" }),
@@ -731,7 +645,6 @@ describe("writes", () => {
 describe("tokens", () => {
   it.each([
     "READ_TOKENS",
-    "HOST_TOKENS",
     "PR_TOKEN",
     "E2E_TOKEN",
     "REPO_MAIN_TOKENS",

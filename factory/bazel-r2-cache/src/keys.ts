@@ -18,7 +18,7 @@ export interface Namespace {
  * The keys a role uses for one entry. `pr` is the pull request, as
  * `owner/repo/number` in lowercase, which only the pr role uses. `repo` is
  * `owner/repo` in lowercase: the one that a main token belongs to, or the one
- * that a read or host request names. Results are kept apart by repository, so
+ * that a read request names. Results are kept apart by repository, so
  * without one there's nothing of main's to read.
  */
 export function namespace(
@@ -45,13 +45,9 @@ export function namespace(
     const prRepo = pr.split("/").slice(0, 2).join("/");
     return { reads: [own, `ac/main/${prRepo}/${digest}`], write: own };
   }
-  const main = repo === null ? [] : [`ac/main/${repo}/${digest}`];
-  if (role === "host") {
-    // Hosts share their results with each other, but nothing else reads
-    // them, so a host's result never reaches CI or a deploy.
-    const host = `ac/host/${digest}`;
-    return { reads: [...main, host], write: host };
+  if (repo === null) {
+    return { reads: [], write: null };
   }
-  const [own = null] = main;
-  return { reads: main, write: role === "main" ? own : null };
+  const main = `ac/main/${repo}/${digest}`;
+  return { reads: [main], write: role === "main" ? main : null };
 }

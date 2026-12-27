@@ -11,7 +11,6 @@ describe("namespace", () => {
     ["read", "cas", { reads: [`cas/${D}`], write: null }],
     ["main", "cas", { reads: [`cas/${D}`], write: `cas/${D}` }],
     ["pr", "cas", { reads: [`cas/${D}`], write: `cas/${D}` }],
-    ["host", "cas", { reads: [`cas/${D}`], write: `cas/${D}` }],
     ["read", "ac", { reads: [], write: null }],
     ["main", "ac", { reads: [], write: null }],
     [
@@ -22,7 +21,6 @@ describe("namespace", () => {
         write: `ac/pr/o/r/42/${D}`,
       },
     ],
-    ["host", "ac", { reads: [`ac/host/${D}`], write: `ac/host/${D}` }],
     ["e2e", "cas", { reads: [`e2e/cas/${D}`], write: `e2e/cas/${D}` }],
     ["e2e", "ac", { reads: [`e2e/ac/${D}`], write: `e2e/ac/${D}` }],
   ] as const)("gives %s its %s keys", (role, kind, expected) => {
@@ -47,17 +45,7 @@ describe("namespace", () => {
 
   it.each([
     ["read", "ac", "o/r", { reads: [`ac/main/o/r/${D}`], write: null }],
-    [
-      "host",
-      "ac",
-      "o/r",
-      {
-        reads: [`ac/main/o/r/${D}`, `ac/host/${D}`],
-        write: `ac/host/${D}`,
-      },
-    ],
     ["read", "cas", "o/r", { reads: [`cas/${D}`], write: null }],
-    ["host", "cas", "o/r", { reads: [`cas/${D}`], write: `cas/${D}` }],
   ] as const)(
     "gives %s its %s keys with repository %j",
     (role, kind, repo, expected) => {

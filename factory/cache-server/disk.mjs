@@ -22,7 +22,6 @@ export const KEEP_DAYS = {
   "cas/": 21,
   "ac/main/": 14,
   "ac/pr/": 7,
-  "ac/host/": 7,
   "e2e/": 1,
 };
 

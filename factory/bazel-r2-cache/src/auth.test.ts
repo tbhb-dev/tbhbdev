@@ -6,7 +6,6 @@ import { authorize } from "./auth.ts";
 
 const tokens = {
   READ_TOKENS: "reader-a, reader-b",
-  HOST_TOKENS: "host-a, host-b",
   PR_TOKEN: "pr-secret",
   E2E_TOKEN: "e2e-secret",
   REPO_MAIN_TOKENS: "Org-A/Repo-One=one-secret, org-a/repo-two=two-secret",
@@ -18,8 +17,6 @@ describe("authorize", () => {
     ["e2e-secret", "e2e"],
     ["reader-a", "read"],
     ["reader-b", "read"],
-    ["host-a", "host"],
-    ["host-b", "host"],
   ])("gives %s the %s role", async (token, role) => {
     expect(await authorize(`Bearer ${token}`, tokens)).toEqual({
       role,
@@ -99,35 +96,23 @@ describe("authorize", () => {
       role: "main",
       repo: "o/f",
     });
-    expect(await authorize("Bearer host-a", shared)).toEqual({
-      role: "host",
-      repo: null,
-    });
   });
 
   it("refuses a token that two roles share", async () => {
     const shared = {
       ...tokens,
       PR_TOKEN: "reader-b",
-      E2E_TOKEN: "host-b",
-      READ_TOKENS: "reader-a, reader-b, host-a",
     };
-    for (const token of ["reader-b", "host-b", "host-a"]) {
-      expect(await authorize(`Bearer ${token}`, shared)).toBeNull();
-    }
+    expect(await authorize("Bearer reader-b", shared)).toBeNull();
     expect(await authorize("Bearer reader-a", shared)).toEqual({
       role: "read",
       repo: null,
     });
   });
 
-  it("refuses a repository token that an e2e or host token shares", async () => {
-    const shared = {
-      ...tokens,
-      REPO_MAIN_TOKENS: "o/a=e2e-secret,o/b=host-a",
-    };
+  it("refuses a repository token that an e2e token shares", async () => {
+    const shared = { ...tokens, REPO_MAIN_TOKENS: "o/a=e2e-secret" };
     expect(await authorize("Bearer e2e-secret", shared)).toBeNull();
-    expect(await authorize("Bearer host-a", shared)).toBeNull();
   });
 
   it("matches a repository listed twice in different case with one token", async () => {
@@ -175,7 +160,6 @@ describe("authorize", () => {
 
   it.each([
     "READ_TOKENS",
-    "HOST_TOKENS",
     "PR_TOKEN",
     "E2E_TOKEN",
     "REPO_MAIN_TOKENS",
@@ -200,10 +184,10 @@ describe("authorize", () => {
     expect(await authorize("Bearer shared", padded)).toBeNull();
   });
 
-  it("matches a host token listed twice", async () => {
-    const twice = { ...tokens, HOST_TOKENS: "host-a, host-a" };
-    expect(await authorize("Bearer host-a", twice)).toEqual({
-      role: "host",
+  it("matches a read token listed twice", async () => {
+    const twice = { ...tokens, READ_TOKENS: "reader-a, reader-a" };
+    expect(await authorize("Bearer reader-a", twice)).toEqual({
+      role: "read",
       repo: null,
     });
   });
@@ -223,7 +207,6 @@ describe("authorize", () => {
   it("works without any repository tokens", async () => {
     const none = {
       READ_TOKENS: tokens.READ_TOKENS,
-      HOST_TOKENS: tokens.HOST_TOKENS,
       PR_TOKEN: tokens.PR_TOKEN,
       E2E_TOKEN: tokens.E2E_TOKEN,
     };
@@ -239,7 +222,6 @@ describe("authorize", () => {
     ["an unknown token", "Bearer nope"],
     ["a list as one token", "Bearer reader-a, reader-b"],
     ["a read token with its list padding", "Bearer  reader-b"],
-    ["a host token with its list padding", "Bearer  host-b"],
     ["another scheme", "Basic pr-secret"],
     ["a lowercase scheme", "bearer pr-secret"],
     // cspell:ignore Bearerpr
@@ -251,18 +233,13 @@ describe("authorize", () => {
 
   it("never matches an unset secret or an empty list entry", async () => {
     const unset = {
-      READ_TOKENS: "reader-a,,",
-      HOST_TOKENS: ",host-a,",
+      READ_TOKENS: ",reader-a,,",
       PR_TOKEN: "",
       E2E_TOKEN: "",
     };
     expect(await authorize("Bearer ", unset)).toBeNull();
     expect(await authorize("Bearer reader-a", unset)).toEqual({
       role: "read",
-      repo: null,
-    });
-    expect(await authorize("Bearer host-a", unset)).toEqual({
-      role: "host",
       repo: null,
     });
   });
