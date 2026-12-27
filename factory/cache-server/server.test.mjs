@@ -106,7 +106,7 @@ describe("serve", () => {
     expect(sha(await response.bytes())).toBe(sha(blob));
   });
 
-  test("compresses blobs for CI's runners, and not for the hosts", async () => {
+  test("compresses blobs for every client that asks for it", async () => {
     const env = { CACHE: new DiskStore(root), PR_TOKEN: "pr", READ_TOKENS: "host" };
     const metrics = new Metrics();
     const url = await listen(serve(env, { metrics }));
@@ -121,14 +121,18 @@ describe("serve", () => {
       return { sent, encoding: response.headers["content-encoding"] };
     };
     const zstd = { "Accept-Encoding": "gzip,deflate,snappy,zstd" };
-    const { sent, encoding } = await read(blob, { ...PR, ...zstd });
-    expect(encoding).toBe("zstd");
-    expect(sent.length).toBeLessThan(blob.length / 100);
-    expect(sha(zstdDecompressSync(sent))).toBe(sha(blob));
-    const bytes = `bytes_total{repository="other",direction="read"} ${sent.length}\n`;
+    let total = 0;
+    for (const headers of [{ ...PR, ...zstd }, auth("host", zstd)]) {
+      const { sent, encoding } = await read(blob, headers);
+      expect(encoding).toBe("zstd");
+      expect(sent.length).toBeLessThan(blob.length / 100);
+      expect(sha(zstdDecompressSync(sent))).toBe(sha(blob));
+      total += sent.length;
+    }
+    const bytes = `bytes_total{repository="other",direction="read"} ${total}\n`;
     await vi.waitFor(() => expect(metrics.text()).toContain(bytes));
     expect(await read(small, { ...PR, ...zstd })).toEqual({ sent: small });
-    for (const headers of [PR, auth("host", zstd)]) {
+    for (const headers of [PR, auth("host")]) {
       const plain = await read(blob, headers);
       expect(plain.encoding).toBeUndefined();
       expect(sha(plain.sent)).toBe(sha(blob));
