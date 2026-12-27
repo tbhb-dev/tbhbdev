@@ -125,8 +125,9 @@ def test_bazelrc_with_remote_cache_on_renders_read_only_block(home: str) -> None
         f"common --credential_helper=bazel-cache.tbhb.dev={home}/.config/bazel-cache/credential-helper\n"
         f"common --remote_proxy=unix:{home}/.config/bazel-cache/proxy.sock\n"
         "common --noremote_upload_local_results\n"
-        "common --remote_timeout=120\n"
-        "common --remote_retries=3\n"
+        "common --remote_timeout=10\n"
+        "common --remote_retries=0\n"
+        "common --experimental_circuit_breaker_strategy=failure\n"
     )
     assert rendered == BASE_BAZELRC.format(home=home) + expected_block
 
@@ -346,7 +347,7 @@ def test_bazelrc_with_host_memory_limits_renders_block_after_cache_block() -> No
     )
     block = MEMORY_BLOCK.format(memory=24576, jobs=6)
     assert rendered.endswith(block)
-    assert rendered.index("--remote_retries=3") < rendered.index("BEGIN")
+    assert rendered.index("--remote_retries=0") < rendered.index("BEGIN")
 
 
 def test_bazelrc_with_host_memory_limits_and_no_cache_block() -> None:

@@ -13,8 +13,9 @@ common --remote_cache={{ agent_account_bazel_remote_cache_url }}
 common --credential_helper={{ agent_account_bazel_remote_cache_host }}={{ (agent_account_home ~ '/.config/bazel-cache/credential-helper') | quote }}
 common --remote_proxy={{ ('unix:' ~ agent_account_bazel_remote_proxy_socket) | quote }}
 common --noremote_upload_local_results
-common --remote_timeout=120
-common --remote_retries=3
+common --remote_timeout=10
+common --remote_retries=0
+common --experimental_circuit_breaker_strategy=failure
 {% endif %}
 {% if (agent_account_bazel_memory_mb | default('', true) | string) and (agent_account_bazel_jobs | default('', true) | string) %}
 # BEGIN host-memory-limits (managed by Ansible): this host only; later lines win over the quarter-of-host lines above
