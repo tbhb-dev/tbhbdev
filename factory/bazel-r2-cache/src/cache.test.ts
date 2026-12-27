@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type CacheEnv,
   handle,
+  MAX_RESULT_BYTES,
   MAX_UPLOAD_BYTES,
   PR_HEADER,
   REPO_HEADER,
@@ -724,8 +725,21 @@ describe("writes", () => {
     },
   );
 
-  it("caps an upload at 64 MiB", () => {
+  it("caps an upload at 64 MiB, and a result at 4 MiB", () => {
     expect(MAX_UPLOAD_BYTES).toBe(67_108_864);
+    expect(MAX_RESULT_BYTES).toBe(4_194_304);
+  });
+
+  it.each([
+    [0, 200],
+    [1, 413],
+  ])("answers a result of its cap and %d more with %d", async (more, code) => {
+    const upload = request("PUT", `/ac/${HELLO}`, {
+      body: "x".repeat(MAX_RESULT_BYTES + more),
+    });
+    const response = await handle(upload, env);
+    expect(response.status).toBe(code);
+    expect(store.objects.size).toBe(1 - more);
   });
 
   it("refuses an upload whose length is over the cap, unread", async () => {

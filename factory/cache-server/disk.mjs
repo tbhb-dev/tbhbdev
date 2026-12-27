@@ -260,12 +260,14 @@ function* fields(message) {
 }
 
 // What a message holds at a path of field numbers, each of which can repeat.
-const values = (message, ...path) =>
-  path.reduce(
-    (found, number) =>
-      found.flatMap((m) => [...fields(m)].filter(([n]) => n === number).map(([, v]) => v)),
-    [message],
-  );
+// One at a time, because a pull request can store a result with millions.
+function* values(message, number, ...path) {
+  for (const [found, value] of fields(message)) {
+    if (found === number) {
+      yield* path.length === 0 ? [value] : values(value, ...path);
+    }
+  }
+}
 
 // Bazel never uploads the empty blob.
 const EMPTY = createHash("sha256").digest("hex");
@@ -276,31 +278,59 @@ const EMPTY = createHash("sha256").digest("hex");
  * fails later. The numbers are those of Bazel's remote execution API.
  */
 export async function check(root) {
-  const counts = { results: 0, removed: 0 };
-  const present = new Set([EMPTY]);
   const blob = (digest) => join(root, "cas", digest.slice(0, 2), digest.slice(2));
   const read = (path) => fs.readFile(path).catch(() => Buffer.alloc(0));
-  // A pull request can store any bytes as a result, so a digest can be a path.
-  const valid = (digest) => /^[0-9a-f]{64}$/.test(digest);
-  for await (const path of files(join(root, "ac"))) {
-    counts.results++;
-    const result = await read(path);
-    const folders = values(result, 3, 3, 1).map(String);
-    // Output files, and what the action printed.
-    const named = [[2, 2, 1], [6, 1], [8, 1]].flatMap((at) => values(result, ...at));
-    for (const folder of folders.filter(valid)) {
-      const listing = await read(blob(folder));
-      // The files of the folder and of each subfolder. A listing also has a
-      // digest for each subfolder, which isn't a blob in the cache.
-      named.push(...values(listing, 1, 1, 2, 1), ...values(listing, 2, 1, 2, 1));
-    }
-    for (const digest of [...folders, ...named.map(String)]) {
-      if (!present.has(digest) && !(valid(digest) && (await stat(blob(digest))))) {
-        await fs.rm(path, { force: true });
-        counts.removed++;
-        break;
+  const present = new Set([EMPTY]);
+  const has = async (digest) => {
+    if (!present.has(digest)) {
+      // A pull request can store any bytes as a result, so a digest can be a path.
+      if (!/^[0-9a-f]{64}$/.test(digest) || !(await stat(blob(digest)))) {
+        return false;
       }
       present.add(digest);
+    }
+    return true;
+  };
+  const hasAll = async (message, ...paths) => {
+    for (const path of paths) {
+      for (const digest of values(message, ...path)) {
+        if (!(await has(String(digest)))) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  // Whether each listing is whole, because many results name the same one.
+  const listings = new Map();
+  const isWhole = async (result) => {
+    // Output files, and what the action printed.
+    if (!(await hasAll(result, [2, 2, 1], [6, 1], [8, 1]))) {
+      return false;
+    }
+    for (const digest of values(result, 3, 3, 1)) {
+      const folder = String(digest);
+      if (!(await has(folder))) {
+        return false;
+      }
+      if (!listings.has(folder)) {
+        // The files of the folder and of each subfolder. A listing also has a
+        // digest for each subfolder, which isn't a blob in the cache.
+        const listing = await read(blob(folder));
+        listings.set(folder, await hasAll(listing, [1, 1, 2, 1], [2, 1, 2, 1]));
+      }
+      if (!listings.get(folder)) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const counts = { results: 0, removed: 0 };
+  for await (const path of files(join(root, "ac"))) {
+    counts.results++;
+    if (!(await isWhole(await read(path)))) {
+      await fs.rm(path, { force: true });
+      counts.removed++;
     }
   }
   return counts;

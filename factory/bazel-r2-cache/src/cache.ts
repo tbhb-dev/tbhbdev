@@ -141,8 +141,11 @@ async function head(keys: Namespace, env: CacheEnv): Promise<Response> {
  */
 export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
 
-function tooLarge(): Response {
-  return status(413, `upload is larger than ${String(MAX_UPLOAD_BYTES)} bytes`);
+/** The largest action result the cache stores. Real ones have a few KiB. */
+export const MAX_RESULT_BYTES = 4 * 1024 * 1024;
+
+function tooLarge(limit: number): Response {
+  return status(413, `upload is larger than ${String(limit)} bytes`);
 }
 
 async function put(
@@ -155,8 +158,9 @@ async function put(
   if (keys.write === null) {
     return status(403, "forbidden");
   }
-  if (Number(request.headers.get("Content-Length")) > MAX_UPLOAD_BYTES) {
-    return tooLarge();
+  const limit = measurement.kind === "ac" ? MAX_RESULT_BYTES : MAX_UPLOAD_BYTES;
+  if (Number(request.headers.get("Content-Length")) > limit) {
+    return tooLarge(limit);
   }
   // A stored blob is the same bytes as any upload of it, so the write
   // is skipped: R2 bills a write at 12.5 times a read, and Bazel uploads
@@ -168,8 +172,8 @@ async function put(
     return status(200, "");
   }
   const body = await request.arrayBuffer();
-  if (body.byteLength > MAX_UPLOAD_BYTES) {
-    return tooLarge();
+  if (body.byteLength > limit) {
+    return tooLarge(limit);
   }
   // A blob is stored under its own digest, so any writer can add one
   // safely; an action cache entry can't be checked this way, so each

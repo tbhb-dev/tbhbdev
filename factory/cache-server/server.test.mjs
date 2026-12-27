@@ -222,6 +222,13 @@ describe("a disk that fails", () => {
 });
 
 describe("the S3 copy", () => {
+  test("isn't read for a result", async () => {
+    const s3 = await fakeS3();
+    const key = `ac/main/o/r/${sha("action")}`;
+    await s3.client.put(key, Buffer.from("result"));
+    expect(await new DiskStore(root, s3.client).get(key)).toBeNull();
+  });
+
   test("gets every blob, and fills an empty disk", async () => {
     const s3 = await fakeS3();
     const key = cas("result");
@@ -276,9 +283,10 @@ describe("the S3 copy", () => {
 });
 
 describe("a result that names a missing blob", () => {
-  // Protobuf fields, all shorter than 128 bytes.
+  const length = (n) => (n < 128 ? [n] : [(n & 127) | 128, ...length(n >>> 7)]);
+  // A Protobuf field that holds bytes.
   const field = (number, value) =>
-    Buffer.concat([Buffer.from([(number << 3) | 2, value.length]), Buffer.from(value)]);
+    Buffer.concat([Buffer.from([(number << 3) | 2, ...length(value.length)]), Buffer.from(value)]);
   const digest = (data) => Buffer.concat([field(1, sha(data)), Buffer.from([0x10, 9])]);
   const node = (data) => Buffer.concat([field(1, "name"), field(2, digest(data))]);
   const output = (data) => field(2, node(data));
@@ -299,6 +307,7 @@ describe("a result that names a missing blob", () => {
         output("file"),
         folder(listing),
         output(""),
+        folder(""),
         Buffer.from([0x20, 0x80, 1, 0x59, 1, 2, 3, 4, 5, 6, 7, 8, 0x5d, 1, 2, 3, 4]),
         field(6, digest("file")),
       ]),
@@ -319,6 +328,30 @@ describe("a result that names a missing blob", () => {
     await fs.rm(file(cas("inside")));
     expect(await check(root)).toEqual({ results: 1, removed: 1 });
     expect(await check(root)).toEqual({ results: 0, removed: 0 });
+  });
+
+  test("goes when it names a folder with 200,000 files, over and over", async () => {
+    const store = new DiskStore(root);
+    const file = field(1, node("inside"));
+    const large = field(1, Buffer.alloc(200_000 * file.length, file));
+    for (const blob of ["inside", large]) {
+      await store.put(cas(blob), Buffer.from(blob));
+    }
+    await store.put(`ac/pr/o/r/7/${sha("x")}`, Buffer.concat(Array(500).fill(folder(large))));
+    expect(await check(root)).toEqual({ results: 1, removed: 0 });
+    await fs.rm(join(root, "cas", sha("inside").slice(0, 2)), { recursive: true });
+    expect(await check(root)).toEqual({ results: 1, removed: 1 });
+  });
+
+  test("a result with millions of fields doesn't fill the memory", async () => {
+    // Output files without a name or a digest.
+    const body = Buffer.alloc(2 ** 20, field(2, ""));
+    await new DiskStore(root).put(`ac/pr/o/r/7/${sha("x")}`, body);
+    const script = `import { check } from ${JSON.stringify(new URL("disk.mjs", import.meta.url))};
+      console.log(JSON.stringify(await check(${JSON.stringify(root)})));`;
+    const args = ["--max-old-space-size=32", "--input-type=module", "-e", script];
+    const { status, stdout } = spawnSync(process.execPath, args);
+    expect([status, String(stdout)]).toEqual([0, '{"results":1,"removed":0}\n']);
   });
 });
 
