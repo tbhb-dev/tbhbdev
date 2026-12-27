@@ -72,7 +72,6 @@ sh_test(
     }) + [
         "$(rlocationpath afakt-previews/versions.tf)",
         "$(rlocationpath awrel/versions.tf)",
-        "$(rlocationpath bazel-r2-cache/versions.tf)",
         "$(rlocationpath bootstrap/versions.tf)",
         "$(rlocationpath dns/versions.tf)",
         "$(rlocationpath go-tbhb-dev/versions.tf)",
@@ -80,7 +79,6 @@ sh_test(
     data = [
         "afakt-previews/versions.tf",
         "awrel/versions.tf",
-        "bazel-r2-cache/versions.tf",
         "bootstrap/versions.tf",
         "dns/versions.tf",
         "go-tbhb-dev/versions.tf",
