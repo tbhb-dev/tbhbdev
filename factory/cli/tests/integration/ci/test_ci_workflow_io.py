@@ -107,7 +107,8 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     }
 
     steps = workflow_steps(bazel)
-    assert cache in steps
+    with_disk = {**mapping(cache["with"]), "disk-cache": "true"}
+    assert {**cache, "with": with_disk} in steps
     assert all(step.get("uses") != selector["uses"] for step in steps)
     download = next(s for s in steps if s["name"] == "Download the affected targets")
     assert str(download["uses"]).startswith("actions/download-artifact@")
@@ -578,15 +579,9 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     checkout, setup, cache, download, check, _ = workflow_steps(coverage)
     bazel_steps = {step["name"]: step for step in workflow_steps(bazel)}
     assert checkout == bazel_steps["Checkout"]
-    bazel_setup = bazel_steps["Set up Bazel for CI"]
-    assert setup == {
-        **bazel_setup,
-        "with": {
-            **mapping(bazel_setup["with"]),
-            "disk-cache": "${{ github.workflow }}-${{ github.job }}-ubuntu-26.04",
-        },
-    }
-    assert cache == bazel_steps["Use the remote cache"]
+    assert setup == bazel_steps["Set up Bazel for CI"]
+    with_disk = {**mapping(cache["with"]), "disk-cache": "true"}
+    assert {**cache, "with": with_disk} == bazel_steps["Use the remote cache"]
     assert download == {
         **bazel_steps["Download the affected targets"],
         "if": (
