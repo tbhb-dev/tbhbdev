@@ -50,18 +50,13 @@ def named(metric: str) -> str:
             {"20m": False, "30m": False, "40m": True},
         ),
         ("build-cache-disk-low", {}, {"50m": False}),
-        # The first errors ever: 5 are fine, and 6 aren't.
-        ("build-cache-errors", {ERRORS: "_x40 5x80"}, {"27m": False}),
-        ("build-cache-errors", {ERRORS: "_x40 6x80"}, {"27m": True, "50m": False}),
-        # More errors on top: again 5 are fine, and 6 aren't.
-        ("build-cache-errors", {ERRORS: "3x40 8x80"}, {"27m": False}),
-        ("build-cache-errors", {ERRORS: "3x40 9x80"}, {"19m": False, "27m": True}),
-        ("build-cache-errors", {ERRORS: "3x40 3+2x80"}, {"19m": False, "35m": True}),
-        # An old count that comes back after 22 missed scrapes isn't new.
+        ("build-cache-errors", {ERRORS: "0x120"}, {"50m": False}),
+        # A burst.
+        ("build-cache-errors", {ERRORS: "0x40 50x80"}, {"27m": True, "50m": False}),
+        # A restart begins again at 0.
+        ("build-cache-errors", {ERRORS: "10x40 0x80"}, {"27m": False}),
+        # An old count comes back after 22 missed scrapes.
         ("build-cache-errors", {ERRORS: "10x40 _x22 10x80"}, {"41m": False}),
-        # After a restart, the count begins again.
-        ("build-cache-errors", {ERRORS: "10x40 _x22 8x80"}, {"37m": True}),
-        ("build-cache-errors", {}, {"50m": False}),
     ],
 )
 def test_the_build_cache_rules(

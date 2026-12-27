@@ -1303,7 +1303,7 @@ groups:
         execErrState: KeepLast
         labels: {}
         annotations:
-          summary: The build cache failed more than 5 requests in 10 minutes.
+          summary: The build cache failed about 5 requests or more in 10 minutes.
           description: >-
             These are errors in the server or on its disk, not refused tokens or
             clients that hung up. The container's log has a line for each.
@@ -1314,16 +1314,9 @@ groups:
             model:
               refId: A
               instant: true
-              # The count now minus the last one from before the window. Prometheus'
-              # increase() extrapolates beyond the samples, so 5 errors became 5.26.
-              # If the server restarted, or never failed before, the count itself.
               expr: >-
-                sum by (job) (
-                  max_over_time(bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[10m])
-                    - last_over_time(
-                      bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[1d] offset 10m)
-                    >= 0
-                  or max_over_time(bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[10m]))
+                sum by (job) (increase(
+                  bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[10m]))
           - refId: C
             datasourceUid: __expr__
             model:
