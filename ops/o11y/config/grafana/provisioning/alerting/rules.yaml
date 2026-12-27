@@ -1224,6 +1224,110 @@ groups:
               conditions:
                 - evaluator: {type: gt, params: [0]}
 
+  # The Bazel cache that CI and the build hosts read. Without it, every build
+  # still works but takes far longer, so nobody notices by a failure.
+  - orgId: 1
+    name: build-cache
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: build-cache-down
+        title: Build cache down
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: The Bazel build cache has been down for 5 minutes.
+          description: >-
+            Its scrape fails, or it has sent nothing for 90 seconds. Builds go on
+            without it, slowly. Check the containers build-cache-cache-1 and
+            alloy-alloy-1 on the storage host.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min by (job) (up{job="prometheus.scrape.build_cache"}
+                  and time() - timestamp(up{job="prometheus.scrape.build_cache"}) < 90)
+                or label_replace(vector(0), "job", "prometheus.scrape.build_cache", "", "")
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+
+      - uid: build-cache-disk-low
+        title: Build cache disk nearly full
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: The build cache's disk has less than twice its reserve free.
+          description: >-
+            Below the reserve, the cache refuses new entries. Look for what else
+            fills the volume, or lower the ages in the cache's settings.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (job) (bazel_cache_disk_free_bytes{job="prometheus.scrape.build_cache"}
+                  < bool 2 * bazel_cache_disk_reserve_bytes{job="prometheus.scrape.build_cache"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: build-cache-errors
+        title: Build cache requests failing
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: The build cache failed more than 5 requests in 10 minutes.
+          description: >-
+            These are errors in the server or on its disk, not refused tokens or
+            clients that hung up. The container's log has a line for each.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (job) (
+                  (bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}
+                    unless bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"} offset 10m)
+                  or increase(bazel_cache_errors_total{job="prometheus.scrape.build_cache", cause="server"}[10m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [5]}
+
   # Both nats rules ignore samples older than 90 seconds. The down rule reads
   # the exporter's health status, where 0 passes and 1 fails. The quorum rule
   # counts clustered servers with JetStream enabled that name a meta leader.
