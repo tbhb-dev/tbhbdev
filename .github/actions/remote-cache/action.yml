@@ -74,7 +74,8 @@ runs:
         printf '\ncommon --disk_cache=%s\n' "${HOME}/.cache/bazel-disk" >> "${HOME}/.bazelrc"
 
     # A job that can't join goes on without the remote cache. It accepts no
-    # connections and keeps its own DNS and routes.
+    # connections and keeps its own DNS. The action itself passes
+    # --accept-routes, and Tailscale refuses that option twice.
     - name: Join the private network
       id: join
       if: inputs.cache-url != '' && inputs.tailnet-key != ''
@@ -84,16 +85,19 @@ runs:
         authkey: ${{ inputs.tailnet-key }}
         # Tailnet Lock needs a folder for its state.
         statedir: /tmp/tailscale-state/
-        args: --shields-up --accept-dns=false --accept-routes=false
+        args: --shields-up --accept-dns=false
         timeout: 30s
         retry: "2"
         log-mode: quiet
 
-    # On macOS, the Tailscale action always sets its own DNS server.
-    - name: Restore the DNS servers
+    # On macOS, the Tailscale action always sets its own DNS server, and it
+    # leaves Tailscale's source in the checkout.
+    - name: Clean up after joining
       if: runner.os == 'macOS' && steps.join.outcome != 'skipped'
       shell: bash
-      run: networksetup -setdnsservers Ethernet Empty
+      run: |
+        networksetup -setdnsservers Ethernet Empty
+        rm -rf tailscale
 
     - name: Use the remote cache
       shell: bash
