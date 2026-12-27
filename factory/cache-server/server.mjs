@@ -60,12 +60,11 @@ async function read(req, length) {
 }
 
 /**
- * Whether to compress the blob that answers `req`. Bazel asks everywhere, but
- * only CI's runners fetch over a slow line, and their files shrink to a third.
+ * Whether to compress the blob that answers `req`. Files shrink to a third, and
+ * both CI's line and the hosts' tunnel are slower than the compression.
  */
-function compresses(req, size, role) {
+function compresses(req, size) {
   return (
-    role !== "read" &&
     req.method === "GET" &&
     req.url.startsWith("/cas/") &&
     size >= 4096 &&
@@ -139,7 +138,7 @@ export function serve(
       );
       const { status } = response;
       const size = Number(response.headers.get("Content-Length") ?? 0);
-      const zstd = status === 200 && compresses(req, size, served.role);
+      const zstd = status === 200 && compresses(req, size);
       let sent = zstd ? 0 : size;
       async function* tally(chunks) {
         for await (const chunk of chunks) {
