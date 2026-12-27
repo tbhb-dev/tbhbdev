@@ -11,21 +11,15 @@ describe("namespace", () => {
     ["read", "cas", { reads: [`cas/${D}`], write: null }],
     ["main", "cas", { reads: [`cas/${D}`], write: `cas/${D}` }],
     ["pr", "cas", { reads: [`cas/${D}`], write: `cas/${D}` }],
-    ["host", "cas", { reads: [`cas/${D}`], write: `cas/${D}` }],
-    ["read", "ac", { reads: [`ac/main/${D}`], write: null }],
-    ["main", "ac", { reads: [`ac/main/${D}`], write: `ac/main/${D}` }],
+    ["read", "ac", { reads: [], write: null }],
+    ["main", "ac", { reads: [], write: null }],
     [
       "pr",
       "ac",
       {
-        reads: [`ac/pr/o/r/42/${D}`, `ac/main/o/r/${D}`, `ac/main/${D}`],
+        reads: [`ac/pr/o/r/42/${D}`, `ac/main/o/r/${D}`],
         write: `ac/pr/o/r/42/${D}`,
       },
-    ],
-    [
-      "host",
-      "ac",
-      { reads: [`ac/main/${D}`, `ac/host/${D}`], write: `ac/host/${D}` },
     ],
     ["e2e", "cas", { reads: [`e2e/cas/${D}`], write: `e2e/cas/${D}` }],
     ["e2e", "ac", { reads: [`e2e/ac/${D}`], write: `e2e/ac/${D}` }],
@@ -33,11 +27,8 @@ describe("namespace", () => {
     expect(namespace(role, kind, D, "o/r/42")).toEqual(expected);
   });
 
-  it("gives a pr role without a pull request main's entries, read-only", () => {
-    expect(namespace("pr", "ac", D, null)).toEqual({
-      reads: [`ac/main/${D}`],
-      write: null,
-    });
+  it("gives a pr role without a pull request nothing", () => {
+    expect(namespace("pr", "ac", D, null)).toEqual({ reads: [], write: null });
   });
 
   it("binds a repository's main token to its own part of main", () => {
@@ -53,30 +44,8 @@ describe("namespace", () => {
   });
 
   it.each([
-    [
-      "read",
-      "ac",
-      "o/r",
-      { reads: [`ac/main/o/r/${D}`, `ac/main/${D}`], write: null },
-    ],
-    [
-      "host",
-      "ac",
-      "o/r",
-      {
-        reads: [`ac/main/o/r/${D}`, `ac/main/${D}`, `ac/host/${D}`],
-        write: `ac/host/${D}`,
-      },
-    ],
-    ["read", "ac", null, { reads: [`ac/main/${D}`], write: null }],
-    [
-      "host",
-      "ac",
-      null,
-      { reads: [`ac/main/${D}`, `ac/host/${D}`], write: `ac/host/${D}` },
-    ],
+    ["read", "ac", "o/r", { reads: [`ac/main/o/r/${D}`], write: null }],
     ["read", "cas", "o/r", { reads: [`cas/${D}`], write: null }],
-    ["host", "cas", "o/r", { reads: [`cas/${D}`], write: `cas/${D}` }],
   ] as const)(
     "gives %s its %s keys with repository %j",
     (role, kind, repo, expected) => {

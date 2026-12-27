@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { zstdDecompressSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { run } from "../bazel-r2-cache/e2e/check.mjs";
 import { check, DiskStore, forget, KEEP_DAYS, sweep } from "./disk.mjs";
+import { run } from "./e2e.mjs";
 import { budget, serve } from "./server.mjs";
 
 const DAY = 86_400_000;
@@ -56,11 +56,34 @@ afterEach(async () => {
 });
 
 describe("serve", () => {
-  test("passes the Worker's own deploy check", async () => {
-    const url = await start(new DiskStore(root), { version: "v1" });
-    const out = { log() {}, error: vi.fn() };
-    const env = { WORKER_URL: url, E2E_TOKEN: "e2e", WORKER_VERSION_ID: "v1" };
-    expect(await run(env, out), out.error.mock.calls.join()).toBe(0);
+  describe("the deploy's check", () => {
+    const verify = async (store, options) => {
+      const url = await start(store, { version: "v1" });
+      const out = { log: vi.fn(), error: vi.fn() };
+      const code = await run({ url, token: "e2e", version: "v1", ...options }, out);
+      const lines = [...out.log.mock.calls, ...out.error.mock.calls].join("\n");
+      expect(lines).not.toContain(options?.token ?? "Bearer");
+      return [code, lines];
+    };
+
+    test("passes on this server", async () => {
+      expect(await verify(new DiskStore(root))).toEqual([0, expect.stringMatching(/passed$/)]);
+    });
+
+    test.each([
+      ["a wrong token", { token: "wrong" }, "a missing blob is not found: status 401"],
+      ["another version", { version: "v2" }, "version v1 answered, expected v2"],
+      ["no server", { url: "http://127.0.0.1:1" }, "GET failed"],
+    ])("fails for %s", async (_, options, reason) => {
+      expect(await verify(new DiskStore(root), options)).toEqual([1, expect.stringContaining(reason)]);
+    });
+
+    test("fails when a blob reads back different", async () => {
+      const store = new DiskStore(root);
+      store.get = (key) =>
+        Promise.resolve(key.includes("cas") ? { body: Buffer.from("x"), size: 1 } : null);
+      expect(await verify(store)).toEqual([1, expect.stringContaining("the body differs")]);
+    });
   });
 
   test("a pull request can't change what main reads", async () => {
@@ -284,7 +307,7 @@ describe("a result that names a missing blob", () => {
     expect(await check(root)).toEqual({ results: 1, removed: 1 });
   });
 
-  test("a result with millions of fields doesn't fill the memory", async () => {
+  test("a result with half a million fields doesn't fill the memory", async () => {
     // Output files without a name or a digest.
     const body = Buffer.alloc(2 ** 20, field(2, ""));
     await new DiskStore(root).put(`ac/pr/o/r/7/${sha("x")}`, body);

@@ -18,7 +18,7 @@ The network policy lets build hosts, lab hosts, and CI's jobs connect to TCP por
 
 ## Who writes what
 
-Main's token writes `ac/main`, and a pull request's token writes the entries of that pull request. A host's token can read and can't write. The server hashes each uploaded blob and refuses one that doesn't match its digest.
+Main's token writes `ac/main`, and a pull request's token writes the entries of that pull request. Hosts and developers have read tokens, which can't write. The server hashes each uploaded blob and refuses one that doesn't match its digest.
 
 ## One instance and its disk
 

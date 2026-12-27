@@ -45,9 +45,8 @@ Browser diagnostics follow `web-026` in the [web standard](web.md).
 
 ## How it's checked
 
-`factory/bazel-r2-cache` shows the pattern. Its `record` function writes a data point when the binding exists and the role isn't the test role. It catches a failing write and logs a fixed warning. The `/metrics` route checks a separate scrape token before it queries anything.
 Unit tests pass a fake binding that records its calls, and another that throws, then assert the stored points and the unchanged response.
-After a deploy, check one scrape and one query in the metrics backend, as the project README shows with a hit-ratio query.
+After a deploy, check one scrape in the metrics backend, and the example query from the project README.
 The checks are the shared `tsc_test` and `vitest_test` targets, which run `tsc --noEmit` and `vitest run`.
 Reviewers check the naming and data rules against changed files and cite the rule ID in each finding.
 

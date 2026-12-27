@@ -269,7 +269,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
           disk-cache: "true"
 
-      - name: Test the Bazel remote cache Worker
+      - name: Test the Bazel remote cache's handler
         if: matrix.shard == 1
         run: bazelisk test --config=ci //factory/bazel-r2-cache/...
 

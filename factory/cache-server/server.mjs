@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Serves the Worker's request handler from Node, so tokens, namespaces and
-// digest checks are the same code in both places.
+// Serves the cache's request handler over HTTP.
 
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
@@ -10,7 +9,9 @@ import { pipeline } from "node:stream/promises";
 import { constants, createZstdCompress } from "node:zlib";
 import { authorize } from "../bazel-r2-cache/src/auth.ts";
 import { handle, MAX_UPLOAD_BYTES } from "../bazel-r2-cache/src/cache.ts";
-import { VERSION_HEADER } from "../bazel-r2-cache/src/index.ts";
+
+/** Names the deployed commit in every response, which the deploy's check reads. */
+const VERSION_HEADER = "Bazel-Cache-Version";
 
 /** Lets uploads hold at most `bytes` of memory together; the rest wait. */
 export function budget(bytes) {

@@ -43,7 +43,7 @@ The [TypeScript layout standard](typescript-layout.md) covers where files live, 
 ## How it's checked
 
 Each project declares `depcruise_test` and `knip_test` from the shared `@tbhb_rules_typescript` Bazel module. Both read the project's own configuration files.
-See `factory/bazel-r2-cache` for the pattern. It defines `no-circular` and `no-test-imports`, and its `knip` entry is `src/index.ts`.
+See `factory/bazel-r2-cache` for the pattern. It defines `no-circular` and `no-test-imports`, and its `knip` entry is `src/cache.ts`.
 The targets run `depcruise src --config .dependency-cruiser.cjs` and `knip`.
 For a generated client, a diff test compares the stored types with a fresh render and fails on any difference. The `factory/bff-clients/typescript` package does this with `schema_diff_test`.
 Reviewers check rules that cite pull request review against the changed imports and cite the rule ID in each finding.

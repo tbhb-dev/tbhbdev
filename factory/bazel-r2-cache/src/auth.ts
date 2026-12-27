@@ -5,28 +5,21 @@ import { sha256Hex } from "./digest.ts";
 
 /**
  * What a token may do:
- * - read: read main's action cache and the blobs; developers. The optional
- *   `Bazel-Cache-Repository` header looks up that repository's main entries first
- * - main: read and write main's action cache and the blobs; pushes to main.
- *   A token from `REPO_MAIN_TOKENS` is bound to one repository and reads and
- *   writes only that repository's part of main's action cache
+ * - read: read main's action cache and the blobs; developers and hosts. The
+ *   `Bazel-Cache-Repository` header names the repository, and without it
+ *   every result is a miss
+ * - main: read and write one repository's part of main's action cache, and
+ *   the blobs; pushes to main. Its token comes from `REPO_MAIN_TOKENS`
  * - pr: read a pull request's action cache, then main's, and write the
  *   pull request's and the blobs; pull requests from organization branches
- * - host: read main's action cache, then the hosts', and write the hosts'
- *   and the blobs; the trusted build hosts, which share their own results.
- *   The optional `Bazel-Cache-Repository` header looks up that repository's
- *   main entries first
  * - e2e: read and write only the end-to-end tests' own namespace
  */
-export type Role = "read" | "main" | "pr" | "host" | "e2e";
+export type Role = "read" | "main" | "pr" | "e2e";
 
-/** The Worker secrets that hold the bearer tokens. A secret that isn't set is undefined. */
+/** The settings that hold the bearer tokens. One that isn't set is undefined. */
 export interface Tokens {
   /** Comma-separated: one read token per consumer, so each can be revoked. */
   readonly READ_TOKENS?: string;
-  /** Comma-separated: one host token per build host, likewise. */
-  readonly HOST_TOKENS?: string;
-  readonly MAIN_TOKEN?: string;
   readonly PR_TOKEN?: string;
   readonly E2E_TOKEN?: string;
   /**
@@ -62,11 +55,9 @@ export async function authorize(
   }
   const given = await digestOf(header.slice(BEARER.length));
   const candidates: [Identity, string][] = [
-    [{ role: "main", repo: null }, clean(tokens.MAIN_TOKEN)],
     [{ role: "pr", repo: null }, clean(tokens.PR_TOKEN)],
     [{ role: "e2e", repo: null }, clean(tokens.E2E_TOKEN)],
-    ...list("read", tokens.READ_TOKENS),
-    ...list("host", tokens.HOST_TOKENS),
+    ...readers(tokens.READ_TOKENS),
     ...repoMain(tokens.REPO_MAIN_TOKENS),
   ];
   const matches: Identity[] = [];
@@ -93,10 +84,10 @@ function clean(secret: string | undefined): string {
   return (secret ?? "").trim();
 }
 
-function list(role: Role, secret: string | undefined): [Identity, string][] {
+function readers(secret: string | undefined): [Identity, string][] {
   return clean(secret)
     .split(",")
-    .map((t) => [{ role, repo: null }, t.trim()]);
+    .map((t) => [{ role: "read", repo: null }, t.trim()]);
 }
 
 // One `owner/repo=token` entry. GitHub compares names without case, so the
