@@ -169,14 +169,18 @@ describe("serve", () => {
     expect(await store.head(`ac/pr/o/r/7/${sha("cut")}`)).toBeNull();
   });
 
-  test("answers 500 when the disk fails", async () => {
-    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+  test.each([
+    ["get", {}],
+    ["put", { method: "PUT", body: "x" }],
+  ])("answers 500 and logs it when the disk fails to %s", async (name, options) => {
+    const log = vi.spyOn(console, "error").mockImplementationOnce(() => {});
     const store = new DiskStore(root);
-    store.get = () => Promise.reject(new Error("disk"));
+    store[name] = () => Promise.reject(new Error("disk"));
     const metrics = new Metrics();
     const url = await start(store, { metrics });
-    expect((await fetch(`${url}/${cas("x")}`, { headers: PR })).status).toBe(500);
+    expect((await fetch(`${url}/${cas("x")}`, { headers: PR, ...options })).status).toBe(500);
     expect(metrics.text()).toContain('bazel_cache_errors_total{cause="server"} 1\n');
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("disk"));
   });
 });
 
@@ -211,6 +215,16 @@ describe("the numbers", () => {
       `${of('repository="o/r",role="pr",kind="cas",result="stored"')} 1`,
       `${of('repository="other",role="none",kind="none",result="refused"')} 1`,
     ]);
+  });
+
+  test("count uploads that the server refuses before it checks the token", async () => {
+    const metrics = new Metrics();
+    const store = new DiskStore(root);
+    const url = `${await start(store, { metrics })}/${cas("x")}`;
+    await fetch(url, { method: "PUT", body: new Blob(["x"]).stream(), duplex: "half" });
+    await store.checkSpace(Number.MAX_SAFE_INTEGER);
+    await put(url, "x", PR);
+    expect(metrics.text()).toContain('role="none",kind="none",result="refused"} 2\n');
   });
 
   test("keep a made-up repository and the deploy's check out", async () => {
@@ -277,9 +291,11 @@ test("breaks off the answer when a blob can't be read to its end", async () => {
     pull: (stream) => stream.error(new Error("disk")),
   });
   store.get = () => Promise.resolve({ body, size });
-  const url = `${await start(store)}/${cas("x")}`;
+  const metrics = new Metrics();
+  const url = `${await start(store, { metrics })}/${cas("x")}`;
   const read = fetch(url, { headers: PR }).then((r) => r.bytes());
   await expect(read).rejects.toThrow();
+  expect(metrics.text()).toContain('errors_total{cause="server"} 1\n');
 });
 
 test.each([
@@ -294,7 +310,8 @@ test.each([
     await fs.truncate(join(root, "large"), size);
     const large = await fs.open(join(root, "large"));
     const store = new DiskStore(root);
-    const url = await start(store);
+    const metrics = new Metrics();
+    const url = await start(store, { metrics });
     const left = new Promise((r) => servers[0].on("request", (_, res) => res.on("close", r)));
     const abort = new AbortController();
     store.get = async () => {
@@ -312,6 +329,7 @@ test.each([
     await download().catch(() => {});
     // A closed file has the number -1.
     await vi.waitFor(() => expect(large.fd).toBe(-1));
+    expect(metrics.text()).toContain('errors_total{cause="client"} 1\n');
   },
 );
 

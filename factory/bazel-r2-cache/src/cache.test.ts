@@ -664,6 +664,15 @@ describe("who a request is from", () => {
     expect(await seen(`/ac/${HELLO}`, options)).toEqual([served]);
   });
 
+  it.each([
+    ["o/q", "o/q"],
+    ["o", null],
+  ])("names the host's repository %j for a blob too", async (header, repo) => {
+    const options = { token: "read-secret", repo: header };
+    const served = { role: "read", repo, kind: "cas" };
+    expect(await seen(`/cas/${HELLO}`, options)).toEqual([served]);
+  });
+
   it.each([{ token: "nobody" }, { token: "pr-secret", pr: "o" }])(
     "names nobody for %j",
     async (options) => {

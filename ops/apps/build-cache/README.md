@@ -41,7 +41,7 @@ docker exec build-cache-cache-1 node -e "fetch('http://127.0.0.1:9464').then((r)
 | Name, after `bazel_cache_` | Content |
 | --- | --- |
 | `requests_total` | Requests by `repository`, `role`, `kind`, and `result`. The kind is `ac` for action results and `cas` for blobs. |
-| `bytes_total` | Bytes read and written by `repository`. A blob that the server compresses counts with its compressed size. |
+| `bytes_total` | Bytes read and written by `repository`. A blob that the server compresses counts with its compressed size, and an upload of a blob that's already there doesn't count. |
 | `request_seconds` | How long requests take, as a histogram |
 | `errors_total` | Failed requests by `cause`: the server, or a client that hung up |
 | `incomplete_results_total` | Results without all their blobs, which the server deleted |

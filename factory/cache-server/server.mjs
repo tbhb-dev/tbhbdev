@@ -14,6 +14,17 @@ import { Metrics } from "./metrics.mjs";
 /** Names the deployed commit in every response, which the deploy's check reads. */
 const VERSION_HEADER = "Bazel-Cache-Version";
 
+/**
+ * What Node reports when a client hangs up, which depends on its version. Any
+ * other error is the server's.
+ */
+const HUNG_UP = new Set([
+  "ABORT_ERR",
+  "ECONNRESET",
+  "ERR_STREAM_PREMATURE_CLOSE",
+  "ERR_STREAM_UNABLE_TO_PIPE",
+]);
+
 /** Lets uploads hold at most `bytes` of memory together; the rest wait. */
 export function budget(bytes) {
   let free = bytes;
@@ -92,16 +103,20 @@ export function serve(
       res.writeHead(200).end("ok");
       return;
     }
+    const start = performance.now();
+    const refuse = (status, text) => {
+      res.writeHead(status).end(text);
+      count(null, "refused", start, 0);
+    };
     const length = Number(req.headers["content-length"]);
     if (req.method === "PUT" && !Number.isSafeInteger(length)) {
-      res.writeHead(411).end("Content-Length is required");
+      refuse(411, "Content-Length is required");
       return;
     }
     if (req.method === "PUT" && env.CACHE.full) {
-      res.writeHead(507).end("the cache's disk is full");
+      refuse(507, "the cache's disk is full");
       return;
     }
-    const start = performance.now();
     let held = null;
     let served = null;
     try {
@@ -168,7 +183,7 @@ export function serve(
 
   const server = createServer((req, res) => {
     answer(req, res).catch((error) => {
-      const gone = req.destroyed || error.code === "ERR_STREAM_PREMATURE_CLOSE";
+      const gone = HUNG_UP.has(error.code);
       metrics.add("errors_total", { cause: gone ? "client" : "server" });
       if (!gone) {
         console.error(`${req.method} failed: ${error.message}`);

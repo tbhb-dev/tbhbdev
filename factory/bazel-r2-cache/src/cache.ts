@@ -189,20 +189,17 @@ export async function handle(
   }
   // Only the pr role reads the pull request; the others ignore it.
   const pr = prHeader === null ? null : pullRequest(prHeader);
-  let repo = identity.repo;
-  // Only lookups use the repository; an upload never reads the header.
-  if (kind === "ac" && role === "read" && request.method !== "PUT") {
-    const repoHeader = request.headers.get(REPO_HEADER);
-    if (repoHeader !== null) {
-      repo = repository(repoHeader);
-      if (repo === null) {
-        return status(400, `${REPO_HEADER} must be owner/repo`);
-      }
-    }
+  // A host names its repository in every request, and only lookups use it.
+  const repoHeader = role === "read" ? request.headers.get(REPO_HEADER) : null;
+  const named = repoHeader === null ? identity.repo : repository(repoHeader);
+  const looksUp = kind === "ac" && request.method !== "PUT";
+  if (looksUp && repoHeader !== null && named === null) {
+    return status(400, `${REPO_HEADER} must be owner/repo`);
   }
+  const repo = looksUp ? named : identity.repo;
   onServed?.({
     role,
-    repo: pr === null ? repo : pr.split("/").slice(0, 2).join("/"),
+    repo: pr === null ? named : pr.split("/").slice(0, 2).join("/"),
     kind,
   });
   const keys = namespace(role, kind, digest, pr, repo);
