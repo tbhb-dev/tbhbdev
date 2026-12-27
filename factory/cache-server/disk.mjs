@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The cache's store on a local disk, with an optional copy in an S3 store.
+// The cache's store on a local disk, with an optional copy in an S3 store and
+// an optional upstream cache to read from.
 // Every read and write answers from the disk. A write is copied to S3 in the
 // background, and S3 is read only for a key that the disk doesn't have, so a
 // slow or absent S3 store never fails a request.
@@ -45,6 +46,7 @@ async function stat(path) {
 export class DiskStore {
   #root;
   #s3;
+  #upstream;
   #queue = [];
   #copying = false;
   #pauseMs;
@@ -54,9 +56,14 @@ export class DiskStore {
   full = false;
   copies = { done: 0, failed: 0, dropped: 0 };
 
-  constructor(root, s3 = null, { retryMs = 15_000, pauseMs = 250, queue = 100_000 } = {}) {
+  constructor(
+    root,
+    s3 = null,
+    { upstream = null, retryMs = 15_000, pauseMs = 250, queue = 100_000 } = {},
+  ) {
     this.#root = root;
     this.#s3 = s3;
+    this.#upstream = upstream;
     this.#retryMs = retryMs;
     this.#pauseMs = pauseMs;
     this.#queueLimit = queue;
@@ -82,19 +89,27 @@ export class DiskStore {
 
   async #find(key) {
     const found = await this.#stat(key);
-    if (found !== null || this.#s3 === null) {
+    if (found !== null) {
       return found;
     }
-    const copy = await this.#s3.get(key);
-    if (copy === null) {
-      return null;
+    for (const source of [this.#s3, this.#upstream]) {
+      const copy = (await source?.get(key)) ?? null;
+      if (copy !== null) {
+        await this.#write(key, copy.body, copy.modified);
+        // An action result would come back from S3 as if it were new, and
+        // stay longer than the upstream keeps the blobs that it names.
+        if (source === this.#upstream && key.startsWith("cas/")) {
+          this.#enqueue(key);
+        }
+        return this.#stat(key);
+      }
     }
-    await this.#write(key, copy.body, copy.modified);
-    return this.#stat(key);
+    return null;
   }
 
+  /** Looks at the disk alone, because every upload of a blob asks this first. */
   async head(key) {
-    const found = await this.#find(key);
+    const found = await this.#stat(key);
     return found && { size: found.size };
   }
 
@@ -130,6 +145,10 @@ export class DiskStore {
 
   async put(key, value) {
     await this.#write(key, value);
+    this.#enqueue(key);
+  }
+
+  #enqueue(key) {
     if (this.#s3 === null || key.startsWith("e2e/")) {
       return;
     }
