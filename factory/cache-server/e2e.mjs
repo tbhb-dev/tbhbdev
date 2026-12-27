@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The deploy's pre- and post-deploy check: exercises a deployed Worker as
-// Bazel would, with the e2e token, whose writes land under e2e/ and expire
-// after a day. worker_deploy sets WORKER_URL, WORKER_VERSION_ID (the new
-// version) and WORKER_REQUEST_HEADERS (the version override before the
-// traffic move); E2E_TOKEN comes through its pass_env. Every response must
-// name WORKER_VERSION_ID in Bazel-Cache-Worker-Version, so a check that
-// reached the old version fails. The token is never printed.
-//
-// main.mjs runs it; check.test.mjs runs it against the Worker's own entry
-// point.
+// Checks a running server as Bazel would use it, before and after a deploy.
+// It has the e2e token, whose entries land under e2e/ and expire after a day.
+// Every response must name `version`, so a check that reached an old server
+// fails. The token is never printed.
 
 import { createHash, randomBytes } from "node:crypto";
 
@@ -18,23 +12,15 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-// Runs the check against env's Worker and returns the exit status, writing
-// progress to out.log and failures to out.error.
-export async function run(env, out = console) {
-  const url = env.WORKER_URL;
-  const token = env.E2E_TOKEN;
-  if (!url || !token) {
-    out.error("e2e: WORKER_URL and E2E_TOKEN must be set");
-    return 1;
-  }
-  const extra = JSON.parse(env.WORKER_REQUEST_HEADERS ?? "{}");
-  const version = env.WORKER_VERSION_ID;
+// Returns the exit status, and writes progress to out.log and failures to
+// out.error.
+export async function run({ url, token, version }, out = console) {
   const failures = [];
 
   // A response, or null after recording why the request failed: a timeout
   // or network error is a failed check, not a crash.
   async function call(name, method, path, { body, auth = true } = {}) {
-    const headers = { ...extra };
+    const headers = {};
     if (auth) {
       headers.Authorization = `Bearer ${token}`;
     }
@@ -57,10 +43,10 @@ export async function run(env, out = console) {
       return;
     }
     const bytes = Buffer.from(await response.arrayBuffer());
-    const answered = response.headers.get("Bazel-Cache-Worker-Version");
+    const answered = response.headers.get("Bazel-Cache-Version");
     if (response.status !== status) {
       failures.push(`${name}: status ${response.status}, expected ${status}`);
-    } else if (version && answered !== version) {
+    } else if (answered !== version) {
       failures.push(
         `${name}: version ${answered} answered, expected ${version}`,
       );

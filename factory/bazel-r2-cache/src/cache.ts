@@ -5,7 +5,7 @@ import { authorize, type Role, type Tokens } from "./auth.ts";
 import { sha256Hex } from "./digest.ts";
 import { type Kind, type Namespace, namespace } from "./keys.ts";
 
-/** The part of an R2 bucket the cache uses. */
+/** The store that holds the cache's entries. */
 export interface BlobStore {
   get(
     key: string,
@@ -16,31 +16,6 @@ export interface BlobStore {
 
 export interface CacheEnv extends Tokens {
   readonly CACHE: BlobStore;
-  readonly CACHE_METRICS?:
-    | Pick<AnalyticsEngineDataset, "writeDataPoint">
-    | undefined;
-}
-
-interface Measurement {
-  readonly role: Role;
-  readonly repo: string | null;
-  readonly kind: Kind;
-}
-
-function record(
-  metrics: CacheEnv["CACHE_METRICS"],
-  { role, repo, kind }: Measurement,
-  doubles: [reads: number, hits: number, misses: number, writes: number],
-): void {
-  if (metrics === undefined || role === "e2e") {
-    return;
-  }
-  const scope = role === "pr" ? "pr" : repo === null ? "main" : "repo";
-  try {
-    metrics.writeDataPoint({ indexes: [scope], blobs: [scope, kind], doubles });
-  } catch {
-    console.warn("Bazel cache metrics recording failed");
-  }
 }
 
 // Bazel's HTTP cache protocol: the action cache and content-addressable
@@ -133,9 +108,8 @@ async function head(keys: Namespace, env: CacheEnv): Promise<Response> {
 }
 
 /**
- * The largest upload the cache stores, 64 MiB. The Worker reads an upload
- * into memory to check its digest, and a Worker has 128 MB, so one upload
- * stays at half of that. Outputs this large are copies of downloaded tool
+ * The largest upload the cache stores, 64 MiB. An upload is read into memory
+ * to check its digest. Outputs this large are copies of downloaded tool
  * binaries, which Bazel rebuilds with a local copy, and each version of one
  * would cost storage.
  */
@@ -150,7 +124,7 @@ function tooLarge(limit: number): Response {
 
 async function put(
   request: Request,
-  measurement: Measurement,
+  kind: Kind,
   digest: string,
   keys: Namespace,
   env: CacheEnv,
@@ -158,17 +132,13 @@ async function put(
   if (keys.write === null) {
     return status(403, "forbidden");
   }
-  const limit = measurement.kind === "ac" ? MAX_RESULT_BYTES : MAX_UPLOAD_BYTES;
+  const limit = kind === "ac" ? MAX_RESULT_BYTES : MAX_UPLOAD_BYTES;
   if (Number(request.headers.get("Content-Length")) > limit) {
     return tooLarge(limit);
   }
-  // A stored blob is the same bytes as any upload of it, so the write
-  // is skipped: R2 bills a write at 12.5 times a read, and Bazel uploads
-  // every output, stored or not.
-  if (
-    measurement.kind === "cas" &&
-    (await env.CACHE.head(keys.write)) !== null
-  ) {
+  // A stored blob is the same bytes as any upload of it, so the write is
+  // skipped: Bazel uploads every output, stored or not.
+  if (kind === "cas" && (await env.CACHE.head(keys.write)) !== null) {
     return status(200, "");
   }
   const body = await request.arrayBuffer();
@@ -178,11 +148,10 @@ async function put(
   // A blob is stored under its own digest, so any writer can add one
   // safely; an action cache entry can't be checked this way, so each
   // role writes only its own namespace.
-  if (measurement.kind === "cas" && (await sha256Hex(body)) !== digest) {
+  if (kind === "cas" && (await sha256Hex(body)) !== digest) {
     return status(400, "body does not match its digest");
   }
   await env.CACHE.put(keys.write, body);
-  record(env.CACHE_METRICS, measurement, [0, 0, 0, 1]);
   return status(200, "");
 }
 
@@ -224,19 +193,13 @@ export async function handle(
     }
   }
   const keys = namespace(role, kind, digest, pr, repo);
-  const measurement = { role, repo, kind };
   switch (request.method) {
     case "GET":
-    case "HEAD": {
-      const response = await (request.method === "GET"
-        ? get(keys, env)
-        : head(keys, env));
-      const hit = response.ok;
-      record(env.CACHE_METRICS, measurement, [1, Number(hit), Number(!hit), 0]);
-      return response;
-    }
+      return get(keys, env);
+    case "HEAD":
+      return head(keys, env);
     case "PUT":
-      return put(request, measurement, digest, keys, env);
+      return put(request, kind, digest, keys, env);
     default:
       return status(405, "method not allowed", { Allow: "GET, HEAD, PUT" });
   }

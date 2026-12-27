@@ -20,7 +20,7 @@ Stable rule IDs (`typescript-service-NNN`) let reviews and build briefs cite the
 
 ## Scope
 
-This standard applies to every Cloudflare Worker written in TypeScript in this repository or in another first-party tbhb-dev repository, such as `factory/bazel-r2-cache` and `factory/go-vanity`.
+This standard applies to every Cloudflare Worker written in TypeScript in this repository or in another first-party tbhb-dev repository, such as `factory/go-vanity`.
 
 Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](go-service.md).
 This page has no rules for a long-running Node server.

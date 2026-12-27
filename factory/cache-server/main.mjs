@@ -3,7 +3,7 @@
 
 // Runs the cache server: one process per WORKERS, and a first process that
 // restarts them and deletes expired and broken entries. CONFIG_FILE is a JSON file with
-// the token secrets of the Worker.
+// the tokens.
 
 import cluster from "node:cluster";
 import { readFileSync } from "node:fs";

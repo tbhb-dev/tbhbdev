@@ -11,7 +11,6 @@ import {
   REPO_HEADER,
 } from "./cache.ts";
 import { sha256Hex } from "./digest.ts";
-import worker, { type Env, VERSION_HEADER } from "./index.ts";
 import { MemoryStore } from "./testing.ts";
 
 // SHA-256 of "hello".
@@ -28,10 +27,9 @@ beforeEach(() => {
     CACHE: store,
     READ_TOKENS: "read-secret",
     HOST_TOKENS: "host-secret",
-    MAIN_TOKEN: "main-secret",
     PR_TOKEN: "pr-secret",
     E2E_TOKEN: "e2e-secret",
-    REPO_MAIN_TOKENS: "o/r=r-secret, o/q=q-secret",
+    REPO_MAIN_TOKENS: "o/m=main-secret, o/r=r-secret, o/q=q-secret",
   };
 });
 
@@ -69,81 +67,6 @@ function stored(key: string): string | undefined {
   const value = store.objects.get(key);
   return value === undefined ? undefined : new TextDecoder().decode(value);
 }
-
-describe("cache counters", () => {
-  it("records one read and hit, a write, and a read and miss", async () => {
-    const writeDataPoint = vi.fn();
-    const measured = { ...env, CACHE_METRICS: { writeDataPoint } };
-    put(`ac/main/${HELLO}`, "hello");
-    await handle(request("GET", `/ac/${HELLO}`), measured);
-    await handle(request("PUT", `/ac/${OTHER}`, { body: "result" }), measured);
-    await handle(request("HEAD", `/cas/${HELLO}`), measured);
-
-    expect(writeDataPoint.mock.calls).toEqual([
-      [{ indexes: ["main"], blobs: ["main", "ac"], doubles: [1, 1, 0, 0] }],
-      [{ indexes: ["main"], blobs: ["main", "ac"], doubles: [0, 0, 0, 1] }],
-      [{ indexes: ["main"], blobs: ["main", "cas"], doubles: [1, 0, 1, 0] }],
-    ]);
-  });
-
-  it("keeps only the namespace class across fallback reads and shared blobs", async () => {
-    const writeDataPoint = vi.fn();
-    const measured = { ...env, CACHE_METRICS: { writeDataPoint } };
-    put(`ac/main/o/r/${HELLO}`, "hello");
-    for (const pr of ["o/r/42", "o/q/99"]) {
-      await handle(
-        request("HEAD", `/ac/${HELLO}`, { token: "pr-secret", pr }),
-        measured,
-      );
-    }
-    await handle(
-      request("PUT", `/cas/${HELLO}`, { token: "r-secret", body: "hello" }),
-      measured,
-    );
-    expect(writeDataPoint.mock.calls).toEqual([
-      [{ indexes: ["pr"], blobs: ["pr", "ac"], doubles: [1, 1, 0, 0] }],
-      [{ indexes: ["pr"], blobs: ["pr", "ac"], doubles: [1, 0, 1, 0] }],
-      [{ indexes: ["repo"], blobs: ["repo", "cas"], doubles: [0, 0, 0, 1] }],
-    ]);
-  });
-
-  it("leaves duplicate uploads, refusals, and deployment checks out of counters", async () => {
-    const writeDataPoint = vi.fn();
-    const measured = { ...env, CACHE_METRICS: { writeDataPoint } };
-    put(`cas/${HELLO}`, "hello");
-    await handle(request("PUT", `/cas/${HELLO}`, { body: "hello" }), measured);
-    await handle(request("PUT", `/cas/${OTHER}`, { body: "hello" }), measured);
-    await handle(request("GET", `/cas/${HELLO}`, { token: null }), measured);
-    await handle(
-      request("PUT", `/cas/${HELLO}`, { token: "e2e-secret", body: "hello" }),
-      measured,
-    );
-    expect(writeDataPoint).not.toHaveBeenCalled();
-  });
-
-  it("keeps serving cache requests when recording fails", async () => {
-    const warning = vi
-      .spyOn(console, "warn")
-      .mockImplementation(() => undefined);
-    const writeDataPoint = vi.fn(() => {
-      throw new Error("metrics unavailable");
-    });
-    try {
-      await handle(request("HEAD", `/cas/${HELLO}`), env);
-      expect(warning).not.toHaveBeenCalled();
-      const response = await handle(request("GET", `/cas/${HELLO}`), {
-        ...env,
-        CACHE_METRICS: { writeDataPoint },
-      });
-      expect(response.status).toBe(404);
-      expect(warning).toHaveBeenCalledWith(
-        "Bazel cache metrics recording failed",
-      );
-    } finally {
-      warning.mockRestore();
-    }
-  });
-});
 
 describe("routing", () => {
   it.each([
@@ -270,7 +193,7 @@ describe("the pull request header", () => {
 
   it("keeps the same number in two repositories apart", async () => {
     put(`ac/pr/o/a/3/${HELLO}`, "repository a");
-    put(`ac/main/${HELLO}`, "main");
+    put(`ac/main/o/b/${HELLO}`, "main");
     const get = await handle(
       request("GET", `/ac/${HELLO}`, { token: "pr-secret", pr: "o/b/3" }),
       env,
@@ -283,7 +206,6 @@ describe("the repository header", () => {
   describe.each(["read-secret", "host-secret"])("with %s", (token) => {
     it.each(["o/r", "O/R"])("reads %s's main entry first", async (repo) => {
       put(`ac/main/o/r/${HELLO}`, "entry");
-      put(`ac/main/${HELLO}`, "shared");
       put(`ac/host/${HELLO}`, "host");
       const get = await handle(
         request("GET", `/ac/${HELLO}`, { token, repo }),
@@ -338,16 +260,6 @@ describe("the repository header", () => {
         env,
       );
       expect(get.status).toBe(404);
-    });
-
-    it("falls back to the shared main entry", async () => {
-      put(`ac/main/${HELLO}`, "shared");
-      put(`ac/host/${HELLO}`, "host");
-      const get = await handle(
-        request("GET", `/ac/${HELLO}`, { token, repo: "o/unknown" }),
-        env,
-      );
-      expect(await get.text()).toBe("shared");
     });
 
     it.each([
@@ -473,7 +385,7 @@ describe("the repository header", () => {
   });
 
   it.each([
-    ["main-secret", undefined, `ac/main/${HELLO}`],
+    ["main-secret", undefined, `ac/main/o/m/${HELLO}`],
     ["r-secret", undefined, `ac/main/o/r/${HELLO}`],
     ["pr-secret", "o/r/42", `ac/pr/o/r/42/${HELLO}`],
     ["e2e-secret", undefined, `e2e/ac/${HELLO}`],
@@ -510,13 +422,13 @@ describe("reads", () => {
     expect(await response.text()).toBe("hello");
   });
 
-  it("serves main's action cache to a read token", async () => {
-    put(`ac/main/${HELLO}`, "entry");
+  it("misses main's result for a read token that names no repository", async () => {
+    put(`ac/main/o/r/${HELLO}`, "entry");
     const response = await handle(
       request("GET", `/ac/${HELLO}`, { token: "read-secret" }),
       env,
     );
-    expect(await response.text()).toBe("entry");
+    expect(response.status).toBe(404);
   });
 
   it("answers 404 for a missing entry", async () => {
@@ -530,7 +442,7 @@ describe("reads", () => {
   });
 
   it("answers HEAD with the length and no body", async () => {
-    put(`ac/main/${HELLO}`, "entry");
+    put(`ac/main/o/m/${HELLO}`, "entry");
     const response = await handle(request("HEAD", `/ac/${HELLO}`), env);
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Length")).toBe("5");
@@ -545,7 +457,7 @@ describe("reads", () => {
 
   it("gives a pull request its own entry before main's", async () => {
     put(`ac/pr/o/r/7/${HELLO}`, "own");
-    put(`ac/main/${HELLO}`, "main");
+    put(`ac/main/o/r/${HELLO}`, "main");
     const pr = { token: "pr-secret", pr: "o/r/7" };
     const get = await handle(request("GET", `/ac/${HELLO}`, pr), env);
     expect(await get.text()).toBe("own");
@@ -555,7 +467,7 @@ describe("reads", () => {
 
   it("falls back to main's entry for a pull request", async () => {
     put(`ac/pr/o/r/8/${HELLO}`, "another pull request");
-    put(`ac/main/${HELLO}`, "main");
+    put(`ac/main/o/r/${HELLO}`, "main");
     const pr = { token: "pr-secret", pr: "o/r/7" };
     const get = await handle(request("GET", `/ac/${HELLO}`, pr), env);
     expect(await get.text()).toBe("main");
@@ -564,9 +476,9 @@ describe("reads", () => {
   });
 
   it("gives a host main's entry before the hosts'", async () => {
-    put(`ac/main/${HELLO}`, "main");
+    put(`ac/main/o/r/${HELLO}`, "main");
     put(`ac/host/${HELLO}`, "host");
-    const host = { token: "host-secret" };
+    const host = { token: "host-secret", repo: "o/r" };
     const get = await handle(request("GET", `/ac/${HELLO}`, host), env);
     expect(await get.text()).toBe("main");
   });
@@ -598,12 +510,11 @@ describe("reads", () => {
     );
     expect(put1.status).toBe(200);
     expect(stored(`ac/main/o/r/${HELLO}`)).toBe("r");
-    expect(stored(`ac/main/${HELLO}`)).toBeUndefined();
+    expect(store.objects.size).toBe(1);
   });
 
   it("keeps a repository's main entries from another repository's token", async () => {
     put(`ac/main/o/r/${HELLO}`, "r");
-    put(`ac/main/${HELLO}`, "shared");
     const r = await handle(
       request("GET", `/ac/${HELLO}`, { token: "r-secret" }),
       env,
@@ -623,15 +534,14 @@ describe("reads", () => {
     expect(stored(`ac/main/o/q/${HELLO}`)).toBe("q");
   });
 
-  it("gives a pull request its repository's main entry before the shared one", async () => {
+  it("gives a pull request only its own repository's main entry", async () => {
     put(`ac/main/o/r/${HELLO}`, "repo");
-    put(`ac/main/${HELLO}`, "shared");
     const pr = { token: "pr-secret", pr: "o/r/7" };
     const get = await handle(request("GET", `/ac/${HELLO}`, pr), env);
     expect(await get.text()).toBe("repo");
     const other = { token: "pr-secret", pr: "o/z/7" };
-    const shared = await handle(request("GET", `/ac/${HELLO}`, other), env);
-    expect(await shared.text()).toBe("shared");
+    const miss = await handle(request("GET", `/ac/${HELLO}`, other), env);
+    expect(miss.status).toBe(404);
   });
 
   it("refuses a pull request header with a repository's main token", async () => {
@@ -643,7 +553,7 @@ describe("reads", () => {
   });
 
   it("keeps the end-to-end tests to their own namespace", async () => {
-    put(`ac/main/${HELLO}`, "main");
+    put(`ac/main/o/m/${HELLO}`, "main");
     put(`cas/${HELLO}`, "hello");
     const e2e = { token: "e2e-secret" };
     const ac = await handle(request("GET", `/ac/${HELLO}`, e2e), env);
@@ -680,13 +590,13 @@ describe("writes", () => {
   });
 
   it("replaces a stored action cache entry", async () => {
-    put(`ac/main/${HELLO}`, "old");
+    put(`ac/main/o/m/${HELLO}`, "old");
     const response = await handle(
       request("PUT", `/ac/${HELLO}`, { body: "new" }),
       env,
     );
     expect(response.status).toBe(200);
-    expect(stored(`ac/main/${HELLO}`)).toBe("new");
+    expect(stored(`ac/main/o/m/${HELLO}`)).toBe("new");
   });
 
   it("rejects a blob whose body doesn't match its digest", async () => {
@@ -704,7 +614,7 @@ describe("writes", () => {
   });
 
   it.each([
-    ["main-secret", undefined, `ac/main/${OTHER}`],
+    ["main-secret", undefined, `ac/main/o/m/${OTHER}`],
     ["pr-secret", "o/r/42", `ac/pr/o/r/42/${OTHER}`],
     ["host-secret", undefined, `ac/host/${OTHER}`],
     ["e2e-secret", undefined, `e2e/ac/${OTHER}`],
@@ -818,52 +728,25 @@ describe("writes", () => {
   );
 });
 
-describe("the Worker", () => {
-  const VERSION = "0f6c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f";
-  function bindings(): Env {
-    return {
-      ...env,
-      CF_VERSION_METADATA: { id: VERSION },
-    } as unknown as Env;
-  }
-
+describe("tokens", () => {
   it.each([
     "READ_TOKENS",
     "HOST_TOKENS",
-    "MAIN_TOKEN",
     "PR_TOKEN",
     "E2E_TOKEN",
     "REPO_MAIN_TOKENS",
   ] as const)("answers 401, not 500, when %s is unset", async (key) => {
-    const unset = Object.fromEntries(
-      Object.entries(bindings()).filter(([name]) => name !== key),
-    ) as unknown as Env;
+    const unset: CacheEnv = {
+      CACHE: store,
+      ...Object.fromEntries(
+        Object.entries(env).filter(([name]) => name !== key),
+      ),
+    };
     const call = (token: string) =>
-      worker.fetch(request("GET", `/cas/${HELLO}`, { token }), unset);
+      handle(request("GET", `/cas/${HELLO}`, { token }), unset);
     expect((await call("nobody")).status).toBe(401);
     expect((await call("e2e-secret")).status).toBe(
       key === "E2E_TOKEN" ? 401 : 404,
     );
-  });
-
-  it("serves requests through the cache and names its version", async () => {
-    put(`cas/${HELLO}`, "hello");
-    const response = await worker.fetch(
-      request("GET", `/cas/${HELLO}`),
-      bindings(),
-    );
-    expect(response.status).toBe(200);
-    expect(response.headers.get(VERSION_HEADER)).toBe(VERSION);
-    expect(await response.text()).toBe("hello");
-  });
-
-  it("names its version on a refusal too, keeping the other headers", async () => {
-    const response = await worker.fetch(
-      request("GET", `/cas/${HELLO}`, { token: null }),
-      bindings(),
-    );
-    expect(response.status).toBe(401);
-    expect(response.headers.get(VERSION_HEADER)).toBe(VERSION);
-    expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
   });
 });

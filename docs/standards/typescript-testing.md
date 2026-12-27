@@ -49,7 +49,7 @@ The approval flow test moved to the [backend for frontend pattern](web-bff.md), 
 `vitest_test` runs `vitest run --coverage` with all four thresholds at 100, and `stryker_test` runs `stryker run` in a scheduled or report-only job.
 Keep browser tests for direct navigation, session expiry, and critical workflows. Run them on the built `dist` with the Chromium pinned by `@tbhb_rules_playwright`, as `factory/web` does, and keep Playwright traces on failure.
 For an app with a backend for frontend, use a local fixture of that backend in browser tests, and keep its authorization tests in the backend's own suite.
-`factory/bazel-r2-cache/e2e` shows rule 012. Its `check.mjs` runs locally against the handler sources in `check_test`. `factory/cache-server` runs the same file against its Node server.
+`factory/cache-server` shows rule 012 for a Node server. Its `server_test` runs `e2e.mjs`, and a deploy runs the same file against the new version.
 
 ## Exceptions
 

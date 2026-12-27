@@ -7,7 +7,6 @@ import { authorize } from "./auth.ts";
 const tokens = {
   READ_TOKENS: "reader-a, reader-b",
   HOST_TOKENS: "host-a, host-b",
-  MAIN_TOKEN: "main-secret",
   PR_TOKEN: "pr-secret",
   E2E_TOKEN: "e2e-secret",
   REPO_MAIN_TOKENS: "Org-A/Repo-One=one-secret, org-a/repo-two=two-secret",
@@ -15,7 +14,6 @@ const tokens = {
 
 describe("authorize", () => {
   it.each([
-    ["main-secret", "main"],
     ["pr-secret", "pr"],
     ["e2e-secret", "e2e"],
     ["reader-a", "read"],
@@ -92,9 +90,9 @@ describe("authorize", () => {
     const shared = {
       ...tokens,
       REPO_MAIN_TOKENS:
-        "o/a=main-secret,o/b=dup,o/c=dup,o/d=pr-secret,o/e=reader-a,o/f=ok,o/f=ok",
+        "o/b=dup,o/c=dup,o/d=pr-secret,o/e=reader-a,o/f=ok,o/f=ok",
     };
-    for (const token of ["main-secret", "dup", "pr-secret", "reader-a"]) {
+    for (const token of ["dup", "pr-secret", "reader-a"]) {
       expect(await authorize(`Bearer ${token}`, shared)).toBeNull();
     }
     expect(await authorize("Bearer ok", shared)).toEqual({
@@ -110,11 +108,11 @@ describe("authorize", () => {
   it("refuses a token that two roles share", async () => {
     const shared = {
       ...tokens,
-      PR_TOKEN: "main-secret",
+      PR_TOKEN: "reader-b",
       E2E_TOKEN: "host-b",
-      READ_TOKENS: "reader-a, host-a",
+      READ_TOKENS: "reader-a, reader-b, host-a",
     };
-    for (const token of ["main-secret", "host-b", "host-a"]) {
+    for (const token of ["reader-b", "host-b", "host-a"]) {
       expect(await authorize(`Bearer ${token}`, shared)).toBeNull();
     }
     expect(await authorize("Bearer reader-a", shared)).toEqual({
@@ -148,7 +146,7 @@ describe("authorize", () => {
     });
   });
 
-  it.each(["MAIN_TOKEN", "PR_TOKEN", "E2E_TOKEN"] as const)(
+  it.each(["PR_TOKEN", "E2E_TOKEN"] as const)(
     "never matches an empty or whitespace-only %s alone",
     async (key) => {
       expect(await authorize("Bearer ", { ...tokens, [key]: "" })).toBeNull();
@@ -162,14 +160,9 @@ describe("authorize", () => {
   it("trims the padding off a single secret", async () => {
     const padded = {
       ...tokens,
-      MAIN_TOKEN: " main-secret ",
-      PR_TOKEN: "\tpr-secret",
+      PR_TOKEN: "\tpr-secret ",
       E2E_TOKEN: "e2e-secret\n",
     };
-    expect(await authorize("Bearer main-secret", padded)).toEqual({
-      role: "main",
-      repo: null,
-    });
     expect(await authorize("Bearer pr-secret", padded)).toEqual({
       role: "pr",
       repo: null,
@@ -183,7 +176,6 @@ describe("authorize", () => {
   it.each([
     "READ_TOKENS",
     "HOST_TOKENS",
-    "MAIN_TOKEN",
     "PR_TOKEN",
     "E2E_TOKEN",
     "REPO_MAIN_TOKENS",
@@ -194,8 +186,8 @@ describe("authorize", () => {
         Object.entries(tokens).filter(([name]) => name !== key),
       );
       expect(await authorize("Bearer ", unset)).toBeNull();
-      expect(await authorize("Bearer main-secret", unset)).toEqual(
-        key === "MAIN_TOKEN" ? null : { role: "main", repo: null },
+      expect(await authorize("Bearer pr-secret", unset)).toEqual(
+        key === "PR_TOKEN" ? null : { role: "pr", repo: null },
       );
       expect(await authorize("Bearer e2e-secret", unset)).toEqual(
         key === "E2E_TOKEN" ? null : { role: "e2e", repo: null },
@@ -204,7 +196,7 @@ describe("authorize", () => {
   );
 
   it("refuses two tokens that differ only in padding", async () => {
-    const padded = { ...tokens, MAIN_TOKEN: " shared ", PR_TOKEN: "shared" };
+    const padded = { ...tokens, E2E_TOKEN: " shared ", PR_TOKEN: "shared" };
     expect(await authorize("Bearer shared", padded)).toBeNull();
   });
 
@@ -232,13 +224,12 @@ describe("authorize", () => {
     const none = {
       READ_TOKENS: tokens.READ_TOKENS,
       HOST_TOKENS: tokens.HOST_TOKENS,
-      MAIN_TOKEN: tokens.MAIN_TOKEN,
       PR_TOKEN: tokens.PR_TOKEN,
       E2E_TOKEN: tokens.E2E_TOKEN,
     };
     expect(await authorize("Bearer one-secret", none)).toBeNull();
-    expect(await authorize("Bearer main-secret", none)).toEqual({
-      role: "main",
+    expect(await authorize("Bearer pr-secret", none)).toEqual({
+      role: "pr",
       repo: null,
     });
   });
@@ -249,11 +240,11 @@ describe("authorize", () => {
     ["a list as one token", "Bearer reader-a, reader-b"],
     ["a read token with its list padding", "Bearer  reader-b"],
     ["a host token with its list padding", "Bearer  host-b"],
-    ["another scheme", "Basic main-secret"],
-    ["a lowercase scheme", "bearer main-secret"],
-    // cspell:ignore Bearermain
-    ["no space after the scheme", "Bearermain-secret"],
-    ["a bare token", "main-secret"],
+    ["another scheme", "Basic pr-secret"],
+    ["a lowercase scheme", "bearer pr-secret"],
+    // cspell:ignore Bearerpr
+    ["no space after the scheme", "Bearerpr-secret"],
+    ["a bare token", "pr-secret"],
   ])("rejects %s", async (_, header) => {
     expect(await authorize(header, tokens)).toBeNull();
   });
@@ -262,7 +253,6 @@ describe("authorize", () => {
     const unset = {
       READ_TOKENS: "reader-a,,",
       HOST_TOKENS: ",host-a,",
-      MAIN_TOKEN: "",
       PR_TOKEN: "",
       E2E_TOKEN: "",
     };
