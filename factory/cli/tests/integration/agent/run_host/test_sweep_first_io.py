@@ -1,6 +1,7 @@
 """The run host sweeps the machine once before it admits a run."""
 
 import io
+import sys
 import zipfile
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
@@ -36,6 +37,7 @@ class Harness:
         self.events: list[str] = []
         self.rc = 0
         self.error: Exception | None = None
+        self.output = ""
         mocker.patch.object(
             sweep_first, "run_sweep", autospec=REAL_SWEEP, side_effect=REAL_SWEEP
         )
@@ -55,6 +57,7 @@ class Harness:
     def sweep(self, args: list[str], _prog: str) -> int:
         self.events.append("sweep")
         assert args == []
+        sys.stdout.write(self.output)
         if self.error is not None:
             raise self.error
         return self.rc
@@ -120,6 +123,16 @@ def test_a_sweep_that_raises_is_logged_and_the_launch_goes_on(
     assert execution.execute(run, "brief") == 0
     assert harness.events == ["sweep", "reserve", "body"]
     assert log(run) == "sweep: failed (RuntimeError); the launch goes on\n"
+
+
+def test_what_the_sweep_stopped_is_logged_without_its_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    harness = Harness(monkeypatch, mocker)
+    harness.output = "stop bazel server 7 (/base)\nsummary: ended=0 errors=0\n"
+    run = make_run(tmp_path)
+    assert execution.execute(run, "brief") == 0
+    assert log(run) == "sweep: stop bazel server 7 (/base)\n"
 
 
 def test_run_interruption_during_sweep_propagates(
