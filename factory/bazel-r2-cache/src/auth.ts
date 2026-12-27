@@ -113,6 +113,13 @@ function repoMain(secret: string | undefined): [Identity, string][] {
   return entries;
 }
 
+/** The repositories that have a main token, as `owner/repo` in lowercase. */
+export function repositories(tokens: Tokens): Set<string | null> {
+  return new Set(
+    repoMain(tokens.REPO_MAIN_TOKENS).map(([identity]) => identity.repo),
+  );
+}
+
 // Compares digests rather than the tokens, so the comparison's timing says
 // nothing an attacker can use about the secret.
 function digestOf(token: string): Promise<string> {

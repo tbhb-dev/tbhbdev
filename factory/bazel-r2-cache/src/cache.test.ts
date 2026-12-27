@@ -642,6 +642,36 @@ describe("writes", () => {
   );
 });
 
+describe("who a request is from", () => {
+  const seen = async (path: string, options: Options) => {
+    const served = vi.fn();
+    await handle(request("GET", path, options), env, served);
+    return served.mock.calls.flat() as unknown[];
+  };
+
+  it.each([
+    [{ token: "r-secret" }, { role: "main", repo: "o/r", kind: "ac" }],
+    [
+      { token: "pr-secret", pr: "O/r/7" },
+      { role: "pr", repo: "o/r", kind: "ac" },
+    ],
+    [
+      { token: "read-secret", repo: "o/q" },
+      { role: "read", repo: "o/q", kind: "ac" },
+    ],
+    [{ token: "read-secret" }, { role: "read", repo: null, kind: "ac" }],
+  ])("names %j", async (options, served) => {
+    expect(await seen(`/ac/${HELLO}`, options)).toEqual([served]);
+  });
+
+  it.each([{ token: "nobody" }, { token: "pr-secret", pr: "o" }])(
+    "names nobody for %j",
+    async (options) => {
+      expect(await seen(`/ac/${HELLO}`, options)).toEqual([]);
+    },
+  );
+});
+
 describe("tokens", () => {
   it.each([
     "READ_TOKENS",
