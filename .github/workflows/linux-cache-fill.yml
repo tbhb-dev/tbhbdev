@@ -47,6 +47,7 @@ jobs:
         uses: ./.github/actions/remote-cache
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          disk-cache: "true"
 
       - name: Build
         shell: bash
@@ -57,6 +58,22 @@ jobs:
       - name: Test
         shell: bash
         run: bazel test --config=ci --build_tests_only -- //... -//:gitleaks_history_test
+
+      # The `bazel` jobs of the ci workflow restore this. Without the files that
+      # this run didn't use, it doesn't grow from run to run.
+      - name: Drop unused files from Bazel's disk cache
+        shell: bash
+        run: |
+          bazel shutdown
+          find ~/.cache/bazel-disk -type f ! -newer "$RUNNER_TEMP/bazel-disk-start" -delete
+          du -sh ~/.cache/bazel-disk
+          df -h ~
+
+      - name: Save Bazel's disk cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/bazel-disk
+          key: bazel-disk-linux-x64-${{ github.sha }}
 
   mise:
     name: mise cache fill

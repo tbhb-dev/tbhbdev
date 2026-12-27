@@ -149,9 +149,6 @@ jobs:
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'merge_group' }}
 
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
@@ -259,9 +256,6 @@ jobs:
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-${{ matrix.shard }}-${{ matrix.runner }}
-          cache-save: ${{ github.event_name == 'merge_group' }}
 
       # The bazel-r2-cache remote cache, through the local action. A fork's
       # pull request gets no secrets and builds without the cache.
@@ -270,6 +264,7 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+          disk-cache: "true"
 
       - name: Test the Bazel remote cache Worker
         if: matrix.shard == 1
@@ -563,9 +558,6 @@ jobs:
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'merge_group' }}
 
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
@@ -616,8 +608,6 @@ jobs:
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'merge_group' }}
           # `bazel mod tidy` needs the registry without prefetching build targets.
           targets: ""
 
@@ -1208,8 +1198,6 @@ jobs:
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: ${{ github.event_name == 'merge_group' }}
           targets: ""
 
       - name: Use the remote cache

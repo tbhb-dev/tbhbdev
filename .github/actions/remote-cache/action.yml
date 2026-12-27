@@ -27,10 +27,37 @@ inputs:
       request's own namespace.
     required: false
     default: ""
+  disk-cache:
+    description: >-
+      Whether to put Bazel's disk cache in front of the remote cache. It takes
+      a download of one large file, so pass true only in a job that reads many
+      results. It has results for Linux on x64 alone.
+    required: false
+    default: "false"
 
 runs:
   using: composite
   steps:
+    # Bazel asks its disk cache first and the remote cache only for the rest.
+    # GitHub keeps the disk cache. The linux-cache-fill workflow saves it on
+    # main, because no other run can read what a merge queue run saves.
+    - name: Restore Bazel's disk cache
+      if: inputs.disk-cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cache/bazel-disk
+        key: bazel-disk-linux-x64-${{ github.sha }}
+        restore-keys: bazel-disk-linux-x64-
+
+    - name: Use the disk cache
+      if: inputs.disk-cache == 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/.cache/bazel-disk
+        # Bazel renews a file's time when it uses it, so older files are unused.
+        touch "${RUNNER_TEMP}/bazel-disk-start"
+        printf '\ncommon --disk_cache=%s\n' "${HOME}/.cache/bazel-disk" >> "${HOME}/.bazelrc"
+
     - name: Use the remote cache
       shell: bash
       env:
