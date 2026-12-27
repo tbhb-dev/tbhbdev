@@ -29,13 +29,14 @@
             metrics cache/9464 '^bazel_cache_disk_free_bytes' || exit 1
             metrics nats-exporter/7777 '^gnatsd_healthz_status' || exit 1
             metrics 127.0.0.1/12345 '^loki_source_file_files_active_total.* 1$' || exit 1
-            before=$(sent)
+            before=$(sent) || exit 1
             sleep 35
             after=$(sent) && [ "$after" != "$before" ]
         chdir: "{{ host_alloy_storage_root }}"
       register: host_alloy_storage_proof
       until: host_alloy_storage_proof.rc == 0
-      retries: 4
+      # The first scrape can take 30 seconds, and until then there's no count.
+      retries: 8
       delay: 10
       changed_when: false
       when: not ansible_check_mode

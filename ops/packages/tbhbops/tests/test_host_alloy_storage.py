@@ -1,10 +1,12 @@
 """Check the Alloy of a storage host: it collects from the build cache and NATS, and never gets the Docker socket."""
 
 import re
+import subprocess
 from itertools import pairwise
 from pathlib import Path
 
 import jinja2
+import pytest
 import yaml
 
 ANSIBLE = next(
@@ -177,6 +179,53 @@ def test_the_play_runs_only_the_storage_tasks_and_without_root() -> None:
     for text in (PLAY.read_text(encoding="utf-8"), tasks):
         assert "become" not in text
     # The old Alloy goes last, so a failed proof leaves it running.
-    proof, removal = (task["ansible.builtin.command"] for task in play["tasks"][1:])
-    assert "sent_metric_points_total" in proof["argv"][-1]
+    proof, removal = play["tasks"][1:]
+    assert proof["until"] == f"{proof['register']}.rc == 0"
+    assert "failed_when" not in proof
+    assert "ignore_errors" not in proof
+    removal = removal["ansible.builtin.command"]
     assert removal["argv"][1:] == ["rm", "--force", "nats-alloy"]
+
+
+SENT = 'otelcol_exporter_sent_metric_points_total{exporter="mimir"} '
+ANSWERS = {
+    "cache/9464": "bazel_cache_disk_free_bytes 23e12",
+    "nats-exporter/7777": 'gnatsd_healthz_status{server_id="x"} 0',
+    "log": 'loki_source_file_files_active_total{component_id="x"} 1',
+    "first": f"{SENT}40",
+    "second": f"{SENT}80",
+}
+
+
+@pytest.mark.parametrize(
+    ("changed", "passes"),
+    [
+        ({}, True),
+        *(({name: ""}, False) for name in ANSWERS),
+        ({"second": ANSWERS["first"]}, False),
+        ({"first": f"{SENT}0"}, False),
+        ({"log": ANSWERS["log"].replace(" 1", " 0")}, False),
+    ],
+)
+def test_the_proof_needs_every_answer(
+    tmp_path: Path, changed: dict[str, str], passes: bool
+) -> None:
+    (play,) = yaml.safe_load(PLAY.read_text(encoding="utf-8"))
+    script = play["tasks"][1]["ansible.builtin.command"]["argv"][-1]
+    request, checks = script.split("\n", 1)
+    assert request.startswith("metrics() {")
+    answers = ANSWERS | changed
+    for turn in ("first", "second"):
+        own = f"{answers['log']}\n{answers[turn]}\n"
+        for target in ("cache/9464", "nats-exporter/7777", "127.0.0.1/12345"):
+            file = tmp_path / turn / target
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(answers.get(target, own), encoding="utf-8")
+    # Files stand in for the network, and the wait turns to the second reading.
+    stand_ins = (
+        'turn=first; sleep() { turn=second; }; metrics() { grep -E "$2" "$turn/$1"; }'
+    )
+    done = subprocess.run(
+        ["/bin/bash", "-c", f"{stand_ins}\n{checks}"], cwd=tmp_path, check=False
+    )
+    assert (done.returncode == 0) is passes
