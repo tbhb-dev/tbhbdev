@@ -5,10 +5,12 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
+import { get } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { zstdDecompressSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { run } from "../bazel-r2-cache/e2e/check.mjs";
 import { check, DiskStore, forget, KEEP_DAYS, sweep } from "./disk.mjs";
@@ -77,6 +79,32 @@ describe("serve", () => {
     await fetch(`${url}/${cas(blob)}`, { method: "PUT", headers: PR, body: blob });
     const response = await fetch(`${url}/${cas(blob)}`, { headers: PR });
     expect(sha(await response.bytes())).toBe(sha(blob));
+  });
+
+  test("compresses blobs for CI's runners, and not for the hosts", async () => {
+    const env = { CACHE: new DiskStore(root), PR_TOKEN: "pr", READ_TOKENS: "host" };
+    const url = await listen(serve(env));
+    const [blob, small] = [Buffer.alloc(2 << 20, "package "), Buffer.from("small")];
+    for (const body of [blob, small]) {
+      await fetch(`${url}/${cas(body)}`, { method: "PUT", headers: PR, body });
+    }
+    // Unlike fetch, this hands over the body as it was sent.
+    const read = async (body, headers) => {
+      const [response] = await once(get(`${url}/${cas(body)}`, { headers }), "response");
+      const sent = Buffer.concat(await response.toArray());
+      return { sent, encoding: response.headers["content-encoding"] };
+    };
+    const zstd = { "Accept-Encoding": "gzip,deflate,snappy,zstd" };
+    const { sent, encoding } = await read(blob, { ...PR, ...zstd });
+    expect(encoding).toBe("zstd");
+    expect(sent.length).toBeLessThan(blob.length / 100);
+    expect(sha(zstdDecompressSync(sent))).toBe(sha(blob));
+    expect(await read(small, { ...PR, ...zstd })).toEqual({ sent: small });
+    for (const headers of [PR, auth("host", zstd)]) {
+      const plain = await read(blob, headers);
+      expect(plain.encoding).toBeUndefined();
+      expect(sha(plain.sent)).toBe(sha(blob));
+    }
   });
 
   test("refuses uploads while the disk is full and still answers reads", async () => {
