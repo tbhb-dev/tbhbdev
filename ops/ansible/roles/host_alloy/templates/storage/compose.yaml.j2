@@ -6,6 +6,8 @@ services:
     image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
     restart: unless-stopped
     user: "{{ host_alloy_container_id }}:{{ host_alloy_container_id }}"
+    # The group that may read the NATS log.
+    group_add: ["{{ host_alloy_storage_nats_log.stat.gid }}"]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -19,11 +21,12 @@ services:
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
     # The project publishes no port, and it never gets the Docker socket.
-    networks: [build-cache]
+    networks: [build-cache, nats]
     tmpfs: [/tmp]
     environment:
       ALLOY_CONFIG_SHA256: "{{ lookup('ansible.builtin.template', 'storage/config.alloy.j2') | hash('sha256') }}"
       ALLOY_ENVIRONMENT: "{{ host_alloy_environment }}"
+      ALLOY_LOKI_OTLP_ENDPOINT: "{{ host_alloy_loki_otlp_endpoint }}"
       ALLOY_MIMIR_OTLP_ENDPOINT: "{{ host_alloy_mimir_otlp_endpoint }}"
     logging:
       driver: json-file
@@ -33,6 +36,7 @@ services:
     volumes:
       - ./config.alloy:/etc/alloy/config.alloy:ro
       - alloy-data:/var/lib/alloy/data
+      - {{ host_alloy_nats_log_dir }}:/var/log/nats:ro
 
 volumes:
   alloy-data:
@@ -40,4 +44,7 @@ volumes:
 networks:
   build-cache:
     name: build-cache_default
+    external: true
+  nats:
+    name: natsnet
     external: true

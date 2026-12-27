@@ -71,4 +71,4 @@ curl -fsS http://127.0.0.1:8222/routez
 
 **Undo:** delete this entry when a server release writes `JSON` logs, and drop the parse stage from `nats-alloy.alloy.j2`.
 
-**Not covered yet:** the storage host class runs the server in a container and logs to standard error, so it has no exporter or Alloy. A later change adds them.
+**Not covered yet:** the storage host class runs the server in a container and logs to standard error, so it has no exporter or Alloy. For the storage entry point of `host_alloy`, an exporter `nats-exporter` on the Docker network `natsnet` and a log file must exist first.

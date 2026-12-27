@@ -1,6 +1,5 @@
 // {{ ansible_managed }}
-// The Alloy of a storage host. It scrapes the build cache and sends the metrics to the stack.
-// NATS on the same host still has an Alloy of its own.
+// The Alloy of a storage host. It scrapes the build cache and NATS, reads the NATS log, and sends both to the stack.
 
 prometheus.scrape "build_cache" {
 	targets  = [{"__address__" = "cache:9464", "instance" = "{{ host_alloy_build_cache_instance }}"}]
@@ -10,9 +9,72 @@ prometheus.scrape "build_cache" {
 	forward_to      = [otelcol.receiver.prometheus.local.receiver]
 }
 
+prometheus.scrape "nats" {
+	targets         = [{"__address__" = "nats-exporter:7777"}]
+	job_name        = "nats"
+	scrape_interval = "30s"
+	forward_to      = [otelcol.receiver.prometheus.local.receiver]
+}
+
 otelcol.receiver.prometheus "local" {
 	output {
+		metrics = [otelcol.processor.transform.host.input]
+	}
+}
+
+loki.source.file "nats" {
+	targets = [{"__path__" = "/var/log/nats/nats.log"}]
+	// The Alloy that ran beside NATS has sent the older lines.
+	tail_from_end = true
+	forward_to    = [loki.process.nats.receiver]
+}
+
+// The same stages as in nats-alloy.alloy.j2 of the nats role, so that every server's lines look alike.
+loki.process "nats" {
+	stage.regex {
+		expression = `^\[\d+\] (?P<time>\S+ \S+) \[(?P<level>[A-Z]+)\] (?P<message>.*)$`
+	}
+
+	stage.timestamp {
+		source = "time"
+		format = "2006/01/02 15:04:05.000000"
+	}
+
+	stage.output {
+		source = "message"
+	}
+
+	stage.structured_metadata {
+		values = {level = ""}
+	}
+
+	forward_to = [otelcol.receiver.loki.nats.receiver]
+}
+
+otelcol.receiver.loki "nats" {
+	output {
+		logs = [otelcol.processor.transform.host.input]
+	}
+}
+
+// The scrapes set service.name to their job name. NATS is the only source of logs.
+otelcol.processor.transform "host" {
+	metric_statements {
+		context    = "resource"
+		statements = [`set(resource.attributes["host.name"], "{{ inventory_hostname }}")`]
+	}
+
+	log_statements {
+		context    = "resource"
+		statements = [
+			`set(resource.attributes["service.name"], "nats")`,
+			`set(resource.attributes["host.name"], "{{ inventory_hostname }}")`,
+		]
+	}
+
+	output {
 		metrics = [otelcol.processor.attributes.environment.input]
+		logs    = [otelcol.processor.attributes.environment.input]
 	}
 }
 
@@ -25,6 +87,7 @@ otelcol.processor.attributes "environment" {
 
 	output {
 		metrics = [otelcol.processor.batch.default.input]
+		logs    = [otelcol.processor.batch.default.input]
 	}
 }
 
@@ -33,6 +96,7 @@ otelcol.processor.batch "default" {
 
 	output {
 		metrics = [otelcol.exporter.otlphttp.mimir.input]
+		logs    = [otelcol.exporter.otlphttp.loki.input]
 	}
 }
 
@@ -44,6 +108,16 @@ otelcol.storage.file "queue" {
 otelcol.exporter.otlphttp "mimir" {
 	client {
 		endpoint = sys.env("ALLOY_MIMIR_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}
+
+otelcol.exporter.otlphttp "loki" {
+	client {
+		endpoint = sys.env("ALLOY_LOKI_OTLP_ENDPOINT")
 	}
 
 	sending_queue {

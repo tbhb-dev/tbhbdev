@@ -1,6 +1,13 @@
 ---
 # A storage host runs DiskStation Manager. ops may use Docker there, so nothing
 # here needs root. Compose is the docker-compose command there, not a plugin.
+- name: storage | Read which group may read the NATS log
+  ansible.builtin.stat:
+    path: "{{ host_alloy_nats_log_dir }}"
+  register: host_alloy_storage_nats_log
+  # Docker would make a missing directory itself, and Alloy would wait for a log forever.
+  failed_when: not (host_alloy_storage_nats_log.stat.isdir | default(false))
+
 - name: storage | Create the project directory
   ansible.builtin.file:
     path: "{{ host_alloy_storage_root }}"

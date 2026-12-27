@@ -12,8 +12,9 @@
         tasks_from: storage
 
     # Alloy counts a point as sent only after the stack has accepted it. It also
-    # sends points about a scrape that failed, so check the build cache first.
-    - name: Prove that the build cache's metrics reach the stack
+    # sends points about a scrape that failed, so check both targets first. NATS
+    # can be silent for days, so an open log file has to be enough for the log.
+    - name: Prove that the metrics reach the stack and the NATS log is open
       ansible.builtin.command:
         argv:
           - /usr/local/bin/docker-compose
@@ -22,21 +23,27 @@
           - alloy
           - /bin/bash
           - -c
-          - >-
-            exec 3<>/dev/tcp/{{ item.address }} &&
-            printf 'GET /metrics HTTP/1.0\r\n\r\n' >&3 &&
-            grep -E '{{ item.pattern }}' <&3
+          - |
+            metrics() { exec 3<>"/dev/tcp/$1" && printf 'GET /metrics HTTP/1.0\r\n\r\n' >&3 && grep -E "$2" <&3; }
+            sent() { metrics 127.0.0.1/12345 '^otelcol_exporter_sent_metric_points_total.* [1-9]'; }
+            metrics cache/9464 '^bazel_cache_disk_free_bytes' || exit 1
+            metrics nats-exporter/7777 '^gnatsd_healthz_status' || exit 1
+            metrics 127.0.0.1/12345 '^loki_source_file_files_active_total.* 1$' || exit 1
+            before=$(sent)
+            sleep 35
+            after=$(sent) && [ "$after" != "$before" ]
         chdir: "{{ host_alloy_storage_root }}"
-      loop:
-        - address: cache/9464
-          pattern: ^bazel_cache_requests_total
-        - address: 127.0.0.1/12345
-          pattern: ^otelcol_exporter_sent_metric_points_total.* [1-9]
-      loop_control:
-        label: "{{ item.address }}"
       register: host_alloy_storage_proof
       until: host_alloy_storage_proof.rc == 0
-      retries: 12
+      retries: 4
       delay: 10
       changed_when: false
+      when: not ansible_check_mode
+
+    # Each host runs one Alloy. The old one stays until the proof has passed.
+    - name: Remove the Alloy that ran beside NATS
+      ansible.builtin.command:
+        argv: [/usr/local/bin/docker, rm, --force, nats-alloy]
+      register: host_alloy_storage_old
+      changed_when: host_alloy_storage_old.stdout == 'nats-alloy'
       when: not ansible_check_mode
