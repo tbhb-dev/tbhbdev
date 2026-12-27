@@ -170,17 +170,32 @@ describe("serve", () => {
   });
 
   test.each([
-    ["get", {}],
-    ["put", { method: "PUT", body: "x" }],
-  ])("answers 500 and logs it when the disk fails to %s", async (name, options) => {
+    ["get", {}, "EIO", Object.assign(new Error("/data"), { code: "EIO" })],
+    ["put", { method: "PUT", body: "x" }, "TypeError", new TypeError("/data")],
+  ])("answers 500 and logs it when the disk fails to %s", async (name, options, error, thrown) => {
     const log = vi.spyOn(console, "error").mockImplementationOnce(() => {});
     const store = new DiskStore(root);
-    store[name] = () => Promise.reject(new Error("disk"));
+    store[name] = () => Promise.reject(thrown);
     const metrics = new Metrics();
     const url = await start(store, { metrics });
     expect((await fetch(`${url}/${cas("x")}`, { headers: PR, ...options })).status).toBe(500);
     expect(metrics.text()).toContain('bazel_cache_errors_total{cause="server"} 1\n');
-    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("disk"));
+    const { method = "GET" } = options;
+    expect(JSON.parse(log.mock.lastCall)).toEqual({ event: "request failed", method, error });
+  });
+
+  test("logs each stored result, and no blobs", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const url = await start(new DiskStore(root));
+    const put = (path, headers) => fetch(`${url}/${path}`, { method: "PUT", headers, body: "x" });
+    await put(cas("x"), PR);
+    await put(`ac/${sha("a")}`, PR);
+    await put(`ac/${sha("a")}`, MAIN);
+    expect(log.mock.calls.map(([line]) => JSON.parse(line))).toEqual([
+      { event: "result stored", key: `ac/pr/o/r/7/${sha("a")}`, bytes: 1 },
+      { event: "result stored", key: `ac/main/o/r/${sha("a")}`, bytes: 1 },
+    ]);
+    log.mockRestore();
   });
 });
 

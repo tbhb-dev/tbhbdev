@@ -53,6 +53,21 @@ docker exec build-cache-cache-1 node -e "fetch('http://127.0.0.1:9464').then((r)
 
 For the hit rate, use the kind `ac` alone, because Bazel asks for a blob only after a hit. The label `repository` names repositories with a main token, and `other` stands for the rest. The entries of the check after a deploy don't count.
 
+## Log
+
+The server writes one line of JSON for each stored result, each cleanup, and each request that fails because of an error in the server. Refused requests appear in the metrics and not in the log. The key of a stored result shows where it came from:
+
+- `ac/main/OWNER/REPOSITORY/DIGEST` is a result from main. Each repository has its own token for these, so the key is certain.
+- `ac/pr/OWNER/REPOSITORY/NUMBER/DIGEST` is a result from a pull request. All pull requests share one token, and the client sends the repository and the number itself. The server can't check them.
+
+To look up a result, run this on the host:
+
+```sh
+docker logs -t build-cache-cache-1 | grep DIGEST
+```
+
+Docker keeps the newest 250 MB of the log, and a deploy starts a new one.
+
 ## Delete a wrong result
 
 If a build keeps getting a wrong result, delete it, and Bazel builds it again. Without the digest of the action, this deletes every result of the repository and its pull requests:

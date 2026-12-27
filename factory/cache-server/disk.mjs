@@ -94,6 +94,10 @@ export class DiskStore {
       await fs.rm(part, { force: true });
       throw error;
     }
+    // Its key shows a result's repository and, as sent by the client, the pull request.
+    if (key.startsWith("ac/")) {
+      console.log(JSON.stringify({ event: "result stored", key, bytes: value.byteLength }));
+    }
   }
 
   /** Counts the free bytes, and is full with less than `bytes`. */
