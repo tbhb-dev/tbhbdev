@@ -185,7 +185,9 @@ export function serve(
       const gone = HUNG_UP.has(error.code);
       metrics.add("errors_total", { cause: gone ? "client" : "server" });
       if (!gone) {
-        console.error(`${req.method} failed: ${error.message}`);
+        // An error's text can hold paths on the disk, so the log gets its code.
+        const { code = error.name } = error;
+        console.error(JSON.stringify({ event: "request failed", method: req.method, error: code }));
       }
       if (res.headersSent) {
         res.destroy();
