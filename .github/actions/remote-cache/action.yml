@@ -50,6 +50,12 @@ inputs:
     required: false
     default: "false"
 
+outputs:
+  restored:
+    description: >-
+      The key of the disk cache that the job started with. Empty without one.
+    value: ${{ steps.disk.outputs.cache-matched-key }}
+
 runs:
   using: composite
   steps:
@@ -57,6 +63,7 @@ runs:
     # GitHub keeps the disk cache. The linux-cache-fill workflow saves it on
     # main, because no other run can read what a merge queue run saves.
     - name: Restore Bazel's disk cache
+      id: disk
       if: inputs.disk-cache == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:

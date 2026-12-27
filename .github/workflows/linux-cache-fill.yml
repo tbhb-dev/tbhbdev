@@ -44,6 +44,7 @@ jobs:
           cache-save: "true"
 
       - name: Use the remote cache
+        id: caches
         uses: ./.github/actions/remote-cache
         with:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
@@ -63,19 +64,24 @@ jobs:
         shell: bash
         run: bazel test --config=ci --build_tests_only -- //... -//:gitleaks_history_test
 
+      - name: Shut down Bazel
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: bazel shutdown
+
       # The `bazel` jobs of the ci workflow restore this. Without the files that
       # this run didn't use, it doesn't grow from run to run.
       - name: Drop unused files from Bazel's disk cache
         shell: bash
         run: |
-          bazel shutdown
           find ~/.cache/bazel-disk -type f ! -newer "$RUNNER_TEMP/bazel-disk-start" -delete
           du -sh ~/.cache/bazel-disk
           df -h ~
 
-      # Also after a failed test, because each result in it is still right.
+      # Also after a failed run, because each result in it is still right. But a run
+      # that also started without a cache could save an almost empty one.
       - name: Save Bazel's disk cache
-        if: ${{ !cancelled() }}
+        if: success() || !cancelled() && steps.caches.outputs.restored != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/bazel-disk
