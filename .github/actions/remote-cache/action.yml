@@ -137,8 +137,11 @@ runs:
         host="${CACHE_URL#*://}"
         host="${host%%[:/]*}"
         echo "::add-mask::${host}"
+        # The log is public, so this has no address.
+        times='first byte after %{time_starttransfer} s, %{size_download} bytes in %{time_total} s\n'
         if [[ "${JOINED}" != "success" ]] ||
-          ! curl --silent --fail --max-time 10 --retry 2 --output /dev/null "${CACHE_URL}/healthz"; then
+          ! curl --silent --fail --max-time 10 --retry 2 --output /dev/null \
+            --write-out "health: ${times}" "${CACHE_URL}/healthz"; then
           echo "::warning::the remote cache can't be reached; building without it"
           exit 0
         fi
@@ -146,9 +149,9 @@ runs:
         mkdir -p "${dir}"
         chmod 700 "${dir}"
         (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
-        # Many jobs share the line to the cache. When it's full, a build with
-        # the cache takes longer than one without it. A short answer is fast
-        # even then, so give a blob of 1 MiB three seconds. Several jobs start at
+        # Many jobs share the line to the cache. When it's far too slow, a
+        # build with the cache takes longer than one without it. A short answer
+        # is fast even then, so download a blob of 1 MiB first. Several jobs start at
         # once and share the line, so a larger blob would fail on a free one.
         # It's all zeros, and a job that finds it missing uploads it.
         (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "${TOKEN}" > "${dir}/curl")
@@ -157,15 +160,18 @@ runs:
             "${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}" >> "${dir}/curl"
         fi
         zeros() {
-          curl --config "${dir}/curl" --silent --fail --output /dev/null "$@" \
+          curl --config "${dir}/curl" --silent --fail --output /dev/null \
+            --write-out "1 MiB: ${times}" "$@" \
             "${CACHE_URL}/cas/30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58"
         }
         failed=0
         zeros --max-time 3 || failed=$?
         # Soon after joining, a first download can stall, even on a free line.
+        # The second one gets longer, because on a busy line, a wait costs a job
+        # less than going without the cache.
         if [[ "${failed}" == 28 ]]; then
           failed=0
-          zeros --max-time 3 || failed=$?
+          zeros --max-time 15 || failed=$?
         fi
         if [[ "${failed}" == 22 ]]; then  # The server doesn't have it yet.
           failed=0
