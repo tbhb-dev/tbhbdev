@@ -7,8 +7,8 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { constants, createZstdCompress } from "node:zlib";
-import { repositories } from "../bazel-r2-cache/src/auth.ts";
-import { handle, MAX_UPLOAD_BYTES } from "../bazel-r2-cache/src/cache.ts";
+import { repositories } from "./handler/src/auth.ts";
+import { handle, MAX_UPLOAD_BYTES } from "./handler/src/cache.ts";
 import { Metrics } from "./metrics.mjs";
 
 /** Names the deployed commit in every response, which the deploy's check reads. */

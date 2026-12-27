@@ -529,8 +529,8 @@ def test_renovate_approval_secret_names() -> None:
 
 
 @pytest.mark.parametrize("stage", ["staging", "production"])
-def test_cache_account_id_rotation(stage: str) -> None:
-    path = f"/repos/tbhb-dev/tbhbdev/environments/bazel-r2-cache-{stage}"
+def test_account_id_rotation(stage: str) -> None:
+    path = f"/repos/tbhb-dev/tbhbdev/environments/go-vanity-{stage}"
     assert rules.check("PUT", f"{path}/secrets/CLOUDFLARE_ACCOUNT_ID").allowed
 
 

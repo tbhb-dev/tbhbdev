@@ -1,8 +1,8 @@
 ---
 # The Bazel remote cache on the primary storage host. APP_DIR holds the deployed
-# commit's factory/cache-server and factory/bazel-r2-cache/src, so the image is
-# Node alone. The port is published on the host's tailnet address only, and
-# WireGuard encrypts the traffic, so the server speaks plain HTTP.
+# commit's factory/cache-server, so the image is Node alone. The port is
+# published on the host's tailnet address only, and WireGuard encrypts the
+# traffic, so the server speaks plain HTTP.
 name: build-cache
 
 services:

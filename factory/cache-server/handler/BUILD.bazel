@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@npm_bazel_r2_cache//:defs.bzl", "npm_link_all_packages")
+load("@npm_cache_server//:defs.bzl", "npm_link_all_packages")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
     "@tbhb_rules_typescript//:defs.bzl",
@@ -17,7 +17,7 @@ load(
 
 package(default_visibility = ["//factory:__subpackages__"])
 
-repo_files(visibility = ["//factory:__pkg__"])
+repo_files(visibility = ["//factory/cache-server:__pkg__"])
 
 # The handler's own npm packages, which the TypeScript checks read.
 npm_link_all_packages(name = "node_modules")

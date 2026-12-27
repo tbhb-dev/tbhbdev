@@ -53,7 +53,7 @@ For an app with a backend for frontend, use a local fixture of that backend in b
 
 ## Exceptions
 
-`typescript-testing-009`: the `stryker.config.mjs` files of `factory/bazel-r2-cache` and `factory/go-vanity` came in with their imports and set `thresholds.break` to 100. Change each to `null` when you next change the project.
+`typescript-testing-009`: the `stryker.config.mjs` files of `factory/cache-server/handler` and `factory/go-vanity` came in with their imports and set `thresholds.break` to 100. Change each to `null` when you next change the project.
 Otherwise this standard has no exceptions.
 
 ## Related

@@ -44,7 +44,7 @@ Browser rules, such as the content security policy and markup sanitizing, belong
 
 Each repository's `//:gitleaks_history_test` scans every commit with its `.gitleaks.toml`, which meets `typescript-security-001`.
 The `strictTypeChecked` preset of typescript-eslint, which every project's `eslint.config.mjs` extends, turns on `no-implied-eval`. That rule covers `new Function` and string timers but not a direct `eval` call, so reviewers check that case. The `eslint_test` target runs `eslint` with that flat configuration.
-`factory/bazel-r2-cache` shows the input rules: `src/auth.ts` compares digests and refuses a token shared between roles, and `src/cache.ts` anchors each path and caps uploads.
+`factory/cache-server/handler` shows the input rules: `src/auth.ts` compares digests and refuses a token shared between roles, and `src/cache.ts` anchors each path and caps uploads.
 Unit tests drive the handler with crafted paths, duplicate tokens, oversize bodies, and failing fakes, then assert the status and the absence of internal detail.
 Reviewers check rules that cite pull request review against changed files and cite the rule ID in each finding.
 

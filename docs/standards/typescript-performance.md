@@ -54,7 +54,7 @@ Each limit is an initial value. A reviewed pull request can change it under `typ
 Reviewers check each budget row against `typescript-performance-001` and each change against `typescript-performance-003`, citing the rule ID in each finding. Review is the gate for now.
 After `vite build`, Vite prints each emitted chunk with its raw and gzip size. Read that output for a web change.
 When the bundle test exists, replace the review entry in `typescript-performance-004` with the test target.
-`factory/bazel-r2-cache/BUILD.bazel` tags `stryker_test` with `cpu:2` because its configuration sets a concurrency of 2.
+`factory/cache-server/handler/BUILD.bazel` tags `stryker_test` with `cpu:2` because its configuration sets a concurrency of 2.
 `web.md` lists the field vitals, which stay diagnostic while sample counts are small.
 
 ## Exceptions
