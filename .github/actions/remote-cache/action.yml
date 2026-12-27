@@ -162,6 +162,11 @@ runs:
         }
         failed=0
         zeros --max-time 3 || failed=$?
+        # Soon after joining, a first download can stall, even on a free line.
+        if [[ "${failed}" == 28 ]]; then
+          failed=0
+          zeros --max-time 3 || failed=$?
+        fi
         if [[ "${failed}" == 22 ]]; then  # The server doesn't have it yet.
           failed=0
           head -c 1048576 /dev/zero > "${dir}/zeros"
