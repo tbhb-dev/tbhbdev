@@ -12,10 +12,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { run } from "../bazel-r2-cache/e2e/check.mjs";
-import { DiskStore, KEEP_DAYS, sweep } from "./disk.mjs";
+import { check, DiskStore, forget, KEEP_DAYS, sweep } from "./disk.mjs";
 import { S3 } from "./s3.mjs";
 import { budget, serve } from "./server.mjs";
-import { Upstream } from "./upstream.mjs";
 
 const DAY = 86_400_000;
 const sha = (data) => createHash("sha256").update(data).digest("hex");
@@ -70,8 +69,7 @@ async function fakeS3() {
         objects.set(req.url, Buffer.concat(chunks));
         res.end();
       } else if (objects.has(req.url)) {
-        const modified = new Date(Date.now() - 3 * DAY).toUTCString();
-        res.writeHead(200, { "Last-Modified": modified }).end(objects.get(req.url));
+        res.end(objects.get(req.url));
       } else {
         res.writeHead(404).end();
       }
@@ -224,9 +222,9 @@ describe("a disk that fails", () => {
 });
 
 describe("the S3 copy", () => {
-  test("gets every write, and fills an empty disk with the entry's own age", async () => {
+  test("gets every blob, and fills an empty disk", async () => {
     const s3 = await fakeS3();
-    const key = `ac/main/o/r/${sha("action")}`;
+    const key = cas("result");
     await new DiskStore(root, s3.client).put(key, Buffer.from("result"));
     await vi.waitFor(() => expect(s3.objects.size).toBe(1));
     expect([...s3.objects.keys()]).toEqual([`/b/${key}`]);
@@ -234,8 +232,6 @@ describe("the S3 copy", () => {
     const store = new DiskStore(root, s3.client);
     expect(await store.get(key)).toMatchObject({ size: 6 });
     expect(await store.get(cas("absent"))).toBeNull();
-    const { mtimeMs } = await fs.stat(file(key));
-    expect(Date.now() - mtimeMs).toBeGreaterThan(2 * DAY);
   });
 
   test("skips what is gone from the disk, and what a full queue can't hold", async () => {
@@ -279,79 +275,85 @@ describe("the S3 copy", () => {
   });
 });
 
-describe("an upstream cache", () => {
-  const tokens = { READ_TOKENS: "reader", REPO_MAIN_TOKENS: "o/r=repo-main", PR_TOKEN: "pr" };
-  // The upstream is another server with its own folder.
-  const pair = async () => {
-    const far = new DiskStore(join(root, "far"));
-    const url = await listen(serve({ CACHE: far, ...tokens }));
-    const upstream = new Upstream({ url, token: "reader" });
-    const store = new DiskStore(join(root, "near"), null, { upstream });
-    return { far, upstream, store, near: await listen(serve({ CACHE: store, ...tokens })) };
+describe("a result that names a missing blob", () => {
+  // Protobuf fields, all shorter than 128 bytes.
+  const field = (number, value) =>
+    Buffer.concat([Buffer.from([(number << 3) | 2, value.length]), Buffer.from(value)]);
+  const digest = (data) => Buffer.concat([field(1, sha(data)), Buffer.from([0x10, 9])]);
+  const node = (data) => Buffer.concat([field(1, "name"), field(2, digest(data))]);
+  const output = (data) => field(2, node(data));
+  const folder = (listing) =>
+    field(3, Buffer.concat([field(1, "dir"), field(3, digest(listing))]));
+  // A folder with a subfolder, which has a digest but is no blob, and with a
+  // file in the subfolder.
+  const listing = Buffer.concat([field(1, field(2, node("subfolder"))), field(2, field(1, node("inside")))]);
+
+  test("goes, whether the blob is a file, a listing or a file in a listing", async () => {
+    const store = new DiskStore(root);
+    for (const blob of ["file", "inside", listing]) {
+      await store.put(cas(blob), Buffer.from(blob));
+    }
+    const results = {
+      // It also has an exit code and a time, which aren't bytes.
+      whole: Buffer.concat([
+        output("file"),
+        folder(listing),
+        output(""),
+        Buffer.from([0x20, 0x80, 1, 0x59, 1, 2, 3, 4, 5, 6, 7, 8, 0x5d, 1, 2, 3, 4]),
+        field(6, digest("file")),
+      ]),
+      "no file": Buffer.concat([output("file"), output("gone")]),
+      "no listing": folder("gone"),
+      "no digest": Buffer.concat([
+        field(2, field(2, field(1, "../../ac\0"))),
+        field(3, field(3, field(1, "../ac"))),
+      ]),
+    };
+    for (const [name, body] of Object.entries(results)) {
+      await store.put(`ac/main/o/r/${sha(name)}`, body);
+    }
+    const left = () =>
+      Promise.all(Object.keys(results).map((name) => store.head(`ac/main/o/r/${sha(name)}`)));
+    expect(await check(root)).toEqual({ results: 4, removed: 3 });
+    expect(await left()).toEqual([{ size: results.whole.length }, null, null, null]);
+    await fs.rm(file(cas("inside")));
+    expect(await check(root)).toEqual({ results: 1, removed: 1 });
+    expect(await check(root)).toEqual({ results: 0, removed: 0 });
+  });
+});
+
+describe("deleting results", () => {
+  const command = (...args) => {
+    const script = fileURLToPath(new URL("forget.mjs", import.meta.url));
+    const env = { ...process.env, DATA_DIR: root };
+    const { status, stdout } = spawnSync(process.execPath, [script, ...args], { env });
+    return [status, String(stdout)];
   };
-  const READER = auth("reader", { "Bazel-Cache-Repository": "o/r" });
 
-  test("gives a reader what CI wrote there, and is asked once", async () => {
-    const { far, upstream, near } = await pair();
-    const [blob, action, shared] = [cas("blob"), sha("action"), sha("shared")];
-    await far.put(blob, Buffer.from("blob"));
-    await far.put(`ac/main/o/r/${action}`, Buffer.from("repo"));
-    await far.put(`ac/main/${shared}`, Buffer.from("all"));
-    const read = async (path) => (await fetch(`${near}/${path}`, { headers: READER })).text();
-    for (const _ of [1, 2]) {
-      expect(await read(blob)).toBe("blob");
-      expect(await read(`ac/${action}`)).toBe("repo");
-      expect(await read(`ac/${shared}`)).toBe("all");
-    }
-    expect(upstream.counts).toEqual({ hit: 3, miss: 0, failed: 0 });
-  });
-
-  test("keeps an action result for a day and a blob for longer", async () => {
-    const { far, store } = await pair();
-    const [blob, action] = [cas("blob"), `ac/main/${sha("action")}`];
-    for (const key of [blob, action]) {
-      await far.put(key, Buffer.from("blob"));
-      await store.get(key);
-    }
-    expect(await sweep(join(root, "near"), Date.now() + DAY / 2)).toBe(0);
-    expect(await sweep(join(root, "near"), Date.now() + 1.5 * DAY)).toBe(1);
-    expect(await store.head(blob)).toEqual({ size: 4 });
-  });
-
-  test("isn't asked for what a pull request or a host wrote, or for uploads", async () => {
-    const { upstream, store, near } = await pair();
-    await store.get(`ac/host/${sha("x")}`);
-    await store.get(`ac/pr/o/r/7/${sha("x")}`);
-    await fetch(`${near}/${cas("new")}`, { method: "PUT", headers: PR, body: "new" });
-    expect(upstream.counts).toEqual({ hit: 0, miss: 0, failed: 0 });
-    expect(await store.get(cas("absent"))).toBeNull();
-    expect(upstream.counts.miss).toBe(1);
-  });
-
-  test("a wrong blob or a refused token is a miss, and then it rests", async () => {
-    const { far, store, upstream } = await pair();
-    await far.put(cas("right"), Buffer.from("wrong"));
-    expect(await store.get(cas("right"))).toBeNull();
-    await far.put(cas("good"), Buffer.from("good"));
-    expect(await store.get(cas("good"))).toBeNull();
-    expect(upstream.counts).toEqual({ hit: 0, miss: 0, failed: 1 });
-  });
-
-  test("copies blobs to S3, and action results neither go there nor last longer", async () => {
+  test("takes one result or all of a repository, and S3 doesn't bring them back", async () => {
     const s3 = await fakeS3();
-    const { far, upstream } = await pair();
-    const store = new DiskStore(root, s3.client, { upstream, pauseMs: 0 });
-    const [action, blob] = [`ac/main/${sha("action")}`, cas("blob")];
-    for (const key of [action, blob]) {
-      await far.put(key, Buffer.from("blob"));
-      await store.get(key);
+    const store = new DiskStore(root, s3.client, { pauseMs: 0 });
+    const [one, two] = [sha("one"), sha("two")];
+    const keys = [`ac/main/o/r/${one}`, `ac/pr/o/r/7/${one}`, `ac/main/o/r/${two}`, `ac/main/o/r2/${one}`];
+    for (const key of [...keys, cas("blob")]) {
+      await store.put(key, Buffer.from("blob"));
     }
-    await vi.waitFor(() => expect(s3.objects.has(`/b/${blob}`)).toBe(true));
-    expect([...s3.objects.keys()]).toEqual([`/b/${blob}`]);
-    await sweep(root, Date.now() + 1.5 * DAY);
-    await store.get(action);
-    expect(upstream.counts.hit).toBe(3);
+    const left = async () => (await Promise.all(keys.map((key) => store.get(key)))).map(Boolean);
+    expect(await forget(root, "o/r", one)).toBe(2);
+    expect(await left()).toEqual([false, false, true, true]);
+    expect(await forget(root, "o/r")).toBe(1);
+    expect(await left()).toEqual([false, false, false, true]);
+    await vi.waitFor(() => expect([...s3.objects.keys()]).toEqual([`/b/${cas("blob")}`]));
+    expect(command("o/r2", one)).toEqual([0, "deleted 1 results\n"]);
+    expect(await left()).toEqual([false, false, false, false]);
   });
+
+  test.each([[], ["o"], ["../r"], ["o/.."], ["o/r/7"], ["o/r", "abc"], ["o/r", sha("x"), "y"]])(
+    "forget.mjs refuses %s %s %s",
+    (...args) => {
+      expect(command(...args.filter(Boolean))).toEqual([2, ""]);
+    },
+  );
 });
 
 describe("main.mjs", () => {

@@ -51,7 +51,7 @@ export class S3 {
     });
   }
 
-  /** The object and when it was stored, or null when it's absent or S3 is down. */
+  /** The object, or null when it's absent or S3 is down. */
   async get(key) {
     if (Date.now() < this.#skipUntil) {
       return null;
@@ -65,8 +65,7 @@ export class S3 {
       if (!response.ok) {
         throw new Error(`S3 answered ${response.status}`);
       }
-      const modified = new Date(response.headers.get("Last-Modified"));
-      return { body, modified };
+      return body;
     } catch {
       this.#skipUntil = Date.now() + 30_000;
       return null;

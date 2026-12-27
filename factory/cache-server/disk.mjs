@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The cache's store on a local disk, with an optional copy in an S3 store and
-// an optional upstream cache to read from.
-// Every read and write answers from the disk. A write is copied to S3 in the
-// background, and S3 is read only for a key that the disk doesn't have, so a
-// slow or absent S3 store never fails a request.
+// The cache's store on a local disk, with an optional copy of its blobs in an
+// S3 store.
+// Every read and write answers from the disk. A blob is copied to S3 in the
+// background, and S3 is read only for a blob that the disk doesn't have, so a
+// slow or absent S3 store never fails a request. Action results stay on the
+// disk alone, so one that's deleted there can't come back.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
 
@@ -46,7 +47,6 @@ async function stat(path) {
 export class DiskStore {
   #root;
   #s3;
-  #upstream;
   #queue = [];
   #copying = false;
   #pauseMs;
@@ -56,14 +56,9 @@ export class DiskStore {
   full = false;
   copies = { done: 0, failed: 0, dropped: 0 };
 
-  constructor(
-    root,
-    s3 = null,
-    { upstream = null, retryMs = 15_000, pauseMs = 250, queue = 100_000 } = {},
-  ) {
+  constructor(root, s3 = null, { retryMs = 15_000, pauseMs = 250, queue = 100_000 } = {}) {
     this.#root = root;
     this.#s3 = s3;
-    this.#upstream = upstream;
     this.#retryMs = retryMs;
     this.#pauseMs = pauseMs;
     this.#queueLimit = queue;
@@ -92,19 +87,12 @@ export class DiskStore {
     if (found !== null) {
       return found;
     }
-    for (const source of [this.#s3, this.#upstream]) {
-      const copy = (await source?.get(key)) ?? null;
-      if (copy !== null) {
-        await this.#write(key, copy.body, copy.modified);
-        // An action result would come back from S3 as if it were new, and
-        // stay longer than the upstream keeps the blobs that it names.
-        if (source === this.#upstream && key.startsWith("cas/")) {
-          this.#enqueue(key);
-        }
-        return this.#stat(key);
-      }
+    const copy = key.startsWith("cas/") ? await this.#s3?.get(key) : null;
+    if (!copy) {
+      return null;
     }
-    return null;
+    await this.#write(key, copy);
+    return this.#stat(key);
   }
 
   /** Looks at the disk alone, because every upload of a blob asks this first. */
@@ -126,16 +114,13 @@ export class DiskStore {
     return { body: Readable.toWeb(file.createReadStream()), size: found.size };
   }
 
-  async #write(key, value, modified) {
+  async #write(key, value) {
     const path = this.#path(key);
     const part = join(this.#root, "tmp", randomUUID());
     await fs.mkdir(dirname(part), { recursive: true });
     await fs.mkdir(dirname(path), { recursive: true });
     try {
       await fs.writeFile(part, value);
-      if (modified !== undefined) {
-        await fs.utimes(part, modified, modified);
-      }
       await fs.rename(part, path);
     } catch (error) {
       await fs.rm(part, { force: true });
@@ -149,7 +134,7 @@ export class DiskStore {
   }
 
   #enqueue(key) {
-    if (this.#s3 === null || key.startsWith("e2e/")) {
+    if (this.#s3 === null || !key.startsWith("cas/")) {
       return;
     }
     // The queue holds keys, not bodies, so a slow S3 store costs no memory.
@@ -194,25 +179,29 @@ export class DiskStore {
   }
 }
 
+// The paths of all files below a folder, which doesn't have to exist.
+async function* files(base) {
+  let folder;
+  try {
+    folder = await fs.opendir(base, { recursive: true });
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+  for await (const entry of folder) {
+    if (entry.isFile()) {
+      yield join(entry.parentPath, entry.name);
+    }
+  }
+}
+
 /** Deletes what KEEP_DAYS no longer keeps, and uploads that never finished. */
 export async function sweep(root, now = Date.now()) {
   let removed = 0;
   for (const [prefix, days] of Object.entries({ ...KEEP_DAYS, "tmp/": 1 })) {
-    const base = join(root, prefix);
-    let folder;
-    try {
-      folder = await fs.opendir(base, { recursive: true });
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        continue;
-      }
-      throw error;
-    }
-    for await (const entry of folder) {
-      if (!entry.isFile()) {
-        continue;
-      }
-      const path = join(entry.parentPath, entry.name);
+    for await (const path of files(join(root, prefix))) {
       const found = await stat(path);
       if (found !== null && now - found.mtimeMs > days * DAY) {
         await fs.rm(path, { force: true });
@@ -221,4 +210,98 @@ export async function sweep(root, now = Date.now()) {
     }
   }
   return removed;
+}
+
+/**
+ * Deletes one repository's action results, those of its pull requests too, or
+ * only the ones for one action. Returns how many it deleted.
+ */
+export async function forget(root, repository, action = "") {
+  let removed = 0;
+  for (const scope of ["main", "pr"]) {
+    for await (const path of files(join(root, "ac", scope, repository))) {
+      if (path.split(sep).slice(-2).join("").endsWith(action)) {
+        await fs.rm(path, { force: true });
+        removed++;
+      }
+    }
+  }
+  return removed;
+}
+
+// The fields of a Protobuf message that hold bytes, with their numbers.
+function* fields(message) {
+  let at = 0;
+  const number = () => {
+    let value = 0;
+    for (let scale = 1; at < message.length; scale *= 128) {
+      const byte = message[at++];
+      value += (byte & 127) * scale;
+      if (byte < 128) {
+        break;
+      }
+    }
+    return value;
+  };
+  while (at < message.length) {
+    const tag = number();
+    const kind = tag & 7;
+    // Kind 0 is a number, 1 and 5 have a fixed length, and 2 names its length.
+    if (kind === 0) {
+      number();
+      continue;
+    }
+    const length = { 1: 8, 5: 4 }[kind] ?? number();
+    if (kind === 2) {
+      yield [tag >>> 3, message.subarray(at, at + length)];
+    }
+    at += length;
+  }
+}
+
+// What a message holds at a path of field numbers, each of which can repeat.
+const values = (message, ...path) =>
+  path.reduce(
+    (found, number) =>
+      found.flatMap((m) => [...fields(m)].filter(([n]) => n === number).map(([, v]) => v)),
+    [message],
+  );
+
+// Bazel never uploads the empty blob.
+const EMPTY = createHash("sha256").digest("hex");
+
+/**
+ * Deletes every action result that names a blob which the disk doesn't have,
+ * directly or in a folder's listing. Bazel trusts such a result, and its build
+ * fails later. The numbers are those of Bazel's remote execution API.
+ */
+export async function check(root) {
+  const counts = { results: 0, removed: 0 };
+  const present = new Set([EMPTY]);
+  const blob = (digest) => join(root, "cas", digest.slice(0, 2), digest.slice(2));
+  const read = (path) => fs.readFile(path).catch(() => Buffer.alloc(0));
+  // A pull request can store any bytes as a result, so a digest can be a path.
+  const valid = (digest) => /^[0-9a-f]{64}$/.test(digest);
+  for await (const path of files(join(root, "ac"))) {
+    counts.results++;
+    const result = await read(path);
+    const folders = values(result, 3, 3, 1).map(String);
+    // Output files, and what the action printed.
+    const named = [[2, 2, 1], [6, 1], [8, 1]].flatMap((at) => values(result, ...at));
+    for (const folder of folders.filter(valid)) {
+      const listing = await read(blob(folder));
+      // The files of the folder and of each subfolder. A listing also has a
+      // digest for each subfolder, which isn't a blob in the cache.
+      named.push(...values(listing, 1, 1, 2, 1), ...values(listing, 2, 1, 2, 1));
+    }
+    for (const digest of [...folders, ...named.map(String)]) {
+      if (!present.has(digest) && !(valid(digest) && (await stat(blob(digest))))) {
+        await fs.rm(path, { force: true });
+        counts.removed++;
+        break;
+      }
+      present.add(digest);
+    }
+  }
+  return counts;
 }
