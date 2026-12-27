@@ -5,7 +5,6 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
-import { createServer } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { run } from "../bazel-r2-cache/e2e/check.mjs";
 import { check, DiskStore, forget, KEEP_DAYS, sweep } from "./disk.mjs";
-import { S3 } from "./s3.mjs";
 import { budget, serve } from "./server.mjs";
 
 const DAY = 86_400_000;
@@ -54,30 +52,6 @@ afterEach(async () => {
   }
   await fs.rm(root, { recursive: true, force: true });
 });
-
-// An S3 store in memory that refuses while `down` is set.
-async function fakeS3() {
-  const objects = new Map();
-  const state = { objects, down: false, calls: [] };
-  const url = await listen(
-    createServer(async (req, res) => {
-      const chunks = await Array.fromAsync(req);
-      state.calls.push(req);
-      if (state.down) {
-        res.writeHead(503).end();
-      } else if (req.method === "PUT") {
-        objects.set(req.url, Buffer.concat(chunks));
-        res.end();
-      } else if (objects.has(req.url)) {
-        res.end(objects.get(req.url));
-      } else {
-        res.writeHead(404).end();
-      }
-    }),
-  );
-  state.client = new S3({ endpoint: url, bucket: "b", accessKey: "id", secretKey: "s" });
-  return state;
-}
 
 describe("serve", () => {
   test("passes the Worker's own deploy check", async () => {
@@ -221,67 +195,6 @@ describe("a disk that fails", () => {
   });
 });
 
-describe("the S3 copy", () => {
-  test("isn't read for a result", async () => {
-    const s3 = await fakeS3();
-    const key = `ac/main/o/r/${sha("action")}`;
-    await s3.client.put(key, Buffer.from("result"));
-    expect(await new DiskStore(root, s3.client).get(key)).toBeNull();
-  });
-
-  test("gets every blob, and fills an empty disk", async () => {
-    const s3 = await fakeS3();
-    const key = cas("result");
-    await new DiskStore(root, s3.client).put(key, Buffer.from("result"));
-    await vi.waitFor(() => expect(s3.objects.size).toBe(1));
-    expect([...s3.objects.keys()]).toEqual([`/b/${key}`]);
-    await fs.rm(root, { recursive: true });
-    const store = new DiskStore(root, s3.client);
-    expect(await store.get(key)).toMatchObject({ size: 6 });
-    expect(await store.get(cas("absent"))).toBeNull();
-  });
-
-  test("skips what is gone from the disk, and what a full queue can't hold", async () => {
-    const gate = Promise.withResolvers();
-    const copied = [];
-    const put = (key) => {
-      copied.push(key);
-      return gate.promise;
-    };
-    const client = { get: () => Promise.resolve(null), put };
-    const store = new DiskStore(root, client, { pauseMs: 0, queue: 1 });
-    const [first, gone, dropped] = ["first", "gone", "dropped"].map(cas);
-    await store.put(first, Buffer.from("first"));
-    await vi.waitFor(() => expect(copied).toEqual([first]));
-    await store.put(gone, Buffer.from("gone"));
-    await store.put(dropped, Buffer.from("dropped"));
-    await fs.rm(file(gone));
-    gate.resolve();
-    const last = cas("last");
-    await vi.waitFor(async () => {
-      await store.put(last, Buffer.from("last"));
-      expect(new Set(copied)).toEqual(new Set([first, last]));
-    });
-    expect(store.copies.dropped).toBeGreaterThan(0);
-  });
-
-  test("an outage fails no request, and the write is copied afterward", async () => {
-    const s3 = await fakeS3();
-    s3.down = true;
-    const store = new DiskStore(root, s3.client, { retryMs: 10 });
-    await store.put(cas("x"), Buffer.from("x"));
-    expect(await store.head(cas("x"))).toEqual({ size: 1 });
-    expect(await store.get(cas("absent"))).toBeNull();
-    const reads = () => s3.calls.filter((r) => r.method === "GET").length;
-    const before = reads();
-    expect(await store.get(cas("absent"))).toBeNull();
-    expect(reads()).toBe(before);
-    await vi.waitFor(() => expect(store.copies.failed).toBeGreaterThan(0));
-    s3.down = false;
-    await vi.waitFor(() => expect(s3.objects.size).toBe(1));
-  });
-});
-
 describe("a result that names a missing blob", () => {
   const length = (n) => (n < 128 ? [n] : [(n & 127) | 128, ...length(n >>> 7)]);
   // A Protobuf field that holds bytes.
@@ -363,9 +276,8 @@ describe("deleting results", () => {
     return [status, String(stdout)];
   };
 
-  test("takes one result or all of a repository, and S3 doesn't bring them back", async () => {
-    const s3 = await fakeS3();
-    const store = new DiskStore(root, s3.client, { pauseMs: 0 });
+  test("takes one result or all of a repository, and no blob", async () => {
+    const store = new DiskStore(root);
     const [one, two] = [sha("one"), sha("two")];
     const keys = [`ac/main/o/r/${one}`, `ac/pr/o/r/7/${one}`, `ac/main/o/r/${two}`, `ac/main/o/r2/${one}`];
     for (const key of [...keys, cas("blob")]) {
@@ -376,7 +288,7 @@ describe("deleting results", () => {
     expect(await left()).toEqual([false, false, true, true]);
     expect(await forget(root, "o/r")).toBe(1);
     expect(await left()).toEqual([false, false, false, true]);
-    await vi.waitFor(() => expect([...s3.objects.keys()]).toEqual([`/b/${cas("blob")}`]));
+    expect(await store.head(cas("blob"))).toEqual({ size: 4 });
     expect(command("o/r2", one)).toEqual([0, "deleted 1 results\n"]);
     expect(await left()).toEqual([false, false, false, false]);
   });

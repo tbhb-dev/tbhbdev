@@ -2,7 +2,7 @@
 type: Readme
 title: Bazel remote cache on the storage host
 description: The Compose project that serves the Bazel remote cache from the primary storage host, who may use it, and how it starts after a reboot.
-tags: [bazel, cache, docker, s3]
+tags: [bazel, cache, docker]
 status: draft
 ---
 
@@ -20,15 +20,13 @@ The network policy lets build hosts, lab hosts, and CI's jobs connect to TCP por
 
 Main's token writes `ac/main`, and a pull request's token writes the entries of that pull request. A host's token can read and can't write. The server hashes each uploaded blob and refuses one that doesn't match its digest.
 
-## One instance and its store
+## One instance and its disk
 
-One container runs four processes on a local disk. In the background, the server copies each blob to a bucket in the S3 store on the same host. It reads from the bucket when the disk lacks a blob. Action results stay on the disk alone, so a deleted one can't come back from the bucket.
+One container runs four processes on a local disk, which holds the only copy of each entry. After a loss of that disk, Bazel builds everything again and fills the cache.
 
 ## Expiry and size
 
-A blob goes 21 days after its last use. The server counts an action result's 7 or 14 days from its upload. In the bucket, a lifecycle rule deletes each object 21 days after its upload.
-
-Both stores share one volume. If less than 2 TiB is free there, the server refuses uploads.
+A blob goes 21 days after its last use. The server counts an action result's 7 or 14 days from its upload. The server also refuses uploads while the volume has less than 2 TiB free.
 
 Once the disk lacks a blob, Bazel can't use the action results that name it. Every six hours, the server deletes such results. It then logs the event `check` with two numbers: the results that it read, and the results that it deleted.
 
@@ -60,7 +58,7 @@ docker-compose --env-file compose.env up -d
 | --- | --- |
 | `compose.env` | `CACHE_BIND_ADDR`, `REGISTRY_CACHE_HOST`, `APP_DIR`, and `APP_COMMIT` |
 | `app/COMMIT` | The code at that commit, which `APP_DIR` points to |
-| `secrets/config.json` | The tokens and the `s3` object, mode 400 for user 10002 |
+| `secrets/config.json` | The tokens, mode 400 for user 10002 |
 | `data` | The entries, for user 10002 |
 
 To go back to an older commit, set `APP_DIR` and `APP_COMMIT` to it and run `docker-compose --env-file compose.env up -d`.

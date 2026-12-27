@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The cache's store on a local disk, with an optional copy of its blobs in an
-// S3 store.
-// Every read and write answers from the disk. A blob is copied to S3 in the
-// background, and S3 is read only for a blob that the disk doesn't have, so a
-// slow or absent S3 store never fails a request. Action results stay on the
-// disk alone, so one that's deleted there can't come back.
+// The cache's store on a local disk.
 
 import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { Readable } from "node:stream";
-import { setTimeout } from "node:timers/promises";
 
 const DAY = 86_400_000;
 /** Files up to this size are read whole, which is faster than a stream. */
@@ -46,22 +40,11 @@ async function stat(path) {
 
 export class DiskStore {
   #root;
-  #s3;
-  #queue = [];
-  #copying = false;
-  #pauseMs;
-  #queueLimit;
-  #retryMs;
   /** Set while the disk is short of space, which refuses uploads. */
   full = false;
-  copies = { done: 0, failed: 0, dropped: 0 };
 
-  constructor(root, s3 = null, { retryMs = 15_000, pauseMs = 250, queue = 100_000 } = {}) {
+  constructor(root) {
     this.#root = root;
-    this.#s3 = s3;
-    this.#retryMs = retryMs;
-    this.#pauseMs = pauseMs;
-    this.#queueLimit = queue;
   }
 
   // Keys come from namespace(), which only builds them from checked names.
@@ -70,7 +53,7 @@ export class DiskStore {
     return join(this.#root, key.replace(/([0-9a-f]{2})([0-9a-f]{62})$/, "$1/$2"));
   }
 
-  async #stat(key) {
+  async #find(key) {
     const path = this.#path(key);
     const found = await stat(path);
     if (found === null) {
@@ -82,22 +65,8 @@ export class DiskStore {
     return { path, size: found.size };
   }
 
-  async #find(key) {
-    const found = await this.#stat(key);
-    if (found !== null) {
-      return found;
-    }
-    const copy = key.startsWith("cas/") ? await this.#s3?.get(key) : null;
-    if (!copy) {
-      return null;
-    }
-    await this.#write(key, copy);
-    return this.#stat(key);
-  }
-
-  /** Looks at the disk alone, because every upload of a blob asks this first. */
   async head(key) {
-    const found = await this.#stat(key);
+    const found = await this.#find(key);
     return found && { size: found.size };
   }
 
@@ -114,7 +83,7 @@ export class DiskStore {
     return { body: Readable.toWeb(file.createReadStream()), size: found.size };
   }
 
-  async #write(key, value) {
+  async put(key, value) {
     const path = this.#path(key);
     const part = join(this.#root, "tmp", randomUUID());
     await fs.mkdir(dirname(part), { recursive: true });
@@ -126,50 +95,6 @@ export class DiskStore {
       await fs.rm(part, { force: true });
       throw error;
     }
-  }
-
-  async put(key, value) {
-    await this.#write(key, value);
-    this.#enqueue(key);
-  }
-
-  #enqueue(key) {
-    if (this.#s3 === null || !key.startsWith("cas/")) {
-      return;
-    }
-    // The queue holds keys, not bodies, so a slow S3 store costs no memory.
-    if (this.#queue.length >= this.#queueLimit) {
-      this.copies.dropped++;
-      return;
-    }
-    this.#queue.push(key);
-    this.#copy();
-  }
-
-  // One copy at a time with a pause after each, because the S3 store syncs every
-  // object to the same disks. A failed copy waits and is tried again, so a
-  // restart of that store loses nothing. A file that has expired is skipped.
-  async #copy() {
-    if (this.#copying) {
-      return;
-    }
-    this.#copying = true;
-    for (let key = this.#queue.shift(); key; key = this.#queue.shift()) {
-      const body = await fs.readFile(this.#path(key)).catch(() => null);
-      if (body === null) {
-        continue;
-      }
-      try {
-        await this.#s3.put(key, body);
-        this.copies.done++;
-        await setTimeout(this.#pauseMs);
-      } catch {
-        this.copies.failed++;
-        this.#queue.unshift(key);
-        await setTimeout(this.#retryMs);
-      }
-    }
-    this.#copying = false;
   }
 
   /** Whether the disk has less than `bytes` free. */

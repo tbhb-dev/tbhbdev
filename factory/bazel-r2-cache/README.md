@@ -51,9 +51,9 @@ To read the main token in a merge queue job, set `environment: cache`. Allow the
 
 ## Run the cache on your own host
 
-[`cache-server`](../cache-server) serves the same request handler from Node, so tokens, namespaces, and digest checks match the Worker. It keeps entries on a local disk and copies each blob to an S3 bucket in the background. Requests never wait for that copy. The server reads the bucket only for a blob that the disk doesn't have. Action results stay on the disk alone.
+[`cache-server`](../cache-server) serves the same request handler from Node, so tokens, namespaces, and digest checks match the Worker. It keeps its entries on a local disk.
 
-Give it a JSON file with the Worker's token secrets as keys. To turn on the copy, add an `s3` object with `endpoint`, `bucket`, `accessKey`, and `secretKey`. Set `CONFIG_FILE`, `DATA_DIR`, and `PORT` to change the defaults.
+Give it a JSON file with the Worker's token secrets as keys. Set `CONFIG_FILE`, `DATA_DIR`, and `PORT` to change the defaults.
 
 ```sh
 CONFIG_FILE=config.json DATA_DIR=data PORT=8080 node factory/cache-server/main.mjs

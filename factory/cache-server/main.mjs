@@ -3,12 +3,11 @@
 
 // Runs the cache server: one process per WORKERS, and a first process that
 // restarts them and deletes expired and broken entries. CONFIG_FILE is a JSON file with
-// the token secrets of the Worker and an optional `s3` object.
+// the token secrets of the Worker.
 
 import cluster from "node:cluster";
 import { readFileSync } from "node:fs";
 import { check, DiskStore, sweep } from "./disk.mjs";
-import { S3 } from "./s3.mjs";
 import { serve } from "./server.mjs";
 
 const {
@@ -49,13 +48,12 @@ if (cluster.isPrimary) {
   };
   setTimeout(clean, 60_000);
 } else {
-  const { s3, ...tokens } = config;
-  const store = new DiskStore(DATA_DIR, s3 ? new S3(s3) : null);
-  const server = serve({ ...tokens, CACHE: store }, { version: VERSION });
+  const store = new DiskStore(DATA_DIR);
+  const server = serve({ ...config, CACHE: store }, { version: VERSION });
   await store.checkSpace(Number(MIN_FREE_BYTES));
   setInterval(() => store.checkSpace(Number(MIN_FREE_BYTES)), 60_000);
   setInterval(() => {
-    log({ event: "totals", ...server.counts, copies: store.copies });
+    log({ event: "totals", ...server.counts });
   }, 60_000);
   server.listen(Number(PORT));
 }
