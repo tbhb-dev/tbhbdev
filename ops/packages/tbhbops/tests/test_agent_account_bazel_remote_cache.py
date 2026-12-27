@@ -125,9 +125,9 @@ def test_bazelrc_with_remote_cache_on_renders_read_only_block(home: str) -> None
         f"common --credential_helper=bazel-cache.tbhb.dev={home}/.config/bazel-cache/credential-helper\n"
         f"common --remote_proxy=unix:{home}/.config/bazel-cache/proxy.sock\n"
         "common --noremote_upload_local_results\n"
+        "common:ci --noremote_upload_local_results\n"
         "common --remote_timeout=10\n"
         "common --remote_retries=0\n"
-        "common --experimental_circuit_breaker_strategy=failure\n"
     )
     assert rendered == BASE_BAZELRC.format(home=home) + expected_block
 
@@ -256,6 +256,8 @@ def test_bazelrc_is_written_after_the_forwarder_is_installed() -> None:
     forwarder = names.index("Forward the Bazel remote cache socket into the sandbox")
     settings = names.index("Write the agent's Bazel settings")
     assert forwarder < settings
+    # A changed forwarder restarts before the settings name its new address.
+    assert FORWARDER_TASKS[-1]["ansible.builtin.meta"] == "flush_handlers"
     assert all(
         task.get("ansible.builtin.template", {}).get("src") != "bazelrc.j2"
         for task in BAZEL_TASKS
