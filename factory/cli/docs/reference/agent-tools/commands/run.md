@@ -32,6 +32,6 @@ It cancels only these workflows, so that it never stops one that releases, publi
 | --- | --- | --- |
 | `tbhb-dev/afakt` | `ci.yml`, `vz.yml`, `previews-build.yml`, `mac-cache.yml` | any |
 | `tbhb-dev/tbhbdev` | `ci.yml` | `pull_request`, `merge_group` |
-| `tbhb-dev/tbhbdev` | `linux-cache-fill.yml`, `macos-cache-fill.yml` | any |
+| `tbhb-dev/tbhbdev` | `linux-cache-fill.yml`, `macos-tests.yml` | any |
 
 The caller needs an agent session, or a run hash. It refuses a managed agent run, which has `TBHBDEV_AGENT_RUN` or `TBHBDEV_RUN_NAME` set, and a caller with neither a session nor a run.

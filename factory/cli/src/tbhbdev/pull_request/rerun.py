@@ -34,7 +34,7 @@ CANCELLABLE: dict[str, dict[str, tuple[str, ...] | None]] = {
     "tbhb-dev/tbhbdev": {
         "ci.yml": ("pull_request", "merge_group"),
         "linux-cache-fill.yml": None,
-        "macos-cache-fill.yml": None,
+        "macos-tests.yml": None,
     },
 }
 
