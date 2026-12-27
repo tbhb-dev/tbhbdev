@@ -1,0 +1,50 @@
+---
+# host_alloy_storage is a placeholder group: the deployment inventory names the
+# storage hosts, which are never in host_alloy too.
+- name: Run the Alloy of a storage host
+  hosts: host_alloy_storage
+  gather_facts: false
+  tasks:
+    - name: Install Alloy without the Docker socket
+      ansible.builtin.import_role:
+        name: host_alloy
+        # Without the ending, so that Ansible checks the inputs of this entry point.
+        tasks_from: storage
+
+    # Alloy counts a point as sent only after the stack has accepted it. It also
+    # sends points about a scrape that failed, so check both targets first. NATS
+    # can be silent for days, so an open log file has to be enough for the log.
+    - name: Prove that the metrics reach the stack and the NATS log is open
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/docker-compose
+          - exec
+          - -T
+          - alloy
+          - /bin/bash
+          - -c
+          - |
+            metrics() { exec 3<>"/dev/tcp/$1" && printf 'GET /metrics HTTP/1.0\r\n\r\n' >&3 && grep -E "$2" <&3; }
+            sent() { metrics 127.0.0.1/12345 '^otelcol_exporter_sent_metric_points_total.* [1-9]'; }
+            metrics cache/9464 '^bazel_cache_disk_free_bytes' || exit 1
+            metrics nats-exporter/7777 '^gnatsd_healthz_status' || exit 1
+            metrics 127.0.0.1/12345 '^loki_source_file_files_active_total.* 1$' || exit 1
+            before=$(sent) || exit 1
+            sleep 35
+            after=$(sent) && [ "$after" != "$before" ]
+        chdir: "{{ host_alloy_storage_root }}"
+      register: host_alloy_storage_proof
+      until: host_alloy_storage_proof.rc == 0
+      # The first scrape can take 30 seconds, and until then there's no count.
+      retries: 8
+      delay: 10
+      changed_when: false
+      when: not ansible_check_mode
+
+    # Each host runs one Alloy. The old one stays until the proof has passed.
+    - name: Remove the Alloy that ran beside NATS
+      ansible.builtin.command:
+        argv: [/usr/local/bin/docker, rm, --force, nats-alloy]
+      register: host_alloy_storage_old
+      changed_when: host_alloy_storage_old.stdout == 'nats-alloy'
+      when: not ansible_check_mode

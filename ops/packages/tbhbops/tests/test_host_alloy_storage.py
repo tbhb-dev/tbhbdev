@@ -1,0 +1,231 @@
+"""Check the Alloy of a storage host: it collects from the build cache and NATS, and never gets the Docker socket."""
+
+import re
+import subprocess
+from itertools import pairwise
+from pathlib import Path
+
+import jinja2
+import pytest
+import yaml
+
+ANSIBLE = next(
+    path / "ansible"
+    for path in Path(__file__).parents
+    if (path / "ansible" / "roles").is_dir()
+)
+ROLE = ANSIBLE / "roles" / "host_alloy"
+PLAY = ANSIBLE / "playbooks" / "host-alloy-storage.yml"
+NATS = ANSIBLE / "roles" / "nats" / "templates" / "nats-alloy.alloy.j2"
+CACHE = ANSIBLE.parent / "apps" / "build-cache" / "compose.yaml"
+INPUTS = {
+    "ansible_managed": "Ansible managed",
+    "host_alloy_environment": "prd",
+    "host_alloy_container_id": 473,
+    "host_alloy_memory": "256m",
+    "host_alloy_build_cache_instance": "build-cache-prd",
+    "host_alloy_loki_otlp_endpoint": "http://192.0.2.2:4318",
+    "host_alloy_mimir_otlp_endpoint": "http://192.0.2.1:4318",
+    "host_alloy_nats_log_dir": "/srv/nats/log",
+    "host_alloy_storage_nats_log": {"stat": {"gid": 100}},
+    "inventory_hostname": "storage-1",
+}
+# Everything that the service may set. A new key needs a look at what it opens.
+SERVICE_KEYS = {
+    "cap_drop",
+    "command",
+    "cpu_shares",
+    "environment",
+    "group_add",
+    "image",
+    "logging",
+    "mem_limit",
+    "networks",
+    "read_only",
+    "restart",
+    "security_opt",
+    "tmpfs",
+    "user",
+    "volumes",
+}
+
+
+def _render(name: str) -> str:
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.globals["lookup"] = lambda _plugin, _name: "config"
+    environment.filters["hash"] = lambda value, _algorithm: f"sha-{len(value)}"
+    template = ROLE / "templates" / "storage" / f"{name}.j2"
+    return environment.from_string(template.read_text(encoding="utf-8")).render(INPUTS)
+
+
+def test_the_container_gets_no_socket_no_port_and_no_host_setting() -> None:
+    service = yaml.safe_load(_render("compose.yaml"))["services"]["alloy"]
+    assert set(service) == SERVICE_KEYS
+    assert service["volumes"] == [
+        "./config.alloy:/etc/alloy/config.alloy:ro",
+        "alloy-data:/var/lib/alloy/data",
+        "/srv/nats/log:/var/log/nats:ro",
+    ]
+    assert service["read_only"] is True
+    assert service["cap_drop"] == ["ALL"]
+    assert service["security_opt"] == ["no-new-privileges:true"]
+    assert service["user"] == "473:473"
+    assert service["group_add"] == ["100"]
+    for name in ("compose.yaml", "config.alloy"):
+        assert "docker.sock" not in _render(name)
+
+
+def test_alloy_scrapes_both_services_on_their_networks() -> None:
+    cache = yaml.safe_load(CACHE.read_text(encoding="utf-8"))
+    project = yaml.safe_load(_render("compose.yaml"))
+    assert project["services"]["alloy"]["networks"] == list(project["networks"])
+    assert project["networks"] == {
+        "build-cache": {"name": f"{cache['name']}_default", "external": True},
+        "nats": {"name": "natsnet", "external": True},
+    }
+    (service,) = cache["services"]
+    config = _render("config.alloy")
+    assert f'"__address__" = "{service}:9464"' in config
+    assert '"instance" = "build-cache-prd"' in config
+    assert 'job_name = "prometheus.scrape.build_cache"' in config
+    assert '"__address__" = "nats-exporter:7777"' in config
+    # The dashboard and the alerts of NATS select this job.
+    assert re.search(r'job_name += "nats"', config)
+    sources = ANSIBLE.parent / "o11y/config/grafana/provisioning/datasources"
+    interval = re.search(
+        r"timeInterval: (\w+)", (sources / "datasources.yaml").read_text()
+    )
+    assert interval is not None
+    assert re.findall(r'scrape_interval = "(\w+)"', config) == [interval[1]] * 2
+
+
+def test_every_part_forwards_to_the_next_one() -> None:
+    edges = set()
+    for block in re.split(
+        r'^(?=[a-z.]+ ")', _render("config.alloy"), flags=re.MULTILINE
+    )[1:]:
+        kind, name = re.findall(r'^([a-z.]+) "(\w+)"', block)[0]
+        targets = re.findall(
+            r"(\w+) += \[?([a-z_.]+)\.(?:input|receiver|handler)\b", block
+        )
+        edges |= {(f"{kind}.{name}", *target) for target in targets}
+    prometheus = "otelcol.receiver.prometheus.local"
+    shared = ["otelcol.processor.transform.host"]
+    shared += ["otelcol.processor.attributes.environment"]
+    shared += ["otelcol.processor.batch.default"]
+    exporter = "otelcol.exporter.otlphttp."
+    queue = ("storage", "otelcol.storage.file.queue")
+    assert edges == {
+        ("prometheus.scrape.build_cache", "forward_to", prometheus),
+        ("prometheus.scrape.nats", "forward_to", prometheus),
+        (prometheus, "metrics", shared[0]),
+        ("loki.source.file.nats", "forward_to", "loki.process.nats"),
+        ("loki.process.nats", "forward_to", "otelcol.receiver.loki.nats"),
+        ("otelcol.receiver.loki.nats", "logs", shared[0]),
+        *((a, x, b) for a, b in pairwise(shared) for x in ("metrics", "logs")),
+        (shared[2], "metrics", f"{exporter}mimir"),
+        (shared[2], "logs", f"{exporter}loki"),
+        (f"{exporter}mimir", *queue),
+        (f"{exporter}loki", *queue),
+    }
+
+
+def test_each_signal_goes_to_its_own_endpoint_and_nothing_else_leaves() -> None:
+    config = _render("config.alloy")
+    exporters = (
+        r'^otelcol\.exporter\.otlphttp "(\w+)" \{\n\tclient \{\n\t\tendpoint = (.*)$'
+    )
+    assert re.findall(exporters, config, re.MULTILINE) == [
+        ("mimir", 'sys.env("ALLOY_MIMIR_OTLP_ENDPOINT")'),
+        ("loki", 'sys.env("ALLOY_LOKI_OTLP_ENDPOINT")'),
+    ]
+    assert config.count("endpoint") == len(re.findall(exporters, config, re.MULTILINE))
+    service = yaml.safe_load(_render("compose.yaml"))["services"]["alloy"]
+    environment = service["environment"]
+    assert environment["ALLOY_MIMIR_OTLP_ENDPOINT"] == "http://192.0.2.1:4318"
+    assert environment["ALLOY_LOKI_OTLP_ENDPOINT"] == "http://192.0.2.2:4318"
+    # Otherwise Alloy also sends usage statistics to its maker.
+    assert "--disable-reporting" in service["command"]
+
+
+def test_nats_keeps_its_host_label_and_the_log_format_of_the_other_servers() -> None:
+    config = _render("config.alloy")
+    host = 'set(resource.attributes["host.name"], "storage-1")'
+    assert config.count(host) == len(["metrics", "logs"])
+    stages = re.compile(r"^\tstage\.\w+ \{\n(?:\t\t.*\n)+\t\}$", re.MULTILINE)
+    assert stages.findall(config) == stages.findall(NATS.read_text(encoding="utf-8"))
+    # Without this, the first start would send the whole log again.
+    assert "tail_from_end = true" in config
+
+
+def test_the_containers_log_has_a_limit() -> None:
+    service = yaml.safe_load(_render("compose.yaml"))["services"]["alloy"]
+    assert service["logging"] == {
+        "driver": "json-file",
+        "options": {"max-size": "10m", "max-file": "3"},
+    }
+
+
+def test_the_play_runs_only_the_storage_tasks_and_without_root() -> None:
+    (play,) = yaml.safe_load(PLAY.read_text(encoding="utf-8"))
+    assert play["hosts"] == "host_alloy_storage"
+    assert "roles" not in play
+    role = play["tasks"][0]["ansible.builtin.import_role"]
+    assert role == {"name": "host_alloy", "tasks_from": "storage"}
+    # Ansible checks the inputs only if the entry point has the same name.
+    specs = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())
+    assert role["tasks_from"] in specs["argument_specs"]
+    tasks = (ROLE / "tasks" / "storage.yml").read_text(encoding="utf-8")
+    for text in (PLAY.read_text(encoding="utf-8"), tasks):
+        assert "become" not in text
+    # The old Alloy goes last, so a failed proof leaves it running.
+    proof, removal = play["tasks"][1:]
+    assert proof["until"] == f"{proof['register']}.rc == 0"
+    assert "failed_when" not in proof
+    assert "ignore_errors" not in proof
+    removal = removal["ansible.builtin.command"]
+    assert removal["argv"][1:] == ["rm", "--force", "nats-alloy"]
+
+
+SENT = 'otelcol_exporter_sent_metric_points_total{exporter="mimir"} '
+ANSWERS = {
+    "cache/9464": "bazel_cache_disk_free_bytes 23e12",
+    "nats-exporter/7777": 'gnatsd_healthz_status{server_id="x"} 0',
+    "log": 'loki_source_file_files_active_total{component_id="x"} 1',
+    "first": f"{SENT}40",
+    "second": f"{SENT}80",
+}
+
+
+@pytest.mark.parametrize(
+    ("changed", "passes"),
+    [
+        ({}, True),
+        *(({name: ""}, False) for name in ANSWERS),
+        ({"second": ANSWERS["first"]}, False),
+        ({"first": f"{SENT}0"}, False),
+        ({"log": ANSWERS["log"].replace(" 1", " 0")}, False),
+    ],
+)
+def test_the_proof_needs_every_answer(
+    tmp_path: Path, changed: dict[str, str], passes: bool
+) -> None:
+    (play,) = yaml.safe_load(PLAY.read_text(encoding="utf-8"))
+    script = play["tasks"][1]["ansible.builtin.command"]["argv"][-1]
+    request, checks = script.split("\n", 1)
+    assert request.startswith("metrics() {")
+    answers = ANSWERS | changed
+    for turn in ("first", "second"):
+        own = f"{answers['log']}\n{answers[turn]}\n"
+        for target in ("cache/9464", "nats-exporter/7777", "127.0.0.1/12345"):
+            file = tmp_path / turn / target
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(answers.get(target, own), encoding="utf-8")
+    # Files stand in for the network, and the wait turns to the second reading.
+    stand_ins = (
+        'turn=first; sleep() { turn=second; }; metrics() { grep -E "$2" "$turn/$1"; }'
+    )
+    done = subprocess.run(
+        ["/bin/bash", "-c", f"{stand_ins}\n{checks}"], cwd=tmp_path, check=False
+    )
+    assert (done.returncode == 0) is passes

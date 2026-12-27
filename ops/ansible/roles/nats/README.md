@@ -6,7 +6,7 @@ tags: [ansible, nats]
 status: draft
 ---
 
-<!-- cspell:words WireGuard -->
+<!-- cspell:words WireGuard natsnet -->
 
 The `nats` role installs the pinned `nats-server` release and runs it as a JetStream voter under systemd. The `single` host class instead runs one server, not clustered, with JetStream in a container, beside any other server on the host. This file records the role's known breaches of the [security standard](../../../../docs/standards/security.md). Each entry gives what it covers, why it stands, and how to undo it.
 
@@ -71,4 +71,4 @@ curl -fsS http://127.0.0.1:8222/routez
 
 **Undo:** delete this entry when a server release writes `JSON` logs, and drop the parse stage from `nats-alloy.alloy.j2`.
 
-**Not covered yet:** the storage host class runs the server in a container and logs to standard error, so it has no exporter or Alloy. A later change adds them.
+**Not covered yet:** the storage host class runs the server in a container and logs to standard error, so it has no exporter or Alloy. For the storage entry point of `host_alloy`, an exporter `nats-exporter` on the Docker network `natsnet` and a log file must exist first.

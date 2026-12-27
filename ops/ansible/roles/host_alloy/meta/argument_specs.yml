@@ -51,3 +51,46 @@ argument_specs:
         type: str
         default: https://loki.example.invalid
         description: Base URL of the Loki query API for the post-apply log proof.
+  storage:
+    short_description: Run the Alloy of a storage host, without the Docker socket
+    description:
+      - >-
+          Writes the Compose project and the Alloy configuration as the connecting account and starts the
+          project on the networks of the build cache and NATS. It scrapes both, reads the NATS log and
+          publishes no port. The exporter `nats-exporter` and the network `natsnet` must exist. The nats
+          role doesn't create them.
+    options:
+      host_alloy_storage_root:
+        type: path
+        default: /volume1/docker/alloy
+        description: Absolute directory of the Compose project.
+      host_alloy_build_cache_instance:
+        type: str
+        default: build-cache-prd
+        description: Instance label of the metrics that Alloy scrapes from the build cache.
+      host_alloy_nats_log_dir:
+        type: path
+        default: /volume1/docker/nats/log
+        description: Directory with the NATS server's `nats.log`. Alloy may only read it.
+      host_alloy_environment:
+        type: str
+        default: prd
+        description: Value of the environment attribute that Alloy sets on every metric and log line.
+      host_alloy_container_id:
+        type: int
+        default: 473
+        description: User and group ID that the Alloy container runs as.
+      host_alloy_memory:
+        type: str
+        default: 256m
+        description: Memory limit of the Alloy container.
+      host_alloy_mimir_otlp_endpoint:
+        type: str
+        required: true
+        description: >-
+          OTLP/HTTP base URL for metrics, with an IPv4 address. Containers on a storage host don't
+          resolve the private network's names.
+      host_alloy_loki_otlp_endpoint:
+        type: str
+        required: true
+        description: OTLP/HTTP base URL for logs, with an IPv4 address for the same reason.

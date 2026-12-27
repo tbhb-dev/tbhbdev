@@ -6,3 +6,6 @@ host_alloy_postgres_instance: postgres-prd
 host_alloy_container_id: 473
 host_alloy_memory: 256m
 host_alloy_loki_query_url: https://loki.example.invalid
+host_alloy_storage_root: /volume1/docker/alloy
+host_alloy_build_cache_instance: build-cache-prd
+host_alloy_nats_log_dir: /volume1/docker/nats/log
