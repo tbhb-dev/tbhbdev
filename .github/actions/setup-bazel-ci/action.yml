@@ -24,8 +24,8 @@ inputs:
     default: "false"
   cache-save:
     description: >-
-      Whether this run may save the Bazel caches. The push-to-main cache-fill
-      workflows pass true. No other run can read what a merge queue run saves.
+      Whether this run may save the Bazel caches. The linux-cache-fill
+      workflow passes true. No other run can read what a merge queue run saves.
     required: false
     default: "false"
   targets:
@@ -242,8 +242,12 @@ runs:
         printf 'path=%s\n' "$cache" >>"$GITHUB_OUTPUT"
         printf '\ncommon --repository_cache="%s"\n' "$cache" >>"$HOME/.bazelrc"
 
+    # GitHub keeps 10 GB of caches for this repository and then deletes what went
+    # unused longest. This one takes 3 GB for each system, and a change to the tools
+    # adds a new copy. One for macOS would push out Bazel's disk cache for Linux.
     - name: Restore the Bazel repository cache
       id: restore_repository_cache
+      if: runner.os != 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ steps.repository_cache.outputs.path }}

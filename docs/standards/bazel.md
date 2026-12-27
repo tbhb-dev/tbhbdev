@@ -44,7 +44,7 @@ Reviewers check the rules that cite pull request review against the changed file
 
 ## Exceptions
 
-- `bazel-009`: `.github/workflows/macos-cache-fill.yml` sets 40 minutes, and `.github/workflows/renovate-reusable.yaml` sets 60 minutes. Both jobs run long by design, so they keep their limits until a follow-up issue splits them to fit the cap.
+- `bazel-009`: `.github/workflows/linux-cache-fill.yml` sets 90 minutes, and `.github/workflows/renovate-reusable.yaml` sets 60 minutes. Both jobs run long by design, so they keep their limits until a follow-up issue splits them to fit the cap.
 - `bazel-006`: `factory/cli` records counts over the median for eleven modules, such as `tbhbdev.__init__` at 407 of 423 test files. The ceilings stay as recorded and ratchet down, and a follow-up issue narrows those imports.
 
 ## Related

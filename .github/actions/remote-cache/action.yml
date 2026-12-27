@@ -90,15 +90,6 @@ runs:
         retry: "2"
         log-mode: quiet
 
-    # On macOS, the Tailscale action always sets its own DNS server, and it
-    # leaves Tailscale's source in the checkout.
-    - name: Clean up after joining
-      if: runner.os == 'macOS' && steps.join.outcome != 'skipped'
-      shell: bash
-      run: |
-        networksetup -setdnsservers Ethernet Empty
-        rm -rf tailscale
-
     - name: Use the remote cache
       shell: bash
       env:

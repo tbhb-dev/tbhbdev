@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: macos-tests
+
+# Runs the tests of code that behaves differently on a Mac. It is not a required
+# check and the ci workflow's `conclusion` job does not wait for it.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macos arm64 tests
+    # The newest hosted arm64 image in actions/runner-images' list.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Select Xcode 27.2
+        shell: bash
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          # The tests fetch what they need. The default list is far longer.
+          targets: ""
+
+      # Records the image's Xcode build number in the run log.
+      - name: Record the toolchain
+        shell: bash
+        run: |
+          xcodebuild -version
+          echo "Developer dir:"
+          xcode-select -p
+          sw_vers
+
+      # The Go tests use the race-enabled wrapper in factory/go.bzl.
+      # The rules_go transition enables cgo for these tests.
+      - name: Test
+        shell: bash
+        run: |
+          bazel test --config=ci --build_tests_only \
+            //factory/agent-capacity/internal/spool/... \
+            //factory/agent-capacity/internal/capacity:capacity_test \
+            //factory/support/githubapp/budget:budget_test \
+            //factory/metrics/internal/version:version_test \
+            @tbhb_rules//lint/private/required_status_checks:pytest_test \
+            @tbhb_rules//lint/tests/job_timeouts:pytest_test \
+            @tbhb_rules//lint/tests/runner_default:pytest_test
