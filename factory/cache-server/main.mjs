@@ -2,16 +2,13 @@
 // Copyright Tony Burns
 
 // Runs the cache server: one process per WORKERS, and a first process that
-// restarts them and deletes expired entries. CONFIG_FILE is a JSON file with
-// the token secrets of the Worker and optional `s3` and `upstream`
-// objects.
+// restarts them and deletes expired and broken entries. CONFIG_FILE is a JSON file with
+// the token secrets of the Worker.
 
 import cluster from "node:cluster";
 import { readFileSync } from "node:fs";
-import { DiskStore, sweep } from "./disk.mjs";
-import { S3 } from "./s3.mjs";
+import { check, DiskStore, sweep } from "./disk.mjs";
 import { serve } from "./server.mjs";
-import { Upstream } from "./upstream.mjs";
 
 const {
   CONFIG_FILE = "/run/cache/config.json",
@@ -43,6 +40,7 @@ if (cluster.isPrimary) {
   const clean = async () => {
     try {
       log({ event: "sweep", removed: await sweep(DATA_DIR) });
+      log({ event: "check", ...(await check(DATA_DIR)) });
     } catch (error) {
       log({ event: "sweep failed", error: error.message });
     }
@@ -50,14 +48,12 @@ if (cluster.isPrimary) {
   };
   setTimeout(clean, 60_000);
 } else {
-  const { s3, upstream: other, ...tokens } = config;
-  const upstream = other ? new Upstream(other) : null;
-  const store = new DiskStore(DATA_DIR, s3 ? new S3(s3) : null, { upstream });
-  const server = serve({ ...tokens, CACHE: store }, { version: VERSION });
+  const store = new DiskStore(DATA_DIR);
+  const server = serve({ ...config, CACHE: store }, { version: VERSION });
   await store.checkSpace(Number(MIN_FREE_BYTES));
   setInterval(() => store.checkSpace(Number(MIN_FREE_BYTES)), 60_000);
   setInterval(() => {
-    log({ event: "totals", ...server.counts, copies: store.copies, upstream: upstream?.counts });
+    log({ event: "totals", ...server.counts });
   }, 60_000);
   server.listen(Number(PORT));
 }
