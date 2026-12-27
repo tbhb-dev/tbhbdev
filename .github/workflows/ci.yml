@@ -153,6 +153,8 @@ jobs:
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
@@ -257,11 +259,12 @@ jobs:
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
 
-      # The bazel-r2-cache remote cache, through the local action. A fork's
-      # pull request gets no secrets and builds without the cache.
+      # A fork's pull request gets no secrets and builds without the remote cache.
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
           disk-cache: "true"
@@ -562,6 +565,8 @@ jobs:
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
@@ -614,6 +619,8 @@ jobs:
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
@@ -1104,6 +1111,8 @@ jobs:
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Compare design metrics
@@ -1203,6 +1212,8 @@ jobs:
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
@@ -1337,6 +1348,8 @@ jobs:
       - name: Use the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
