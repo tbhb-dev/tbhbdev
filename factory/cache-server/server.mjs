@@ -7,6 +7,8 @@
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { constants, createZstdCompress } from "node:zlib";
+import { authorize } from "../bazel-r2-cache/src/auth.ts";
 import { handle, MAX_UPLOAD_BYTES } from "../bazel-r2-cache/src/cache.ts";
 import { VERSION_HEADER } from "../bazel-r2-cache/src/index.ts";
 
@@ -42,6 +44,23 @@ async function read(req, length) {
     at += chunk.copy(body, at);
   }
   return body;
+}
+
+/**
+ * Whether to compress the blob that answers `req`. Bazel asks everywhere, but
+ * only CI's runners fetch over a slow line, and their files shrink to a third.
+ */
+async function compresses(req, size, env) {
+  if (
+    req.method !== "GET" ||
+    !req.url.startsWith("/cas/") ||
+    size < 4096 ||
+    !req.headers["accept-encoding"]?.includes("zstd")
+  ) {
+    return false;
+  }
+  const { role } = await authorize(req.headers.authorization, env);
+  return role !== "read" && role !== "host";
 }
 
 /** A server for `env`, whose CACHE is a DiskStore. `counts` totals its answers. */
@@ -86,12 +105,20 @@ export function serve(env, { version = "dev", memory = 1024 ** 3 } = {}) {
         counts[status === 404 ? "miss" : "refused"]++;
       }
       const size = Number(response.headers.get("Content-Length") ?? 0);
+      const zstd = status === 200 && (await compresses(req, size, env));
+      if (zstd) {
+        response.headers.delete("Content-Length");
+        response.headers.set("Content-Encoding", "zstd");
+      }
       res.writeHead(status, {
         ...Object.fromEntries(response.headers),
         [VERSION_HEADER]: version,
       });
       if (response.body === null || req.method === "HEAD") {
         res.end();
+      } else if (zstd) {
+        const params = { [constants.ZSTD_c_compressionLevel]: 1 };
+        await pipeline(Readable.fromWeb(response.body), createZstdCompress({ params }), res);
       } else if (size > 1024 * 1024) {
         await pipeline(Readable.fromWeb(response.body), res);
       } else {
