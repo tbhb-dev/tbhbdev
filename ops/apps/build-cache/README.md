@@ -32,13 +32,9 @@ The server deletes a blob 21 days after its last use, and an action result 7 or 
 
 ## Start after a reboot
 
-Docker can start before `Tailscale` has set the address, and then it leaves the container stopped. A boot task on the host runs [`start-on-boot.sh`](start-on-boot.sh) as root. The script waits up to five minutes for the address.
+Docker can start before `Tailscale` has set the address, and then it leaves the container stopped. To prevent that, the [boot script of the S3 store](../s3/start-on-boot.sh) also runs [`start-on-boot.sh`](start-on-boot.sh), which waits up to five minutes for the address. For this, both folders have to be next to each other on the host.
 
-```sh
-/bin/sh /path/to/build-cache/start-on-boot.sh
-```
-
-Until that task exists, start the cache by hand after a reboot. In its folder on the host, run:
+If the cache still doesn't run, start it by hand. In its folder on the host, run:
 
 ```sh
 docker-compose --env-file compose.env up -d

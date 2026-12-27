@@ -14,6 +14,11 @@ fi
 
 cd "$(dirname "$0")"
 
+# The Bazel cache has no boot task of its own. It starts after RustFS, or after
+# RustFS has failed, and never changes the result of this script.
+cache=../build-cache/start-on-boot.sh
+trap '[ ! -f "$cache" ] || /bin/sh "$cache" || true' EXIT
+
 # Read the resolved address of the single RustFS port from Compose.
 config=$("$@" --env-file compose.env config rustfs)
 bind_addr=$(printf '%s\n' "$config" | sed -n 's/^[[:space:]]*host_ip: //p')
