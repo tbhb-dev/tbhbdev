@@ -5,11 +5,13 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
+import { get } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { zstdDecompressSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { check, DiskStore, forget, KEEP_DAYS, sweep } from "./disk.mjs";
 import { run } from "./e2e.mjs";
@@ -102,6 +104,35 @@ describe("serve", () => {
     await fetch(`${url}/${cas(blob)}`, { method: "PUT", headers: PR, body: blob });
     const response = await fetch(`${url}/${cas(blob)}`, { headers: PR });
     expect(sha(await response.bytes())).toBe(sha(blob));
+  });
+
+  test("compresses blobs for CI's runners, and not for the hosts", async () => {
+    const env = { CACHE: new DiskStore(root), PR_TOKEN: "pr", READ_TOKENS: "host" };
+    const metrics = new Metrics();
+    const url = await listen(serve(env, { metrics }));
+    const [blob, small] = [Buffer.alloc(2 << 20, "package "), Buffer.from("small")];
+    for (const body of [blob, small]) {
+      await fetch(`${url}/${cas(body)}`, { method: "PUT", headers: PR, body });
+    }
+    // Unlike fetch, this hands over the body as it was sent.
+    const read = async (body, headers) => {
+      const [response] = await once(get(`${url}/${cas(body)}`, { headers }), "response");
+      const sent = Buffer.concat(await response.toArray());
+      return { sent, encoding: response.headers["content-encoding"] };
+    };
+    const zstd = { "Accept-Encoding": "gzip,deflate,snappy,zstd" };
+    const { sent, encoding } = await read(blob, { ...PR, ...zstd });
+    expect(encoding).toBe("zstd");
+    expect(sent.length).toBeLessThan(blob.length / 100);
+    expect(sha(zstdDecompressSync(sent))).toBe(sha(blob));
+    const bytes = `bytes_total{repository="other",direction="read"} ${sent.length}\n`;
+    await vi.waitFor(() => expect(metrics.text()).toContain(bytes));
+    expect(await read(small, { ...PR, ...zstd })).toEqual({ sent: small });
+    for (const headers of [PR, auth("host", zstd)]) {
+      const plain = await read(blob, headers);
+      expect(plain.encoding).toBeUndefined();
+      expect(sha(plain.sent)).toBe(sha(blob));
+    }
   });
 
   test("refuses uploads while the disk is full and still answers reads", async () => {
@@ -251,9 +282,13 @@ test("breaks off the answer when a blob can't be read to its end", async () => {
   await expect(read).rejects.toThrow();
 });
 
-test.each(["before the answer", "in the middle"])(
-  "closes a large blob's file when the client hangs up %s",
-  async (moment) => {
+test.each([
+  ["before the answer", PR],
+  ["before the answer", { ...PR, "Accept-Encoding": "zstd" }],
+  ["in the middle", PR],
+])(
+  "closes a large blob's file when the client hangs up %s, with %o",
+  async (moment, headers) => {
     const size = 64 << 20;
     await fs.writeFile(join(root, "large"), "");
     await fs.truncate(join(root, "large"), size);
@@ -270,7 +305,7 @@ test.each(["before the answer", "in the middle"])(
       return { body: Readable.toWeb(large.createReadStream()), size };
     };
     const download = async () => {
-      const answer = await fetch(`${url}/${cas("x")}`, { headers: PR, signal: abort.signal });
+      const answer = await fetch(`${url}/${cas("x")}`, { headers, signal: abort.signal });
       await answer.body.getReader().read();
       abort.abort();
     };

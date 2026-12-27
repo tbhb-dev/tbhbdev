@@ -6,6 +6,7 @@
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { constants, createZstdCompress } from "node:zlib";
 import { repositories } from "../bazel-r2-cache/src/auth.ts";
 import { handle, MAX_UPLOAD_BYTES } from "../bazel-r2-cache/src/cache.ts";
 import { Metrics } from "./metrics.mjs";
@@ -45,6 +46,20 @@ async function read(req, length) {
     at += chunk.copy(body, at);
   }
   return body;
+}
+
+/**
+ * Whether to compress the blob that answers `req`. Bazel asks everywhere, but
+ * only CI's runners fetch over a slow line, and their files shrink to a third.
+ */
+function compresses(req, size, role) {
+  return (
+    role !== "read" &&
+    req.method === "GET" &&
+    req.url.startsWith("/cas/") &&
+    size >= 4096 &&
+    Boolean(req.headers["accept-encoding"]?.includes("zstd"))
+  );
 }
 
 /** A server for `env`, whose CACHE is a DiskStore. It counts into `metrics`. */
@@ -109,16 +124,31 @@ export function serve(
       );
       const { status } = response;
       const size = Number(response.headers.get("Content-Length") ?? 0);
+      const zstd = status === 200 && compresses(req, size, served.role);
+      let sent = zstd ? 0 : size;
+      async function* tally(chunks) {
+        for await (const chunk of chunks) {
+          sent += chunk.length;
+          yield chunk;
+        }
+      }
+      if (zstd) {
+        response.headers.delete("Content-Length");
+        response.headers.set("Content-Encoding", "zstd");
+      }
       res.writeHead(status, {
         ...Object.fromEntries(response.headers),
         [VERSION_HEADER]: version,
       });
       if (response.body === null || req.method === "HEAD") {
         res.end();
-      } else if (size > 1024 * 1024) {
+        sent = 0;
+      } else if (zstd || size > 1024 * 1024) {
         const blob = Readable.fromWeb(response.body);
+        const params = { [constants.ZSTD_c_compressionLevel]: 1 };
+        const steps = zstd ? [createZstdCompress({ params }), tally] : [];
         try {
-          await pipeline(blob, res);
+          await pipeline(blob, ...steps, res);
         } finally {
           // When the client is already gone, pipeline leaves the file open.
           blob.destroy();
@@ -130,7 +160,7 @@ export function serve(
       const upload = held === null ? "present" : "stored";
       const found = req.method === "PUT" ? upload : "hit";
       const result = { 200: found, 404: "miss" }[status] ?? "refused";
-      count(served, result, start, req.method === "HEAD" ? 0 : (held ?? size));
+      count(served, result, start, held ?? sent);
     } finally {
       uploads.give(held ?? 0);
     }

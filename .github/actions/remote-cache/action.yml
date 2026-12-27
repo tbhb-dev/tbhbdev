@@ -146,6 +146,32 @@ runs:
         mkdir -p "${dir}"
         chmod 700 "${dir}"
         (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
+        # Many jobs share the line to the cache. When it's full, a build with
+        # the cache takes longer than one without it. A short answer is fast
+        # even then, so give a blob of 4 MiB three seconds. It's all zeros, and
+        # a job that finds it missing uploads it.
+        (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "${TOKEN}" > "${dir}/curl")
+        if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
+          printf 'header = "Bazel-Cache-Pull-Request: %s"\n' \
+            "${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}" >> "${dir}/curl"
+        fi
+        zeros() {
+          curl --config "${dir}/curl" --silent --fail --output /dev/null "$@" \
+            "${CACHE_URL}/cas/bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8"
+        }
+        failed=0
+        zeros --max-time 3 || failed=$?
+        if [[ "${failed}" == 22 ]]; then  # The server doesn't have it yet.
+          failed=0
+          head -c 4194304 /dev/zero > "${dir}/zeros"
+          zeros --max-time 20 --upload-file "${dir}/zeros" || failed=$?
+          [[ "${failed}" != 0 ]] || zeros --max-time 3 || failed=$?
+        fi
+        if [[ "${failed}" != 0 ]]; then
+          rm -rf "${dir}"
+          echo "::warning::the line to the remote cache is too slow right now; building without it"
+          exit 0
+        fi
         cat > "${dir}/credential-helper" <<'HELPER'
         #!/bin/sh
         cat >/dev/null

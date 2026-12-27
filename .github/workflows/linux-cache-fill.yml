@@ -51,9 +51,11 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           disk-cache: "true"
 
+      # Download every output: this job saves the disk cache for the others, and
+      # a result without its files sends them to the slow remote cache after all.
       - name: Build
         shell: bash
-        run: bazel build --config=ci //...
+        run: bazel build --config=ci --remote_download_outputs=all //...
 
       # The history scan needs a commit range that a whole-tree run cannot
       # give. The ci workflow runs it on every pull request, with its range.

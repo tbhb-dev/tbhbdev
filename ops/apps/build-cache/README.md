@@ -41,7 +41,7 @@ docker exec build-cache-cache-1 node -e "fetch('http://127.0.0.1:9464').then((r)
 | Name, after `bazel_cache_` | Content |
 | --- | --- |
 | `requests_total` | Requests by `repository`, `role`, `kind`, and `result`. The kind is `ac` for action results and `cas` for blobs. |
-| `bytes_total` | Bytes read and written by `repository` |
+| `bytes_total` | Bytes read and written by `repository`. A blob that the server compresses counts with its compressed size. |
 | `request_seconds` | How long requests take, as a histogram |
 | `errors_total` | Failed requests by `cause`: the server, or a client that hung up |
 | `incomplete_results_total` | Results without all their blobs, which the server deleted |
@@ -63,13 +63,9 @@ docker exec build-cache-cache-1 node /app/cache-server/forget.mjs OWNER/REPOSITO
 
 ## Start after a reboot
 
-Docker can start before `Tailscale` has set the address, and then it leaves the container stopped. A boot task on the host runs [`start-on-boot.sh`](start-on-boot.sh) as root. The script waits up to five minutes for the address.
+Docker can start before `Tailscale` has set the address, and then it leaves the container stopped. To prevent that, the [boot script of the S3 store](../s3/start-on-boot.sh) also runs [`start-on-boot.sh`](start-on-boot.sh), which waits up to five minutes for the address. For this, both folders have to be next to each other on the host.
 
-```sh
-/bin/sh /path/to/build-cache/start-on-boot.sh
-```
-
-Until that task exists, start the cache by hand after a reboot. In its folder on the host, run:
+If the cache still doesn't run, start it by hand. In its folder on the host, run:
 
 ```sh
 docker-compose --env-file compose.env up -d

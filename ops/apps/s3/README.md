@@ -30,7 +30,9 @@ Setting `S3_TLS=1` switches the store to Transport Layer Security (TLS) with the
 
 Docker can try to start RustFS before Tailscale assigns `S3_BIND_ADDR`. A failed bind leaves RustFS stopped. At boot, the task checks for the address every five seconds and starts RustFS once the address appears. After 60 failed attempts, it logs an error and exits with a nonzero status.
 
-If `docker compose version` succeeds, the script uses `docker compose`. Otherwise, it looks for `docker-compose` on `PATH`. With neither command available, the script reports an error and exits at startup.
+At its end, the script also starts the [Bazel cache](../build-cache/README.md), if its folder is next to this one. It does so even when RustFS didn't start, and the cache doesn't change the script's result.
+
+If `docker compose version` succeeds, the script uses `docker compose`. Otherwise, it looks for `docker-compose` on `PATH`. With neither command available, the script stops at startup with an error.
 
 - Copy the boot script beside the deployed `compose.yaml` and `compose.env`. [Boot script](start-on-boot.sh)
 - In DSM Task Scheduler, choose **Create > Triggered Task > User-defined script**. Select **root** as the user and **Boot-up** as the event.
