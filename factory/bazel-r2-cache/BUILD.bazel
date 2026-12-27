@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@npm_bazel_r2_cache//:defs.bzl", "npm_link_all_packages")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_cloudflare//:defs.bzl", "worker_bundle")
 load(
     "@tbhb_rules_typescript//:defs.bzl",
     "biome_test",
@@ -35,7 +33,6 @@ WORKER = glob(["src/**"]) + [
     "stryker.config.mjs",
     "tsconfig.json",
     "vitest.config.mjs",
-    "wrangler.jsonc",
 ]
 
 # The handler's sources, for the packages that serve them from Node.
@@ -48,26 +45,6 @@ filegroup(
     visibility = [
         "//factory/bazel-r2-cache/e2e:__pkg__",
         "//factory/cache-server:__pkg__",
-    ],
-)
-
-worker_bundle(
-    name = "staging_bundle",
-    srcs = WORKER,
-    env = "stg",
-)
-
-worker_bundle(
-    name = "production_bundle",
-    srcs = WORKER,
-    env = "prd",
-)
-
-build_test(
-    name = "bundles_test",
-    targets = [
-        ":production_bundle",
-        ":staging_bundle",
     ],
 )
 
