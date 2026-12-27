@@ -79,6 +79,10 @@ export function serve(
 ) {
   const uploads = budget(Math.max(memory, MAX_UPLOAD_BYTES));
   const known = repositories(env);
+  // Prometheus sees an increase only from a number that was there before.
+  for (const cause of ["client", "server"]) {
+    metrics.add("errors_total", { cause }, 0);
+  }
 
   // `served` is null for a request that the handler refused right away. The
   // entries of the deploy's check don't count.

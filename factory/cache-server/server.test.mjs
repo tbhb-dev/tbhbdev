@@ -317,6 +317,14 @@ test("breaks off the answer when a blob can't be read to its end", async () => {
   expect(metrics.text()).toContain('errors_total{cause="server"} 1\n');
 });
 
+test("reports each cause of an error from the start, with 0", () => {
+  const metrics = new Metrics();
+  serve({ CACHE: new DiskStore(root), PR_TOKEN: "pr" }, { metrics });
+  for (const cause of ["client", "server"]) {
+    expect(metrics.text()).toContain(`errors_total{cause="${cause}"} 0\n`);
+  }
+});
+
 test.each([
   ["before the answer", PR],
   ["before the answer", { ...PR, "Accept-Encoding": "zstd" }],
