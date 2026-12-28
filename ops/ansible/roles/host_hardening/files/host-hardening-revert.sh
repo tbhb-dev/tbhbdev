@@ -72,6 +72,11 @@ cancel)
   cancel_revert
   ;;
 revert)
+  # No state folder means that arm never ran: change nothing, and say so.
+  if [ ! -d "$state" ]; then
+    echo 'No saved firewall state, or it is empty; changing nothing.' >&2
+    exit 1
+  fi
   # One revert at a time: the timer and a manual restore wait for each other.
   exec 9>"$state/revert.lock"
   flock -w 60 9
