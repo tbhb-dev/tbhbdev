@@ -128,7 +128,7 @@ def shim_ssh_options(
         (["-voUser=agent", "h.invalid"], True),
         (["ssh://ops@h.invalid"], True),
         (["git@h.invalid"], False),
-        (["h.invalid", "echo", "agent@h.invalid"], False),
+        (["git@h.invalid", "echo", "agent@h.invalid"], False),
         (["-i", "own", "agent@h.invalid"], False),
         (["-o", "IdentityFile=own", "ops@h.invalid"], False),
         # ssh ignores a key that isn't there, and would offer the person's keys.
@@ -161,6 +161,41 @@ def test_the_ssh_shim_uses_the_session_key(
     key.write_text("")
     expected = ["identitiesonly yes", "identityagent none", f"identityfile {key}"]
     assert sorted(keys()) == (expected if session_key else sorted(without))
+
+
+@pytest.mark.skipif(not Path("/usr/bin/ssh").exists(), reason="needs /usr/bin/ssh")
+@pytest.mark.parametrize("named_by", ["config", "option"])
+def test_the_session_key_goes_before_a_named_default_key(
+    world: World, tmp_path: Path, named_by: str
+) -> None:
+    """Beside a session key, a key with a default name is the person's own."""
+    del world
+    assert shims.install_ssh_shim(dry_run=False) == 0
+    keys = tmp_path / ".ssh"
+    key = keys / "sessions" / f"{os.uname().nodename.split('.')[0]}_ed25519"
+    key.parent.mkdir(parents=True)
+    config = tmp_path / "config"
+    for path, text in (
+        (key, ""),
+        (keys / "id_ed25519", ""),
+        (config, "User ops\nIdentityFile ~/.ssh/id_ed25519\n"),  # gitleaks:allow
+    ):
+        path.write_text(text)
+    args = {
+        "config": ["-F", str(config), "lab"],
+        "option": ["-F", "/dev/null", "-i", str(keys / "id_ed25519"), "ops@lab"],
+    }
+    done = subprocess.run(
+        [str(gh_shim.bin_dir() / "ssh"), "-G", *args[named_by]],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+    )
+    lines = done.stdout.splitlines()
+    offered = [line for line in lines if line.startswith("identityfile")]
+    assert offered[0] == f"identityfile {key}"
+    assert len(offered) == 2
 
 
 @pytest.mark.parametrize("name", ["scp", "sftp"])

@@ -150,7 +150,9 @@ SSH_SHIM_PATTERN = re.compile(rf"^{re.escape(SSH_SHIM_MARK)}$", re.MULTILINE)
 # A login as agent or ops uses the machine's session key, when there is one.
 # Otherwise ssh offers its default keys, which are the person's own. `ssh -G`
 # says which account and keys a call would use, without a connection, so a call
-# that names another key keeps it. The same text is scp and sftp, which would
+# that names another key keeps it. A key with a default name doesn't count, even
+# if a call or the ssh config names it: next to a session key, it's the person's,
+# and agents may not log in with it. The same text is scp and sftp, which would
 # start /usr/bin/ssh directly.
 SSH_SHIM_TEXT = f"""#!/bin/sh
 {SSH_SHIM_MARK}
@@ -187,11 +189,13 @@ case $sock:$canonical_sock in
   :|*[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]*) sock=none ;;
 esac
 host=$(uname -n)
-key=$HOME/.ssh/sessions/${{host%%.*}}_ed25519 # gitleaks:allow
+keys=$HOME/.ssh # gitleaks:allow
+key=$keys/sessions/${{host%%.*}}_ed25519
 if [ -r "$key" ]; then
   login=$("$real" -G "$@" 2>/dev/null </dev/null |
-    awk '$1 == "user" {{ user = $2 }}
-      $1 == "identityfile" && $2 !~ "^~/[.]ssh/id_" {{ named = 1 }}
+    awk -v usual="$keys/id_" '$1 == "user" {{ user = $2 }}
+      $1 == "identityfile" && $2 !~ "^~/[.]ssh/id_" &&
+        index($2, usual) != 1 {{ named = 1 }}
       END {{ if (!named) print user }}')
   case $login in
     agent|ops) set -- -i "$key" -o IdentitiesOnly=yes "$@" ;;
