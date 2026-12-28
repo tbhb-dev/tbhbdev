@@ -837,13 +837,19 @@ groups:
         execErrState: OK
         labels: {service: agent-capacity, severity: warning, env: prd, agent_plan_window: other}
         annotations:
+          summary: 'No fresh capacity reading for {{ $labels.agent_account }} ({{ $labels.agent_plan_vendor }})'
+          description: >-
+            The collector for {{ $labels.agent_account }} has written no fresh reading for 30 minutes.
+            The alert holds until a fresh reading comes back, for up to seven days.
+            If its job stopped with the reason signed_out, the operator signs in again
+            with the capacity login script for this account, {{ $labels.agent_account }}.
           used_share: '{{ $values.U.Value }}'
           reset_time_seconds: '{{ $values.R.Value }}'
           snapshot_age_seconds: '{{ $values.S.Value }}'
         data:
           - refId: A
             datasourceUid: mimir
-            relativeTimeRange: {from: 21600, to: 0}
+            relativeTimeRange: {from: 604800, to: 0}
             model:
               refId: A
               instant: true
@@ -851,16 +857,16 @@ groups:
                 max by (agent_plan_vendor, agent_account) ((max by (agent_plan_vendor, agent_plan_window,
                 agent_account, agent_plan_bucket) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
-                agent_capacity_freshness="fresh"}[6h])) or max by (agent_plan_vendor, agent_plan_window,
+                agent_capacity_freshness="fresh"}[7d])) or max by (agent_plan_vendor, agent_plan_window,
                 agent_account, agent_plan_bucket) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
-                agent_capacity_freshness="carried"}[6h])))) unless on (agent_plan_vendor, agent_account) max by
+                agent_capacity_freshness="carried"}[7d])))) unless on (agent_plan_vendor, agent_account) max by
                 (agent_plan_vendor, agent_account) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
                 agent_capacity_freshness="fresh"}[30m]))
           - refId: U
             datasourceUid: mimir
-            relativeTimeRange: {from: 21600, to: 0}
+            relativeTimeRange: {from: 604800, to: 0}
             model:
               refId: U
               instant: true
@@ -868,41 +874,41 @@ groups:
                 max by (agent_plan_vendor, agent_account) ((max by (agent_plan_vendor, agent_plan_window,
                 agent_account, agent_plan_bucket) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
-                agent_capacity_freshness="fresh"}[6h])) or max by (agent_plan_vendor, agent_plan_window,
+                agent_capacity_freshness="fresh"}[7d])) or max by (agent_plan_vendor, agent_plan_window,
                 agent_account, agent_plan_bucket) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
-                agent_capacity_freshness="carried"}[6h]))))
+                agent_capacity_freshness="carried"}[7d]))))
           - refId: R
             datasourceUid: mimir
-            relativeTimeRange: {from: 21600, to: 0}
+            relativeTimeRange: {from: 604800, to: 0}
             model:
               refId: R
               instant: true
               expr: >-
                 max by (agent_plan_vendor, agent_account) (max by (agent_plan_vendor, agent_plan_window,
                 agent_account, agent_plan_bucket)
-                (last_over_time(agent_capacity_window_reset_time_seconds{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness=~"fresh|carried"}[6h]))
+                (last_over_time(agent_capacity_window_reset_time_seconds{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness=~"fresh|carried"}[7d]))
                 and on (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket) (max by
                 (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket) ((max by
                 (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket)
-                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="fresh"}[6h]))
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="fresh"}[7d]))
                 or max by (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket)
-                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="carried"}[6h]))))
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="carried"}[7d]))))
                 == on (agent_plan_vendor, agent_account) group_left () max by (agent_plan_vendor, agent_account)
                 (max by (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket) ((max by
                 (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket)
-                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="fresh"}[6h]))
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="fresh"}[7d]))
                 or max by (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket)
-                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="carried"}[6h])))))))
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="carried"}[7d])))))))
                 or on (agent_plan_vendor, agent_account) (max by (agent_plan_vendor, agent_account) ((max by
                 (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket)
-                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="fresh"}[6h]))
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="fresh"}[7d]))
                 or max by (agent_plan_vendor, agent_plan_window, agent_account, agent_plan_bucket)
-                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="carried"}[6h]))))
+                (last_over_time(agent_capacity_window_utilization_ratio{agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",agent_capacity_freshness="carried"}[7d]))))
                 * 0 - 1)
           - refId: S
             datasourceUid: mimir
-            relativeTimeRange: {from: 21600, to: 0}
+            relativeTimeRange: {from: 604800, to: 0}
             model:
               refId: S
               instant: true
@@ -910,10 +916,10 @@ groups:
                 ((max by (agent_plan_vendor, agent_account) ((max by (agent_plan_vendor, agent_plan_window,
                 agent_account, agent_plan_bucket) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
-                agent_capacity_freshness="fresh"}[6h])) or max by (agent_plan_vendor, agent_plan_window,
+                agent_capacity_freshness="fresh"}[7d])) or max by (agent_plan_vendor, agent_plan_window,
                 agent_account, agent_plan_bucket) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
-                agent_capacity_freshness="carried"}[6h])))) * 0) + on (agent_plan_vendor, agent_account)
+                agent_capacity_freshness="carried"}[7d])))) * 0) + on (agent_plan_vendor, agent_account)
                 group_left() (time() - max by (agent_plan_vendor, agent_account) (max_over_time(timestamp(
                 agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
@@ -921,10 +927,10 @@ groups:
                 (agent_plan_vendor, agent_account) ((max by (agent_plan_vendor, agent_plan_window, agent_account,
                 agent_plan_bucket) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
-                agent_capacity_freshness="fresh"}[6h])) or max by (agent_plan_vendor, agent_plan_window,
+                agent_capacity_freshness="fresh"}[7d])) or max by (agent_plan_vendor, agent_plan_window,
                 agent_account, agent_plan_bucket) (last_over_time( agent_capacity_window_utilization_ratio{
                 agent_capacity_source=~"claude_statusline|claude_transcript|codex_rollout|codex_probe|agy_statusline",
-                agent_capacity_freshness="carried"}[6h])))) * 0 - 1)
+                agent_capacity_freshness="carried"}[7d])))) * 0 - 1)
           - refId: C
             datasourceUid: __expr__
             model:
