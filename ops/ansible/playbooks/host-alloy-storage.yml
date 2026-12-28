@@ -13,8 +13,9 @@
 
     # Alloy counts a point as sent only after the stack has accepted it. It also
     # sends points about a scrape that failed, so check both targets first. NATS
-    # can be silent for days, so an open log file has to be enough for the log.
-    - name: Prove that the metrics reach the stack and the NATS log is open
+    # can be silent for days, so an open log file has to be enough for its log. For
+    # the lines that Docker sends, the proof sends one of its own.
+    - name: Prove that the metrics reach the stack and both ways for logs are open
       ansible.builtin.command:
         argv:
           - /usr/local/bin/docker-compose
@@ -25,12 +26,15 @@
           - -c
           - |
             metrics() { exec 3<>"/dev/tcp/$1" && printf 'GET /metrics HTTP/1.0\r\n\r\n' >&3 && grep -E "$2" <&3; }
+            line() { printf '<14>1 - - alloy-proof-1 - - - proof' >/dev/udp/127.0.0.1/5514; }
             sent() { metrics 127.0.0.1/12345 '^otelcol_exporter_sent_metric_points_total.* [1-9]'; }
             metrics cache/9464 '^bazel_cache_disk_free_bytes' || exit 1
             metrics nats-exporter/7777 '^gnatsd_healthz_status' || exit 1
             metrics 127.0.0.1/12345 '^loki_source_file_files_active_total.* 1$' || exit 1
             before=$(sent) || exit 1
+            line
             sleep 35
+            metrics 127.0.0.1/12345 '^loki_source_syslog_entries_total.* [1-9]' || exit 1
             after=$(sent) && [ "$after" != "$before" ]
         chdir: "{{ host_alloy_storage_root }}"
       register: host_alloy_storage_proof

@@ -1,5 +1,6 @@
 // {{ ansible_managed }}
-// The Alloy of a storage host. It scrapes the build cache and NATS, reads the NATS log, and sends both to the stack.
+// The Alloy of a storage host. It scrapes the build cache and NATS, reads the NATS log, takes the lines that Docker
+// sends, and passes all of it to the stack.
 
 prometheus.scrape "build_cache" {
 	targets  = [{"__address__" = "cache:9464", "instance" = "{{ host_alloy_build_cache_instance }}"}]
@@ -57,7 +58,63 @@ otelcol.receiver.loki "nats" {
 	}
 }
 
-// The scrapes set service.name to their job name. NATS is the only source of logs.
+// Docker sends the lines of each container that logs with the `syslog` driver. The tag is the container's name.
+loki.source.syslog "containers" {
+	listener {
+		address                = "0.0.0.0:5514"
+		protocol               = "udp"
+		use_incoming_timestamp = true
+	}
+
+	relabel_rules = loki.relabel.containers.rules
+	forward_to    = [otelcol.receiver.loki.containers.receiver]
+}
+
+// The same labels as on hosts whose Alloy reads the logs through Docker.
+loki.relabel "containers" {
+	forward_to = []
+
+	rule {
+		source_labels = ["__syslog_message_app_name"]
+		target_label  = "container"
+	}
+
+	// Compose names a container PROJECT-SERVICE-NUMBER.
+	rule {
+		source_labels = ["__syslog_message_app_name"]
+		regex         = "(.+)-(.+)-[0-9]+"
+		target_label  = "compose_project"
+	}
+
+	rule {
+		source_labels = ["__syslog_message_app_name"]
+		regex         = "(.+)-(.+)-[0-9]+"
+		replacement   = "$2"
+		target_label  = "compose_service"
+	}
+}
+
+otelcol.receiver.loki "containers" {
+	output {
+		logs = [otelcol.processor.transform.containers.input]
+	}
+}
+
+otelcol.processor.transform "containers" {
+	log_statements {
+		context    = "log"
+		statements = [
+			`set(resource.attributes["service.name"], attributes["compose_project"])`,
+			`set(resource.attributes["host.name"], "{{ inventory_hostname }}")`,
+		]
+	}
+
+	output {
+		logs = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+// The scrapes set service.name to their job name. Every log line that comes here is from NATS.
 otelcol.processor.transform "host" {
 	metric_statements {
 		context    = "resource"

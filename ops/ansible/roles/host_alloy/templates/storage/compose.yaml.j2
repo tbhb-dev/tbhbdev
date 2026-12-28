@@ -20,7 +20,10 @@ services:
       - --stability.level=public-preview
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
-    # The project publishes no port, and it never gets the Docker socket.
+    # Alloy never gets the Docker socket. Instead, Docker sends the lines of each
+    # container with the `syslog` driver to this port. Before Docker 28, machines on
+    # the same network segment can send to it too, so don't act on a line alone.
+    ports: ["127.0.0.1:5514:5514/udp"]
     networks: [build-cache, nats]
     tmpfs: [/tmp]
     environment:

@@ -60,7 +60,9 @@ The server writes one line of JSON for each stored result, each cleanup, and eac
 - `ac/main/OWNER/REPOSITORY/DIGEST` is a result from main. Each repository has its own token for these, so the key is certain.
 - `ac/pr/OWNER/REPOSITORY/NUMBER/DIGEST` is a result from a pull request. All pull requests share one token, and the client sends the repository and the number itself. The server can't check them.
 
-To look up a result, run this on the host:
+In Loki, the log is at `{service_name="build-cache"}`. Docker sends each line there through the host's Alloy and never waits for an answer. While Alloy restarts, its lines are missing, and so are most lines of a burst of hundreds at once. Machines on the host's network segment could add false ones. Don't delete, block, or alert on anything because of a line in Loki alone.
+
+On the host, Docker has every line. To look up a result, run this there:
 
 ```sh
 docker logs -t build-cache-cache-1 | grep DIGEST

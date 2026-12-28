@@ -56,9 +56,9 @@ argument_specs:
     description:
       - >-
           Writes the Compose project and the Alloy configuration as the connecting account and starts the
-          project on the networks of the build cache and NATS. It scrapes both, reads the NATS log and
-          publishes no port. The exporter `nats-exporter` and the network `natsnet` must exist. The nats
-          role doesn't create them.
+          project on the networks of the build cache and NATS. It scrapes both and reads the NATS log.
+          Its one port, 5514 on 127.0.0.1, takes lines from Docker's `syslog` driver. The exporter
+          `nats-exporter` and the network `natsnet` must exist. The nats role doesn't create them.
     options:
       host_alloy_storage_root:
         type: path
