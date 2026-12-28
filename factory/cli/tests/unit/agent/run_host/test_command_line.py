@@ -106,7 +106,7 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         )
     else:
         assert "--dangerously-skip-permissions" in command
-        assert ("--mode" in command) is (profile is Profile.REVIEW)
+        assert "--mode" not in command
         assert command[-4:-1] == ("--print-timeout", "900s", "--print")
         assert command[-1].endswith("\n--literal brief")
 

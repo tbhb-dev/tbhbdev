@@ -171,8 +171,9 @@ def _agy(
         "--output-format",
         "stream-json",
     ]
-    if review:
-        argv += ["--mode", "plan"]
+    # A review runs in agy's default mode. Plan mode puts `/plan` before the
+    # brief, which asks the model to wait for approval, and it limits no tool
+    # while permissions are skipped.
     if brief is None:
         message = "argv agy exec run requires agy_brief"
         raise Invalid(message)
