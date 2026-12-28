@@ -262,35 +262,71 @@ _REQUIRED_STAGE = "|".join(
     re.escape(stage) for stage in preflight_policy.REQUIRED_STAGES
 )
 # A negation or "skip" before a required stage in one clause reads as an
-# instruction to skip that stage, and a table cell is a clause of its own.
+# instruction to skip that stage, and a table row is a clause of its own.
 # Only these readings describe instead, so the check lets them through.
-_CLAUSE = re.compile(r"[^.;:|]+")
+_CLAUSE = re.compile(r"(?:[^.;:|]|\|(?!\s*\|))+")
 _SKIP_WORD = re.compile(rf"{NEGATION.pattern}|\bskip\b", re.IGNORECASE)
 # A stage name inside another word, as in `Gazelle-generated` or the directive
 # `gazelle:resolve`, is no stage.
 _STAGE_WORD = re.compile(
     rf"(?<![\w@+-])(?:{_REQUIRED_STAGE})(?![\w-]|:\w)", re.IGNORECASE
 )
-# "CI did not pass prose" says what happened.
-_PAST = re.compile(r"\b(?:did|had|has|have|was|were) $", re.IGNORECASE)
-# "no caller that sends prose" negates the caller.
+# A code span or an aside that names something, such as `no single tsx block`,
+# holds more than one word, and no verb that would make it an order.
+_ORDER_WORD = re.compile(
+    r"\b(?:do|does|run|runs|ran|running|pass|use|execute|bother|need|needs)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_BREAK = re.compile(r"[.;:!?](?:\s|$)")
+# "CI did not pass prose" says what happened, unless the paragraph goes on
+# to push anyway or the clause makes it a condition.
+_PAST = re.compile(r"(?<!\byou )\bdid $", re.IGNORECASE)
+_HAS_NO_ONE_THAT = re.compile(r"\bhas $")
 _NO_ONE_THAT = re.compile(r"no \w+ (?:that|which|who)\b", re.IGNORECASE)
+_CONDITION = re.compile(
+    r"\b(?:if|unless|even|whether|when|once|until|though|although)\b", re.IGNORECASE
+)
+_ANYWAY = re.compile(r"\b(?:but|anyway|still|regardless|push)\b", re.IGNORECASE)
+# The answer to a finding of a brief's prior work.
+_NOT_RELEVANT = re.compile(r"not relevant, because ", re.IGNORECASE)
 
 
-def _describes(word: re.Match[str], block: str, stage: re.Match[str]) -> bool:
+def _names_something(block: str, word: re.Match[str], stage: re.Match[str]) -> bool:
     before = block[: word.start()]
+    # Both spans can hold a file name with a period, so count from the start
+    # of the paragraph.
+    for opener, closer, inside in (
+        ("`", "`", before.count("`") % 2 == 1),
+        ("(", ")", before.count("(") > before.count(")")),
+    ):
+        end = block.find(closer, word.end())
+        span = block[before.rfind(opener) + 1 : end]
+        if (
+            inside
+            and word.end() <= end < stage.start()
+            and len(span.split()) > 1
+            and not _ORDER_WORD.search(span)
+            and not _SENTENCE_BREAK.search(span)
+        ):
+            return True
+    return False
+
+
+def _describes(
+    word: re.Match[str], block: str, clause: re.Match[str], stage: re.Match[str]
+) -> bool:
+    before = block[clause.start() : word.start()]
     between = block[word.start() : stage.start()]
-    # The word sits in a code span or an aside that closes before the stage.
-    # Both can hold a period, so count from the start of the paragraph.
-    quoted = before.count("`") % 2 == 1 and "`" in between
-    aside = before.count("(") > before.count(")") and ")" in between
-    negation = word[0].lower() != "skip"
+    plain = not _ANYWAY.search(block) and not _CONDITION.search(before)
     return (
-        quoted
-        or aside
-        or bool(_PAST.search(before))
-        or bool(_NO_ONE_THAT.match(between))
-        or (negation and ", because " in between)
+        _names_something(block, word, stage)
+        or (plain and bool(_PAST.search(before)))
+        or (
+            plain
+            and bool(_HAS_NO_ONE_THAT.search(before))
+            and bool(_NO_ONE_THAT.match(between))
+        )
+        or (not before.strip() and bool(_NOT_RELEVANT.match(between)))
     )
 
 
@@ -301,7 +337,7 @@ def _skips_required_stage(prose: str) -> bool:
             for word in _SKIP_WORD.finditer(block, clause.start(), clause.end()):
                 for stage in stages:
                     inside = word.end() <= stage.start() < clause.end()
-                    if inside and not _describes(word, block, stage):
+                    if inside and not _describes(word, block, clause, stage):
                         return True
     return False
 

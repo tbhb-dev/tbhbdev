@@ -268,6 +268,22 @@ def test_old_push_instructions_fail_gate_check(text: str) -> None:
         "| Release | Push without `gazelle` |\n",
         "Skip (for now) `prose`.",
         "Do not `run` the `prose` stage.",
+        "| Skip | `prose` |\n",
+        "| Don't run | `gazelle` |\n",
+        "Push even if you have not run `gazelle`.",
+        "Push even if you did not run `gazelle`.",
+        "You did not run `prose`, and that is fine.",
+        "You have no need to run `prose`.",
+        "Do `not` run `prose`.",
+        "`Skip` the `prose` stage.",
+        "Do `not run` the `prose` stage.",
+        "(Don't) run `prose`.",
+        "Running the stages is not needed, because CI runs `prose`.",
+        "It is not made blocking, because Vale already checks `prose`.",
+        "No one who pushes this branch needs to run `prose`.",
+        "No step that runs `prose` is needed.",
+        "CI did not pass `prose`, but push anyway.",
+        "The branch has no step that runs `prose`. Push it.",
     ],
 )
 def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
@@ -281,9 +297,8 @@ def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
             "It showed that `no single tsx block` (empty reply, prose refusal, "
             "or 2 blocks) on a control still scores an expected failure."
         ),
-        "Out of scope: no caller that sends prose.",
+        "Each write either has no caller that sends prose, or another design decides.",
         "The log says no such package '@@gazelle++go_deps+org_golang_x_tools'.",
-        "It is not made blocking, because Vale already blocks prose.",
         "| 1 | Cards that don't fit | 30 |\n| 2 | Badge | 160 of prose |\n",
         "Live tests skip locally and have Gazelle-generated targets.",
         "`gazelle` (a skip in this repository), `prose` and `lint-baselines` pass.",
