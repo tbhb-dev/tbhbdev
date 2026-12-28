@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Parent PID and command line of a process, without running ``ps``.
+"""Parent PID, command line and open files of a process, without ``ps``.
 
 A Codex sandbox denies ``ps`` (it needs ``sysctl``), so the identity hooks read
 the same facts directly: ``/proc`` on Linux, libproc through ctypes on macOS.
@@ -25,6 +25,11 @@ PROCARGS_MIB = (1, 49)
 # <sys/syslimits.h> PATH_MAX times four, proc_pidpath's documented buffer size.
 PIDPATH_SIZE = 4096
 ARGC_BYTES = 4
+# <sys/proc_info.h>: proc_pidfdinfo flavor and the size of struct
+# vnode_fdinfowithpath, whose path follows a proc_fileinfo and a vnode_info.
+PROC_PIDFDVNODEPATHINFO = 2
+FDPATH_SIZE = 1200
+FDPATH_OFFSET = 176
 
 
 def linux_row(pid: str, proc: Path = PROC) -> tuple[str, str] | None:
@@ -98,4 +103,34 @@ def process_row(pid: str) -> tuple[str, str] | None:
         return linux_row(pid)
     if sys.platform == "darwin":
         return darwin_row(pid)
+    return None
+
+
+def linux_fd_path(pid: str, fd: int, proc: Path = PROC) -> str | None:
+    """The file that a descriptor of a process points at, from /proc."""
+    try:
+        return str((proc / pid / "fd" / str(fd)).readlink())
+    except OSError:
+        return None
+
+
+def darwin_fd_path(pid: str, fd: int, libc: ctypes.CDLL | None = None) -> str | None:
+    """The file that a descriptor of a process points at, through libproc."""
+    libc = libc or ctypes.CDLL(None)
+    buf = ctypes.create_string_buffer(FDPATH_SIZE)
+    size = libc.proc_pidfdinfo(int(pid), fd, PROC_PIDFDVNODEPATHINFO, buf, FDPATH_SIZE)
+    if size != FDPATH_SIZE:
+        return None
+    path = buf.raw[FDPATH_OFFSET:].partition(b"\0")[0]
+    return path.decode(errors="replace") or None
+
+
+def fd_path(pid: str, fd: int) -> str | None:
+    """The file behind a descriptor of a process, or None (a pipe, gone, denied)."""
+    if not pid.isdecimal():
+        return None
+    if sys.platform.startswith("linux"):
+        return linux_fd_path(pid, fd)
+    if sys.platform == "darwin":
+        return darwin_fd_path(pid, fd)
     return None

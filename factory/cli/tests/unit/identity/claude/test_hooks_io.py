@@ -395,12 +395,20 @@ def test_a_command_moved_to_the_background_stays_pending(
     claude_hooks.handle_claude(child, CLAUDE_HOOK_ENV)
     post = {**child, "hook_event_name": "PostToolUse", "tool_response": response}
     claude_hooks.handle_claude(post, CLAUDE_HOOK_ENV)
-    assert [rec["done"] for rec in pending(repo)] == [None]
+    task = str(response["backgroundTaskId"])
+    assert [(rec["done"], rec["task"]) for rec in pending(repo)] == [(None, task)]
     line = "sh -c eval 'cd x && git commit -m m'"
     assert claude_commands.match_command_agent(SESSION_HASH, [line], repo) == AGENT
+    # After an `exec`, only the task's output file still names the command.
+    lines = ["/bin/bash /x/push-line.sh", "/usr/local/bin/claude"]
+    match = claude_commands.match_command_agent
+    assert match(SESSION_HASH, lines, repo, tasks=[task]) == AGENT
+    # The same command run again in the foreground finishes only its own record.
+    claude_hooks.handle_claude(child, CLAUDE_HOOK_ENV)
     finished = {**post, "tool_response": {**response, "backgroundTaskId": ""}}
     claude_hooks.handle_claude(finished, CLAUDE_HOOK_ENV)
-    assert isinstance(pending(repo)[0]["done"], float)
+    states = {(rec.get("task"), rec["done"] is None) for rec in pending(repo)}
+    assert states == {(task, True), (None, False)}
 
 
 def test_claude_main_events_follow_the_hook_cwd(

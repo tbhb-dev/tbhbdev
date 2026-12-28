@@ -5,7 +5,7 @@
 
 import time
 import uuid
-lazy from collections.abc import Callable, Iterator
+lazy from collections.abc import Callable, Collection, Iterator
 lazy from pathlib import Path
 
 from tbhbdev.identity import commands as shell_commands
@@ -70,6 +70,56 @@ def record_command(
         return
 
 
+type Writer = Callable[[Path, JSON], None]
+
+
+def writable_stores(cwd: Path | None, *, user_only: bool) -> list[tuple[Path, Writer]]:
+    """The stores whose command records a hook updates, each with its writer.
+
+    ``user_only`` leaves the directory's repository alone, as in another
+    owner's repository.
+    """
+    if user_only and not user_store().exists():
+        return []
+    state = None if user_only else state_dir(cwd)
+    stores: list[tuple[Path, Writer]] = [(user_store(), write_private_json)]
+    if state:
+        stores.insert(0, (state, write_json))
+    return stores
+
+
+def update_newest(
+    root: str,
+    cmd: object,
+    agent: str | None,
+    fields: JSON,
+    stores: list[tuple[Path, Writer]],
+) -> None:
+    """Set fields on the newest pending record for (agent, command) in each store.
+
+    A record of a background task is left alone: its command still runs.
+    """
+    if not isinstance(cmd, str):
+        return
+    hashes = set(shell_commands.cmd_hashes(cmd))
+    for store, write in stores:
+        try:
+            with locked(store):
+                candidates = [
+                    (path, rec)
+                    for path, rec in command_records(store, root)
+                    if rec.get("agent") == agent
+                    and hashes & rec_hashes(rec)
+                    and not rec.get("task")
+                ]
+                best = max(candidates, key=lambda item: rec_ts(item[1]), default=None)
+                if best:
+                    best[1].update(fields)
+                    write(*best)
+        except OSError:
+            continue
+
+
 def finish_command(
     root: str,
     cmd: object,
@@ -83,42 +133,28 @@ def finish_command(
     A later identical command is then unambiguous. ``user_only`` leaves the
     directory's repository alone, as in another owner's repository.
     """
-    if not isinstance(cmd, str):
-        return
-    if user_only and not user_store().exists():
-        return
-    state = None if user_only else state_dir(cwd)
-    hashes, done = set(shell_commands.cmd_hashes(cmd)), time.time()
-    stores: list[tuple[Path, Callable[[Path, JSON], None]]] = [
-        (user_store(), write_private_json)
-    ]
-    if state:
-        stores.insert(0, (state, write_json))
-    for store, write in stores:
-        try:
-            with locked(store):
-                candidates = [
-                    (path, rec)
-                    for path, rec in command_records(store, root)
-                    if rec.get("agent") == agent and hashes & rec_hashes(rec)
-                ]
-                best = max(candidates, key=lambda item: rec_ts(item[1]), default=None)
-                if best:
-                    best[1]["done"] = done
-                    write(*best)
-        except OSError:
-            continue
+    stores = writable_stores(cwd, user_only=user_only)
+    update_newest(root, cmd, agent, {"done": time.time()}, stores)
 
 
 def recent_commands(
-    root: str, cwd: Path | None, now: float, *, project: Path | None = None
+    root: str,
+    cwd: Path | None,
+    now: float,
+    *,
+    project: Path | None = None,
+    tasks: Collection[str] = (),
 ) -> list[JSON]:
-    """Pending commands for this root that overlap the attribution window."""
+    """Pending commands for this root that overlap the attribution window.
+
+    The record of a background task in ``tasks`` counts at any age, since
+    that task's process is running now.
+    """
     return [
         rec
         for store in [*session_stores(root, cwd, project=project), user_store()]
         for _, rec in command_records(store, root)
-        if 0 <= now - rec_ts(rec) < CMD_WINDOW
+        if 0 <= now - rec_ts(rec) < CMD_WINDOW or rec.get("task") in tasks
     ]
 
 
@@ -126,12 +162,10 @@ def match_command_agent(
     root: str,
     command_lines: list[str],
     cwd: Path | None = None,
-    now: float | None = None,
     *,
     project: Path | None = None,
+    tasks: Collection[str] = (),
 ) -> str | None:
     """Match ancestry to a recorded agent, refusing an unresolved active child."""
-    records = recent_commands(
-        root, cwd, time.time() if now is None else now, project=project
-    )
-    return agent_for_commands(records, command_lines)
+    records = recent_commands(root, cwd, time.time(), project=project, tasks=tasks)
+    return agent_for_commands(records, command_lines, tasks)

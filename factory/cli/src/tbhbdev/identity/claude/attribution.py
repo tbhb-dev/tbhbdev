@@ -40,6 +40,7 @@ def claude_committer(
         root,
         process_ancestry.ancestry() if command_lines is None else command_lines,
         project=project,
+        tasks=process_ancestry.task_ids() if command_lines is None else (),
     )
     child_rec: JSON = load_record(sub, root=root, project=project) if sub else {}
     if sub and child_rec.get("root") != root:
