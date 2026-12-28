@@ -1,6 +1,7 @@
 # {{ ansible_managed }}
 # Loaded by host-hardening-nft.service. Only table inet host is replaced;
-# Docker's and libvirt's tables, and the forward chain, are not touched.
+# Docker's and libvirt's tables, and the forward chain, are not touched. The
+# prerouting chain below runs before Docker's DNAT rules.
 table inet host
 delete table inet host
 
@@ -31,5 +32,15 @@ table inet host {
     # DHCP and DNS for guests.
     iifname { {% for bridge in host_hardening_libvirt_bridges + [host_hardening_lab_bridge] %}"{{ bridge }}"{% if not loop.last %}, {% endif %}{% endfor %} } udp dport { 53, 67 } accept
     iifname { {% for bridge in host_hardening_libvirt_bridges + [host_hardening_lab_bridge] %}"{{ bridge }}"{% if not loop.last %}, {% endif %}{% endfor %} } tcp dport 53 accept
+  }
+  # Docker publishes a port on the tailnet address with a DNAT rule that doesn't
+  # look at the arrival interface, and the input chain never sees the forwarded
+  # packet. A packet from the lab bridge for a tailnet address of this host is
+  # dropped here, before that rule runs. Tailnet traffic and the host itself
+  # don't arrive on the lab bridge, so they pass.
+  chain prerouting {
+    type filter hook prerouting priority dstnat - 10; policy accept;
+
+    iifname "{{ host_hardening_lab_bridge }}" ip daddr 100.64.0.0/10 fib daddr type local drop
   }
 }
