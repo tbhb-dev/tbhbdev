@@ -40,7 +40,7 @@ Antigravity windows are `5h` and `7d` (its `weekly` window). Each bucket has its
 
 `agent-capacity serve` reads its sources every 60 seconds by default and exports through OpenTelemetry. It reads passive local sources. These are the Claude status line and transcripts, the Codex rollout files, and the snapshots that `agent-capacity probe` stores for Codex and Antigravity.
 
-A reading is `fresh` for 10 minutes after its observation for Claude, and for 30 minutes for Codex and Antigravity. After that the reading is `carried`: the exporter keeps exporting the last value, and `agent_capacity_snapshot_age_seconds` keeps growing. The reading stays `carried` for 6 hours, and beyond that until its reset time. After that the exporter drops it and stops writing its series.
+A reading is `fresh` for 10 minutes after its observation for Claude, and for 30 minutes for Codex and Antigravity. After that the reading is `carried`: the exporter keeps exporting the last value, and `agent_capacity_snapshot_age_seconds` keeps growing. The reading stays `carried` for 6 hours, and beyond that until its reset time. After that the exporter drops it and stops writing its series. The alert `AgentPlanCaptureStale` keeps firing for an account without a fresh reading for up to seven days. A dropped series doesn't end it.
 
 An idle account keeps its last value. A growing `agent_capacity_snapshot_age_seconds` means the source is idle or stopped, not that the usage changed. Check the age before you trust a number.
 

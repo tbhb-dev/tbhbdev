@@ -695,8 +695,8 @@ def capacity_reset_path(rule: Document, freshness: str, *, reset: bool) -> Docum
     stale: bool = rule["uid"] == "o11y-capacity-stale"
     labels = {k: v for k, v in KEYS.items() if not stale or k != "agent_plan_window"}
     rendered = "{" + ",".join(f'{k}="{v}"' for k, v in labels.items()) + "}"
-    edge = "6h" if stale else "15m"
-    before = "5h59m59s" if stale else "14m59s"
+    edge = "7d" if stale else "15m"
+    before = "6d23h59m59s" if stale else "14m59s"
     inputs = [series(UTIL, "0.9 stale", agent_capacity_freshness=freshness)]
     if reset:
         inputs.append(series(RESET, "3600 stale", agent_capacity_freshness=freshness))

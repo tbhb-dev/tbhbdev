@@ -231,11 +231,22 @@ def test_capacity_alert_contract() -> None:
             "agent_plan_window",
             "agent_account",
         }
-        assert rule["annotations"] == {
+        values = {
             "used_share": "{{ $values.U.Value }}",
             "reset_time_seconds": "{{ $values.R.Value }}",
             "snapshot_age_seconds": "{{ $values.S.Value }}",
         }
+        annotations = dict(rule["annotations"])
+        if rule["uid"] == "o11y-capacity-stale":
+            # The stale alert tells the operator which account and how to recover.
+            text = {k: annotations.pop(k) for k in ("summary", "description")}
+            assert "{{ $labels.agent_account }}" in text["summary"]
+            description = " ".join(text["description"].split())
+            assert (
+                "signs in again with the capacity login script for this account, "
+                "{{ $labels.agent_account }}" in description
+            )
+        assert annotations == values
         for node in rule["data"][:-1]:
             assert all(
                 label not in node["model"]["expr"]

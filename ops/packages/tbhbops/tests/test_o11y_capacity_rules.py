@@ -36,13 +36,22 @@ def test_capacity_empty_query_recovers_firing_alerts(tmp_path: Path) -> None:
                         for t in ("12h30m", "12h45m", "13h")
                     ],
                 },
+            ],
+        },
+        rules=list(rules.values()),
+    )
+    check_promtool(
+        tmp_path,
+        {
+            "evaluation_interval": "1h",
+            "tests": [
                 {
                     "name": "firing stale clears when query returns nothing",
-                    "interval": "1m",
+                    "interval": "1h",
                     "input_series": [series(UTIL, "0.9 stale")],
                     "alert_rule_test": [
-                        assertion(stale, t, firing=t == "35m")
-                        for t in ("35m", "6h", "6h1m")
+                        assertion(stale, t, firing=t in ("2h", "167h"))
+                        for t in ("2h", "167h", "168h", "169h")
                     ],
                 },
             ],
@@ -57,7 +66,7 @@ def test_capacity_rules(tmp_path: Path) -> None:
     for rule in GROUP["rules"]:
         lookback = {
             "o11y-capacity-exhaustion": 21600,
-            "o11y-capacity-stale": 21600,
+            "o11y-capacity-stale": 604800,
         }.get(rule["uid"], 900)
         assert rule["data"][0]["relativeTimeRange"] == {"from": lookback, "to": 0}
         assert rule["noDataState"] == "OK"
@@ -103,7 +112,7 @@ def test_capacity_rules(tmp_path: Path) -> None:
         evaluation_interval="1h",
     )
     case(
-        "stopped collector keeps alerting until six-hour history expires",
+        "stopped collector keeps alerting past the six hours that the exporter carries it",
         [series(UTIL, "0.42 stale")],
         [
             assertion(named["stale"], t, firing=False)
@@ -115,9 +124,19 @@ def test_capacity_rules(tmp_path: Path) -> None:
         ]
         + [
             assertion(named["stale"], "5h59m", firing=True),
-            assertion(named["stale"], "6h", firing=False),
-            assertion(named["stale"], "6h1m", firing=False),
+            assertion(named["stale"], "6h", firing=True),
+            assertion(named["stale"], "6h1m", firing=True),
         ],
+    )
+    case(
+        "stopped collector keeps alerting for seven days, then the history ends",
+        [series(UTIL, "0.42 stale")],
+        [
+            assertion(named["stale"], t, firing=t in ("2h", "12h", "167h"))
+            for t in ("2h", "12h", "167h", "168h")
+        ],
+        "1h",
+        evaluation_interval="1h",
     )
     case(
         "accounts for the same vendor keep stop and stale identities separate",
@@ -142,7 +161,7 @@ def test_capacity_rules(tmp_path: Path) -> None:
             assertion(named["stale"], "40m", firing=[{"agent_account": "primary"}]),
         ],
     )
-    assert sum(len(tests) for tests in tests_by_interval.values()) == 39
+    assert sum(len(tests) for tests in tests_by_interval.values()) == 40
     batches = [
         (interval, tests[i::4])
         for interval, tests in tests_by_interval.items()
