@@ -32,8 +32,9 @@ BUILD_TIME_LIMIT = (
 )
 _REQUIRED_STAGES = ", ".join(f"`{stage}`" for stage in preflight_policy.REQUIRED_STAGES)
 BEFORE_PUSH = (
-    "Before every push, commit your changes and pass the three required preflight "
-    f"stages ({_REQUIRED_STAGES}) with `bazelisk run //:preflight -- --check <stage>`. "
+    "Before every push, commit your changes and run the check of a branch that the "
+    "repository's `AGENTS.md` names. If it names none, pass the three preflight stages "
+    f"({_REQUIRED_STAGES}) with `bazelisk run //:preflight -- --check <stage>`. "
     "Also pass the tests of the packages that you changed, with "
     "`bazelisk test //<package>:all` from the worktree, which reuses its Bazel "
     "server. Leave `//...` and `//:all` to CI."
