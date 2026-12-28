@@ -174,24 +174,21 @@ describe("serve", () => {
   });
 
   test("takes the whole body of a blob that it has before it answers", async () => {
-    const url = new URL(await start(new DiskStore(root)));
-    const put = { method: "PUT", headers: MAIN, body: "twice" };
-    expect((await fetch(new URL(cas("twice"), url), put)).status).toBe(200);
-    const socket = connect(url.port, url.hostname);
-    let answer = "";
-    socket.setEncoding("utf8").on("data", (data) => {
-      answer += data;
+    const url = await start(new DiskStore(root));
+    const put = () =>
+      fetch(`${url}/${cas("twice")}`, { method: "PUT", headers: MAIN, body: "twice" });
+    expect((await put()).status).toBe(200);
+    const order = [];
+    const both = new Promise((done) => {
+      servers.at(-1).once("request", (req, res) => {
+        const body = once(req, "end").then(() => order.push("body"));
+        const answer = once(res, "finish").then(() => order.push("answer"));
+        done(Promise.all([body, answer]));
+      });
     });
-    const head = Object.entries({ ...MAIN, "Content-Length": 5, Host: "x" });
-    socket.write(
-      `PUT /${cas("twice")} HTTP/1.1\r\n${head.map((h) => h.join(": ")).join("\r\n")}\r\n\r\ntwi`,
-    );
-    // Long enough for an answer that doesn't wait for the rest.
-    await new Promise((r) => setTimeout(r, 200));
-    expect(answer).toBe("");
-    socket.write("ce");
-    await vi.waitFor(() => expect(answer).toMatch(/^HTTP\/1\.1 200 /));
-    socket.destroy();
+    expect((await put()).status).toBe(200);
+    await both;
+    expect(order).toEqual(["body", "answer"]);
   });
 
   test.each([
