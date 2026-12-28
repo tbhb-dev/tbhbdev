@@ -43,8 +43,13 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    # Docker sends each line to the host's Alloy and keeps a copy for `docker logs`.
+    # Over UDP, the cache starts and runs without Alloy.
     logging:
-      driver: json-file
+      driver: syslog
       options:
-        max-size: "50m"
-        max-file: "5"
+        syslog-address: udp://127.0.0.1:5514
+        syslog-format: rfc5424micro
+        tag: "{{.Name}}"
+        cache-max-size: "50m"
+        cache-max-file: "5"
