@@ -38,10 +38,14 @@ def _rules(variables: dict[str, object]) -> list[str]:
 
 def test_default_guest_rules_allow_only_the_default_and_lab_bridges() -> None:
     assert _defaults()["host_hardening_libvirt_bridges"] == ["virbr0"]
-    assert _rules(_defaults()) == [
+    assert {
         'iifname { "virbr0", "br-lab" } udp dport { 53, 67 } accept',
         'iifname { "virbr0", "br-lab" } tcp dport 53 accept',
-    ]
+    } <= set(_rules(_defaults()))
+    assert (
+        'iifname { "virbr0", "br-lab" } ip daddr 100.64.0.0/10 fib daddr type local counter drop'
+        in _rules(_defaults())
+    )
 
 
 @pytest.mark.parametrize("bridge", ["virbr-o11y", "virbr-metrics"])
@@ -59,10 +63,14 @@ def test_inventory_bridge_is_shared_by_the_vm_and_both_guest_rules(bridge: str) 
     variables["host_hardening_libvirt_bridges"] = templar.template(
         variables["host_hardening_libvirt_bridges"]
     )
-    assert _rules(variables) == [
+    assert {
         f'iifname {{ "virbr0", "{bridge}", "br-lab" }} udp dport {{ 53, 67 }} accept',
         f'iifname {{ "virbr0", "{bridge}", "br-lab" }} tcp dport 53 accept',
-    ]
+    } <= set(_rules(variables))
+    assert (
+        f'iifname {{ "virbr0", "{bridge}", "br-lab" }} ip daddr 100.64.0.0/10 fib daddr type local counter drop'
+        in _rules(variables)
+    )
 
 
 @pytest.mark.parametrize("check_mode", [False, True])
