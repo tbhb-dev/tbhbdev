@@ -1,6 +1,7 @@
 """Locate and install tools pinned in a checkout's mise configuration."""
 
 import os
+import re
 import shutil
 import subprocess  # nosec B404
 import tomllib
@@ -9,6 +10,10 @@ from typing import cast
 
 # These mise keys differ from the names of their executables.
 _KEYS = {"cog": "cocogitto", "ryl": "github:owenlamont/ryl", "scc": "aqua:boyter/scc"}
+# mise ends a failure with these lines, after the ones that say what failed.
+_FOOTER = re.compile(r"mise ERROR (Version: |Run with --verbose)")
+# mise's line for each tool it couldn't install, with mise's reason.
+_FAILED = re.compile(r"mise \N{BALLOT X} (\S+) .*?\N{MIDDLE DOT} failed: (.+)")
 
 
 def _executable(path: Path) -> str | None:
@@ -45,7 +50,11 @@ def _run_mise(args: list[str], top: Path, timeout: int) -> tuple[str, str]:
         return result.stdout.strip(), ""
 
     lines = result.stderr.strip().splitlines()
-    detail = lines[-1] if lines else "no stderr"
+    rest = [line for line in lines if line.strip() and not _FOOTER.match(line)]
+    detail = rest[-1] if rest else "no stderr"
+    failed = [f"{m[1]} failed: {m[2]}" for line in lines if (m := _FAILED.match(line))]
+    if failed:
+        detail = "; ".join(failed)
     # mise prints a generic footer after the actionable locked-mode diagnostic.
     locked = next(
         (line for line in reversed(lines) if "No lockfile URL found" in line), ""
