@@ -261,10 +261,32 @@ def prompt_launch_problems(
 _REQUIRED_STAGE = "|".join(
     re.escape(stage) for stage in preflight_policy.REQUIRED_STAGES
 )
-_SKIP_REQUIRED_STAGE = re.compile(
-    rf"(?:{NEGATION.pattern}|\bskip\b)[^.;:\n]*\b(?:{_REQUIRED_STAGE})\b",
-    re.IGNORECASE,
+# A negation or "skip" before a required stage in one clause reads as an
+# instruction to skip that stage. A sentence about a run that skipped a stage,
+# such as "CI did not pass prose", reads the same, so it stays refused.
+_CLAUSE = re.compile(r"[^.;:\n]+")
+_SKIP_WORD = re.compile(rf"{NEGATION.pattern}|\bskip\b", re.IGNORECASE)
+# A stage name inside another word, as in `Gazelle-generated` or the directive
+# `gazelle:resolve`, is no stage.
+_STAGE_WORD = re.compile(
+    rf"(?<![\w@+-])(?:{_REQUIRED_STAGE})(?![\w-]|:\w)", re.IGNORECASE
 )
+# The answer to a finding of a brief's prior work gives a reason, not an order.
+_ANSWER = re.compile(r"(?<=\bAnswer:)\s*(?i:not relevant, because )")
+
+
+def _skips_in_clause(prose: str, clause: re.Match[str]) -> bool:
+    answer = _ANSWER.match(prose, clause.start())
+    start = answer.end() if answer else clause.start()
+    word = _SKIP_WORD.search(prose, start, clause.end())
+    stage = _STAGE_WORD.search(prose, word.end()) if word else None
+    return stage is not None and stage.start() < clause.end()
+
+
+def _skips_required_stage(prose: str) -> bool:
+    return any(_skips_in_clause(prose, clause) for clause in _CLAUSE.finditer(prose))
+
+
 _PUSH_BEFORE_CHECKS = re.compile(
     r"\bbefore running any wider checks\b"
     r"|\bpush\b[^.;:\n]*\bas soon as the first (?:tests|re-run)\b",
@@ -278,7 +300,7 @@ _STAGE_AFTER_PUSH = re.compile(
 
 def _push_gate_problems(prose: str) -> list[str]:
     if (
-        _SKIP_REQUIRED_STAGE.search(prose)
+        _skips_required_stage(prose)
         or _PUSH_BEFORE_CHECKS.search(prose)
         or _STAGE_AFTER_PUSH.search(prose)
     ):

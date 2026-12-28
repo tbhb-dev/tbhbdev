@@ -252,6 +252,78 @@ def test_old_push_instructions_fail_gate_check(text: str) -> None:
     assert prompt.prompt_launch_problems(text, Profile.REVIEW, [], None) == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Skip the prose stage.",
+        "You don't need to run gazelle before the push.",
+        "Never pass `lint-baselines`, push anyway.",
+        "Do not run the affected-tests or prose stages.",
+        "Do **not** run the `prose` stage.",
+        "Skip the **prose** stage.",
+        "Do not re-run the prose stage.",
+        "Do not run the format stages (gazelle, prose).",
+        "Push without `lint-baselines`.",
+        "2. Push without `lint-baselines`.",
+        "| Release | Push without `gazelle` |\n",
+        "Skip (for now) `prose`.",
+        "Do not `run` the `prose` stage.",
+        "| Skip | `prose` |\n",
+        "| Don't run | `gazelle` |\n",
+        "Push even if you have not run `gazelle`.",
+        "Push even if you did not run `gazelle`.",
+        "You did not run `prose`, and that is fine.",
+        "You have no need to run `prose`.",
+        "Do `not` run `prose`.",
+        "`Skip` the `prose` stage.",
+        "Do `not run` the `prose` stage.",
+        "(Don't) run `prose`.",
+        "Running the stages is not needed, because CI runs `prose`.",
+        "It is not made blocking, because Vale already checks `prose`.",
+        "No one who pushes this branch needs to run `prose`.",
+        "No step that runs `prose` is needed.",
+        "CI did not pass `prose`, but push anyway.",
+        "The branch has no step that runs `prose`. Push it.",
+        (
+            "The format stages (skip these on a docs change) are `gazelle`, "
+            "`prose` and `lint-baselines`."
+        ),
+        "The stages (not required for this change) are `gazelle` and `prose`.",
+        "| Skip | | `prose` |\n",
+        "This change has no file that needs `prose`.",
+        "Each write either has no caller that sends prose, or another design decides.",
+        "Preflight: not relevant, because CI runs `prose`.",
+        # A description of what CI did reads like the order that follows it.
+        "CI did not pass `prose`. Fix the reported spelling errors.",
+        "CI did not pass `prose`. Merge it.",
+        "I did not run `gazelle`. Neither should you.",
+        "It showed that `no single tsx block` (empty reply, prose refusal) fails.",
+        "```sh\ngit status\n```\nPush without `lint-baselines`.",
+        "Match ``foo`bar`` and push without `lint-baselines`.",
+        "`Push without` `lint-baselines`.",
+    ],
+)
+def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
+    assert prompt.prompt_launch_problems(text, Profile.BUILD, [], None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The log says no such package '@@gazelle++go_deps+org_golang_x_tools'.",
+        "Live tests skip locally and have Gazelle-generated targets.",
+        "Test helpers resolve without hand-written `gazelle:resolve` directives.",
+        "Answer: not relevant, because AC2 asks that Gazelle regenerate the file.",
+        (
+            "> 16: live tests skip locally and have Gazelle-generated targets, "
+            "the same as any other test, with no `manual` tag or hand-written rule."
+        ),
+    ],
+)
+def test_stage_name_near_a_negation_passes_gate_check(text: str) -> None:
+    assert prompt.prompt_launch_problems(text, Profile.BUILD, [], None) == []
+
+
 def test_skipping_affected_tests_passes_gate_check() -> None:
     text = "Do not run the affected-tests stage."
     assert prompt.prompt_launch_problems(text, Profile.BUILD, [], None) == []
