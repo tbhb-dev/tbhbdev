@@ -47,8 +47,12 @@ def test_new_pull_request_brief() -> None:
     assert build.endswith("\nexample\n")
     assert build.index(TIME_LIMIT) < build.index("example\n")
     assert build.index(render.BEFORE_PUSH) < build.index("example\n")
+    named = "run the check of a branch that the repository's `AGENTS.md` names"
+    own, _, fallback = render.BEFORE_PUSH.partition("If it names none, ")
+    assert named in own
+    assert "//:preflight" not in own
     for stage in preflight_policy.REQUIRED_STAGES:
-        assert f"`{stage}`" in render.BEFORE_PUSH
+        assert f"`{stage}`" in fallback
     assert "affected-tests" not in build
     assert "`bazelisk test //<package>:all`" in render.BEFORE_PUSH
     assert "before running any wider checks" not in build
