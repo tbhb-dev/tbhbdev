@@ -261,20 +261,51 @@ def prompt_launch_problems(
 _REQUIRED_STAGE = "|".join(
     re.escape(stage) for stage in preflight_policy.REQUIRED_STAGES
 )
-# A brief tells the run to skip a stage when a negated verb that runs it, or
-# "skip", has the stage name as a whole word within three words: "do not run
-# the prose stage", "you don't need to run gazelle". A stage name that only
-# follows a negation, as in "no caller that sends prose", is no such instruction.
-# Quotes, bold or a parenthesis can come before the verb or the stage name.
-_MARK = r"[`'\"*(]*"
-_STAGE_NAME = rf"{_MARK}(?:{_REQUIRED_STAGE})(?![\w-])"
-_FEW_WORDS = r"(?:[^\s.;:|()]+ ){0,3}"
-_RUN_VERB = rf"{_MARK}(?:(?:re-?)?run(?:ning)?|pass(?:ing)?|check(?:ing)?|wait for)\**"
-_SKIP_REQUIRED_STAGE = re.compile(
-    rf"(?:{NEGATION.pattern})\** {_FEW_WORDS}{_RUN_VERB} {_FEW_WORDS}{_STAGE_NAME}"
-    rf"|\bskip\b\** {_FEW_WORDS}{_STAGE_NAME}",
-    re.IGNORECASE,
+# A negation or "skip" before a required stage in one clause reads as an
+# instruction to skip that stage, and a table cell is a clause of its own.
+# Only these readings describe instead, so the check lets them through.
+_CLAUSE = re.compile(r"[^.;:|]+")
+_SKIP_WORD = re.compile(rf"{NEGATION.pattern}|\bskip\b", re.IGNORECASE)
+# A stage name inside another word, as in `Gazelle-generated` or the directive
+# `gazelle:resolve`, is no stage.
+_STAGE_WORD = re.compile(
+    rf"(?<![\w@+-])(?:{_REQUIRED_STAGE})(?![\w-]|:\w)", re.IGNORECASE
 )
+# "CI did not pass prose" says what happened.
+_PAST = re.compile(r"\b(?:did|had|has|have|was|were) $", re.IGNORECASE)
+# "no caller that sends prose" negates the caller.
+_NO_ONE_THAT = re.compile(r"no \w+ (?:that|which|who)\b", re.IGNORECASE)
+
+
+def _describes(word: re.Match[str], block: str, stage: re.Match[str]) -> bool:
+    before = block[: word.start()]
+    between = block[word.start() : stage.start()]
+    # The word sits in a code span or an aside that closes before the stage.
+    # Both can hold a period, so count from the start of the paragraph.
+    quoted = before.count("`") % 2 == 1 and "`" in between
+    aside = before.count("(") > before.count(")") and ")" in between
+    negation = word[0].lower() != "skip"
+    return (
+        quoted
+        or aside
+        or bool(_PAST.search(before))
+        or bool(_NO_ONE_THAT.match(between))
+        or (negation and ", because " in between)
+    )
+
+
+def _skips_required_stage(prose: str) -> bool:
+    for block in prose.split("\n"):
+        stages = list(_STAGE_WORD.finditer(block))
+        for clause in _CLAUSE.finditer(block):
+            for word in _SKIP_WORD.finditer(block, clause.start(), clause.end()):
+                for stage in stages:
+                    inside = word.end() <= stage.start() < clause.end()
+                    if inside and not _describes(word, block, stage):
+                        return True
+    return False
+
+
 _PUSH_BEFORE_CHECKS = re.compile(
     r"\bbefore running any wider checks\b"
     r"|\bpush\b[^.;:\n]*\bas soon as the first (?:tests|re-run)\b",
@@ -288,7 +319,7 @@ _STAGE_AFTER_PUSH = re.compile(
 
 def _push_gate_problems(prose: str) -> list[str]:
     if (
-        _SKIP_REQUIRED_STAGE.search(prose)
+        _skips_required_stage(prose)
         or _PUSH_BEFORE_CHECKS.search(prose)
         or _STAGE_AFTER_PUSH.search(prose)
     ):

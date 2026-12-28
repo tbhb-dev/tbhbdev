@@ -263,6 +263,11 @@ def test_old_push_instructions_fail_gate_check(text: str) -> None:
         "Skip the **prose** stage.",
         "Do not re-run the prose stage.",
         "Do not run the format stages (gazelle, prose).",
+        "Push without `lint-baselines`.",
+        "2. Push without `lint-baselines`.",
+        "| Release | Push without `gazelle` |\n",
+        "Skip (for now) `prose`.",
+        "Do not `run` the `prose` stage.",
     ],
 )
 def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
@@ -281,8 +286,18 @@ def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
         "It is not made blocking, because Vale already blocks prose.",
         "| 1 | Cards that don't fit | 30 |\n| 2 | Badge | 160 of prose |\n",
         "Live tests skip locally and have Gazelle-generated targets.",
-        "Don't use prose in the commit subject.",
         "`gazelle` (a skip in this repository), `prose` and `lint-baselines` pass.",
+        (
+            "It fixed a stale `result.json`, but showed that `no single tsx block` "
+            "(empty reply, prose refusal, or 2 blocks) still scores a failure."
+        ),
+        "Test helpers resolve without hand-written `gazelle:resolve` directives.",
+        "CI did not pass `prose`. Fix the reported spelling errors.",
+        "Answer: not relevant, because AC2 asks that Gazelle regenerate the file.",
+        (
+            "> 16: live tests skip locally and have Gazelle-generated targets, "
+            "the same as any other test, with no `manual` tag or hand-written rule."
+        ),
     ],
 )
 def test_stage_name_near_a_negation_passes_gate_check(text: str) -> None:
