@@ -5,7 +5,7 @@
 
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { finished, pipeline } from "node:stream/promises";
 import { constants, createZstdCompress } from "node:zlib";
 import { repositories } from "./handler/src/auth.ts";
 import { handle, MAX_UPLOAD_BYTES } from "./handler/src/cache.ts";
@@ -141,6 +141,12 @@ export function serve(
         },
       );
       const { status } = response;
+      // The handler leaves the body of a blob that's already there. Bazel sends its
+      // next request on a connection once it has the answer, even while this body is
+      // still on its way. On a slow line, that request then times out.
+      if (req.method === "PUT" && status === 200 && held === null) {
+        await finished(req.resume());
+      }
       const size = Number(response.headers.get("Content-Length") ?? 0);
       const zstd = status === 200 && compresses(req, size);
       let sent = zstd ? 0 : size;
