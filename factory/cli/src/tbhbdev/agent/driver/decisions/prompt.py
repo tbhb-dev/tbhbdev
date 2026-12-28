@@ -262,66 +262,29 @@ _REQUIRED_STAGE = "|".join(
     re.escape(stage) for stage in preflight_policy.REQUIRED_STAGES
 )
 # A negation or "skip" before a required stage in one clause reads as an
-# instruction to skip that stage. Only these readings describe instead, so the
-# check lets them through.
-_CLAUSE = re.compile(r"[^.;:]+")
+# instruction to skip that stage. A sentence about a run that skipped a stage,
+# such as "CI did not pass prose", reads the same, so it stays refused.
+_CLAUSE = re.compile(r"[^.;:\n]+")
 _SKIP_WORD = re.compile(rf"{NEGATION.pattern}|\bskip\b", re.IGNORECASE)
 # A stage name inside another word, as in `Gazelle-generated` or the directive
 # `gazelle:resolve`, is no stage.
 _STAGE_WORD = re.compile(
     rf"(?<![\w@+-])(?:{_REQUIRED_STAGE})(?![\w-]|:\w)", re.IGNORECASE
 )
-# A code span that names something, such as `no single tsx block`, holds more
-# than one word, and no verb that would make it an order.
-_ORDER_WORD = re.compile(
-    r"\b(?:do|does|run|runs|ran|running|pass|use|execute|bother|need|needs)\b",
-    re.IGNORECASE,
-)
-_SENTENCE_BREAK = re.compile(r"[.;:!?](?:\s|$)")
-# The answer to a finding of a brief's prior work.
-_ANSWER = re.compile(r"\bAnswer:$")
-_NOT_RELEVANT = re.compile(r"not relevant, because ", re.IGNORECASE)
+# The answer to a finding of a brief's prior work gives a reason, not an order.
+_ANSWER = re.compile(r"(?<=\bAnswer:)\s*(?i:not relevant, because )")
 
 
-def _quotes_a_name(block: str, word: re.Match[str], stage: re.Match[str]) -> bool:
-    # A code span can hold a file name with a period, so count from the start
-    # of the paragraph.
-    before = block[: word.start()]
-    end = block.find("`", word.end())
-    span = block[before.rfind("`") + 1 : end]
-    return (
-        before.count("`") % 2 == 1
-        and word.end() <= end < stage.start()
-        and len(span.split()) > 1
-        and not _ORDER_WORD.search(span)
-        and not _SENTENCE_BREAK.search(span)
-    )
-
-
-def _describes(
-    word: re.Match[str], block: str, clause: re.Match[str], stage: re.Match[str]
-) -> bool:
-    # A sentence about a run that skipped a stage, such as "CI did not pass
-    # prose", reads the same as one that tells the run to skip it, so it stays
-    # refused.
-    before = block[clause.start() : word.start()]
-    between = block[word.start() : stage.start()]
-    answer = bool(_ANSWER.search(block, 0, clause.start())) and not before.strip()
-    return _quotes_a_name(block, word, stage) or (
-        answer and bool(_NOT_RELEVANT.match(between))
-    )
+def _skips_in_clause(prose: str, clause: re.Match[str]) -> bool:
+    answer = _ANSWER.match(prose, clause.start())
+    start = answer.end() if answer else clause.start()
+    word = _SKIP_WORD.search(prose, start, clause.end())
+    stage = _STAGE_WORD.search(prose, word.end()) if word else None
+    return stage is not None and stage.start() < clause.end()
 
 
 def _skips_required_stage(prose: str) -> bool:
-    for block in prose.split("\n"):
-        stages = list(_STAGE_WORD.finditer(block))
-        for clause in _CLAUSE.finditer(block):
-            for word in _SKIP_WORD.finditer(block, clause.start(), clause.end()):
-                for stage in stages:
-                    inside = word.end() <= stage.start() < clause.end()
-                    if inside and not _describes(word, block, clause, stage):
-                        return True
-    return False
+    return any(_skips_in_clause(prose, clause) for clause in _CLAUSE.finditer(prose))
 
 
 _PUSH_BEFORE_CHECKS = re.compile(

@@ -297,6 +297,10 @@ def test_old_push_instructions_fail_gate_check(text: str) -> None:
         "CI did not pass `prose`. Fix the reported spelling errors.",
         "CI did not pass `prose`. Merge it.",
         "I did not run `gazelle`. Neither should you.",
+        "It showed that `no single tsx block` (empty reply, prose refusal) fails.",
+        "```sh\ngit status\n```\nPush without `lint-baselines`.",
+        "Match ``foo`bar`` and push without `lint-baselines`.",
+        "`Push without` `lint-baselines`.",
     ],
 )
 def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
@@ -306,16 +310,8 @@ def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        (
-            "It showed that `no single tsx block` (empty reply, prose refusal, "
-            "or 2 blocks) on a control still scores an expected failure."
-        ),
         "The log says no such package '@@gazelle++go_deps+org_golang_x_tools'.",
         "Live tests skip locally and have Gazelle-generated targets.",
-        (
-            "It fixed a stale `result.json`, but showed that `no single tsx block` "
-            "(empty reply, prose refusal, or 2 blocks) still scores a failure."
-        ),
         "Test helpers resolve without hand-written `gazelle:resolve` directives.",
         "Answer: not relevant, because AC2 asks that Gazelle regenerate the file.",
         (
