@@ -9,6 +9,18 @@ state=${HOST_HARDENING_STATE:-/var/lib/host-hardening}
 persisted=${HOST_HARDENING_PERSISTED:-/etc/nftables.d/host.nft}
 unit=host-hardening-nft.service
 
+# True when the checked listing in $tables names the table on a line of its own. No grep: its exit 2 (an error) must not read as "absent".
+has_host_table() {
+  case "
+$tables
+" in
+  *"
+table inet host
+"*) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+
 cancel_revert() {
   # Either transient unit may be absent on a first or completed run.
   for u in host-hardening-revert.timer host-hardening-revert.service; do
@@ -39,7 +51,7 @@ arm)
   rm -f "$state/table.nft" "$state/host.nft" "$state/table.absent" "$state/host.absent"
   # A failed read must not look like an absent table: only a positive listing of the other tables counts as absence.
   tables=$(nft list tables)
-  if printf '%s\n' "$tables" | grep -qx 'table inet host'; then
+  if has_host_table; then
     nft list table inet host >"$state/table.nft.new"
     test -s "$state/table.nft.new"
     mv "$state/table.nft.new" "$state/table.nft"
@@ -60,12 +72,26 @@ cancel)
   cancel_revert
   ;;
 revert)
+  # One revert at a time: the timer and a manual restore wait for each other.
+  exec 9>"$state/revert.lock"
+  flock -w 60 9
   # A failed recovery step must not prevent the remaining recovery steps.
   status=0
   # The timer must not fire a second revert over this one.
   timer_state=$(systemctl show --property=LoadState --value host-hardening-revert.timer)
   if [ "$timer_state" != not-found ]; then
     systemctl stop host-hardening-revert.timer || true
+  fi
+  # Stage the persisted file first: a missing or empty saved copy is found before the table is touched.
+  staged=''
+  if [ -s "$state/host.nft" ]; then
+    staged="$persisted.restore.$$"
+    trap 'rm -f "$staged"' EXIT
+    cp -p "$state/host.nft" "$staged"
+    cmp "$state/host.nft" "$staged"
+  elif [ ! -f "$state/host.absent" ]; then
+    echo 'No saved persisted firewall file, or it is empty; changing nothing.' >&2
+    exit 1
   fi
   # Only table inet host: Docker's and libvirt's tables stay as they are.
   if [ -s "$state/table.nft" ]; then
@@ -81,7 +107,7 @@ revert)
     rm -f "$tmp"
   elif [ -f "$state/table.absent" ]; then
     if tables=$(nft list tables); then
-      if printf '%s\n' "$tables" | grep -qx 'table inet host'; then
+      if has_host_table; then
         nft delete table inet host || status=1
       fi
     else
@@ -93,19 +119,11 @@ revert)
   fi
   # The persisted file follows the table: it is not touched when the table could not be restored.
   if [ "$status" = 0 ]; then
-    if [ -s "$state/host.nft" ]; then
-      if cp -p "$state/host.nft" "$persisted.restore"; then
-        mv -f "$persisted.restore" "$persisted" || status=1
-      else
-        rm -f "$persisted.restore"
-        status=1
-      fi
-    elif [ -f "$state/host.absent" ]; then
+    if [ -n "$staged" ]; then
+      mv -f "$staged" "$persisted" || status=1
+    else
       rm -f "$persisted" || status=1
       systemctl disable "$unit" 2>/dev/null || true
-    else
-      echo 'No saved persisted firewall file, or it is empty; leaving the persisted file untouched.' >&2
-      status=1
     fi
   fi
   unit_state=$(systemctl show --property=LoadState --value host-hardening-revert.timer) || status=1
