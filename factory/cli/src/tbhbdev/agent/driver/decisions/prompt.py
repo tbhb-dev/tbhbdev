@@ -265,12 +265,14 @@ _REQUIRED_STAGE = "|".join(
 # "skip", has the stage name as a whole word within three words: "do not run
 # the prose stage", "you don't need to run gazelle". A stage name that only
 # follows a negation, as in "no caller that sends prose", is no such instruction.
-_STAGE_NAME = rf"[`'\"]?(?:{_REQUIRED_STAGE})(?![\w-])"
+# Quotes, bold or a parenthesis can come before the verb or the stage name.
+_MARK = r"[`'\"*(]*"
+_STAGE_NAME = rf"{_MARK}(?:{_REQUIRED_STAGE})(?![\w-])"
 _FEW_WORDS = r"(?:[^\s.;:|()]+ ){0,3}"
-_RUN_VERB = r"(?:run|running|pass|passing|check|checking|use|using|wait for)"
+_RUN_VERB = rf"{_MARK}(?:(?:re-?)?run(?:ning)?|pass(?:ing)?|check(?:ing)?|wait for)\**"
 _SKIP_REQUIRED_STAGE = re.compile(
-    rf"(?:{NEGATION.pattern}) {_FEW_WORDS}{_RUN_VERB} {_FEW_WORDS}{_STAGE_NAME}"
-    rf"|\bskip\b {_FEW_WORDS}{_STAGE_NAME}",
+    rf"(?:{NEGATION.pattern})\** {_FEW_WORDS}{_RUN_VERB} {_FEW_WORDS}{_STAGE_NAME}"
+    rf"|\bskip\b\** {_FEW_WORDS}{_STAGE_NAME}",
     re.IGNORECASE,
 )
 _PUSH_BEFORE_CHECKS = re.compile(
