@@ -59,6 +59,27 @@ def test_transcript_model_reads_the_last_real_model(tmp_path: Path) -> None:
     assert claude_logs.transcript_model(str(only)) is None
 
 
+def test_transcript_model_finds_the_subagent_of_a_workflow(tmp_path: Path) -> None:
+    folder = tmp_path / "session" / "subagents"
+    for run, agent, model in (("wf_1", "a", OPUS), ("wf_2", "b", SONNET)):
+        (folder / "workflows" / run).mkdir(parents=True)
+        write_transcript(
+            folder / "workflows" / run / f"agent-{agent}.jsonl",
+            {"type": "assistant", "message": {"model": model}},
+        )
+    assert claude_logs.transcript_model(str(folder / "agent-a.jsonl")) == OPUS
+    assert claude_logs.transcript_model(str(folder / "agent-b.jsonl")) == SONNET
+    # Never another agent's model, and none for a path outside the folder.
+    assert claude_logs.transcript_model(str(folder / "agent-c.jsonl")) is None
+    assert claude_logs.transcript_model(str(tmp_path / "agent-a.jsonl")) is None
+    # A regular subagent's own transcript comes first.
+    write_transcript(
+        folder / "agent-a.jsonl",
+        {"type": "assistant", "message": {"model": HAIKU}},
+    )
+    assert claude_logs.transcript_model(str(folder / "agent-a.jsonl")) == HAIKU
+
+
 def test_transcript_model_only_reads_the_tail(tmp_path: Path) -> None:
     path = write_transcript(tmp_path / "t.jsonl", {"message": {"model": "old"}})
     assert claude_logs.transcript_model(str(path)) == "old"

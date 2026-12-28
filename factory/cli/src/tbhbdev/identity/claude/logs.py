@@ -22,11 +22,24 @@ lazy from tbhbdev.support.json import JSON
 CLAUDE_TAIL = 256 * 1024
 
 
+def workflow_transcript(path: Path) -> Path:
+    """Where a subagent's transcript is: a workflow keeps those of its own apart.
+
+    Claude Code writes ``subagents/agent-<id>.jsonl`` for a subagent, but
+    ``subagents/workflows/<run>/agent-<id>.jsonl`` for one that a workflow
+    started. Its hooks carry the agent's ID, but not the run's.
+    """
+    if path.parent.name != "subagents" or path.exists():
+        return path
+    runs = (path.parent / "workflows").glob("*")
+    return next((run / path.name for run in runs if (run / path.name).exists()), path)
+
+
 def transcript_entry(path: object) -> tuple[str, float] | None:
     """Claude: the last real assistant model in a transcript tail, and its time."""
     lines = None
     if isinstance(path, str):
-        lines = read_tail(Path(path), CLAUDE_TAIL)
+        lines = read_tail(workflow_transcript(Path(path)), CLAUDE_TAIL)
     return latest_model_entry(lines)
 
 
