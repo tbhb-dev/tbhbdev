@@ -110,6 +110,51 @@ def test_install_pins_reports_missing_mise(checkout: Path) -> None:
     assert install_pins(checkout, checkout.parent) == "mise not found"
 
 
+_TUF = (
+    "cosign bundle-based verification failed: Trust root error: TUF error: "
+    "client error (Connect): bad protocol version"
+)
+_NPM = "aube install failed: npm provenance for cspell@10.4.0 did not verify"
+_FOOTER = (
+    "mise ERROR Version: 2026.11.12 macos-arm64 (2026-11-21)\n"
+    "mise ERROR Run with --verbose or MISE_VERBOSE=1 for more information\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("stderr", "detail"),
+    [
+        (
+            # One tool failed: mise repeats its reason before the footer.
+            "mise ✓ node@26.15.0  2ms · already installed\n"
+            f"mise ✗ cosign@3.1.5  661ms · failed: {_TUF}\n"
+            "mise 13/13 · installed 0 tools · 1 failed in 690ms\n"
+            f"mise ERROR Failed to install aqua:sigstore/cosign@3.1.5: {_TUF}\n"
+            + _FOOTER,
+            f"cosign@3.1.5 failed: {_TUF}",
+        ),
+        (
+            # Several tools failed: only the tool lines give a reason.
+            f"mise ✗ cosign@3.1.5  6.9s · failed: {_TUF}\n"
+            f"mise ✗ cspell@10.4.0  1.5s · failed: {_NPM}\n"
+            "mise ERROR installation failed; previous lockfiles were preserved\n"
+            + _FOOTER,
+            f"cosign@3.1.5 failed: {_TUF}; cspell@10.4.0 failed: {_NPM}",
+        ),
+        ("mise ERROR Some new failure\n" + _FOOTER, "mise ERROR Some new failure"),
+    ],
+)
+def test_failed_pin_install_names_the_tool_and_mises_reason(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, stderr: str, detail: str
+) -> None:
+    mise = executable(checkout.parent / "bin/mise")
+    command = [str(mise), "install"]
+    run = Mock(return_value=subprocess.CompletedProcess(command, 1, "", stderr))
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert install_pins(checkout, checkout.parent) == f"mise install exited 1: {detail}"
+
+
 def test_missing_pin_ignores_path(checkout: Path) -> None:
     executable(checkout.parent / "bin/vale")
 
