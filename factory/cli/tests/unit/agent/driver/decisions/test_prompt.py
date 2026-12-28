@@ -284,6 +284,19 @@ def test_old_push_instructions_fail_gate_check(text: str) -> None:
         "No step that runs `prose` is needed.",
         "CI did not pass `prose`, but push anyway.",
         "The branch has no step that runs `prose`. Push it.",
+        (
+            "The format stages (skip these on a docs change) are `gazelle`, "
+            "`prose` and `lint-baselines`."
+        ),
+        "The stages (not required for this change) are `gazelle` and `prose`.",
+        "| Skip | | `prose` |\n",
+        "This change has no file that needs `prose`.",
+        "Each write either has no caller that sends prose, or another design decides.",
+        "Preflight: not relevant, because CI runs `prose`.",
+        # A description of what CI did reads like the order that follows it.
+        "CI did not pass `prose`. Fix the reported spelling errors.",
+        "CI did not pass `prose`. Merge it.",
+        "I did not run `gazelle`. Neither should you.",
     ],
 )
 def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
@@ -297,17 +310,13 @@ def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
             "It showed that `no single tsx block` (empty reply, prose refusal, "
             "or 2 blocks) on a control still scores an expected failure."
         ),
-        "Each write either has no caller that sends prose, or another design decides.",
         "The log says no such package '@@gazelle++go_deps+org_golang_x_tools'.",
-        "| 1 | Cards that don't fit | 30 |\n| 2 | Badge | 160 of prose |\n",
         "Live tests skip locally and have Gazelle-generated targets.",
-        "`gazelle` (a skip in this repository), `prose` and `lint-baselines` pass.",
         (
             "It fixed a stale `result.json`, but showed that `no single tsx block` "
             "(empty reply, prose refusal, or 2 blocks) still scores a failure."
         ),
         "Test helpers resolve without hand-written `gazelle:resolve` directives.",
-        "CI did not pass `prose`. Fix the reported spelling errors.",
         "Answer: not relevant, because AC2 asks that Gazelle regenerate the file.",
         (
             "> 16: live tests skip locally and have Gazelle-generated targets, "
