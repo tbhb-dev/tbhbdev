@@ -92,8 +92,8 @@ def test_match_command_agent_window_and_defaults(
     claude_commands.record_command(ROOT, CHILD, "ls", repo)
     assert claude_commands.match_command_agent(ROOT, [line], repo) == CHILD
     far = time_of(repo) + claude_matching.CMD_WINDOW
-    assert claude_commands.match_command_agent(ROOT, [line], repo, now=far - 1) == CHILD
-    assert claude_commands.match_command_agent(ROOT, [line], repo, now=far + 1) is None
+    monkeypatch.setattr(time, "time", lambda: far - 1)
+    assert claude_commands.match_command_agent(ROOT, [line], repo) == CHILD
     monkeypatch.setattr(time, "time", lambda: far + 1)
     assert claude_commands.match_command_agent(ROOT, [line], repo) is None
     monkeypatch.chdir(plain_checkout)
@@ -272,11 +272,14 @@ def test_finish_command_ties_go_to_the_first_record(repo: Path) -> None:
     assert done == [first]
 
 
-def test_match_command_agent_window_is_exclusive(repo: Path) -> None:
+def test_match_command_agent_window_is_exclusive(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     line = "sh -c eval 'ls'"
     claude_commands.record_command(ROOT, CHILD, "ls", repo)
     edge = time_of(repo) + claude_matching.CMD_WINDOW
-    assert claude_commands.match_command_agent(ROOT, [line], repo, now=edge) is None
+    monkeypatch.setattr(time, "time", lambda: edge)
+    assert claude_commands.match_command_agent(ROOT, [line], repo) is None
 
 
 @pytest.mark.parametrize("command", ["trailer", "stamp-docs"])
@@ -329,18 +332,136 @@ def test_ambiguous_child_commit_is_refused(repo: Path, agent: str | None) -> Non
         )
 
 
-def test_command_window_includes_its_start_and_an_explicit_zero(repo: Path) -> None:
+def test_command_window_includes_its_start_and_an_explicit_zero(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     record: JSON = {"agent": CHILD, "cmd": cmd_hashes("ls"), "ts": 0.0}
     storage.write_json(
         repo / ".git" / storage.STORE / "cmds" / records.hx(ROOT) / "x.json", record
     )
     assert claude_commands.recent_commands(ROOT, repo, 0.0) == [record]
-    assert (
-        claude_commands.match_command_agent(ROOT, ["sh -c eval 'ls'"], repo, now=0.0)
-        == CHILD
-    )
+    monkeypatch.setattr(time, "time", lambda: 0.0)
+    assert claude_commands.match_command_agent(ROOT, ["sh -c eval 'ls'"], repo) == CHILD
     assert claude_commands.recent_commands(
         ROOT, repo, claude_matching.CMD_WINDOW - 1
     ) == [record]
     assert claude_commands.recent_commands(ROOT, repo, claude_matching.CMD_WINDOW) == []
     assert claude_commands.recent_commands(ROOT, repo, -1.0) == []
+
+
+# What `tbhbdev pr create` sees above it inside `exec push-line.sh list`: the
+# exec replaced the shell whose command line held the command's text.
+EXEC_LINES = [
+    "/x/bin/python /x/bin/tbhbdev pr create",
+    "/bin/bash /x/push-line.sh /x/list",
+    "/usr/local/bin/claude --flag",
+]
+
+
+def name_task(agent: str | None, cmd: object, task: str, cwd: Path) -> None:
+    stores = claude_commands.writable_stores(cwd, user_only=False)
+    claude_commands.update_newest(ROOT, cmd, agent, {"task": task}, stores)
+
+
+def background(agent: str | None, cmd: str, task: str, repo: Path) -> None:
+    claude_commands.record_command(ROOT, agent, cmd, repo)
+    name_task(agent, cmd, task, repo)
+
+
+def test_main_background_command_matches_while_a_child_command_runs(
+    repo: Path,
+) -> None:
+    background(None, "exec push-line.sh list", "b1", repo)
+    claude_commands.record_command(ROOT, CHILD, "sleep 9", repo)
+    match = claude_commands.match_command_agent
+    assert match(ROOT, EXEC_LINES, repo, tasks=["b1"]) is None
+    with pytest.raises(records.AttributionError):
+        match(ROOT, EXEC_LINES, repo)
+
+
+def test_child_background_command_matches_while_a_main_command_runs(
+    repo: Path,
+) -> None:
+    background(CHILD, "exec push-line.sh list", "b2", repo)
+    claude_commands.record_command(ROOT, None, "sleep 9", repo)
+    match = claude_commands.match_command_agent
+    assert match(ROOT, EXEC_LINES, repo, tasks=["b2"]) == CHILD
+
+
+def test_identical_background_commands_of_two_agents_are_refused(
+    repo: Path,
+) -> None:
+    background(CHILD, "make push", "b1", repo)
+    background(OTHER, "make push", "b2", repo)
+    lines = ["sh -c eval 'make push'", "/usr/local/bin/claude"]
+    with pytest.raises(records.AttributionError):
+        claude_commands.match_command_agent(ROOT, lines, repo, tasks=["b1"])
+
+
+@pytest.mark.parametrize(("agent", "other"), [(None, CHILD), (CHILD, None)])
+def test_a_background_command_matches_after_two_hours(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, agent: str | None, other: str | None
+) -> None:
+    background(agent, "exec push-line.sh list", "b1", repo)
+    far = time_of(repo) + claude_matching.CMD_WINDOW + 60
+    monkeypatch.setattr(time, "time", lambda: far - 1)
+    claude_commands.record_command(ROOT, other, "sleep 9", repo)
+    monkeypatch.setattr(time, "time", lambda: far)
+    match = claude_commands.match_command_agent
+    assert match(ROOT, EXEC_LINES, repo, tasks=["b1"]) == agent
+
+
+def test_an_old_background_record_makes_no_command_ambiguous(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    background(CHILD, "exec push-line.sh list", "b1", repo)
+    far = time_of(repo) + claude_matching.CMD_WINDOW
+    monkeypatch.setattr(time, "time", lambda: far)
+    match = claude_commands.match_command_agent
+    assert match(ROOT, EXEC_LINES, repo, tasks=["b9"]) is None
+
+
+def test_background_command_names_the_task_and_keeps_the_record_pending(
+    repo: Path, plain_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = itertools.count(100.0, 100.0)
+    monkeypatch.setattr(time, "time", lambda: next(clock))
+    claude_commands.record_command(ROOT, CHILD, "ls", repo)  # ts 100
+    claude_commands.record_command(ROOT, CHILD, "ls", repo)  # ts 200
+    claude_commands.record_command(ROOT, OTHER, "ls", repo)  # ts 300
+    for task in ("b1", "b2", "b3"):
+        name_task(CHILD, "ls", task, repo)
+    name_task(OTHER, 7, "b4", repo)
+    name_task(OTHER, "ls", "b5", plain_checkout)
+    expected = {100.0: ("b2", None), 200.0: ("b1", None), 300.0: (None, None)}
+    assert {r["ts"]: (r.get("task"), r["done"]) for r in pending(repo)} == expected
+    # A command that ends never finishes a background one, which still runs.
+    claude_commands.finish_command(ROOT, "ls", CHILD, repo)
+    assert {r["ts"]: (r.get("task"), r["done"]) for r in pending(repo)} == expected
+
+
+def test_a_background_task_matches_from_another_clone(
+    repo: Path, tmp_path: Path
+) -> None:
+    other = init_repo(tmp_path / "other")
+    background(CHILD, "exec push-line.sh list", "b1", repo)
+    match = claude_commands.match_command_agent
+    assert match(ROOT, EXEC_LINES, other, tasks=["b1"]) == CHILD
+
+
+def test_a_commit_inside_a_background_exec_names_its_subagent(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_claude(repo)
+    sessions.write_record(AGENT, {"root": SESSION_HASH}, repo)
+    claude_commands.record_command(SESSION_HASH, AGENT, "exec push-line.sh", repo)
+    stores = claude_commands.writable_stores(repo, user_only=False)
+    claude_commands.update_newest(
+        SESSION_HASH, "exec push-line.sh", AGENT, {"task": "b1"}, stores
+    )
+    claude_commands.record_command(SESSION_HASH, None, "sleep 9", repo)
+    monkeypatch.setattr(claude_ancestry, "ancestry", lambda: EXEC_LINES)
+    monkeypatch.setattr(claude_ancestry, "task_ids", lambda: ["b1"])
+    got = attribution.committer_identity(CLAUDE_COMMIT_ENV)
+    assert got is not None
+    assert got.ident.subagent == AGENT

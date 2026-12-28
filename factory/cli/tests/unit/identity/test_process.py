@@ -5,7 +5,7 @@
 import os
 import struct
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -249,3 +249,94 @@ def fixed(value: tuple[str, str] | None) -> Callable[[str], tuple[str, str] | No
         return value
 
     return row
+
+
+def test_linux_fd_path_reads_the_descriptor_link(tmp_path: Path) -> None:
+    (tmp_path / "7" / "fd").mkdir(parents=True)
+    (tmp_path / "7" / "fd" / "1").symlink_to("/t/tasks/b1.output")
+    assert process.linux_fd_path("7", 1, tmp_path) == "/t/tasks/b1.output"
+    assert process.linux_fd_path("7", 2, tmp_path) is None
+    assert process.linux_fd_path("8", 1, tmp_path) is None
+
+
+class FdLibc:
+    """proc_pidfdinfo with ctypes' calling convention."""
+
+    def __init__(self, path: bytes, size: int = process.FDPATH_SIZE) -> None:
+        self.path = path
+        self.size = size
+        self.calls: list[tuple[int, int, int, int]] = []
+
+    def proc_pidfdinfo(
+        self,
+        pid: int,
+        fd: int,
+        flavor: int,
+        buf: ctypes.Array[ctypes.c_char],
+        size: int,
+    ) -> int:
+        self.calls.append((pid, fd, flavor, size))
+        end = process.FDPATH_OFFSET + len(self.path)
+        buf[process.FDPATH_OFFSET : end] = self.path
+        return self.size
+
+
+def fd_libc(libc: FdLibc) -> ctypes.CDLL:
+    return cast("ctypes.CDLL", libc)
+
+
+def test_darwin_fd_path_reads_the_vnode_path() -> None:
+    libc = FdLibc(b"/t/tasks/b1.output")
+    assert process.darwin_fd_path("321", 2, fd_libc(libc)) == "/t/tasks/b1.output"
+    flavor, size = process.PROC_PIDFDVNODEPATHINFO, process.FDPATH_SIZE
+    assert libc.calls == [(321, 2, flavor, size)]
+
+
+def test_darwin_fd_path_none_for_a_pipe_a_gap_or_no_path() -> None:
+    # A pipe or a closed descriptor has no vnode, so libproc returns 0.
+    assert process.darwin_fd_path("321", 1, fd_libc(FdLibc(b"/x", size=0))) is None
+    assert process.darwin_fd_path("321", 1, fd_libc(FdLibc(b""))) is None
+    assert process.darwin_fd_path("321", 1, fd_libc(FdLibc(b"\xff"))) == "�"
+
+
+def test_darwin_fd_path_loads_libc_when_none_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    libc = FdLibc(b"/x")
+    loaded: list[object] = []
+
+    def load(name: object) -> ctypes.CDLL:
+        loaded.append(name)
+        return fd_libc(libc)
+
+    monkeypatch.setattr(process.ctypes, "CDLL", load)
+    assert process.darwin_fd_path("321", 1) == "/x"
+    assert loaded == [None]
+
+
+def fd_tagged(tag: str) -> Callable[[str, int], str]:
+    def lookup(pid: str, fd: int) -> str:
+        return f"{tag}{pid}:{fd}"
+
+    return lookup
+
+
+def test_fd_path_picks_the_lookup_by_platform(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(process, "linux_fd_path", fd_tagged("l"))
+    monkeypatch.setattr(process, "darwin_fd_path", fd_tagged("d"))
+    for platform, expected in (("linux", "l5:1"), ("darwin", "d5:1"), ("win32", None)):
+        monkeypatch.setattr(process.sys, "platform", platform)
+        assert process.fd_path("5", 1) == expected
+    assert process.fd_path("../self", 1) is None
+
+
+@pytest.mark.skipif(
+    not os.sys.platform.startswith(("linux", "darwin")), reason="needs /proc or libproc"
+)
+def test_fd_path_on_this_process(tmp_path: Path) -> None:
+    target = tmp_path / "b1.output"
+    with target.open("w") as out:
+        got = process.fd_path(str(os.getpid()), out.fileno())
+    assert got == str(target.resolve())

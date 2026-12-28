@@ -9,7 +9,12 @@ lazy from pathlib import Path
 
 from tbhbdev.identity import commands as shell_commands
 from tbhbdev.identity import sessions
-from tbhbdev.identity.claude.commands import finish_command, record_command
+from tbhbdev.identity.claude.commands import (
+    finish_command,
+    record_command,
+    update_newest,
+    writable_stores,
+)
 from tbhbdev.identity.claude.logs import main_model, transcript_model
 from tbhbdev.identity.claude.payload import (
     CLAUDE_EDIT_TOOLS,
@@ -100,9 +105,17 @@ def handle_claude_bash(
         record_command(root, agent, cmd, cwd)
         return
     response = data.get("tool_response")
-    # A command moved to the background (run_in_background, or past its
-    # timeout) is still running, and no later event says when it ends.
-    if not (isinstance(response, dict) and response.get("backgroundTaskId")):
+    task = (
+        as_str(response.get("backgroundTaskId")) if isinstance(response, dict) else None
+    )
+    if task:
+        # A command moved to the background (run_in_background, or past its
+        # timeout) is still running, and no later event says when it ends.
+        # Its record stays pending, and its task's output file matches its
+        # processes at any age.
+        stores = writable_stores(cwd, user_only=user_only)
+        update_newest(root, cmd, agent, {"task": task}, stores)
+    else:
         finish_command(root, cmd, agent, cwd, user_only=user_only)
     if event == "PostToolUse" and not user_only:
         write_bash_edits(data, env, cmd, cwd)

@@ -5,6 +5,7 @@
 
 import os
 import subprocess
+lazy from collections.abc import Callable, Mapping
 
 import pytest
 
@@ -106,3 +107,63 @@ def test_ancestry_recognizes_claude_by_its_first_word(
     }
     fake_ps(monkeypatch, rows, start)
     assert claude_ancestry.ancestry() == expected
+
+
+EXEC_ROWS = {
+    "10": ("20", "/x/bin/python /x/bin/tbhbdev pr create"),
+    "20": ("30", "/bin/bash /x/push-line.sh /x/list"),
+    "30": ("40", "/usr/local/bin/claude --flag"),
+}
+TASKS = "/private/tmp/claude-501/-p/s/tasks"
+
+
+def open_files(
+    files: Mapping[tuple[str, int], str | None],
+) -> Callable[[str, int], str | None]:
+    def fd_path(pid: str, fd: int) -> str | None:
+        return files.get((pid, fd))
+
+    return fd_path
+
+
+@pytest.mark.parametrize(
+    ("stdout", "stderr", "expected"),
+    [
+        (f"{TASKS}/b1.output", f"{TASKS}/b1.output", ["b1"]),
+        (None, f"{TASKS}/b2.output", ["b2"]),
+        (f"{TASKS}/b3.output", f"{TASKS}/b1.output", ["b1", "b3"]),
+        ("/x/logs/b1.output", f"{TASKS}/b1.log", []),
+        ("pipe:[7]", None, []),
+    ],
+)
+def test_task_ids_read_the_output_files_of_the_command_claude_started(
+    monkeypatch: pytest.MonkeyPatch,
+    stdout: str | None,
+    stderr: str | None,
+    expected: list[str],
+) -> None:
+    fake_ps(monkeypatch, EXEC_ROWS, 10)
+    files = {
+        ("20", 1): stdout,
+        ("20", 2): stderr,
+        ("10", 1): f"{TASKS}/b9.output",
+        ("30", 1): f"{TASKS}/b8.output",
+    }
+    monkeypatch.setattr(claude_ancestry, "fd_path", open_files(files))
+    assert claude_ancestry.task_ids() == expected
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {"10": ("20", "a"), "20": ("1", "/bin/bash /x/push-line.sh")},
+        {"10": ("40", "/usr/local/bin/claude --flag")},
+    ],
+)
+def test_task_ids_need_a_command_that_claude_started(
+    monkeypatch: pytest.MonkeyPatch, rows: dict[str, tuple[str, str]]
+) -> None:
+    fake_ps(monkeypatch, rows, 10)
+    every = {(pid, fd): f"{TASKS}/b1.output" for pid in rows for fd in (1, 2)}
+    monkeypatch.setattr(claude_ancestry, "fd_path", open_files(every))
+    assert claude_ancestry.task_ids() == []

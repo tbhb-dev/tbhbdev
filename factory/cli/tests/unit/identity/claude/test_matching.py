@@ -34,3 +34,26 @@ def test_matching_prefers_an_exact_agent_and_refuses_an_unresolved_child() -> No
     )
     with pytest.raises(AttributionError, match="Attribution couldn't be resolved"):
         claude_matching.agent_for_commands(records, ["sh -c eval 'git add file'"])
+
+
+def test_a_background_task_matches_its_record_without_a_command_line() -> None:
+    # After `exec`, no ancestor carries the command's text, only its task file.
+    records: list[JSON] = [
+        {"agent": None, "cmd": cmd_hashes("exec push.sh"), "task": "b1"},
+        {"agent": "child", "cmd": cmd_hashes("sleep 9")},
+    ]
+    lines = ["python -m tbhbdev pr create", "/bin/bash /x/push.sh", "claude"]
+    assert claude_matching.agent_for_commands(records, lines, ["b1"]) is None
+    with pytest.raises(AttributionError):
+        claude_matching.agent_for_commands(records, lines)
+    with pytest.raises(AttributionError):
+        claude_matching.agent_for_commands(records, lines, ["b2"])
+
+
+def test_a_task_and_a_command_naming_two_agents_are_refused() -> None:
+    records: list[JSON] = [
+        {"agent": None, "cmd": cmd_hashes("make"), "task": "b1"},
+        {"agent": "child", "cmd": cmd_hashes("make")},
+    ]
+    with pytest.raises(AttributionError):
+        claude_matching.agent_for_commands(records, ["sh -c eval 'make'"], ["b1"])
