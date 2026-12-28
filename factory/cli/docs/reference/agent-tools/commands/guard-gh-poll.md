@@ -26,7 +26,7 @@ It denies a nonempty `SKIP` or `PREK_SKIP` for a git command that runs hooks, su
 ## Review runs
 
 In a review run, whatever its harness, `guard-gh-poll` allows only a fixed list of commands and refuses everything else.
-A review reads the change, and CI runs the tests, builds and linters.
+A review reads the change, and CI runs the tests, builds, and linters.
 The list is in `factory/cli/src/tbhbdev/guard/review_commands.py`:
 
 - reading files, such as `cat`, `rg`, `find` and `sed`, without the options that change files or run programs

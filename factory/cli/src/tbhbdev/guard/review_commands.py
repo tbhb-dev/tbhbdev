@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""The only shell commands that a review run may use: reading files, Git and GitHub.
+"""The only shell commands that a review run may use: reading files, Git, and GitHub.
 
-A review judges a change by reading it. CI runs the tests, builds and linters. This
+A review judges a change by reading it. CI runs the tests, builds, and linters. This
 stops a reviewer's mistake. It isn't a sandbox.
 """
 
@@ -46,8 +46,11 @@ GH = frozenset({
 REFUSED_OPTIONS = {
     "find": re.compile(r"-(exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$"),
     "sed": re.compile(r"-[nErsuz]*i|--in-place"),
-    "git": re.compile(r"-c$|--config-env"),
+    "git": re.compile(r"-c$|--(config-env|output|ext-diff|textconv)"),
     "gh": re.compile(r"-[XfF]|--(method|field|raw-field|input|watch)"),
+    "rg": re.compile(r"--pre(=|$)"),
+    "sort": re.compile(r"-[a-zA-Z]*o|--(output|compress-program)"),
+    "tree": re.compile(r"-o"),
 }
 XARGS_VALUES = {"-n", "-I", "-P", "-L", "-d", "-s"}
 
@@ -72,7 +75,9 @@ class ReadScanner(Scanner):
         inside = kind != "(" or "".join(self.word)[-1:] in {"<", ">"}
         self.outer.append((self.words, [*self.word, "$()"]) if inside else None)
         if inside:
-            self.words, self.word, self.in_word = [], [], False
+            self.words = list[str]()
+            self.word = list[str]()
+            self.in_word = False
         super().open_nesting(kind, width)
 
     @override
@@ -96,24 +101,28 @@ class ReadScanner(Scanner):
         super().plain(char)
 
 
+def unwrapped(command: list[str]) -> list[str]:
+    """The command without wrappers such as `env`; empty if it runs nothing."""
+    if command[0] == "command" and command[1:2] in (["-v"], ["-V"]):
+        return []  # It only looks the program up.
+    words = skip_prefix(command)
+    before = command[: len(command) - len(words)]
+    if "xargs" in before and before[-1] in XARGS_VALUES:
+        words = skip_prefix(words[1:])
+    # A redirection may touch the program's name, or stand alone.
+    name = re.split(r"\d*&?[<>]", words[0])[0] if words else ""
+    return [name, *words[1:]] if name else []
+
+
 def commands(text: str) -> Iterator[list[str]]:
     """The words of each command that the shell would run, without wrappers."""
     for command in ReadScanner(re.sub(r"\$\(\([^()]*\)\)", "0", text)).run():
-        if command[0] == "command" and command[1:2] in (["-v"], ["-V"]):
-            continue  # It only looks the program up.
-        words = skip_prefix(command)
-        before = command[: len(command) - len(words)]
-        if "xargs" in before and before[-1] in XARGS_VALUES:
-            words = skip_prefix(words[1:])
-        # A redirection may touch the program's name, or stand alone.
-        name = re.split(r"\d*&?[<>]", words[0])[0] if words else ""
-        if not name:
-            continue
-        script = shell_script(words[1:]) if name in SHELLS else None
-        if script is None:
-            yield [name, *words[1:]]
-        else:
+        words = unwrapped(command)
+        script = shell_script(words[1:]) if words and words[0] in SHELLS else None
+        if script is not None:
             yield from commands(script)
+        elif words:
+            yield words
 
 
 def allowed(words: list[str]) -> bool:
