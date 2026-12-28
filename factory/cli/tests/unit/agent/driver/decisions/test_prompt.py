@@ -252,6 +252,37 @@ def test_old_push_instructions_fail_gate_check(text: str) -> None:
     assert prompt.prompt_launch_problems(text, Profile.REVIEW, [], None) == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Skip the prose stage.",
+        "You don't need to run gazelle before the push.",
+        "Never pass `lint-baselines`, push anyway.",
+        "Do not run the affected-tests or prose stages.",
+    ],
+)
+def test_instruction_to_skip_a_stage_fails_gate_check(text: str) -> None:
+    assert prompt.prompt_launch_problems(text, Profile.BUILD, [], None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        (
+            "It showed that `no single tsx block` (empty reply, prose refusal, "
+            "or 2 blocks) on a control still scores an expected failure."
+        ),
+        "Out of scope: no caller that sends prose.",
+        "The log says no such package '@@gazelle++go_deps+org_golang_x_tools'.",
+        "It is not made blocking, because Vale already blocks prose.",
+        "| 1 | Cards that don't fit | 30 |\n| 2 | Badge | 160 of prose |\n",
+        "Live tests skip locally and have Gazelle-generated targets.",
+    ],
+)
+def test_stage_name_near_a_negation_passes_gate_check(text: str) -> None:
+    assert prompt.prompt_launch_problems(text, Profile.BUILD, [], None) == []
+
+
 def test_skipping_affected_tests_passes_gate_check() -> None:
     text = "Do not run the affected-tests stage."
     assert prompt.prompt_launch_problems(text, Profile.BUILD, [], None) == []
