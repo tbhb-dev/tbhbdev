@@ -33,6 +33,7 @@ services:
     oom_score_adj: ${TEMPORAL_TEMPORAL_OOM_SCORE_ADJ:-0}
     networks: [temporal]
     cpus: ${TEMPORAL_TEMPORAL_CPUS:-0}
+    restart: unless-stopped
     volumes:
       - ./dynamicconfig/docker.yaml:/etc/temporal/config/dynamicconfig/docker.yaml:ro
       - ./certs/server:/certs:ro
@@ -93,6 +94,7 @@ services:
     oom_score_adj: ${TEMPORAL_UI_OOM_SCORE_ADJ:-0}
     networks: [temporal]
     cpus: ${TEMPORAL_UI_CPUS:-0}
+    restart: unless-stopped
     depends_on:
       temporal:
         condition: service_healthy
@@ -117,6 +119,7 @@ services:
     oom_score_adj: ${TEMPORAL_UI_TLS_OOM_SCORE_ADJ:-0}
     networks: [temporal]
     cpus: ${TEMPORAL_UI_TLS_CPUS:-0}
+    restart: unless-stopped
     depends_on:
       - ui
     volumes:
