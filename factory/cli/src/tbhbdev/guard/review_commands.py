@@ -35,7 +35,7 @@ SHELL = frozenset({
 })  # fmt: skip
 GIT = frozenset({
     "blame", "cat-file", "diff", "grep", "log", "ls-files", "ls-tree", "merge-base",
-    "rev-parse", "show", "status",
+    "rev-list", "rev-parse", "show", "show-ref", "status",
 })  # fmt: skip
 GH = frozenset({
     ("api",), ("query",), ("issue", "list"), ("issue", "view"), ("pr", "checks"),
@@ -46,13 +46,16 @@ GH = frozenset({
 REFUSED_OPTIONS = {
     "find": re.compile(r"-(exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$"),
     "sed": re.compile(r"-[nErsuz]*i|--in-place"),
-    "git": re.compile(r"-c$|--(config-env|output|ext-diff|textconv)"),
+    "git": re.compile(r"--(config-env|output|ext-diff|textconv)"),
     "gh": re.compile(r"-[XfF]|--(method|field|raw-field|input|watch)"),
     "rg": re.compile(r"--pre(=|$)"),
     "sort": re.compile(r"-[a-zA-Z]*o|--(output|compress-program)"),
     "tree": re.compile(r"-o"),
 }
 XARGS_VALUES = {"-n", "-I", "-P", "-L", "-d", "-s"}
+REDIRECTION = re.compile(r"\d*&?[<>]")
+# One whose file is the next word.
+BARE_REDIRECTION = re.compile(r"\d*&?[<>]+&?")
 
 REASON = (
     "refused in a review run: `{}` isn't on the list of commands for reviews. A review "
@@ -105,13 +108,18 @@ def unwrapped(command: list[str]) -> list[str]:
     """The command without wrappers such as `env`; empty if it runs nothing."""
     if command[0] == "command" and command[1:2] in (["-v"], ["-V"]):
         return []  # It only looks the program up.
-    words = skip_prefix(command)
-    before = command[: len(command) - len(words)]
-    if "xargs" in before and before[-1] in XARGS_VALUES:
-        words = skip_prefix(words[1:])
-    # A redirection may touch the program's name, or stand alone.
-    name = re.split(r"\d*&?[<>]", words[0])[0] if words else ""
-    return [name, *words[1:]] if name else []
+    words = command
+    while True:
+        rest = skip_prefix(words)
+        before = words[: len(words) - len(rest)]
+        if "xargs" in before and before[-1] in XARGS_VALUES:
+            words = ["xargs", *rest[1:]]
+        elif rest and REDIRECTION.match(rest[0]):
+            words = rest[2 if BARE_REDIRECTION.fullmatch(rest[0]) else 1 :]
+        else:
+            break
+    # A redirection may touch the program's name.
+    return [REDIRECTION.split(rest[0])[0], *rest[1:]] if rest else []
 
 
 def commands(text: str) -> Iterator[list[str]]:
@@ -132,7 +140,8 @@ def allowed(words: list[str]) -> bool:
     if refused and any(refused.match(word) for word in args):
         return False
     if program == "git":
-        return subcommand(words)[1] in GIT
+        at, name = subcommand(words)
+        return name in GIT and "-c" not in words[1:at]
     if program == "gh":
         return tuple(args[:1]) in GH or tuple(args[:2]) in GH
     if program == "tbhbdev":
