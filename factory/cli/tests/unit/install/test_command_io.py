@@ -34,6 +34,8 @@ def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:
     assert command.main([], "p") == 0
     assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == [
         "gh",
+        "scp",
+        "sftp",
         "ssh",
         "tbhbdev-next",
     ]

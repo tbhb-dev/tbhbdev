@@ -1,5 +1,6 @@
 """Tests for install shims."""
 
+import os
 import shlex
 import shutil
 import socket
@@ -84,18 +85,21 @@ def test_install_ssh_shim_writes_then_is_up_to_date(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
     del world
-    path = gh_shim.bin_dir() / "ssh"
+    paths = [gh_shim.bin_dir() / name for name in ("ssh", "scp", "sftp")]
     assert shims.install_ssh_shim(dry_run=False) == 0
-    assert capsys.readouterr().out == f"ssh-shim: wrote {path}\n"
-    assert path.read_text() == scripts.SSH_SHIM_TEXT
-    assert path.stat().st_mode & 0o7777 == 0o755
+    wrote = "".join(f"{path.name}-shim: wrote {path}\n" for path in paths)
+    assert capsys.readouterr().out == wrote
+    for path in paths:
+        assert path.read_text() == scripts.SSH_SHIM_TEXT
+        assert path.stat().st_mode & 0o7777 == 0o755
     assert shims.install_ssh_shim(dry_run=True) == 0
-    assert capsys.readouterr().out == f"ssh-shim: {path} is up to date\n"
-    path.write_text(f"{scripts.SSH_SHIM_MARK}\nold\n")
+    current = "".join(f"{path.name}-shim: {path} is up to date\n" for path in paths)
+    assert capsys.readouterr().out == current
+    paths[0].write_text(f"{scripts.SSH_SHIM_MARK}\nold\n")
     assert shims.install_ssh_shim(dry_run=True) == 0
-    assert capsys.readouterr().out == f"ssh-shim: would write {path}\n"
+    assert f"ssh-shim: would write {paths[0]}\n" in capsys.readouterr().out
     assert shims.install_ssh_shim(dry_run=False) == 0
-    assert path.read_text() == scripts.SSH_SHIM_TEXT
+    assert paths[0].read_text() == scripts.SSH_SHIM_TEXT
 
 
 def shim_ssh_options(
@@ -113,6 +117,110 @@ def shim_ssh_options(
     )
     options = (line.split(" ", 1) for line in done.stdout.splitlines())
     return {k: v for k, v in options if k in {"identityagent", "batchmode"}}
+
+
+@pytest.mark.skipif(not Path("/usr/bin/ssh").exists(), reason="needs /usr/bin/ssh")
+@pytest.mark.parametrize(
+    ("args", "session_key"),
+    [
+        (["agent@h.invalid"], True),
+        (["-p", "22", "h.invalid", "-l", "ops", "uptime"], True),
+        (["-voUser=agent", "h.invalid"], True),
+        (["ssh://ops@h.invalid"], True),
+        (["git@h.invalid"], False),
+        (["git@h.invalid", "echo", "agent@h.invalid"], False),
+        (["-i", "own", "agent@h.invalid"], False),
+        (["-o", "IdentityFile=own", "ops@h.invalid"], False),
+        # ssh ignores a key that isn't there, and would offer the person's keys.
+        (["-i", "missing", "agent@h.invalid"], True),
+    ],
+)
+def test_the_ssh_shim_uses_the_session_key(
+    world: World, tmp_path: Path, args: list[str], *, session_key: bool
+) -> None:
+    """Only agent and ops get it, and only without a key from the caller."""
+    del world
+    assert shims.install_ssh_shim(dry_run=False) == 0
+    key = tmp_path / ".ssh/sessions" / f"{os.uname().nodename.split('.')[0]}_ed25519"
+
+    def keys() -> list[str]:
+        done = subprocess.run(
+            [str(gh_shim.bin_dir() / "ssh"), "-G", "-F", "/dev/null", *args],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=tmp_path,
+            env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+        )
+        lines = done.stdout.splitlines()
+        return [line for line in lines if line.startswith("identit")]
+
+    (tmp_path / "own").write_text("")
+    without = keys()
+    key.parent.mkdir(parents=True)
+    key.write_text("")
+    expected = ["identitiesonly yes", "identityagent none", f"identityfile {key}"]
+    assert sorted(keys()) == (expected if session_key else sorted(without))
+
+
+@pytest.mark.skipif(not Path("/usr/bin/ssh").exists(), reason="needs /usr/bin/ssh")
+@pytest.mark.parametrize("named_by", ["config", "option"])
+def test_the_session_key_goes_before_a_named_default_key(
+    world: World, tmp_path: Path, named_by: str
+) -> None:
+    """Beside a session key, a key with a default name is the person's own."""
+    del world
+    assert shims.install_ssh_shim(dry_run=False) == 0
+    keys = tmp_path / ".ssh"
+    key = keys / "sessions" / f"{os.uname().nodename.split('.')[0]}_ed25519"
+    key.parent.mkdir(parents=True)
+    config = tmp_path / "config"
+    for path, text in (
+        (key, ""),
+        (keys / "id_ed25519", ""),
+        (config, "User ops\nIdentityFile ~/.ssh/id_ed25519\n"),  # gitleaks:allow
+    ):
+        path.write_text(text)
+    args = {
+        "config": ["-F", str(config), "lab"],
+        "option": ["-F", "/dev/null", "-i", str(keys / "id_ed25519"), "ops@lab"],
+    }
+    done = subprocess.run(
+        [str(gh_shim.bin_dir() / "ssh"), "-G", *args[named_by]],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+    )
+    lines = done.stdout.splitlines()
+    offered = [line for line in lines if line.startswith("identityfile")]
+    assert offered[0] == f"identityfile {key}"
+    assert len(offered) == 2
+
+
+@pytest.mark.parametrize("name", ["scp", "sftp"])
+def test_the_copy_shims_start_the_ssh_shim(
+    world: World, tmp_path: Path, name: str
+) -> None:
+    del world
+    assert shims.install_ssh_shim(dry_run=False) == 0
+    real = tmp_path / name
+    real.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    real.chmod(0o755)
+    done = subprocess.run(
+        [str(gh_shim.bin_dir() / name), "-q", "a b", "agent@h.invalid:"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"PATH": f"{gh_shim.bin_dir()}:{tmp_path}:/usr/bin:/bin"},
+    )
+    assert done.stdout.splitlines() == [
+        "-S",
+        str(gh_shim.bin_dir() / "ssh"),
+        "-q",
+        "a b",
+        "agent@h.invalid:",
+    ]
 
 
 @pytest.mark.skipif(not Path("/usr/bin/ssh").exists(), reason="needs /usr/bin/ssh")

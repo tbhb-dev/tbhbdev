@@ -55,11 +55,16 @@ def install_gh_shim(*, dry_run: bool) -> int:
 
 
 def install_ssh_shim(*, dry_run: bool) -> int:
-    """Write the ssh shim: ssh with no 1Password agent, for agent sessions.
+    """Write the ssh shim: ssh without the person's own keys, for agent sessions.
 
-    scp and sftp call /usr/bin/ssh directly on macOS and Ubuntu, so they skip it.
+    scp and sftp get it too, because on macOS and Ubuntu they start /usr/bin/ssh.
     """
-    return install_shim("ssh", SSH_SHIM_TEXT, dry_run=dry_run, mark=SSH_SHIM_PATTERN)
+    status = 0
+    for name in ("ssh", "scp", "sftp"):
+        status |= install_shim(
+            name, SSH_SHIM_TEXT, dry_run=dry_run, mark=SSH_SHIM_PATTERN
+        )
+    return status
 
 
 def install_next_shim(*, dry_run: bool) -> int:

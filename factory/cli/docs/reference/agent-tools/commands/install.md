@@ -40,8 +40,12 @@ It installs Git hooks, updates harness settings and installs the tools those hoo
   It also writes an `ssh` there that runs the next `ssh` on `PATH` with `IdentityAgent` set to `none`, so ssh in an agent session doesn't reach the 1Password SSH agent, whatever the user's ssh config says.
   `BatchMode` stays the caller's choice.
   A `SSH_AUTH_SOCK` that isn't the 1Password socket is kept, and the caller's own `-o IdentityAgent` doesn't override the shim.
-  The installer leaves an `ssh` there that it didn't write.
-  The `scp` and `sftp` on macOS and Ubuntu start `/usr/bin/ssh` directly, and `-J` starts a second ssh, so those paths skip the shim.
+  A login as `agent` or `ops` uses the machine's session key, if the machine has one and the caller names no other key.
+  A key with a default name, such as `id_ed25519`, doesn't count as another key, because beside a session key it belongs to the person. The session key goes before it, even if the ssh config names it.
+  Without the shim, ssh would offer its default keys, which belong to the person.
+  `scp` and `sftp` get the same shim, because on macOS and Ubuntu they start `/usr/bin/ssh` directly. A caller's own `-S` overrides that.
+  The installer leaves an `ssh`, `scp`, or `sftp` there that it didn't write.
+  `-J` starts a second ssh that skips the shim, and so does a program that starts `/usr/bin/ssh` itself.
   Claude Code's SessionStart hook puts the directory first on `PATH`, so a session started before the install doesn't get it.
   It also writes the pinned `tbhbdev-next` release asset there, and `cutover-report` looks for it in that directory before it searches `PATH`, so an operator's shell needs no `PATH` change.
   `install --hooks-only`, which `install cli` runs, writes that asset too. If the release isn't published yet, `install` warns and carries on, and a later install writes the asset.

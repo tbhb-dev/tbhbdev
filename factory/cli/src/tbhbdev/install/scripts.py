@@ -146,27 +146,39 @@ SSH_SHIM_PATTERN = re.compile(rf"^{re.escape(SSH_SHIM_MARK)}$", re.MULTILINE)
 # caller's and the ssh config's. The shim runs the next ssh on PATH that is not
 # the shim itself (same file, so a symlink or hard link can't loop it), so a
 # host with its ssh elsewhere keeps working.
+#
+# A login as agent or ops uses the machine's session key, when there is one.
+# Otherwise ssh offers its default keys, which are the person's own. `ssh -G`
+# says which account and keys a call would use, without a connection, so a call
+# that names another key keeps it. A key with a default name doesn't count, even
+# if a call or the ssh config names it: next to a session key, it's the person's,
+# and agents may not log in with it. The same text is scp and sftp, which would
+# start /usr/bin/ssh directly.
 SSH_SHIM_TEXT = f"""#!/bin/sh
 {SSH_SHIM_MARK}
 case $0 in */*) here=${{0%/*}} ;; *) here=. ;; esac
 here=$(CDPATH= cd "$here" && pwd -P)
+name=${{0##*/}}
 real=
 oldifs=$IFS
 IFS=:
 for dir in $PATH; do
   [ -n "$dir" ] || continue
   [ "$(CDPATH= cd "$dir" 2>/dev/null && pwd -P)" = "$here" ] && continue
-  [ "$dir/ssh" -ef "$here/${{0##*/}}" ] && continue
-  if [ -x "$dir/ssh" ] && [ ! -d "$dir/ssh" ]; then
-    real=$dir/ssh
+  [ "$dir/$name" -ef "$here/$name" ] && continue
+  if [ -x "$dir/$name" ] && [ ! -d "$dir/$name" ]; then
+    real=$dir/$name
     break
   fi
 done
 IFS=$oldifs
 if [ -z "$real" ]; then
-  echo "ssh: no ssh on PATH besides the tbhbdev shim" >&2
+  echo "$name: no $name on PATH besides the tbhbdev shim" >&2
   exit 127
 fi
+case $name in
+  scp|sftp) exec "$real" -S "$here/ssh" "$@" ;;
+esac
 sock=${{SSH_AUTH_SOCK:-}}
 canonical_sock=
 if [ -n "$sock" ]; then
@@ -176,6 +188,19 @@ fi
 case $sock:$canonical_sock in
   :|*[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]*) sock=none ;;
 esac
+host=$(uname -n)
+keys=$HOME/.ssh # gitleaks:allow
+key=$keys/sessions/${{host%%.*}}_ed25519
+if [ -r "$key" ]; then
+  login=$("$real" -G "$@" 2>/dev/null </dev/null |
+    awk -v usual="$keys/id_" '$1 == "user" {{ user = $2 }}
+      $1 == "identityfile" && $2 !~ "^~/[.]ssh/id_" &&
+        index($2, usual) != 1 {{ named = 1 }}
+      END {{ if (!named) print user }}')
+  case $login in
+    agent|ops) set -- -i "$key" -o IdentitiesOnly=yes "$@" ;;
+  esac
+fi
 set -- -o "IdentityAgent=\\"$sock\\"" "$@"
 exec "$real" "$@"
 """
