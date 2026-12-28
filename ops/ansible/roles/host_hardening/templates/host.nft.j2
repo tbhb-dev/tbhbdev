@@ -35,12 +35,13 @@ table inet host {
   }
   # Docker publishes a port on the tailnet address with a DNAT rule that doesn't
   # look at the arrival interface, and the input chain never sees the forwarded
-  # packet. A packet from the lab bridge for a tailnet address of this host is
-  # dropped here, before that rule runs. Tailnet traffic and the host itself
-  # don't arrive on the lab bridge, so they pass.
+  # packet. A packet from the lab bridge or a guest bridge for a tailnet address
+  # of this host is dropped here, before that rule runs. The fib test keeps the
+  # rule off guests that pass through to other tailnet addresses. Tailnet traffic
+  # and the host itself don't arrive on these bridges, so they pass.
   chain prerouting {
     type filter hook prerouting priority dstnat - 10; policy accept;
 
-    iifname "{{ host_hardening_lab_bridge }}" ip daddr 100.64.0.0/10 fib daddr type local drop
+    iifname { {% for bridge in host_hardening_libvirt_bridges + [host_hardening_lab_bridge] %}"{{ bridge }}"{% if not loop.last %}, {% endif %}{% endfor %} } ip daddr 100.64.0.0/10 fib daddr type local counter drop
   }
 }
