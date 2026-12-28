@@ -41,7 +41,11 @@
           - "'ip_forward' not in sysctl | regex_replace('(?m)^#.*$', '')"
         quiet: true
 
-    - name: Revert with nothing saved removes a missing table quietly
+    - name: Revert with nothing saved changes nothing and says so
       ansible.builtin.command:
         cmd: /usr/local/sbin/host-hardening-revert revert
+      register: host_hardening_revert_empty
       changed_when: false
+      failed_when: >-
+        host_hardening_revert_empty.rc != 1 or
+        'changing nothing' not in host_hardening_revert_empty.stderr
