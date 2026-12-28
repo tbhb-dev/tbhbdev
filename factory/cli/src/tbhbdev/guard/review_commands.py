@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+"""The only shell commands that a review run may use: reading files, Git and GitHub.
+
+A review judges a change by reading it. CI runs the tests, builds and linters. This
+stops a reviewer's mistake. It isn't a sandbox.
+"""
+
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import override
+lazy from collections.abc import Iterator
+
+from tbhbdev.guard.git_command import subcommand
+from tbhbdev.guard.refusal import Refusal
+from tbhbdev.guard.shell_commands import SHELLS, Scanner, shell_script, skip_prefix
+
+# `tbhbdev.agent.run_stop_hook` sets it for every run.
+RUN = "TBHBDEV_RUN_STOP"
+
+# The list. A program that isn't here is refused.
+FILES = frozenset({
+    "basename", "cat", "cmp", "comm", "cut", "diff", "dirname", "file", "find",
+    "grep", "head", "jq", "ls", "nl", "paste", "readlink", "realpath", "rg", "sed",
+    "sort", "stat", "tail", "tr", "tree", "uniq", "wc",
+})  # fmt: skip
+SHELL = frozenset({
+    ":", "[", "[[", "break", "case", "cd", "continue", "done", "echo", "esac", "exit",
+    "export", "false", "fi", "for", "local", "printf", "pwd", "read", "return", "set",
+    "shift", "test", "true", "unset", "wait",
+})  # fmt: skip
+GIT = frozenset({
+    "blame", "cat-file", "diff", "grep", "log", "ls-files", "ls-tree", "merge-base",
+    "rev-parse", "show", "status",
+})  # fmt: skip
+GH = frozenset({
+    ("api",), ("query",), ("issue", "list"), ("issue", "view"), ("pr", "checks"),
+    ("pr", "diff"), ("pr", "list"), ("pr", "view"), ("run", "view"),
+})  # fmt: skip
+
+# Options that make a program on the list run or change something.
+REFUSED_OPTIONS = {
+    "find": re.compile(r"-(exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$"),
+    "sed": re.compile(r"-[nErsuz]*i|--in-place"),
+    "git": re.compile(r"-c$|--config-env"),
+    "gh": re.compile(r"-[XfF]|--(method|field|raw-field|input|watch)"),
+}
+XARGS_VALUES = {"-n", "-I", "-P", "-L", "-d", "-s"}
+
+REASON = (
+    "refused in a review run: `{}` isn't on the list of commands for reviews. A review "
+    "reads the change and runs nothing: no tests, builds, linters or scripts. CI runs "
+    "those, so read its results with `gh pr checks`. Allowed: {}; git {}; gh query, gh "
+    "api (reads only), gh pr view|diff|list|checks, gh issue view|list, gh run view; "
+    "tbhbdev review."
+)
+
+
+@dataclass
+class ReadScanner(Scanner):
+    """Keep the words around a substitution together, unlike `Scanner`."""
+
+    outer: list[tuple[list[str], list[str]] | None] = field(default_factory=list)
+
+    @override
+    def open_nesting(self, kind: str, width: int) -> None:
+        """Set the outer command aside, unless a subshell starts here."""
+        inside = kind != "(" or "".join(self.word)[-1:] in {"<", ">"}
+        self.outer.append((self.words, [*self.word, "$()"]) if inside else None)
+        if inside:
+            self.words, self.word, self.in_word = [], [], False
+        super().open_nesting(kind, width)
+
+    @override
+    def close_nesting(self) -> None:
+        """Go back to the outer command, with a stand-in for the output."""
+        super().close_nesting()
+        outer = self.outer.pop() if self.outer else None
+        if outer:
+            self.words, self.word = outer
+            self.in_word = True
+
+    @override
+    def plain(self, char: str) -> None:
+        """Read the `&` of `2>&1` and `&>` as a part of the redirection."""
+        before = self.text[self.pos - 1 : self.pos] if self.pos else ""
+        after = self.text[self.pos + 1 : self.pos + 2]
+        if char == "&" and (before in {"<", ">"} or after == ">"):
+            self.pos += 1
+            self.add(char)
+            return
+        super().plain(char)
+
+
+def commands(text: str) -> Iterator[list[str]]:
+    """The words of each command that the shell would run, without wrappers."""
+    for command in ReadScanner(re.sub(r"\$\(\([^()]*\)\)", "0", text)).run():
+        if command[0] == "command" and command[1:2] in (["-v"], ["-V"]):
+            continue  # It only looks the program up.
+        words = skip_prefix(command)
+        before = command[: len(command) - len(words)]
+        if "xargs" in before and before[-1] in XARGS_VALUES:
+            words = skip_prefix(words[1:])
+        # A redirection may touch the program's name, or stand alone.
+        name = re.split(r"\d*&?[<>]", words[0])[0] if words else ""
+        if not name:
+            continue
+        script = shell_script(words[1:]) if name in SHELLS else None
+        if script is None:
+            yield [name, *words[1:]]
+        else:
+            yield from commands(script)
+
+
+def allowed(words: list[str]) -> bool:
+    """Whether the list has this command."""
+    program, args = words[0], words[1:]
+    refused = REFUSED_OPTIONS.get(program)
+    if refused and any(refused.match(word) for word in args):
+        return False
+    if program == "git":
+        return subcommand(words)[1] in GIT
+    if program == "gh":
+        return tuple(args[:1]) in GH or tuple(args[:2]) in GH
+    if program == "tbhbdev":
+        return args[:1] == ["review"]
+    return program in FILES or program in SHELL
+
+
+def refusal(text: str) -> Refusal | None:
+    """Why a review may not run this shell text; None if it may."""
+    for words in commands(text):
+        if not allowed(words):
+            shown = " ".join(words[:3])[:80]
+            listed = " ".join(sorted(FILES)), "|".join(sorted(GIT))
+            return Refusal("review-command", REASON.format(shown, *listed))
+    return None
+
+
+def verdict(text: str) -> Refusal | None:
+    """In a review run, judge the shell text and record it; None anywhere else."""
+    run = json.loads(os.environ.get(RUN) or "{}")
+    if run.get("profile") != "review" or not text.strip():
+        return None
+    refused = refusal(text)
+    if record := run.get("commands"):
+        line = {"time": int(time.time()), "command": text, "refused": bool(refused)}
+        with Path(record).open("a", encoding="utf-8") as log:
+            log.write(json.dumps(line) + "\n")
+    return refused

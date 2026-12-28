@@ -43,6 +43,7 @@ FALLBACK = ".exit_code.fallback"
 LEGACY_FALLBACK = ".rc.fallback"
 OWNER = ".owner"
 AUDIT = ".audit.json"
+COMMANDS = ".commands.jsonl"
 # The files that say where a run's work is and who set its exit status.
 # A publication result is at most 300 characters.
 END_FIELD_BYTES = 512
@@ -83,6 +84,7 @@ SUFFIXES = (
     EXIT_CODE,
     LEGACY_EXIT_CODE,
     AUDIT,
+    COMMANDS,
     RUN_LOCK,
     OWNER,  # Keep ownership until every other file is archived.
 )

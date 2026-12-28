@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Run the GitHub polling and Git hook guards on a harness payload."""
+"""Run the GitHub polling, Git hook and review run guards on a harness payload."""
 
 from contextlib import suppress
 
+from tbhbdev.guard import review_commands
 from tbhbdev.guard.gh_poll.decision import inspect
 from tbhbdev.guard.git_hooks import verdict
 from tbhbdev.guard.payload import command_of, deny, tool_of
@@ -19,7 +20,7 @@ def main() -> int:
         data = read_hook_stdin()
         text, antigravity = command_of(data)
         tool = tool_of(data)
-        message = inspect(text)[0] or verdict(text)
+        message = review_commands.verdict(text) or inspect(text)[0] or verdict(text)
         if message:
             send_refusal(message.rule, tool, HOOK)
             print(deny(message, antigravity=antigravity))
