@@ -261,8 +261,16 @@ def prompt_launch_problems(
 _REQUIRED_STAGE = "|".join(
     re.escape(stage) for stage in preflight_policy.REQUIRED_STAGES
 )
+# A brief tells the run to skip a stage when a negated verb that runs it, or
+# "skip", has the stage name as a whole word within three words: "do not run
+# the prose stage", "you don't need to run gazelle". A stage name that only
+# follows a negation, as in "no caller that sends prose", is no such instruction.
+_STAGE_NAME = rf"[`'\"]?(?:{_REQUIRED_STAGE})(?![\w-])"
+_FEW_WORDS = r"(?:[^\s.;:|()]+ ){0,3}"
+_RUN_VERB = r"(?:run|running|pass|passing|check|checking|use|using|wait for)"
 _SKIP_REQUIRED_STAGE = re.compile(
-    rf"(?:{NEGATION.pattern}|\bskip\b)[^.;:\n]*\b(?:{_REQUIRED_STAGE})\b",
+    rf"(?:{NEGATION.pattern}) {_FEW_WORDS}{_RUN_VERB} {_FEW_WORDS}{_STAGE_NAME}"
+    rf"|\bskip\b {_FEW_WORDS}{_STAGE_NAME}",
     re.IGNORECASE,
 )
 _PUSH_BEFORE_CHECKS = re.compile(
