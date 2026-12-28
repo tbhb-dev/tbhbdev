@@ -103,6 +103,13 @@ def test_namespace_job_runs_once_after_the_server_is_healthy(
     assert job["command"] == ["sh", "/etc/temporal/namespaces-job.sh"]
 
 
+def test_long_running_services_start_again_after_a_host_restart(
+    compose: dict[str, Any],
+) -> None:
+    for name in ("temporal", "ui", "ui-tls", "ts"):
+        assert compose["services"][name]["restart"] == "unless-stopped"
+
+
 def test_server_environment(compose: dict[str, Any]) -> None:
     environment = compose["services"]["temporal"]["environment"]
     assert environment["NUM_HISTORY_SHARDS"] == "128"
