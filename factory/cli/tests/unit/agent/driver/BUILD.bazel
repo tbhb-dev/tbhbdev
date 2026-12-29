@@ -161,6 +161,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/support:polling",
         "//factory/cli/src/tbhbdev/support:ssh",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:driver_scenarios",
         "//factory/cli/src/tbhbdev/testing/fixtures:agent_cli_example",
         "//factory/cli/tests:conftest",

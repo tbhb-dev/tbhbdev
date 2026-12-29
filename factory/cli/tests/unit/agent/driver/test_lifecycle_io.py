@@ -12,6 +12,7 @@ from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.launch.decisions.metadata import Outcome, TerminalReceipt
 from tbhbdev.support import polling, ssh
+from tbhbdev.testing.builders.agent import AFAKT
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, kept, set_clock, ticking
 from tbhbdev.testing.fixtures.agent_cli_example import command, launch
 
@@ -331,6 +332,48 @@ def test_kill_says_whether_a_review_may_be_posted(
     line = "sample: the review may already be posted, look at the pull request\n"
     assert capsys.readouterr().out == (line if sent else "")
     assert (remote.state / "sample.stop").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("sent", [False, True])
+@pytest.mark.parametrize(
+    ("log", "line"),
+    [
+        ("afakt launch: sent\nafakt launch: last\nother\n", "afakt launch: last\n"),
+        ("other\n", ""),
+        (None, ""),
+    ],
+)
+def test_kill_shows_the_last_launch_of_a_run_in_afakt(
+    remote: Remote,
+    capsys: pytest.CaptureFixture[str],
+    log: str | None,
+    line: str,
+    *,
+    sent: bool,
+) -> None:
+    assert launch(remote) == 0
+    remote.configure(kill_rc="143\n")
+    if log is not None:
+        remote.file(".log", log)
+    if sent:
+        remote.file(".review.sent", "")
+    host = dataclasses.replace(CONFIG.hosts[0], afakt=AFAKT)
+    config = dataclasses.replace(CONFIG, hosts=(host,))
+    capsys.readouterr()
+    assert lifecycle.kill(config, metadata.load(config, "sample")) == 0
+    marker = "sample: the review may already be posted, look at the pull request\n"
+    assert capsys.readouterr().out == (marker if sent else "") + line
+
+
+def test_kill_of_an_ordinary_run_ignores_a_launch_line_in_its_log(
+    remote: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert launch(remote) == 0
+    remote.configure(kill_rc="143\n")
+    remote.file(".log", "afakt launch: quoted by the agent\n")
+    capsys.readouterr()
+    assert command("kill") == 0
+    assert capsys.readouterr().out == ""
 
 
 def test_kill_fallback(remote: Remote, monkeypatch: pytest.MonkeyPatch) -> None:

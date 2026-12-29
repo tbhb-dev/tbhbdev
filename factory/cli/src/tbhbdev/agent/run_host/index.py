@@ -20,11 +20,14 @@ class IndexRun:
     worktree: str | None
     claude_profile: str | None
     trace_id: str | None = None
+    afakt: bool = False
 
 
 def index_entry(run: IndexRun, rc: int | None, *, ended: float | None) -> JSON:
     fields = request.to_dict(run.request)
     extra = {"plan_model": fields["plan_model"]} if "plan_model" in fields else {}
+    if run.afakt:
+        extra["afakt"] = True
     return (
         {
             key: fields[key]

@@ -51,6 +51,7 @@ cli_py_test(
     imports = ["../../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:request",

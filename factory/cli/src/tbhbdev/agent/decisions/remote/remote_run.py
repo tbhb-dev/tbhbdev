@@ -98,12 +98,22 @@ fi
 
 
 def review_sent(name: str, sockets_dir: str) -> str:
-    """Read the run's state, then print 1 if the run may have posted a review."""
+    """Read the run's state, its review marker, and its launch in afakt.
+
+    After the state comes a line with 1 if the run may have posted a review, or an
+    empty one. Then comes the last `afakt launch: ` line of the log, if any.
+    """
+    log = f'"$d/{name}{files.LOG}"'
     return (
         session(name, "has-session", sockets_dir)
         + _exit_code_path(name)
         + _header(name)
-        + f"""if test -e "$d/{name}{files.REVIEW_SENT}"; then printf '1\\n'; fi
+        + f"""if test -e "$d/{name}{files.REVIEW_SENT}"; then printf 1; fi
+printf '\\n'
+if test ! -L {log} && test -f {log}; then
+    tail -c 65536 {log} | awk '/^afakt launch: / {{ last = $0 }}
+        END {{ if (last != "") print substr(last, 1, 4096) }}'
+fi
 """
     )
 

@@ -60,7 +60,7 @@ def _archive(entry: JSON, state: Path, home: Path) -> bool:
         "session_ids": [],
         "files": [],
     }
-    if harness != "agy":
+    if harness != "agy" and not entry.get("afakt"):
         sessions = _sessions(harness, _directory(harness, entry, state, home))
         if not sessions:
             return False

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.agent import transport
+from tbhbdev.agent import metadata, transport
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.launch import command, rotation, ship
 from tbhbdev.agent.launch.decisions import bootstrap
@@ -20,7 +20,7 @@ from tbhbdev.agent.model import SPIKE_ROLE, Harness, Invalid, Profile
 from tbhbdev.agent.transport import Inputs
 from tbhbdev.config import model as cm
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.agent import AFAKT, LINUX, settings
 from tbhbdev.testing.builders.driver_run import BUILD as DRIVER_BUILD
 from tbhbdev.testing.builders.run_request import BUILD
 
@@ -222,6 +222,26 @@ def test_prepare_run_makes_a_spike_run_without_a_commit(
         return
     command.prepare_run(settings(), args)
     assert (args.expect_commit, args.role) == (False, SPIKE_ROLE)
+
+
+def test_a_launch_onto_the_host_for_afakt_is_refused_before_anything_starts(
+    isolated_home: Path, mocker: MockerFixture
+) -> None:
+    assert isolated_home.is_dir()
+    host = replace(LINUX, afakt=AFAKT)
+    mocker.patch.object(
+        command.settings,
+        "load",
+        autospec=True,
+        return_value=replace(settings(), hosts=(host,)),
+    )
+    call = mocker.patch.object(transport, "call_bytes", autospec=True)
+    options = ["--host", LINUX.name, "--repo", "o/r", "--profile", "build"]
+    with pytest.raises(Invalid, match="'example-linux' is for runs in afakt"):
+        command.main([*options, "r1", "b.md"], "p")
+    call.assert_not_called()
+    assert not metadata.metadata_path("r1").exists()
+    assert not rotation.state_path().exists()
 
 
 def test_prepare_run_refuses_the_spike_role_on_another_profile(

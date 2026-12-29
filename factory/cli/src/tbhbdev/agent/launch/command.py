@@ -28,6 +28,7 @@ from tbhbdev.agent.driver import launch as driver_launch
 from tbhbdev.agent.launch import rotation, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
+from tbhbdev.agent.launch.decisions.hosts import select_host
 from tbhbdev.agent.model import OS, Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.config import agent as config
@@ -106,6 +107,20 @@ def _refuse_host_names(args: argparse.Namespace, loaded: Settings) -> None:
     if args.start_ref and host_names.contains_host_name(args.start_ref, known):
         message = "start ref contains a host name"
         raise ValueError(message)
+
+
+def _refuse_afakt_host(loaded: Settings, args: argparse.Namespace) -> None:
+    # Before prepare_run, which records a provider's turn. The picker never
+    # chooses such a host, because its table forbids auto_select.
+    if args.host is None:
+        return
+    host = select_host(loaded, args.host, args.account)
+    if host.afakt is not None:
+        message = (
+            f"host {host.name!r} is for runs in afakt, "
+            "so an ordinary run can't start there"
+        )
+        raise Invalid(message)
 
 
 def _scan_config(profile: Profile) -> source.ScanConfig:
@@ -241,6 +256,7 @@ def prepare_run(loaded: Settings, args: argparse.Namespace) -> Run:
 def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
     began = perf_counter()
     loaded = settings.load()
+    _refuse_afakt_host(loaded, args)
     run = prepare_run(loaded, args)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)

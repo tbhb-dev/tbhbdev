@@ -46,6 +46,19 @@ class OS(StrEnum):
 
 
 @dataclass(frozen=True)
+class Afakt:
+    """Where a host's runs go in afakt.
+
+    `llm_profiles` pairs `codex` and Claude sources with afakt's LLM profiles.
+    """
+
+    socket: str
+    worker: str
+    image: str
+    llm_profiles: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
 class Host:
     name: str
     os: OS
@@ -62,3 +75,4 @@ class Host:
     max_concurrent_runs: int = DEFAULT_MAX_CONCURRENT_RUNS
     build_shims: bool = True
     auto_select: bool = False
+    afakt: Afakt | None = None
