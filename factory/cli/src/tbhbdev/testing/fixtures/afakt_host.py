@@ -4,8 +4,8 @@
 """A run host on this machine whose reviews go to the stand-in for afakt.
 
 `AfaktHost.run` starts a run in this process. `Bundled` takes the launcher's own
-commands: its shell runs what the launcher sends over SSH, `uv` and `tmux` are
-small stand-ins, and the bundle's processes meet no GitHub, secret or other run.
+commands, which start what they need on this machine. `uv` and `tmux` are small
+stand-ins, and the bundle's processes meet no GitHub, secret or other run.
 """
 
 import json
@@ -13,9 +13,7 @@ import os
 import shlex
 import sys
 import time
-from dataclasses import replace
 from functools import partial
-from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
@@ -23,22 +21,22 @@ from typing import TYPE_CHECKING, cast
 import httpx2
 import pytest
 
-from tbhbdev import cue_runtime
+from tbhbdev import cue_runtime, secrets
 from tbhbdev.agent import (
     admission,
     bazel_servers,
     cli_bundle,
     credentials,
-    lifecycle,
     process_group,
     sweep,
     transport,
 )
+from tbhbdev.agent import command as agent_command
+from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.decisions.cli_bundle import pack
-from tbhbdev.agent.launch import ship
-from tbhbdev.agent.launch.decisions import bootstrap
-from tbhbdev.agent.launch.decisions.metadata import Run
+from tbhbdev.agent.launch import command as launch_command
+from tbhbdev.agent.model import Profile
 from tbhbdev.agent.run_host import (
     afakt,
     bazel_cache,
@@ -46,15 +44,14 @@ from tbhbdev.agent.run_host import (
     intake,
     sweep_first,
 )
-from tbhbdev.support import polling, ssh
-from tbhbdev.testing.builders.agent import AFAKT, LINUX, settings
+from tbhbdev.support import polling
+from tbhbdev.testing.builders.agent import AFAKT
 from tbhbdev.testing.builders.agent_config import EXAMPLE
 from tbhbdev.testing.builders.agent_host_example import (
     constant,
     local_mirror_fetches,
     run_request,
 )
-from tbhbdev.testing.builders.remote_script import with_test_paths
 from tbhbdev.testing.cue import CUE
 from tbhbdev.testing.files import read_jsonl
 from tbhbdev.testing.fixtures.afakt import ID
@@ -98,10 +95,13 @@ if test "$1" = venv; then exec {python} -m venv --without-pip "$4"; fi
 site=$("$4" -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
 cp {root}/packages.pth {root}/sitecustomize.py "$site/"
 """,
-    # `tmux -S SOCKET -f /dev/null VERB ...` with one session, a background process
+    # `tmux -S SOCKET -f /dev/null VERB ...` with one session, a background process.
+    # As from a server that already runs, it gets no state folder of the caller.
     "tmux": """
 if test "$5" = new-session; then
     shift 8
+    env >{root}/tmux.env
+    unset XDG_STATE_HOME
     "$@" >{root}/session.log 2>&1 &
     echo $! >{root}/session
     exit
@@ -116,14 +116,16 @@ if test "$5" = kill-session; then kill -HUP "$session"; fi
     "gitleaks": "echo '[]'\n",
     "prek": "exit 0\n",
 }
-# The bundle's first Python starts before its library is on the path.
+# The bundle's first Python starts before its library is on the path. A later one
+# mustn't go on without the stand-ins, and Python only reports another exception.
 SITE = """\
-import contextlib
-with contextlib.suppress(ImportError):
+try:
     from tbhbdev.testing.fixtures import afakt_host
     afakt_host.{isolate}({root!r}, {origin!r}, {cue!r})
+except Exception as error:
+    if getattr(error, "name", None) != "tbhbdev":
+        raise SystemExit(f"no stand-ins: {{error!r}}") from error
 """
-EXECUTE = ssh.execute
 
 
 def ends(pid: int) -> bool:
@@ -214,38 +216,40 @@ def isolate(root: str, origin: str, cue: str) -> None:
     local_mirror_fetches(patches, Path(origin), "afakt")
 
 
-async def shell(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
-    """Run the script in ARGS, an SSH command line, on this machine."""
-    script = with_test_paths(shlex.split(shlex.split(args[-1])[2])[2])
-    return await EXECUTE(("/bin/sh", "-c", script), data)
-
-
 class Bundled:
     """HOST with the launcher's side of one run, for a change in ORIGIN."""
 
     def __init__(self, host: AfaktHost, origin: Path, github_answers: JSON) -> None:
-        self.root, self.settings = host.root, settings()
+        self.root, self.host = host.root, host
         self._install(origin, host.mocker)
         (self.root / "github.json").write_text(json.dumps(github_answers))
-        search = f'host_path = ["{self.root / "bin"}"]\naudit_dir'
-        host.config.write_text(host.config.read_text().replace("audit_dir", search, 1))
-        request = run_request(**host.request | {"max_concurrent_runs": 1})
-        table = replace(AFAKT, socket=str(host.server.server_address))
-        target = replace(
-            LINUX, name="example-afakt", afakt=table, max_concurrent_runs=1
-        )
-        started = "2026-12-29T00:00:00+00:00"
-        self.run = Run("example", target, request, started, "example-owner")
-        self.slot = (self.root / "admission", target, request.profile, 1)
+        config = host.config.read_text()
+        tools = Path.home() / ".local/bin"
+        for old, new in (
+            ("audit_dir", f'host_path = ["{tools}"]\naudit_dir'),
+            ('"/example/sockets"', f'"{self.root / "sockets"}"'),
+            (
+                'name = "example-afakt"',
+                'name = "example-afakt"\nmax_concurrent_runs = 1',
+            ),
+        ):
+            config = config.replace(old, new, 1)
+        config += '\n[scan]\nconfig = "example/scan/config"\n'
+        # The run gets no XDG_CONFIG_HOME, so it reads the file in its home.
+        for path in (host.config, Path.home() / ".config/tbhbdev/config.toml"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(config)
+        target = intake.select_host(agent_settings.load().hosts, "example-afakt")
+        self.slot = (self.root / "admission", target, Profile.REVIEW, 1)
 
     def _install(self, origin: Path, mocker: MockerFixture) -> None:
-        root, tools = self.root, self.root / "bin"
-        tools.mkdir()
+        root, tools = self.root, Path.home() / ".local/bin"
         python = shlex.quote(sys.executable)
         for name, body in TOOLS.items():
             text = body.replace("{root}", shlex.quote(str(root)))
             (tools / name).write_text("#!/bin/sh\n" + text.replace("{python}", python))
             (tools / name).chmod(0o755)
+        (tools / "cue").symlink_to(CUE.absolute())
         packages = [path for path in sys.path if "site-packages" in path]
         (root / "packages.pth").write_text("".join(f"{path}\n" for path in packages))
         site = SITE.format(
@@ -255,37 +259,58 @@ class Bundled:
             cue=str(CUE.absolute()),
         )
         (root / "sitecustomize.py").write_text(site)
-        path = f"{tools}{os.pathsep}{os.environ['PATH']}"
-        mocker.patch.dict(os.environ, PATH=path)
-        mocker.patch.object(ssh, "executable", autospec=True, return_value="ssh")
-        mocker.patch.object(ssh, "execute", autospec=True, side_effect=shell)
-
-    def start(self) -> None:
-        """Send the bundle and the inputs as the launcher does, and start the run."""
-        run, lib = self.run, cli_bundle.PACKAGE.parent
+        lib = cli_bundle.PACKAGE.parent
         package = {
             path.relative_to(lib).as_posix(): path.read_bytes()
             for path in cli_bundle.PACKAGE.rglob("*")
             if path.is_file()
         }
-        bundle, digest = pack(package, {}, identity="b" * 40, distributions={})
-        run.cli_sha256 = digest
-        body = json.dumps(requests.to_dict(run.request))
-        inputs = transport.Inputs(body, PROMPT.decode(), None, run.owner)
-        ship.send(self.settings, run.host, run, bundle, inputs, 60, SCAN)
-        digests = (digest, sha256(SCAN.encode()).hexdigest())
-        sockets = self.settings.sockets_dir
-        command = bootstrap.start(run.name, sockets, run.host.name, digests)
-        owner = transport.Stdin(run.owner, b"1\n")
-        transport.call(self.settings, run.host, command, owner, timeout=60)
+        commit = "b" * 40
+        bundle, digest = pack(package, {}, identity=commit, distributions={})
+        installed = (bundle, commit, digest)
+        mocker.patch.object(
+            cli_bundle, "installed", autospec=True, return_value=installed
+        )
+        mocker.patch.object(secrets, "read", autospec=True, return_value=SCAN)
+        # The launcher refuses such a host until it can choose the runs for it.
+        mocker.patch.object(launch_command, "_refuse_afakt_host", autospec=True)
+        account = SimpleNamespace(getpwuid=constant(SimpleNamespace(pw_name="agent")))
+        mocker.patch.object(transport, "pwd", autospec=False, new=account)
+        mocker.patch.dict(os.environ, CLAUDE_CODE_SESSION_ID="example")
+
+    def agent(self, *argv: str) -> int:
+        """Run `tbhbdev agent` with ARGV."""
+        return agent_command.main(list(argv), "tbhbdev agent")
+
+    def start(self) -> int:
+        """Launch the review that the host's request describes."""
+        brief, request = self.root / "brief.md", self.host.request
+        brief.write_bytes(PROMPT)
+        attributes = cast("dict[str, str]", request["attributes"])
+        options = {
+            "--host": "example-afakt",
+            "--profile": "review",
+            "--ref": request["commit"],
+            "--effort": "high",
+            "--claude-source": request["claude_profile"],
+            **{f"--{n}": request[n] for n in ("repo", "model", "reason", "timeout")},
+        }
+        named = [str(word) for option in options.items() for word in option]
+        for key, value in attributes.items():
+            named += ["--attr", f"{key}={value}"]
+        return self.agent("launch", "--ignore-limits", *named, "example", str(brief))
 
     def wait(self) -> int:
-        """Wait for the run as `agent wait` does, but ask more often."""
-        return lifecycle.wait(self.settings, self.run, sleep=lambda _: time.sleep(0.2))
+        """Wait for the run's end, and then as `agent wait` does."""
+        files, deadline = self.host.files, time.monotonic() + 30
+        polling.until(
+            lambda: files.exit_code_path().is_file(), deadline=deadline, interval=0.2
+        )
+        return self.agent("wait", "example")
 
-    def ended(self) -> bool:
-        """Whether the session ends, after the run has written its end."""
-        return ends(int((self.root / "session").read_text()))
+    def session(self) -> int:
+        """The process number of the session's program."""
+        return int((self.root / "session").read_text())
 
     def posts(self) -> list[str]:
         calls = cast("list[list[str]]", read_jsonl(self.root / "github.jsonl"))

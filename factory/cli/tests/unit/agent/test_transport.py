@@ -1,7 +1,11 @@
 """Transport failures and bounds, without reaching an external host."""
 
 import asyncio
+import dataclasses
+import pwd
 import shlex
+from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, TypedDict
 
 import pytest
@@ -9,7 +13,12 @@ import pytest
 from tbhbdev.agent import model, transport
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent import LINUX, settings, trusted_executables
+from tbhbdev.testing.builders.agent import (
+    AFAKT,
+    LINUX,
+    settings,
+    trusted_executables,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
@@ -220,6 +229,54 @@ def test_call_uses_fixed_connection_settings(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(asyncio, "wait_for", wait_for)
     monkeypatch.setattr(ssh, "execute", run)
     assert transport.call(config, LINUX, ("true",)) == ""
+
+
+def log_in(monkeypatch: pytest.MonkeyPatch, account: str) -> None:
+    def getpwuid(_uid: int) -> SimpleNamespace:
+        return SimpleNamespace(pw_name=account)
+
+    monkeypatch.setattr(pwd, "getpwuid", getpwuid)
+
+
+@pytest.mark.parametrize("state", [None, "", "/example/state"])
+def test_a_host_for_afakt_is_this_machine(
+    monkeypatch: pytest.MonkeyPatch, state: str | None
+) -> None:
+    async def run(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
+        assert args == (
+            "/usr/bin/env",
+            "-i",
+            f"HOME={Path.home()}",
+            "USER=agent",
+            "LOGNAME=agent",
+            "SHELL=/bin/bash",
+            "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+            *([f"XDG_STATE_HOME={state}"] if state else []),
+            "/bin/bash",
+            "-c",
+            "cd && exec /bin/sh -c 'echo $HOME'",
+        )
+        assert data == b"owner-1\n"
+        return 0, b"example-output", b""
+
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    if state is not None:
+        monkeypatch.setenv("XDG_STATE_HOME", state)
+    monkeypatch.setattr(ssh, "execute", run)
+    log_in(monkeypatch, "agent")
+    host = dataclasses.replace(LINUX, afakt=AFAKT)
+    stdin = transport.Stdin("owner-1")
+    output = transport.shell(settings(), host, "echo $HOME", stdin)
+    assert output == "example-output"
+
+
+def test_a_host_for_afakt_refuses_another_account(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    log_in(monkeypatch, "ops")
+    host = dataclasses.replace(LINUX, afakt=AFAKT)
+    with pytest.raises(model.Invalid, match="account 'ops' can't start it for 'agent'"):
+        transport.shell(settings(), host, "true")
 
 
 @pytest.mark.parametrize("rc", ["0", "1", "255", "255\n"])

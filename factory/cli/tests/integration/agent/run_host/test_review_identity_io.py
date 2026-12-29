@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +26,7 @@ from tbhbdev.agent import (
 from tbhbdev.agent.admission import SlotFullError, reserve
 from tbhbdev.agent.model import Harness, Invalid, RunPaths
 from tbhbdev.agent.run_host import afakt as host_afakt
-from tbhbdev.agent.run_host import execution, publication, state
+from tbhbdev.agent.run_host import execution, intake, publication, state
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.content.review import check_review
 from tbhbdev.content.review_commands import allowed_commands
@@ -527,37 +528,91 @@ def test_the_client_ends_with_its_supervisor_and_the_sweep_ends_the_run(
     assert (entry["state"], entry["exit_code"]) == ("ended", 137)
 
 
+@pytest.fixture
+def bundled(host: AfaktHost, launch: Launch) -> Bundled:
+    pull = {"state": "open", "head": {"sha": launch.live_head}, "base": {"ref": "main"}}
+    base = {"merge_base_commit": {"sha": launch.base}}
+    return Bundled(
+        host, launch.clone, {"GET": pull, "compare": base, "POST": {"id": 9}}
+    )
+
+
 @one_host
 @pytest.mark.parametrize("stop", [False, True])
-def test_a_bundled_run_goes_from_the_launcher_to_its_post(
-    host: AfaktHost,
+def test_a_launched_run_goes_to_its_post(
+    bundled: Bundled,
     launch: Launch,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     stop: bool,
 ) -> None:
-    pull = {"state": "open", "head": {"sha": launch.live_head}, "base": {"ref": "main"}}
-    base = {"merge_base_commit": {"sha": launch.base}}
-    github: JSON = {"GET": pull, "compare": base, "POST": {"id": 9}}
-    bundled = Bundled(host, launch.clone, github)
+    host, home = bundled.host, Path.home()
+    monkeypatch.setenv("EXAMPLE_TOKEN", "example")
+    state = Path(os.environ["XDG_STATE_HOME"])
+    if stop:
+        monkeypatch.delenv("XDG_STATE_HOME")
+        state = home / ".local/state"
+        host.files = intake.files_for("example")
     go = threading.Event()
     held = after(partial(go.wait, 30), ended(stdout=launch.answer))
     host.server.answers = [POSTED, held]
-    bundled.start()
+    assert bundled.start() == 0, capsys.readouterr()
     host.waiting()
     with pytest.raises(SlotFullError), reserve(*bundled.slot):
         pytest.fail("the run holds no slot")
+    # The launcher's record and the run's files stand in one folder.
+    assert {"example.json", "example.request.json", "example.owner"} <= {
+        path.name for path in (state / "tbhbdev/agent-runs").iterdir()
+    }
+    variables = (bundled.root / "tmux.env").read_text().splitlines()
+    assert {f"HOME={home}", "USER=agent", "LOGNAME=agent"} <= set(variables)
+    assert not any(line.startswith("EXAMPLE_TOKEN=") for line in variables)
     if stop:
-        assert lifecycle.kill(bundled.settings, bundled.run) == 0
+        assert bundled.agent("kill", "example") == 0
         assert GOING in capsys.readouterr().out
     go.set()
     assert bundled.wait() == (143 if stop else 0), host.log()
     assert (launch.answer in capsys.readouterr().out) is not stop
     reviews = "https://api.github.com/repos/tbhb-dev/afakt/pulls/7/reviews"
-    assert cast("JSON", host.server.seen[0][1])["prompt"] == PROMPT.decode()
+    # The launcher reads the brief as text, with one kind of line end.
+    prompt = PROMPT.decode().replace("\r\n", "\n")
+    assert cast("JSON", host.server.seen[0][1])["prompt"] == prompt
     assert bundled.posts() == [reviews] * (not stop)
-    assert bundled.ended()
+    assert ends(bundled.session())
     with reserve(*bundled.slot):
         assert not host.files.path("cli").exists()
+
+
+@one_host
+def test_the_sweep_ends_a_launched_run_whose_supervisor_is_gone(
+    bundled: Bundled, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host = bundled.host
+    host.server.answers = [POSTED, "hang"]
+    assert bundled.start() == 0, capsys.readouterr()
+    host.waiting()
+    for kill, status in ((False, "exit_code=running"), (True, "exit_code=137")):
+        if kill:
+            os.kill(bundled.session(), signal.SIGKILL)
+            assert ends(process_group.read_record(host.files).pgid)
+            assert ends(bundled.session())
+        host.sweep()
+        capsys.readouterr()
+        assert bundled.agent("status", "example") == 0
+        assert status in capsys.readouterr().out
+
+
+@one_host
+def test_a_file_of_an_earlier_run_refuses_the_name(
+    bundled: Bundled, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host = bundled.host
+    host.files.write("owner", "earlier\n")
+    assert bundled.start() == 1
+    assert "run name collision" in capsys.readouterr().err
+    assert host.files.path("owner").read_text() == "earlier\n"
+    assert not host.files.path("json").exists()
+    assert not host.server.seen
 
 
 HEAD = "a" * 40
