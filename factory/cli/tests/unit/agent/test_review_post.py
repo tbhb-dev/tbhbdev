@@ -688,6 +688,7 @@ def test_sizing_review_posts_only_a_status_for_its_exact_head(
     context = run_stop_hook.run_context(
         run.request, prepared.paths.worktree, run.files, run.tmpdir, prepared.start
     )
+    assert context.get("commands") == str(run.files.path("commands.jsonl"))
     monkeypatch.setenv(run_stop_hook.ENV, json.dumps(context))
     monkeypatch.setattr(
         "sys.stdin", io.StringIO(json.dumps({"last_assistant_message": answer}))

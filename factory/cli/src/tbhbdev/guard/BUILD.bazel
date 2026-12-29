@@ -75,6 +75,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "review_commands",
+    srcs = ["review_commands.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":git_command",
+        ":refusal",
+        ":shell_commands",
+    ],
+)
+
+cli_py_library(
     name = "secret_scan",
     srcs = ["secret_scan.py"],
     imports = ["../.."],

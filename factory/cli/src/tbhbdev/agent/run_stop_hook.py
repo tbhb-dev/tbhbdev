@@ -36,6 +36,7 @@ class StopRun(TypedDict):
     start: str | None
     counter: str
     log: str
+    commands: NotRequired[str]
     size_head: NotRequired[str]
     rewrite_bases: NotRequired[list[str]]
     default_ref: NotRequired[str]
@@ -58,6 +59,9 @@ def run_context(
         counter=str(tmpdir / "stop-count"),
         log=str(files.path("log")),
     )
+    if context["profile"] == "review":
+        # `tbhbdev.guard.review_commands` records each command there.
+        context["commands"] = str(files.path("commands.jsonl"))
     if request.variant == SIZE_REVIEW:
         context["size_head"] = request.commit or ""
     if start is not None and request.start_ref is not None:

@@ -45,6 +45,7 @@ def test_file_names() -> None:
         ".exit_code",
         ".rc",
         ".audit.json",
+        ".commands.jsonl",
         ".run.lock",
         ".owner",
     )

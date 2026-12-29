@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tbhbdev.agent import run_stop_hook
+from tbhbdev.guard import review_commands
 from tbhbdev.guard.gh_poll import command as guard
 from tbhbdev.guard.gh_poll.decision import POLL_REASON
 from tbhbdev.guard.gh_poll.token import UNSET_REASON
@@ -16,10 +18,69 @@ from tbhbdev.guard.git_hooks import PUSH_REASON
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from pathlib import Path
 
     from pytest_mock import MockerFixture
 
 TOKEN = "OP_SERVICE_" + "ACCOUNT_TOKEN"
+
+# What a review run may and may not use.
+ALLOWED = [
+    "cat a.py | head -40; rg -n 'go test|bazel' docs 2>/dev/null",
+    "git diff $(git merge-base origin/main HEAD) HEAD -- src 2>&1 | tail -5",
+    'git show "$(git rev-parse HEAD)":a.py',
+    "git -C repo --no-pager log --oneline -3",
+    "for f in a b; do echo \"== $f\"; sed -n '1,20p' $f; done",
+    'while read -r f; do wc -l "$f"; done < list',
+    "if test -f a; then cat a; else echo none; fi",
+    "git ls-files | xargs -n 1 -I {} grep -l x {}",
+    "(cd a && cat b)",
+    "git rev-list --count main..HEAD; git show-ref; git log -c -1",
+    "2>/dev/null cat a; > b; >&2 echo x",
+    "diff <(git show HEAD:a) <(cat a)",
+    "echo $((1 + 2)) &>/dev/null",
+    "cat > .git/tbhbdev-state/review-1.md <<'EOF'\nbazel test //...\nEOF",
+    "command -v bazel",
+    "bash -c 'cat a'",
+    "gh pr checks 12 -R o/r && gh run view 3 --log-failed",
+    "gh api repos/o/r/pulls/1 --jq .title",
+    "tbhbdev review check 12",
+    "find . -name '*.py' -newer a",
+]
+
+REFUSED = [
+    "bazel test //...",
+    "cd a && bazelisk test //docs:all",
+    "cat a | python3 -",
+    "echo $(go test ./...)",
+    "cat <(node a.js)",
+    "timeout 60 pytest",
+    "env A=1 mise x go -- go vet",
+    "bash check.sh",
+    "bash -c 'make test'",
+    "./tool --version",
+    '"$GO" test ./...',
+    "ls | xargs -n 1 node",
+    "ls | xargs -n 1 -I {} node {}",
+    "2>/dev/null pytest",
+    "2> /dev/null env &>a pytest",
+    "<<EOF pytest\nEOF",
+    "find . -name a -exec rm {} +",
+    "sed -i s/a/b/ a",
+    "sed -ni p a",
+    "git checkout main",
+    "git diff --output=a",
+    "rg --pre ./tool x",
+    "sort -uo a a",
+    "git -c core.pager=x log",
+    "git",
+    "gh pr merge 1",
+    "gh api -X POST repos/o/r/issues",
+    "gh api repos/o/r/issues -f title=x",
+    "gh pr checks 1 --watch",
+    "tbhbdev pr create",
+    "cat a &\nruff check .",
+]
 
 
 @pytest.mark.parametrize("agy", [False, True])
@@ -171,3 +232,69 @@ def test_refusal_record_names_the_rule(
     mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert guard.main() == 0
     assert sent == [(rule, "guard-gh-poll")]
+
+
+@pytest.mark.parametrize("text", ALLOWED)
+def test_a_review_may_read(text: str) -> None:
+    assert review_commands.refusal(text) is None
+
+
+@pytest.mark.parametrize("text", REFUSED)
+def test_a_review_may_run_nothing(text: str) -> None:
+    refused = review_commands.refusal(text)
+    assert refused is not None
+    assert refused.rule == "review-command"
+
+
+def test_the_reason_names_the_command_and_the_list() -> None:
+    refused = review_commands.refusal("ls; bazel test //docs:all --config=x")
+    assert refused is not None
+    assert "`bazel test //docs:all` isn't on the list" in refused
+    assert " cat " in refused
+    assert "git blame|cat-file|diff" in refused
+
+
+@pytest.mark.parametrize(
+    ("profile", "agy"), [("review", False), ("review", True), ("build", False)]
+)
+def test_only_a_review_run_is_judged_and_recorded(
+    profile: str,
+    *,
+    agy: bool,
+    tmp_path: Path,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    record = tmp_path / "example.commands.jsonl"
+    context = {"profile": profile, "commands": str(record)}
+    assert run_stop_hook.ENV == review_commands.RUN
+    mocker.patch.dict("os.environ", {review_commands.RUN: json.dumps(context)})
+    for text in ("cat a", "bazel test //..."):
+        payload = (
+            {"toolCall": {"name": "run_command", "args": {"CommandLine": text}}}
+            if agy
+            else {"tool_name": "Bash", "tool_input": {"command": text}}
+        )
+        mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
+        assert guard.main() == 0
+    printed = capsys.readouterr().out
+    if profile == "build":
+        assert not printed
+        assert not record.exists()
+        return
+    output = json.loads(printed)
+    decided = output if agy else output["hookSpecificOutput"]
+    assert decided["decision" if agy else "permissionDecision"] == "deny"
+    lines = [json.loads(line) for line in record.read_text().splitlines()]
+    assert [(line["command"], line["refused"]) for line in lines] == [
+        ("cat a", False),
+        ("bazel test //...", True),
+    ]
+
+
+def test_outside_a_run_nothing_is_judged(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(review_commands.RUN, raising=False)
+    assert review_commands.verdict("bazel test //...") is None
+    monkeypatch.setenv(review_commands.RUN, '{"profile": "review"}')
+    assert review_commands.verdict(" ") is None
+    assert review_commands.verdict("bazel test //...") is not None
