@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import override
 lazy from collections.abc import Iterator
 
+from tbhbdev.content.review_commands import FILES, SHELL
 from tbhbdev.guard.git_command import subcommand
 from tbhbdev.guard.refusal import Refusal
 from tbhbdev.guard.shell_commands import SHELLS, Scanner, shell_script, skip_prefix
@@ -22,17 +23,7 @@ from tbhbdev.guard.shell_commands import SHELLS, Scanner, shell_script, skip_pre
 # `tbhbdev.agent.run_stop_hook` sets it for every run.
 RUN = "TBHBDEV_RUN_STOP"
 
-# The list. A program that isn't here is refused.
-FILES = frozenset({
-    "basename", "cat", "cmp", "comm", "cut", "diff", "dirname", "file", "find",
-    "grep", "head", "jq", "ls", "nl", "paste", "readlink", "realpath", "rg", "sed",
-    "sort", "stat", "tail", "tr", "tree", "uniq", "wc",
-})  # fmt: skip
-SHELL = frozenset({
-    ":", "[", "[[", "break", "case", "cd", "continue", "done", "echo", "esac", "exit",
-    "export", "false", "fi", "for", "local", "printf", "pwd", "read", "return", "set",
-    "shift", "test", "true", "unset", "wait",
-})  # fmt: skip
+# The list, with `FILES` and `SHELL`. A program that isn't on it is refused.
 GIT = frozenset({
     "blame", "cat-file", "diff", "grep", "log", "ls-files", "ls-tree", "merge-base",
     "rev-list", "rev-parse", "show", "show-ref", "status",

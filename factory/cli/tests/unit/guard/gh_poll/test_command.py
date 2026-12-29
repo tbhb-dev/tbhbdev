@@ -4,12 +4,14 @@
 
 import io
 import json
+import re
 import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev.agent import run_stop_hook
+from tbhbdev.content import review_commands as listed
 from tbhbdev.guard import review_commands
 from tbhbdev.guard.gh_poll import command as guard
 from tbhbdev.guard.gh_poll.decision import POLL_REASON
@@ -80,6 +82,16 @@ REFUSED = [
     "gh pr checks 1 --watch",
     "tbhbdev pr create",
     "cat a &\nruff check .",
+    *(
+        f"{program} {option} x"
+        for program, options in listed.REFUSED_OPTIONS.items()
+        for option in options
+    ),
+    "find . -name a -execdir rm {} +",
+    "sed --in-place=.bak s/a/b/ a",
+    "sort --output=a a",
+    "rg --pre=./tool x",
+    "tree -oa",
 ]
 
 
@@ -244,6 +256,42 @@ def test_a_review_may_run_nothing(text: str) -> None:
     refused = review_commands.refusal(text)
     assert refused is not None
     assert refused.rule == "review-command"
+
+
+def afakt_refuses(text: str) -> bool:
+    """Whether afakt's matching rules refuse a command with the review's list."""
+    entries = {
+        entry["command"]: entry.get("refused_options", [])
+        for entry in listed.allowed_commands()
+    }
+    return any(
+        words[0] not in entries
+        or any(
+            # One letter counts anywhere after one dash; `-exec` only whole.
+            re.match(rf"-(?!-).*{option[1]}", word)
+            if len(option) == 2
+            else word == option
+            or (option.startswith("--") and word.startswith(f"{option}="))
+            for option in entries[words[0]]
+            for word in words[1:]
+        )
+        for words in review_commands.commands(text)
+    )
+
+
+@pytest.mark.parametrize("text", REFUSED)
+def test_afakt_refuses_what_a_review_may_not_run(text: str) -> None:
+    assert afakt_refuses(text)
+
+
+def test_afakt_gets_a_list_that_it_takes() -> None:
+    entries = listed.allowed_commands()
+    assert len(json.dumps(entries).encode()) < 8 * 1024
+    assert {"command": "cat"} in entries
+    assert {"command": "command -v"} in entries
+    assert {"command": "tree", "refused_options": ["-o"]} in entries
+    assert not {entry["command"] for entry in entries} & {"git", "gh", "tbhbdev"}
+    assert not afakt_refuses("find . -name '*.py' | sed -n 1p | sort -u")
 
 
 def test_the_reason_names_the_command_and_the_list() -> None:

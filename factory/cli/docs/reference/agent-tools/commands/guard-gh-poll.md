@@ -2,12 +2,12 @@
 description: The hook that blocks GitHub polling, force pushes and git hook bypasses.
 generated:
   - role: generated
-    harness: claude-code:2.1.319
-    model: anthropic:claude-sonnet-5-5
+    harness: claude-code:2.1.330
+    model: anthropic:claude-sonnet-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:e23dce32b8825437
-    at: "2026-11-26T03:16:54Z"
+    session: sha-256-64:7ffedc578302e7c5
+    at: "2026-12-29T15:11:54Z"
 status: stable
 tags: [agent-tools]
 title: Guard GitHub polling
@@ -27,7 +27,7 @@ It denies a nonempty `SKIP` or `PREK_SKIP` for a git command that runs hooks, su
 
 In a review run, whatever its harness, `guard-gh-poll` allows only a fixed list of commands and refuses everything else.
 A review reads the change, and CI runs the tests, builds, and linters.
-The list is in `factory/cli/src/tbhbdev/guard/review_commands.py`:
+The list is in `factory/cli/src/tbhbdev/guard/review_commands.py`, and its file and shell commands are in `factory/cli/src/tbhbdev/content/review_commands.py`:
 
 - reading files, such as `cat`, `rg`, `find` and `sed`, without the options that change files or run programs
 - reading Git, such as `git diff`, `git log` and `git show`
