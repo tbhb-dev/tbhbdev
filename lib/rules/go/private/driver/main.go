@@ -213,6 +213,9 @@ func respond(cfg *config, root, mirror string) (*driverResponse, error) {
 	bctx.GOOS, bctx.GOARCH = cfg.GOOS, cfg.GOARCH
 	bctx.BuildTags = cfg.Tags
 	bctx.CgoEnabled = cfg.CgoEnabled
+	// rules_go compiles without the toolchain's default GOEXPERIMENT tags, so
+	// a file gated on !goexperiment.x is compiled and must be listed.
+	bctx.ToolTags = nil
 
 	for _, id := range sortedKeys(pkgs) {
 		p := pkgs[id]
