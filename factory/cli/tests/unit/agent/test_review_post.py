@@ -359,7 +359,9 @@ def test_a_review_without_a_final_verdict_does_not_post(
 def test_a_review_accepts_each_verdict_line_form(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str
 ) -> None:
-    run, prepared = make(tmp_path, draft())
+    blocks = "GO" not in line.replace("NO-GO", "").split()
+    text = draft("REQUEST_CHANGES", findings=True) if blocks else draft()
+    run, prepared = make(tmp_path, text)
     run.files.write("out.final", f"Review complete.\n{line}\n")
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     Api(monkeypatch)
@@ -368,7 +370,12 @@ def test_a_review_accepts_each_verdict_line_form(
 
 @pytest.mark.parametrize(
     ("verdict", "event"),
-    [("BLOCK", "APPROVE"), ("NO-GO", "APPROVE"), ("GO", "REQUEST_CHANGES")],
+    [
+        ("BLOCK", "APPROVE"),
+        ("NO-GO", "APPROVE"),
+        ("BLOCK", "COMMENT"),
+        ("GO", "REQUEST_CHANGES"),
+    ],
 )
 def test_a_draft_that_contradicts_the_verdict_does_not_post(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verdict: str, event: str
@@ -383,25 +390,28 @@ def test_a_draft_that_contradicts_the_verdict_does_not_post(
     assert f"event is {event}" in run.files.path("log").read_text()
 
 
-@pytest.mark.parametrize(
-    ("kind", "schema"),
-    [(RunKind.EXEC, False), (RunKind.EXEC, True)],
-)
 def test_review_post_without_a_codex_final_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: RunKind, *, schema: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run, prepared = make(tmp_path, draft("REQUEST_CHANGES", findings=True))
     run.files.path("out.final").unlink()
-    if schema:
-        run.files.write("schema.json", '{"type": "object"}')
-        run.files.write("out", '{"result": "Review complete."}')
-    elif kind is RunKind.EXEC:
-        run.files.write("out", f"Review complete.\nVERDICT: NO-GO {HEAD}\n")
-    monkeypatch.setattr(run, "request", replace(run.request, kind=kind))
+    run.files.write("out", f"Review complete.\nVERDICT: NO-GO {HEAD}\n")
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     api = Api(monkeypatch)
     assert review_post.posted(run, prepared)
     assert [method for method, _, _ in api.calls] == ["POST"]
+
+
+def test_a_review_with_an_output_schema_does_not_post(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, prepared = make(tmp_path, draft("APPROVE"))
+    run.files.path("out.final").unlink()
+    run.files.write("schema.json", '{"type": "object"}')
+    run.files.write("out", '{"result": "Review complete."}')
+    monkeypatch.setattr(credentials, "review_post_token", forbidden)
+    assert not review_post.posted(run, prepared)
+    assert "review not posted: no verdict line" in run.files.path("log").read_text()
 
 
 APPROVE_THEN_COMMENT = draft("APPROVE").replace(

@@ -46,6 +46,6 @@ The schema 2 prompt renderer uses four templates. Tier 1 uses `tier-1.txt` for t
 
 For a re-review, `delta.txt` supplies the previously reviewed head as Base-reviewed. The reviewer judges changes between that head and the new head, records what changed, and keeps unresolved findings by reference. The renderer can also return the schema 2 draft skeleton on its own.
 
-A review run ends its final message with a `VERDICT: GO`, `VERDICT: BLOCK` or `VERDICT: NO-GO` line for the coordinator. Include the full reviewed head after the verdict. The host refuses to post a draft whose event contradicts that line: `APPROVE` needs `GO`, and `REQUEST_CHANGES` needs `BLOCK` or `NO-GO`. The host appends a `Generated-by: LLM` trailer and sets the GitHub review's `commit_id`.
+A review run ends its final message with a `VERDICT: GO`, `VERDICT: BLOCK` or `VERDICT: NO-GO` line for the coordinator. Include the full reviewed head after the verdict. The host refuses to post a draft whose event contradicts that line: `GO` needs `APPROVE` or `COMMENT`, and `BLOCK` or `NO-GO` needs `REQUEST_CHANGES`. The host appends a `Generated-by: LLM` trailer and sets the GitHub review's `commit_id`.
 
 Every prompt includes the correctness (C), security (S), tests and coverage (T), docs (D), and scope (P) checklists. Each question has a stable numbered ID such as C1 or S1. The review floor retains its R and FE IDs.

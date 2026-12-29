@@ -36,7 +36,7 @@ The Stop hook checks the run worktree for uncommitted tracked changes and the ru
 
 ### Review publication
 
-Use `--ref <full sha>` to launch a review. Include `--reason` for Claude. A missing or empty `--ref` stops the launch before it contacts the host. Leave a valid review draft. For headless reviews without `--schema`, put the verdict on the last line of the final answer. `BLOCK` and `NO-GO` have the same effect. Any commit ID in the verdict must match the checkout. Expect exit code 10 if the harness succeeds and the host can't post the review. In the log, the reason starts with `review not posted:`. Common reasons include a missing verdict, a changed pull request head during approval, or a GitHub error.
+Use `--ref <full sha>` to launch a review. Include `--reason` for Claude. A missing or empty `--ref` stops the launch before it contacts the host. Leave a valid review draft. Put the verdict on the last line of the final answer. A review with `--schema` can't have that line, so the host doesn't post it. `BLOCK` and `NO-GO` have the same effect. Any commit ID in the verdict must match the checkout. Expect exit code 10 if the harness succeeds and the host can't post the review. In the log, the reason starts with `review not posted:`. Common reasons include a missing verdict, a changed pull request head during approval, or a GitHub error.
 
 ### Hook shims
 

@@ -53,7 +53,7 @@ class Submission:
     stamp: str
     root: Path
     document: bool = False
-    verdict: str | None = None  # None: the run's output schema replaces the line.
+    verdict: str = "GO"
 
 
 def find_draft(workspace: Path) -> tuple[int, str, bool]:
@@ -88,9 +88,12 @@ def draft_scan_problems(workspace: Path) -> tuple[int, list[tuple[int, str]]] | 
 
 
 def event_problem(verdict: str, event: str) -> str | None:
-    """Why the draft's event contradicts the verdict line; COMMENT decides nothing."""
+    """Why the draft's event contradicts the verdict line, or None if it fits.
+
+    A comment takes no approval back, so a blocking verdict has to request changes.
+    """
     wanted = "APPROVE" if verdict == "GO" else "REQUEST_CHANGES"
-    if event in {wanted, "COMMENT"}:
+    if event == wanted or (verdict == "GO" and event == "COMMENT"):
         return None
     return f"the draft's event is {event}, but VERDICT: {verdict} needs {wanted}"
 
@@ -231,7 +234,7 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
     _, owner, name = repo.parts(sub.repository)
     base = f"https://api.github.com/repos/{owner}/{name}/pulls/{sub.number}"
     event = str(fields["event"])
-    if sub.verdict and (problem := event_problem(sub.verdict, event)):
+    if problem := event_problem(sub.verdict, event):
         raise PostRefusedError(problem)
     if event == "APPROVE" and pull_head(api("GET", base, token)) != sub.commit:
         message = "the pull request head moved since the run judged it"
@@ -393,9 +396,7 @@ def posted(run: Run, prepared: Prepared) -> bool:
         if run.request.variant == SIZE_REVIEW:
             post_size_review(run)
             return True
-        # A supplied output schema defines the final answer's format.
-        schema = run.files.path("schema.json").is_file()
-        verdict = None if schema else check_verdict(run)
+        verdict = check_verdict(run)
         number, text, document = find_draft(workspace)
         trailer = stamp(run, workspace)
         token = _posting_token(run, credentials.REVIEW_POST_PERMISSIONS)
