@@ -54,4 +54,6 @@ For a re-review, `delta.txt` supplies the previously reviewed head as Base-revie
 
 A review run ends its final message with a `VERDICT: GO`, `VERDICT: BLOCK` or `VERDICT: NO-GO` line for the coordinator. Include the full reviewed head after the verdict. The host refuses to post a draft whose event contradicts that line: `GO` needs `APPROVE` or `COMMENT`, and `BLOCK` or `NO-GO` needs `REQUEST_CHANGES`. The host appends a `Generated-by: LLM` trailer and sets the GitHub review's `commit_id`.
 
+A run sends at most one review. Right before the request, the host creates `<name>.review.sent` in the run directory and refuses if that file exists or if `agent kill` wrote `<name>.stop`. When `agent kill` finds the marker, it prints that the review may already be posted. If the request fails or GitHub's answer gets lost, the host doesn't send the review again, so look at the pull request before you start another review.
+
 Every prompt includes the correctness (C), security (S), tests and coverage (T), docs (D), and scope (P) checklists. Each question has a stable numbered ID such as C1 or S1. The review floor retains its R and FE IDs.

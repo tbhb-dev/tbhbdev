@@ -34,6 +34,7 @@ def test_file_names() -> None:
         ".terminal.json",
         ".provider-usage.json",
         ".review",
+        ".review.sent",
         ".base",
         ".fetched_bases",
         ".head",

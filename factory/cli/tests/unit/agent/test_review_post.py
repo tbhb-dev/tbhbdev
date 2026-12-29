@@ -132,6 +132,7 @@ BASE = "https://api.github.com/repos/o/r/pulls/7"
 BASE_SHA = "b" * 40
 COMPARE = f"{BASE.rpartition('/pulls/')[0]}/compare/{BASE_SHA}...{HEAD}?per_page=1"
 STAMP = "Generated-by: LLM harness=codex;model=m1"
+OPEN = {"state": "open", "head": {"sha": HEAD}, "base": {"sha": BASE_SHA}}
 
 
 class Api:
@@ -140,14 +141,12 @@ class Api:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[tuple[str, str, dict[str, str] | None]] = []
         self.tokens: list[str] = []
-        self.pull: httpx2.Response | Exception = reply(
-            200, {"head": {"sha": HEAD}, "base": {"sha": BASE_SHA}}
-        )
+        self.pull: httpx2.Response | Exception = reply(200, OPEN)
         self.comparison = reply(
             200,
             {"files": [{"filename": "cache.py", "patch": "@@ -1 +1 @@\n-old\n+new"}]},
         )
-        self.later = reply(200, {"head": {"sha": HEAD}})
+        self.later = reply(200, OPEN)
         self.created: httpx2.Response | Exception = reply(201, {"id": 99})
         monkeypatch.setattr(httpx2, "request", self.request)
 
@@ -278,7 +277,7 @@ def test_posts_at_the_pinned_commit_with_identity_in_the_body(
     run, prepared = make(tmp_path, text)
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     api = Api(monkeypatch)
-    api.pull = reply(200, {"head": {"sha": head}})
+    api.pull = reply(200, OPEN | {"head": {"sha": head}})
     assert review_post.posted(run, prepared)
     assert [(m, u) for m, u, _ in api.calls] == [
         *checks,
@@ -611,7 +610,7 @@ def test_host_refuses_an_invalid_rendered_review(
     run, _ = make(tmp_path, None)
     with pytest.raises(review_doc.ReviewError, match="Write Verification"):
         review_post.create(sub, review_post.checked(sub), MINTED, run)
-    assert [(method, url) for method, url, _ in api.calls] == [("GET", BASE)]
+    assert api.calls == []
 
 
 @pytest.mark.parametrize(

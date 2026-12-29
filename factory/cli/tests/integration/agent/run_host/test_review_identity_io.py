@@ -1,17 +1,23 @@
-"""Check who made a headless review, over SSH or in afakt, before it's posted."""
+"""Check who made a headless review, and that the host posts it once."""
 
 import json
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast, override
 
 import httpx2
 import pytest
 lazy from pytest_mock import MockerFixture, MockType
 
-from tbhbdev.agent import afakt_answer, credentials, review_post, runfiles
+from tbhbdev.agent import (
+    afakt_answer,
+    credentials,
+    lifecycle,
+    review_post,
+    runfiles,
+)
 from tbhbdev.agent.model import Harness, Invalid, RunPaths
 from tbhbdev.agent.run_host import harness as host_harness
-from tbhbdev.agent.run_host import state
+from tbhbdev.agent.run_host import publication, state
 from tbhbdev.content.review import check_review
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.identity.records import hx, sha256_64
@@ -25,6 +31,9 @@ from tbhbdev.testing.builders.agent_host_example import (
     preparation,
 )
 from tbhbdev.testing.cue import use_cue
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 __all__ = ["pytestmark"]
 
@@ -215,7 +224,11 @@ class Launch:
 
     def github(self, method: str, url: str, **options: object) -> httpx2.Response:
         self.calls.append((method, url.partition("/example-repo/")[2]))
-        data: object = {"head": {"sha": self.live_head}, "base": {"ref": "a#b"}}
+        data: object = {
+            "state": "open",
+            "head": {"sha": self.live_head},
+            "base": {"ref": "a#b"},
+        }
         if "/compare/" in url:
             sha = git(self.clone, "merge-base", self.live_base, self.live_head)
             data = {"merge_base_commit": {"sha": sha}}
@@ -354,3 +367,192 @@ def test_a_review_in_afakt_names_its_launch(
     )
     assert ATTRIBUTION.launch(attrs) == sha256_64("example")
     assert "session" not in attrs
+
+
+HEAD = "a" * 40
+OPEN: dict[str, object] = {
+    "state": "open",
+    "head": {"sha": HEAD},
+    "base": {"sha": "b" * 40},
+}
+MOVED = OPEN | {"head": {"sha": "c" * 40}}
+LINE = "example: the review may already be posted, look at the pull request\n"
+ADVICE = "; look at the pull request, the review may be there\n"
+both_posts = pytest.mark.parametrize("variant", [None, "size-review"])
+
+
+class GitHub:
+    """Answer the requests of a review post, and record their methods."""
+
+    def __init__(self, mocker: MockerFixture) -> None:
+        self.methods: list[str] = []
+        self.pulls = [OPEN]
+        self.failure: Exception | None = None
+        mocker.patch.object(httpx2, "request", autospec=True, side_effect=self.request)
+
+    def request(self, method: str, url: str, **_options: object) -> httpx2.Response:
+        self.methods.append(method)
+        if method == "POST":
+            if self.failure is not None:
+                raise self.failure
+            return httpx2.Response(201, json={"id": 99})
+        data: dict[str, object] = {"files": []}
+        if "/compare/" not in url:
+            data = self.pulls.pop(0)
+        return httpx2.Response(200, json=data)
+
+
+@pytest.fixture
+def github(mocker: MockerFixture, stub_gitleaks: object) -> GitHub:
+    del stub_gitleaks
+    use_cue(mocker)
+    return GitHub(mocker)
+
+
+def review_run(
+    tmp_path: Path, variant: str | None = None, event: str = "COMMENT"
+) -> tuple[state.Run, state.Prepared]:
+    run = make_run(tmp_path, profile="review", commit=HEAD, variant=variant)
+    prepared = preparation(run)
+    records = Path(prepared.paths.worktree) / ".git" / "tbhbdev-state"
+    (records / "sessions").mkdir(parents=True)
+    root = sha256_64("session")
+    record = {"run": sha256_64(run.files.name), "root": root, "harness": "codex:1.2.3"}
+    (records / "sessions" / f"{hx(root)}.json").write_text(json.dumps(record))
+    # The host reads the pull request while it renders a body that cites a line.
+    priority = "P1" if event == "REQUEST_CHANGES" else "P2"
+    finding = (
+        f"## Findings\n\n- F1: {priority} correctness The record in `cache.py:1` is "
+        "lost. Occurs when: a caller retries a write.\n\n"
+    )
+    (records / "review-7.md").write_text(
+        f"---\npr: 7\ncommit_id: '{HEAD}'\nevent: {event}\n---\n\n## Summary\n\n"
+        f"Ok.\n\n{finding}## Verification\n\n- Read the diff.\n"
+    )
+    verdict = "BLOCK" if event == "REQUEST_CHANGES" else "GO"
+    run.files.write("out.final", f"VERDICT: {'SPLIT' if variant else verdict} {HEAD}\n")
+    return run, prepared
+
+
+class Held(runfiles.RunFiles):
+    """Run files that let the other side act right before one file is used."""
+
+    def __init__(
+        self, files: runfiles.RunFiles, suffix: str, meanwhile: Callable[[], None]
+    ) -> None:
+        super().__init__(files.root, files.name)
+        self.waiting = {suffix: meanwhile}
+
+    @override
+    def path(self, suffix: str) -> Path:
+        if (meanwhile := self.waiting.pop(suffix, None)) is not None:
+            meanwhile()
+        return super().path(suffix)
+
+
+@both_posts
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("post", "review.sent", 0, ""),
+        ("post", "stop", 0, LINE),
+        ("stop", "stop", 1, LINE),
+        ("stop", "review.sent", 0, LINE),
+    ],
+)
+def test_a_stop_prevents_the_post_or_reports_it(
+    tmp_path: Path,
+    github: GitHub,
+    capsys: pytest.CaptureFixture[str],
+    variant: str | None,
+    case: tuple[str, str, int, str],
+) -> None:
+    held, before, posts, output = case
+    run, prepared = review_run(tmp_path, variant)
+    files = run.files
+
+    def post() -> None:
+        publication.post_review(run, prepared)
+
+    def stop() -> None:
+        # The supervisor holds the lock, so this stop waits for it in vain.
+        with pytest.raises(Invalid, match="timed out"):
+            lifecycle.kill_local(files, 0)
+
+    with runfiles.locked(files.path("run.lock")):
+        if held == "post":
+            run.files = Held(files, before, stop)
+            post()
+        else:
+            files = Held(files, before, post)
+            stop()
+    assert github.methods.count("POST") == posts
+    assert capsys.readouterr().out == output
+    assert files.path("review.sent").exists()
+    assert files.path("review").exists() == bool(posts)
+
+
+def test_a_stop_of_a_finished_run_reports_the_post(
+    tmp_path: Path, github: GitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run, prepared = review_run(tmp_path)
+    assert publication.post_review(run, prepared) == 0
+    run.files.write("exit_code", "0\n")
+    assert lifecycle.kill_local(run.files, 0) == 0
+    assert capsys.readouterr().out == f"already finished\n{LINE}"
+    assert github.methods.count("POST") == 1
+
+
+@both_posts
+def test_a_lost_answer_is_not_sent_again(
+    tmp_path: Path, github: GitHub, variant: str | None
+) -> None:
+    run, prepared = review_run(tmp_path, variant)
+    github.pulls *= 2
+    github.failure = httpx2.ReadTimeout("lost")
+    for _ in range(2):
+        assert publication.post_review(run, prepared) == publication.NO_REVIEW
+    assert github.methods.count("POST") == 1
+    assert run.files.path("log").read_text() == (
+        f"review not posted: the POST request failed: ReadTimeout{ADVICE}"
+        f"review not posted: the run already sent one{ADVICE}"
+    )
+
+
+def test_a_signal_during_the_post_does_not_send_it_again(
+    tmp_path: Path, github: GitHub
+) -> None:
+    run, prepared = review_run(tmp_path)
+    github.pulls *= 2
+    github.failure = state.RunInterruptedError()
+    with pytest.raises(state.RunInterruptedError):
+        publication.post_review(run, prepared)
+    assert publication.post_review(run, prepared) == publication.NO_REVIEW
+    assert github.methods.count("POST") == 1
+
+
+@pytest.mark.parametrize(
+    ("event", "later", "refusal"),
+    [
+        ("APPROVE", MOVED, "the pull request head moved since the run judged it"),
+        ("APPROVE", OPEN | {"state": "closed"}, "the pull request isn't open"),
+        ("REQUEST_CHANGES", MOVED, None),
+    ],
+)
+def test_only_an_approval_needs_the_pull_request_as_judged(
+    tmp_path: Path,
+    github: GitHub,
+    event: str,
+    later: dict[str, object],
+    refusal: str | None,
+) -> None:
+    run, prepared = review_run(tmp_path, event=event)
+    github.pulls.append(later)
+    result = publication.post_review(run, prepared)
+    if refusal is None:
+        assert (result, github.methods) == (0, ["GET", "GET", "POST"])
+        assert github.pulls == [later]
+    else:
+        assert (result, github.methods) == (publication.NO_REVIEW, ["GET"] * 3)
+        assert not run.files.path("review.sent").exists()
+        assert run.files.path("log").read_text() == f"review not posted: {refusal}\n"

@@ -35,11 +35,11 @@ Output is one `PATH: RULE: MESSAGE` line per finding, or with `--json` an object
 Exit 0 means no findings, 1 means findings, and 2 means PATH isn't a directory or the floor fails to load.
 With `--json`, exit 2 still prints one object, `{"ok": false, "error": KIND, "message": TEXT}`, where KIND is `not-a-directory` or `floor-load`.
 
-The run host calls `agent/review_post.py` before finishing a review run whose harness stopped with exit status 0. The host skips posting if the run name already has a `review` record.
+The run host calls `agent/review_post.py` before finishing a review run whose harness stopped with exit status 0. The host skips posting if the run name already has a `review` record, and refuses if the run already sent a review or was stopped. See [Review drafts](../review-drafts.md#review-prompts-and-checklists).
 
 The host selects a draft for one pull request under `.git/tbhbdev-state/`. It checks the body with the packaged `CUE` schema using the `cue` version pinned in `mise.toml`. Prose linting runs in the local review commands. The host requires `commit_id` or `head_sha` to match the pinned commit, and a schema 2 draft must also name the run's repository. It requests the posting token only after these checks, the secret scan and the comparison with the verdict line.
 
-The host posts `APPROVE`, `REQUEST_CHANGES`, or `COMMENT` against the pinned commit. Before an approval it reads the pull request head once and refuses if the head differs. P0 and P1 findings require `REQUEST_CHANGES`. For headless runs without an output schema, the host reads the final verdict line separately. Any 2xx response counts as posted.
+The host posts `APPROVE`, `REQUEST_CHANGES`, or `COMMENT` against the pinned commit. Right before it sends an approval, it reads the pull request and refuses unless it's open at the pinned commit. The head can still move between that read and the request, because GitHub offers no condition for it. P0 and P1 findings require `REQUEST_CHANGES`. For headless runs without an output schema, the host reads the final verdict line separately. Any 2xx response counts as posted.
 
 The review ends with the host's `Generated-by: LLM` trailer, which includes the run's `variant` when supplied. Antigravity reviews accept `--effort auto`, and the trailer uses the effort from a known model name. The review gate reads the commit from GitHub's `commit_id` and the provider from the trailer.
 
