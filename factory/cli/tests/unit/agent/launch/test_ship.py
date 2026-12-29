@@ -241,6 +241,7 @@ def test_a_launch_onto_the_host_for_afakt_is_refused_before_anything_starts(
         command.main([*options, "r1", "b.md"], "p")
     call.assert_not_called()
     assert not metadata.metadata_path("r1").exists()
+    assert not rotation.state_path().exists()
 
 
 def test_prepare_run_refuses_the_spike_role_on_another_profile(
