@@ -69,27 +69,27 @@ url = "https://github.com/bats-core/bats-core/archive/refs/tags/v1.14.0.tar.gz"
 url_api = "https://api.github.com/repos/bats-core/bats-core/tarball/v1.14.0"
 
 [[tools.bazel]]
-version = "9.3.3"
+version = "9.4.0"
 backend = "aqua:bazelbuild/bazel"
-specifiers = ["9.3.3"]
+specifiers = ["9.4.0"]
 
 [tools.bazel."platforms.linux-arm64"]
-checksum = "sha256:41349440c343005f0531ad128df3d3da58e39d5b50bda3eb495e186c2e0bd23b"
+checksum = "sha256:5d9b8944bccfe51e6de6926299f3f66a7032d02fd8c946a91caf9f3969ed18f1"
 checksum_source = "mise-versions"
-url = "https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-linux-arm64"
-url_api = "https://api.github.com/repos/bazelbuild/bazel/releases/assets/768715926"
+url = "https://github.com/bazelbuild/bazel/releases/download/9.4.0/bazel-9.4.0-linux-arm64"
+url_api = "https://api.github.com/repos/bazelbuild/bazel/releases/assets/902508058"
 
 [tools.bazel."platforms.linux-x64"]
-checksum = "sha256:24f30faa845410547a4fdeaa8d083e2eb9e95438b996ca76a0102ff8ef171334"
+checksum = "sha256:f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685"
 checksum_source = "mise-versions"
-url = "https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-linux-x86_64"
-url_api = "https://api.github.com/repos/bazelbuild/bazel/releases/assets/768715995"
+url = "https://github.com/bazelbuild/bazel/releases/download/9.4.0/bazel-9.4.0-linux-x86_64"
+url_api = "https://api.github.com/repos/bazelbuild/bazel/releases/assets/902508157"
 
 [tools.bazel."platforms.macos-arm64"]
-checksum = "sha256:5bcb76f9e94651f1eeec72243a69b03b4cd589c104611c583a59d4abbf9ea15a"
+checksum = "sha256:e5c965578ee480a1f1ada75f8679db1e32a1b1a6740a5c11100b8f9cbc803266"
 checksum_source = "mise-versions"
-url = "https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-darwin-arm64"
-url_api = "https://api.github.com/repos/bazelbuild/bazel/releases/assets/768715566"
+url = "https://github.com/bazelbuild/bazel/releases/download/9.4.0/bazel-9.4.0-darwin-arm64"
+url_api = "https://api.github.com/repos/bazelbuild/bazel/releases/assets/902507702"
 
 [[tools.bazelisk]]
 version = "1.31.0"
