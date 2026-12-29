@@ -163,7 +163,7 @@ def fetch_commit(
             return worktree_mirror.fetch_commit(mirror, request, token)
 
 
-def _prepare_mirror(repository: str, url: str, stack: ExitStack) -> Path:
+def prepare_mirror(repository: str, url: str, stack: ExitStack) -> Path:
     mirror = worktree_mirror.mirror_path(Path.home(), repository)
     if any(p.is_symlink() for p in (mirror, *mirror.parents[:3])):
         message = "host mirror paths must not be symbolic links"
@@ -200,7 +200,7 @@ def create(
         raise Invalid(message)
     with ExitStack() as stack:
         discard = stack.enter_context(ExitStack())
-        mirror = _prepare_mirror(request.repo, url, stack)
+        mirror = prepare_mirror(request.repo, url, stack)
         read = request.profile is Profile.READ
         with worktree_errors.preparation_step("clone"):
             worktree.parent.mkdir(exist_ok=True)

@@ -12,6 +12,13 @@ lazy from tbhbdev.support.json import JSON
 if TYPE_CHECKING:
     from pathlib import Path
 
+# The file stays with the other review data.
+TEMPLATE = (
+    files("tbhbdev")
+    .joinpath("review", "data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
+    .read_text(encoding="utf-8")
+)
+
 _REVIEW_SECTION_FIXES = {
     "summary": "Write one Summary paragraph of one or two sentences "
     "and at most 40 words",

@@ -5,14 +5,13 @@ import json
 import os
 import re
 import sys
-from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import yaml
 from jsonschema import Draft202012Validator
 
-from tbhbdev.content.review import check_review
+from tbhbdev.content.review import TEMPLATE, check_review
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import frontmatter
@@ -44,11 +43,6 @@ SCHEMA = {
 # Match rumdl's entire MD041 diagnostic so other line-one alerts stay visible.
 H1_ALERT = "rumdl: [MD041] First line in file should be a level 1 heading"
 HEAD = re.compile(r"[0-9a-fA-F]{40}")
-TEMPLATE = (
-    files("tbhbdev.review")
-    .joinpath("data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
-    .read_text(encoding="utf-8")
-)
 
 
 def draft_directory() -> Path:
