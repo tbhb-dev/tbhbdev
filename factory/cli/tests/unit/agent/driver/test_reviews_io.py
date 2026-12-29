@@ -33,6 +33,7 @@ OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
 RUNNING = transport.Reading("running", None, launched=True, session=True, text="")
 BOT = "tbhb-dev-agent-reviews[bot]"
 PULL = "repos/o/r/pulls/7"
+CHECKS = "repos/o/r/commits/abc/check-runs"
 
 
 def launch_as(name: str, remote: Remote, *options: str) -> int:
@@ -410,7 +411,11 @@ def serve_github(mocker: MockerFixture, answers: dict[str, object]) -> list[str]
 
 
 def no_history() -> dict[str, object]:
-    return {history_page(f"{PULL}/reviews"): [], history_page(f"{PULL}/comments"): []}
+    return {
+        history_page(f"{PULL}/reviews"): [],
+        history_page(f"{PULL}/comments"): [],
+        history_page(CHECKS): {"check_runs": []},
+    }
 
 
 def test_nothing_to_show(mocker: MockerFixture) -> None:
@@ -418,6 +423,7 @@ def test_nothing_to_show(mocker: MockerFixture) -> None:
     assert pull_history.material("o/r", 7, "", "abc") == (
         ("Issues", "The description names no issue."),
         ("Earlier reviews", "There is no earlier review."),
+        ("Checks at the head", "There is no check at the head."),
     )
 
 
@@ -437,15 +443,21 @@ def test_material(mocker: MockerFixture) -> None:
                 github_comment(202, 2, "tbhb", line=5, in_reply_to_id=201),
                 github_comment(203, 1, BOT, line=None, original_line=None),
             ],
+            history_page(CHECKS): {
+                "check_runs": [
+                    {"name": "lint", "conclusion": "success", "status": "completed"},
+                    {"name": "test", "conclusion": None, "status": "queued"},
+                ]
+            },
         },
     )
     body = "See Issue: O/R#3 and Issue: x/y#4.\nIssue: O/R#3"
-    issues, reviews = pull_history.material("o/r", 7, body, "abc")
+    issues, earlier, checks = pull_history.material("o/r", 7, body, "abc")
     assert issues[1] == (
         "O/R#3: A title\n\nIts body.\n\n"
         "x/y#4: in another repository, so its text is left out."
     )
-    assert reviews[1] == (
+    assert earlier[1] == (
         "Review 2 by tbhb (the operator)\nState: COMMENTED\nCommit: abc\n"
         "Date: day 2\n\n(no text)\n\n"
         "Comment 202 by tbhb (the operator) on a.py:5, a reply to 201\ntext 202\n\n"
@@ -453,6 +465,7 @@ def test_material(mocker: MockerFixture) -> None:
         f"Comment 201 by {BOT} on a.py:4 (outdated)\ntext 201\n\n"
         f"Comment 203 by {BOT} on a.py\ntext 203"
     )
+    assert checks[1] == "lint: success\ntest: queued"
     assert [path for path in reads if "issues" in path] == ["repos/o/r/issues/3"]
 
 

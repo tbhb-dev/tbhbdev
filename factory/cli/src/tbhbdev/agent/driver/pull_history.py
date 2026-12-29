@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Collect a pull request's issues and earlier reviews as text."""
+"""Collect a pull request's issues, earlier reviews and checks as text."""
 
 import re
 from collections import defaultdict
@@ -35,10 +35,12 @@ def _read(path: str) -> object:
         raise Invalid(message) from exc
 
 
-def _pages(path: str) -> list[JSON]:
+def _pages(path: str, key: str | None = None) -> list[JSON]:
+    """Every item of a list; ``key`` names the list where the answer is an object."""
     found: list[JSON] = []
     for page in range(1, PAGE_LIMIT + 1):
-        items = cast("list[JSON]", _read(f"{path}?per_page={PER_PAGE}&page={page}"))
+        data = _read(f"{path}?per_page={PER_PAGE}&page={page}")
+        items = cast("list[JSON]", cast("JSON", data)[key] if key else data)
         found.extend(items)
         if len(items) < PER_PAGE:
             return found
@@ -103,10 +105,16 @@ def _reviews(pull: str) -> str:
     return "\n\n".join(texts) or "There is no earlier review."
 
 
+def _checks(repository: str, head: str) -> str:
+    runs = _pages(f"repos/{repository}/commits/{head}/check-runs", "check_runs")
+    lines = [f"{run['name']}: {run['conclusion'] or run['status']}" for run in runs]
+    return "\n".join(lines) or "There is no check at the head."
+
+
 def material(
     repository: str, number: int, body: str, head: str
 ) -> tuple[tuple[str, str], ...]:
-    """A title and a text for the issues and for the earlier reviews.
+    """A title and a text for each of the issues, earlier reviews and checks.
 
     ``repository`` is the pull request's ``OWNER/REPO`` and ``body`` its
     description.
@@ -114,8 +122,8 @@ def material(
     Raises:
         Invalid: A read fails, or a list has too many pages.
     """
-    del head  # Only the check results need it, and they aren't read yet.
     return (
         ("Issues", _issues(repository, body)),
         ("Earlier reviews", _reviews(f"repos/{repository}/pulls/{number}")),
+        ("Checks at the head", _checks(repository, head)),
     )
