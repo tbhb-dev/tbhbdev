@@ -6,7 +6,7 @@ from typing import cast
 import pytest
 
 from tbhbdev.config import agent as config
-from tbhbdev.support.model import OS, Host, Invalid
+from tbhbdev.support.model import OS, Afakt, Host, Invalid
 from tbhbdev.testing.builders.agent_table import (
     GOOD,
     GOOD_ACCOUNT,
@@ -206,6 +206,66 @@ def test_host_limits_default_and_set() -> None:
     assert (host.load_limit, host.min_memory_available_percent) == (24, 30)
     assert (host.max_swap_used_percent, host.limits_warn_only) == (50, True)
     assert host.max_concurrent_runs == 0
+
+
+AFAKT: Json = {
+    "socket": "/example/afakt.sock",
+    "worker": "example",
+    "image": f"sha256:{'a' * 64}",
+    "llm_profiles": {"codex": "example-codex", "primary": "example-claude"},
+}
+
+
+def test_a_host_may_send_its_runs_to_afakt() -> None:
+    assert config.parse(GOOD).hosts[0].afakt is None
+    table = edited("host", 0, "afakt", value=AFAKT)
+    assert config.parse(table).hosts[0].afakt == Afakt(
+        socket="/example/afakt.sock",
+        worker="example",
+        image=f"sha256:{'a' * 64}",
+        llm_profiles=(("codex", "example-codex"), ("primary", "example-claude")),
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "why"),
+    [
+        ("socket", "afakt.sock", "] socket must be an absolute path"),
+        ("worker", " ", "] worker must be a non-blank string"),
+        ("image", "latest", "] image must match sha256:[0-9a-f]{64}"),
+        ("image", f"sha256:{'a' * 63}", "] image must match sha256:[0-9a-f]{64}"),
+        ("other", 1, "] other not recognized"),
+        ("llm_profiles", {"primary": "x"}, ".llm_profiles] codex is required"),
+        (
+            "llm_profiles",
+            {"codex": "x"},
+            "] llm_profiles must name at least one Claude source",
+        ),
+        (
+            "llm_profiles",
+            {"codex": "x", "primary": ""},
+            ".llm_profiles] primary must be a non-blank string",
+        ),
+        (
+            "llm_profiles",
+            {"codex": "x", "primary": "y", "other": "z"},
+            ".llm_profiles] other names no profile in [agent.claude.profiles]",
+        ),
+    ],
+)
+def test_the_afakt_table_refuses_bad_values(key: str, value: object, why: str) -> None:
+    table = edited("host", 0, "afakt", value=AFAKT | {key: value})
+    assert refused(table) == f"[agent.host.afakt{why}"
+
+
+def test_the_host_for_afakt_is_the_only_one_and_never_selected() -> None:
+    first = cast("Json", cast("list[object]", GOOD["host"])[0]) | {"afakt": AFAKT}
+    assert refused(edited("host", value=[first | {"auto_select": True}])) == (
+        "[[agent.host]] auto_select must not be true for a host with an afakt table"
+    )
+    assert refused(edited("host", value=[first, first | {"name": "other"}])) == (
+        "[[agent.host]] afakt is allowed for one host only"
+    )
 
 
 def test_max_swap_in_pages_per_second_is_refused_as_unknown() -> None:

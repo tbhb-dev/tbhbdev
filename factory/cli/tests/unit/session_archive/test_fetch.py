@@ -182,6 +182,17 @@ def test_agy_runs_are_marked_unsupported_and_running_runs_are_left(host: Host) -
     assert not (host.raw / "run-c").exists()
 
 
+def test_a_run_in_afakt_is_marked_unsupported(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host.record("run-a", "claude", afakt=True)
+    host.record("run-b", "codex")
+    assert run_fetch() == 0
+    manifest = host.manifest("run-a")
+    assert (manifest["harness"], manifest["status"]) == ("claude", "unsupported")
+    assert capsys.readouterr().err == "session-archive: run-b: no session files yet\n"
+
+
 def test_a_run_without_session_files_gets_no_manifest(host: Host) -> None:
     host.record("run-a", "claude")
     assert run_fetch() == 0

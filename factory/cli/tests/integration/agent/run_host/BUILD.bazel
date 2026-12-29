@@ -550,6 +550,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:completion",
         "//factory/cli/src/tbhbdev/agent/run_host:execution",
         "//factory/cli/src/tbhbdev/agent/run_host:harness",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/integration/agent:conftest",

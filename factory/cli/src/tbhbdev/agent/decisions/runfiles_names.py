@@ -32,6 +32,7 @@ TERMINAL = ".terminal.json"
 PROVIDER_USAGE = ".provider-usage.json"
 REVIEW = ".review"
 REVIEW_SENT = ".review.sent"
+AFAKT = ".afakt.json"
 BASE = ".base"
 FETCHED_BASES = ".fetched_bases"
 HEAD = ".head"
@@ -78,6 +79,7 @@ SUFFIXES = (
     PROVIDER_USAGE,
     REVIEW,
     REVIEW_SENT,
+    AFAKT,
     BASE,
     FETCHED_BASES,
     HEAD,

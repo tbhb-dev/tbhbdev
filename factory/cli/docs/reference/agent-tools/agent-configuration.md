@@ -6,8 +6,8 @@ generated:
     model: anthropic:claude-opus-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:00ace2b97e939954
-    at: "2026-12-29T16:49:35Z"
+    session: sha-256-64:e2bf1f05321470cb
+    at: "2026-12-29T19:02:44Z"
 status: stable
 tags: [agent-tools]
 title: Agent configuration
@@ -16,7 +16,7 @@ type: Reference
 
 # Agent configuration
 
-`tbhbdev agent` reads the optional `[agent]` table from the user config. Calling this command requires the table and every key shown below except `[agent.otel]`, `max_run_minutes`, `docker`, `pull_requests_app_client_id`, `pull_requests_app_pem`, the host’s `tbhbdev` path, the `[agent.codex]` table and the `[agent.worker]` table. Unreadable config fails with its path. Missing or invalid settings fail with the path, the full table name and the key, as `[agent.sandbox] audit_dir is required`. Unknown keys fail the same way at any level. `launch` validates the run and claims the name before it streams the inputs. A tmux session runs the host supervisor. Install that supervisor separately. `wait`, `status`, `kill`, `clean`, `log` and `diff` use the recorded target.
+`tbhbdev agent` reads the optional `[agent]` table from the user config. Calling this command requires the table and every key shown below except `[agent.otel]`, `max_run_minutes`, `docker`, `pull_requests_app_client_id`, `pull_requests_app_pem`, the host’s `tbhbdev` path, the `[agent.codex]` table, the `[agent.worker]` table and the `[agent.host.afakt]` table. Unreadable config fails with its path. Missing or invalid settings fail with the path, the full table name and the key, as `[agent.sandbox] audit_dir is required`. Unknown keys fail the same way at any level. `launch` validates the run and claims the name before it streams the inputs. A tmux session runs the host supervisor. Install that supervisor separately. `wait`, `status`, `kill`, `clean`, `log` and `diff` use the recorded target.
 
 The parser accepts and ignores `host_tag`, `public_repos`, `ssh_connect_timeout`, `ssh_keepalive_seconds`, and `ssh_keepalive_count_max` in existing `[agent]` configs. In `[agent.sandbox]`, it ignores `write_roots`, `denied_home_paths`, `codex_network_proxy_opt_out`, `agy_unsandboxed_opt_out`, `codex_unsandboxed_opt_out`, and the `agy` table, including its `review_read`, `build_read`, and `build_write` keys. It also ignores `unsandboxed` and `proven_harnesses` in each `[[agent.host]]` table, `reviews_app_id` in each credentials entry, and `expires` in each Claude profile.
 
@@ -67,6 +67,21 @@ Each `[[agent.host]]` can set `build_shims` to a Boolean. It defaults to `true`.
 `[agent]` sets the optional memory reservations as positive integers in MiB. `run_memory_mib` sets the build reservation and defaults to 4096 MiB (4 GiB). `review_memory_mib` defaults to the configured build reservation. The launch check requires available memory of at least `(recent + 1)` times the requested profile's reservation, where `recent` counts the active build and review runs whose slot was claimed within the last 300 seconds. Available memory already excludes what an older run holds, so only runs that haven't had time to allocate are charged. The 300-second window is fixed and has no config key. A host whose `tbhbdev` reports only one count is treated as if every active run were recent, and a host that reports none, as if none were. Linux reads `MemAvailable`. On macOS, the check sums four counts from `vm_stat`, `Pages free`, `Pages inactive`, `Pages speculative`, and `Pages purgeable`, and multiplies the sum by the page size.
 
 Each `[[agent.host]]` can set `max_concurrent_runs` to a non-negative integer. It defaults to 3. Set it to 0 for a host that only runs CI, or to 1 for a host that only runs reviews. The host supervisor reserves a slot from preparation through cleanup. Builds and reviews share the limit: a limit of 3 allows any mix of up to 3 runs, and no slot is held back for reviews. A launch with no eligible slot fails immediately. `--ignore-limits` and `limits_warn_only` apply to the load, memory, pressure, and swap checks. Use the same slot limit in every account's configuration on the host.
+
+### Host for runs in afakt
+
+One `[[agent.host]]` entry can have the optional table `[agent.host.afakt]`. It marks a host whose runs go to the afakt server on that host. `agent launch` refuses every run there, because the launcher can't send runs to afakt yet. The table needs all of these keys:
+
+- `socket` is the absolute path of the server's socket.
+- `worker` is the name of the afakt worker that runs the launches. Set it only here.
+- `image` is the digest of the workload image, `sha256:` and 64 lowercase hex digits.
+- `llm_profiles` maps `codex` and at least one Claude source to the names of LLM profiles in afakt. Spell each Claude source as in `[agent.claude.profiles]`.
+
+An entry with this table can't set `auto_select = true`, and a second entry with the table fails validation.
+
+A Mac that also takes ordinary runs has two entries with different names. Both share the Mac's slots, so set the same `max_concurrent_runs` and the same `accounts` in both. The parser can't check this, because it doesn't know that the two names are one Mac.
+
+The run index has `"afakt": true` for each run on such a host. `tbhbdev session-archive fetch` writes the status `unsupported` in the manifests of these runs. When a run's log names its launch, `agent kill` prints the last line that starts with `afakt launch: `.
 
 ## Launch telemetry
 
@@ -182,6 +197,19 @@ os = "linux"
 shell = "bash"
 account = "agent"
 accounts = ["agent"]
+
+# [[agent.host]]
+# name = "example-afakt"
+# os = "macos"
+# shell = "zsh"
+# account = "agent"
+# accounts = ["agent"]
+#
+# [agent.host.afakt]
+# socket = "/example/afakt.sock"
+# worker = "example-worker"
+# image = "sha256:<64 hex digits>"
+# llm_profiles = { codex = "example-codex", primary = "example-claude" }
 ```
 
 ## Tool lookup and credentials

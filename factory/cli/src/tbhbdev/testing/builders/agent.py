@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import model
+from tbhbdev.support.model import Afakt
 lazy from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
@@ -19,6 +20,12 @@ SANDBOX = model.Sandbox(
 )
 
 LIVE = model.Codex(model.WebSearch.LIVE, model.WebSearch.LIVE)
+AFAKT = Afakt(
+    socket="/example/afakt.sock",
+    worker="example",
+    image=f"sha256:{'a' * 64}",
+    llm_profiles=(("codex", "example-codex"), ("primary", "example-claude")),
+)
 LINUX = model.Host(  # noqa: S604 -- a config key, not a subprocess flag
     name="example-linux",
     os=model.OS.LINUX,

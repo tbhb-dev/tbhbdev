@@ -3,6 +3,7 @@
 import json
 import time
 from contextlib import ExitStack
+from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
@@ -10,6 +11,7 @@ import pytest
 
 from tbhbdev.agent import runfiles
 from tbhbdev.agent.run_host import completion, execution, harness
+from tbhbdev.testing.builders.agent import AFAKT
 from tbhbdev.testing.builders.agent_host_example import make_run, preparation
 
 if TYPE_CHECKING:
@@ -41,6 +43,13 @@ def _finish(tmp_path: Path, **evidence: object) -> dict[str, object]:
     run.files.write("provider-usage.json", json.dumps(receipt))
     assert completion.finish(run, None, None, 0) == 0
     return runfiles.latest(run.files.root)[run.files.name]
+
+
+def test_the_index_marks_a_run_whose_host_is_for_afakt(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    run.host = replace(run.host, afakt=AFAKT)
+    assert completion.finish(run, None, None, 0) == 0
+    assert runfiles.latest(run.files.root)[run.files.name]["afakt"] is True
 
 
 def test_provider_receipt_exports_the_charge_and_its_account_allowance(

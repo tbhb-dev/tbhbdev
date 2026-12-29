@@ -27,6 +27,7 @@ def test_index_entry_contains_the_run_and_outcome(rc: int | None) -> None:
     assert entry["claude_profile"] == "primary"
     assert entry["state"] == ("running" if rc is None else "ended")
     assert "plan_model" not in entry
+    assert "afakt" not in entry
 
 
 @pytest.mark.parametrize("rc", [None, 0])

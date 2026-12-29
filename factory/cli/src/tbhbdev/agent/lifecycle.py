@@ -320,8 +320,11 @@ def kill(settings: Settings, run: Run) -> int:
 
     polling.until(finished, deadline=deadline, interval=0.5)
     reading = readings[-1]
-    if reading.text:
+    sent, _, launch = reading.text.partition("\n")
+    if sent:
         _report_sent(run.name)
+    if run.host.afakt is not None:
+        print(launch, end="")
     action = rules.kill(reading.exit_code, session=reading.session, expired=True)
     if action == "write":
         transport.shell(

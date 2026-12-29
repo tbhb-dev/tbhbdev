@@ -10,6 +10,7 @@ import re
 from pathlib import PurePosixPath
 from typing import cast
 
+from tbhbdev.config import afakt
 from tbhbdev.config.model import (
     DEFAULT_BAZEL_BASE_MIN_AGE_DAYS,
     DEFAULT_CODEX_SUBAGENT_MODEL,
@@ -325,6 +326,7 @@ def _host(table: Table) -> Host:
         "auto_select",
         "unsandboxed",
         "proven_harnesses",
+        "afakt",
     )
     name = _check_name(table, "name", table.text("name"), _HOST_NAME)
     os = table.choice("os", OS)
@@ -364,6 +366,7 @@ def _host(table: Table) -> Host:
             "max_concurrent_runs", DEFAULT_MAX_CONCURRENT_RUNS
         ),
         auto_select=table.flag("auto_select", default=False),
+        afakt=afakt.parse(table),
     )
 
 
@@ -452,4 +455,5 @@ def parse(agent: dict[str, object]) -> Settings:
         bazel_base_min_age_days=bazel_base_min_age_days(agent),
     )
     _check_host_accounts(settings)
+    afakt.check(settings)
     return settings

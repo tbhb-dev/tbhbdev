@@ -242,6 +242,12 @@ def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
     began = perf_counter()
     loaded = settings.load()
     run = prepare_run(loaded, args)
+    if run.host.afakt is not None:
+        message = (
+            f"host {run.host.name!r} is for runs in afakt, "
+            "so an ordinary run can't start there"
+        )
+        raise Invalid(message)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW

@@ -175,6 +175,7 @@ def record_index(
         if prepared is not None
         else run.request.claude_profile,
         trace.trace_id(run.traceparent),
+        afakt=run.host.afakt is not None,
     )
     ended = time.time() if rc is not None else None
     record_export.append(run, index_entry(facts, rc, ended=ended) | details)

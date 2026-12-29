@@ -28,6 +28,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":afakt",
         ":model",
         ":table",
         "//factory/cli/src/tbhbdev/support:model",
@@ -69,4 +70,16 @@ cli_py_library(
     srcs = ["host_names.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "afakt",
+    srcs = ["afakt.py"],
+    imports = ["../.."],
+    pyi_deps = [":model"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":table",
+        "//factory/cli/src/tbhbdev/support:model",
+    ],
 )
