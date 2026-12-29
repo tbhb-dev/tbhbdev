@@ -2,10 +2,12 @@
 description: Review drafts, threads, policy checks and the run host's review posting.
 generated:
   - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    session: sha-256-64:b92e3fe7d3cd5f25
-    at: "2026-11-27T15:32:52Z"
+    harness: claude-code:2.1.330
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:83d70aa0131155b7
+    at: "2026-12-29T18:12:56Z"
 status: stable
 tags: [agent-tools]
 title: Review commands
@@ -35,8 +37,10 @@ With `--json`, exit 2 still prints one object, `{"ok": false, "error": KIND, "me
 
 The run host calls `agent/review_post.py` before finishing a review run whose harness stopped with exit status 0. The host skips posting if the run name already has a `review` record.
 
-The host selects a draft for one pull request under `.git/tbhbdev-state/`. It checks the body with the packaged `CUE` schema using the `cue` version pinned in `mise.toml`. Prose linting runs in the local review commands. The host requires `commit_id` or `head_sha` to match the pinned commit, and a schema 2 draft must also name the run's repository.
+The host selects a draft for one pull request under `.git/tbhbdev-state/`. It checks the body with the packaged `CUE` schema using the `cue` version pinned in `mise.toml`. Prose linting runs in the local review commands. The host requires `commit_id` or `head_sha` to match the pinned commit, and a schema 2 draft must also name the run's repository. It requests the posting token only after these checks, the secret scan and the comparison with the verdict line.
 
 The host posts `APPROVE`, `REQUEST_CHANGES`, or `COMMENT` against the pinned commit. Before an approval it reads the pull request head once and refuses if the head differs. P0 and P1 findings require `REQUEST_CHANGES`. For headless runs without an output schema, the host reads the final verdict line separately. Any 2xx response counts as posted.
 
 The review ends with the host's `Generated-by: LLM` trailer, which includes the run's `variant` when supplied. Antigravity reviews accept `--effort auto`, and the trailer uses the effort from a known model name. The review gate reads the commit from GitHub's `commit_id` and the provider from the trailer.
+
+For a review in afakt, `agent/afakt_answer.py` reads the draft from the run's output instead of a draft file. [Form of the answer](../review-drafts.md#answer-of-a-review-in-afakt) The host refuses the review if the run's provider wrote part of the change, or if the provider of a commit or of the run is unknown. Before an approval it also compares the merge base on GitHub with the one that the agent reviewed. The trailer has no session and no harness version, and ends with `launch=` and the ID of the launch in afakt. No launch uses this path yet.

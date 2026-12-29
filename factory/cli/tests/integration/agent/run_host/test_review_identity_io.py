@@ -24,7 +24,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     preparation,
 )
-from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
+from tbhbdev.testing.cue import use_cue
 
 __all__ = ["pytestmark"]
 
@@ -191,7 +191,9 @@ class Launch:
         self.clone = tmp_path / "home" / "worktree"
         self.clone.mkdir(parents=True)
         git(self.clone, "init", "--initial-branch=main")
-        self.base = self.live_base = commit(self.clone, "initial")
+        self.root = commit(self.clone, "root")
+        self.base = commit(self.clone, "initial")
+        self.live_base = "main"
         self.answer, self.record = ANSWER, json.dumps({"launch_id": LAUNCH})
         self.maker, self.live_head = "openai:gpt", ""
         self.request: dict[str, object] = {
@@ -215,14 +217,19 @@ class Launch:
         self.calls.append((method, url.partition("/example-repo/")[2]))
         data: object = {"head": {"sha": self.live_head}, "base": {"ref": "a#b"}}
         if "/compare/" in url:
-            data = {"merge_base_commit": {"sha": self.live_base}}
+            sha = git(self.clone, "merge-base", self.live_base, self.live_head)
+            data = {"merge_base_commit": {"sha": sha}}
         elif method == "POST":
             self.body = cast("dict[str, str]", options["json"])["body"]
             data = {"id": 9}
         return httpx2.Response(200, json=data, request=httpx2.Request(method, url))
 
     def posted(self) -> bool:
+        git(self.clone, "switch", "-c", "work")
         head = commit(self.clone, message(self.maker))
+        git(self.clone, "switch", "main")
+        commit(self.clone, "main moves on")
+        git(self.clone, "switch", "work")
         self.live_head = self.live_head or head
         run = make_run(
             self.tmp_path,
@@ -243,10 +250,9 @@ class Launch:
 
 
 @pytest.fixture
-def launch(
-    tmp_path: Path, mocker: MockerFixture, review_cue: None, stub_gitleaks: MockType
-) -> Launch:
-    del review_cue, stub_gitleaks
+def launch(tmp_path: Path, mocker: MockerFixture, stub_gitleaks: MockType) -> Launch:
+    del stub_gitleaks
+    use_cue(mocker)
     return Launch(tmp_path, mocker)
 
 
@@ -292,18 +298,25 @@ def test_an_answer_with_a_secret_makes_no_posting_token(
 
 
 @pytest.mark.parametrize(
-    ("changes", "reason"),
-    [
-        ({"live_head": OTHER}, "head moved"),
-        ({"live_base": OTHER}, "another merge base"),
-    ],
+    ("changed", "reason"),
+    [("live_head", "head moved"), ("live_base", "another merge base")],
 )
 def test_an_approval_of_a_changed_pull_request_is_refused(
-    launch: Launch, changes: dict[str, str], reason: str
+    launch: Launch, changed: str, reason: str
 ) -> None:
-    vars(launch).update(changes)
+    setattr(launch, changed, launch.root)
     assert not launch.posted()
     assert reason in launch.log
+
+
+def test_a_blocking_verdict_posts_whatever_the_live_base_is(launch: Launch) -> None:
+    finding = "- F1: P1 correctness A row is lost. Occurs when: a caller retries."
+    sections = f"## Findings\n\n{finding}\n\n## Verification"
+    blocking = ANSWER.replace("APPROVE", "REQUEST_CHANGES").replace(": GO", ": BLOCK")
+    launch.answer = blocking.replace("## Verification", sections)
+    launch.live_base = launch.root
+    assert launch.posted(), launch.log
+    assert launch.calls == [("POST", "pulls/7/reviews")]
 
 
 @pytest.mark.parametrize(
@@ -323,7 +336,7 @@ def test_a_review_in_afakt_names_its_launch(
     planted.parent.mkdir()
     planted.write_text("A planted draft.")
     assert launch.posted(), launch.log
-    # The comparison names the branch, which may have moved on since.
+    # The comparison names the branch, which has moved on since.
     compared = f"compare/a%23b...{launch.live_head}?per_page=1"
     assert launch.calls == [
         ("GET", "pulls/7"),

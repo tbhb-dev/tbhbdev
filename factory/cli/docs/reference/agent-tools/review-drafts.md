@@ -2,12 +2,12 @@
 description: Drafting, checking, posting, and responding to pull request reviews.
 generated:
   - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
+    harness: claude-code:2.1.330
+    model: anthropic:claude-opus-5-6
     effort: high
-    surface: exec
-    session: sha-256-64:0e394517628b7795
-    at: "2026-11-26T17:32:53Z"
+    surface: sdk-cli
+    session: sha-256-64:83d70aa0131155b7
+    at: "2026-12-29T18:12:56Z"
 status: stable
 tags: [agent-tools]
 title: Review drafts
@@ -33,6 +33,12 @@ Create `review-N.doc.md` next to `review-N.md`. Put the schema 2 metadata in YAM
 Posting `review-N.md` uses its `APPROVE` or `REQUEST_CHANGES` event. The schema 2 repository must match the origin remote, and the commit must match the current pull request head. The command sends the review through the GitHub account of a recognized agent session and adds its `Generated-by` trailer. It prints `posted` or `exists` with the review ID when available. Both statuses exit 0. Refusals exit 1 and usage errors exit 2.
 
 For an inline finding, cite the changed line as `path:line` in the draft. Posting moves it to an inline comment when the line is in the diff. The body keeps whole-PR findings and marks citations when the comparison lacks the cited line. When findings move, the body gives their count by priority and kind and their range. Body findings start at F1, and inline comments continue the sequence. Read the review and run `tbhbdev review threads N` for its inline findings.
+
+## Answer of a review in afakt
+
+A review over SSH leaves its draft file in the checkout. A review in afakt has no such file, and the host ignores one that it finds. The agent's answer holds the draft between the lines `<review-draft>` and `</review-draft>`, in the format of `review-N.md`. After the block come only empty lines and the last line, `VERDICT: GO|BLOCK|NO-GO` with the full reviewed head. The draft can have up to 64 KiB.
+
+`GO` needs the event `APPROVE`, and `BLOCK` or `NO-GO` needs `REQUEST_CHANGES`. The host refuses `COMMENT` here. The run host can check and post such an answer, but no launch uses this path yet.
 
 ## Supersede or reply to a review
 
