@@ -219,6 +219,7 @@ cli_py_library(
         ":publication_plan",
         ":republish",
         ":state",
+        "//factory/cli/src/tbhbdev/agent:afakt_answer",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:rescue",
@@ -272,6 +273,7 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":afakt",
         ":completion",
         ":design_report",
         ":environment",
@@ -334,6 +336,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/support:model",
     ],
 )
@@ -490,4 +493,30 @@ cli_py_library(
     pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/agent:runfiles"],
+)
+
+cli_py_library(
+    name = "afakt",
+    srcs = ["afakt.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:model",
+    ],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":paths",
+        ":preflight",
+        ":state",
+        "//factory/cli/src/tbhbdev/agent:afakt_answer",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:process_group",
+        "//factory/cli/src/tbhbdev/agent:review_post",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/content:review_commands",
+    ],
 )

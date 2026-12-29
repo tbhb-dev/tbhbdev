@@ -1,6 +1,12 @@
 """Check who made a headless review, and that the host posts it once."""
 
 import json
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from multiprocessing import get_context
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 
@@ -12,28 +18,38 @@ from tbhbdev.agent import (
     afakt_answer,
     credentials,
     lifecycle,
+    process_group,
     review_post,
     runfiles,
 )
+from tbhbdev.agent.admission import SlotFullError, reserve
 from tbhbdev.agent.model import Harness, Invalid, RunPaths
+from tbhbdev.agent.run_host import afakt as host_afakt
+from tbhbdev.agent.run_host import execution, publication, state
 from tbhbdev.agent.run_host import harness as host_harness
-from tbhbdev.agent.run_host import publication, state
 from tbhbdev.content.review import check_review
+from tbhbdev.content.review_commands import allowed_commands
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.identity.records import hx, sha256_64
 from tbhbdev.merge import review_gate
 from tbhbdev.merge.github import ATTRIBUTION
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
+from tbhbdev.testing.builders.agent import AFAKT
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     git,
+    local_mirror_fetches,
     make_run,
     preparation,
 )
 from tbhbdev.testing.cue import use_cue
+from tbhbdev.testing.fixtures.afakt import POSTED, after, ended, serving
+from tbhbdev.testing.fixtures.afakt_host import GOING, PROMPT, AfaktHost, Bundled, ends
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
+
+    from tbhbdev.support.json import JSON
 
 __all__ = ["pytestmark"]
 
@@ -223,7 +239,7 @@ class Launch:
         mocker.patch.object(httpx2, "request", autospec=True, side_effect=self.github)
 
     def github(self, method: str, url: str, **options: object) -> httpx2.Response:
-        self.calls.append((method, url.partition("/example-repo/")[2]))
+        self.calls.append((method, url.split("/", 6)[6]))
         data: object = {
             "state": "open",
             "head": {"sha": self.live_head},
@@ -237,21 +253,22 @@ class Launch:
             data = {"id": 9}
         return httpx2.Response(200, json=data, request=httpx2.Request(method, url))
 
-    def posted(self) -> bool:
+    def change(self) -> dict[str, object]:
+        """Commit the change under review; return the request for its review."""
         git(self.clone, "switch", "-c", "work")
         head = commit(self.clone, message(self.maker))
         git(self.clone, "switch", "main")
         commit(self.clone, "main moves on")
-        git(self.clone, "switch", "work")
         self.live_head = self.live_head or head
-        run = make_run(
-            self.tmp_path,
-            profile="review",
-            commit=head,
-            reason="review",
-            attributes={"tbhb.brief.pr": self.pr, "tbhb.run.merge_base": self.base},
-            **self.request,
-        )
+        attributes = {"tbhb.brief.pr": self.pr, "tbhb.run.merge_base": self.base}
+        request = {"profile": "review", "commit": head, "reason": "review"}
+        return request | {"attributes": attributes} | self.request
+
+    def posted(self) -> bool:
+        request = self.change()
+        head = str(request["commit"])
+        git(self.clone, "switch", "work")
+        run = make_run(self.tmp_path, **request)
         run.files.write("out", self.answer.replace("HEAD", head))
         if self.record:
             run.files.write("afakt.json", self.record)
@@ -367,6 +384,180 @@ def test_a_review_in_afakt_names_its_launch(
     )
     assert ATTRIBUTION.launch(attrs) == sha256_64("example")
     assert "session" not in attrs
+
+
+CODEX = {"harness": "codex", "model": "gpt-6.2-sol", "claude_profile": None}
+# The kind of the fake executables makes no difference here, and one is faster.
+one_host = pytest.mark.parametrize("fake_host_bin", ["regular"], indirect=True)
+
+
+@pytest.fixture
+def host(
+    launch: Launch,
+    config_file: Path,
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[AfaktHost]:
+    launch.maker = "gcp.gemini:gemini-3.8-flash"
+    local_mirror_fetches(monkeypatch, launch.clone, "afakt")
+    request = launch.change()
+    launch.answer = ANSWER.replace("HEAD", launch.live_head)
+    with serving() as server:
+        yield AfaktHost(server, config_file, request, mocker)
+
+
+@one_host
+@pytest.mark.parametrize(
+    ("changes", "limit", "llm_profile"),
+    [({}, 600, "claude-code:example"), (CODEX, 7200, "codex:example")],
+)
+def test_a_run_reviews_in_afakt_and_posts_once(
+    host: AfaktHost, launch: Launch, changes: JSON, limit: int, llm_profile: str
+) -> None:
+    # The client's watchdog checks its parent twice in this time.
+    pause = partial(time.sleep, 2.5)
+    host.server.answers = [POSTED, after(pause, ended(stdout=launch.answer))]
+    host.request |= changes | {"timeout": limit}
+    assert host.run() == 0, host.log()
+    assert host.files.path("out").read_text() == launch.answer
+    assert [method for method, _ in launch.calls].count("POST") == 1
+    assert host.files.path("prompt").read_bytes() == PROMPT
+    checkout = Path.home() / "Code/github.com/tbhb-dev/afakt/.worktrees/agent-example"
+    body = {
+        "worker": "example",
+        "harness": host.request["harness"],
+        "llm_profile": llm_profile,
+        "model": host.request["model"],
+        "effort": "high",
+        "harness_settings": {"allowed_commands": allowed_commands()},
+        "image_digest": AFAKT.image,
+        "time_limit_seconds": limit - 120,
+        "repository": {"folder": str(checkout.resolve()), "commit": launch.live_head},
+        "prompt": PROMPT.decode(),
+    }
+    assert host.server.seen == [("POST", body), ("GET", None)]
+    names, spec = host.client()
+    assert names == {"HOME", "PATH"}
+    assert (spec["seconds"], spec["parent"]) == (limit - 30, os.getpid())
+    entry = runfiles.latest(host.files.root)["example"]
+    assert (entry["afakt"], entry["state"], entry["exit_code"]) == (True, "ended", 0)
+
+
+def test_a_preflight_stops_before_the_client(host: AfaktHost) -> None:
+    assert host.run("--preflight") == 0
+    assert "preflight ok: " in host.log()
+    assert not host.files.path("launched").exists()
+
+
+@pytest.mark.parametrize(
+    ("changes", "need"),
+    [
+        ({"repo": "tbhb-dev/example-repo"}, "to be a review of tbhb-dev/afakt"),
+        ({"profile": "read"}, "to be a review"),
+        (CODEX | {"harness": "agy"}, "with claude or codex"),
+        ({"variant": "size-review"}, "another variant than size-review"),
+        ({"effort": "minimal"}, "an effort from low to max"),
+        ({"attributes": {"tbhb.run.merge_base": OTHER}}, "in tbhb.brief.pr"),
+        ({"attributes": {"tbhb.brief.pr": "7"}}, "in tbhb.run.merge_base"),
+        ({"claude_profile": "secondary"}, "llm_profiles for secondary"),
+        ({"timeout": 599}, "from 600 to 7200 seconds"),
+        ({"timeout": 7201}, "from 600 to 7200 seconds"),
+    ],
+)
+def test_a_run_that_afakt_cannot_take_starts_no_client(
+    host: AfaktHost, changes: JSON, need: str
+) -> None:
+    host.request |= changes
+    assert host.run() == execution.INVALID_EXIT
+    assert need in host.log().partition("a run in afakt needs ")[2]
+    assert not host.files.path("pgid").exists()
+    assert not host.server.seen
+
+
+def test_a_kill_ends_the_client_and_names_the_launch(host: AfaktHost) -> None:
+    def kill() -> int:
+        host.waiting()
+        return lifecycle.kill_local(host.files, 10)
+
+    host.server.answers = [POSTED, "hang"]
+    with ThreadPoolExecutor(1) as pool:
+        killed = pool.submit(kill)
+        assert (host.run(), killed.result()) == (143, 0)
+    assert GOING in host.log()
+
+
+@one_host
+def test_the_time_limit_ends_the_client_and_names_the_launch(
+    host: AfaktHost, mocker: MockerFixture
+) -> None:
+    mocker.patch.object(host_afakt, "CLIENT_MARGIN", autospec=False, new=597)
+    host.server.answers = [POSTED, "hang"]
+    assert host.run() == 124
+    assert host.files.path("out").read_text() == GOING
+    assert GOING in host.log()
+
+
+def test_a_stop_after_the_client_ended_posts_nothing(
+    host: AfaktHost, launch: Launch
+) -> None:
+    def stop(*_args: object, **_options: object) -> str:
+        assert host.files.path("phase").read_text() == "stopped"
+        host.files.write("stop", "\n")
+        return "fake"
+
+    launch.token.side_effect = stop
+    host.server.answers = [POSTED, ended(stdout=launch.answer)]
+    assert host.run() == publication.NO_REVIEW
+    assert "the run was stopped before the post" in host.log()
+    assert not launch.body
+
+
+def test_the_client_ends_with_its_supervisor_and_the_sweep_ends_the_run(
+    host: AfaktHost,
+) -> None:
+    host.server.answers = [POSTED, "hang"]
+    supervisor = get_context("fork").Process(target=host.run)
+    supervisor.start()
+    host.waiting()
+    supervisor.kill()
+    supervisor.join()
+    assert ends(process_group.read_record(host.files).pgid)
+    host.sweep()
+    entry = runfiles.latest(host.files.root)["example"]
+    assert (entry["state"], entry["exit_code"]) == ("ended", 137)
+
+
+@one_host
+@pytest.mark.parametrize("stop", [False, True])
+def test_a_bundled_run_goes_from_the_launcher_to_its_post(
+    host: AfaktHost,
+    launch: Launch,
+    capsys: pytest.CaptureFixture[str],
+    stop: bool,
+) -> None:
+    pull = {"state": "open", "head": {"sha": launch.live_head}, "base": {"ref": "main"}}
+    base = {"merge_base_commit": {"sha": launch.base}}
+    github: JSON = {"GET": pull, "compare": base, "POST": {"id": 9}}
+    bundled = Bundled(host, launch.clone, github)
+    go = threading.Event()
+    held = after(partial(go.wait, 30), ended(stdout=launch.answer))
+    host.server.answers = [POSTED, held]
+    bundled.start()
+    host.waiting()
+    with pytest.raises(SlotFullError), reserve(*bundled.slot):
+        pytest.fail("the run holds no slot")
+    if stop:
+        assert lifecycle.kill(bundled.settings, bundled.run) == 0
+        assert GOING in capsys.readouterr().out
+    go.set()
+    assert bundled.wait() == (143 if stop else 0), host.log()
+    assert (launch.answer in capsys.readouterr().out) is not stop
+    reviews = "https://api.github.com/repos/tbhb-dev/afakt/pulls/7/reviews"
+    assert cast("JSON", host.server.seen[0][1])["prompt"] == PROMPT.decode()
+    assert bundled.posts() == [reviews] * (not stop)
+    assert bundled.ended()
+    with reserve(*bundled.slot):
+        assert not host.files.path("cli").exists()
 
 
 HEAD = "a" * 40

@@ -45,7 +45,10 @@ cli_py_library(
     name = "agent_config",
     srcs = ["agent_config.py"],
     imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
+    visibility = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
+        "//factory/cli/tests:__subpackages__",
+    ],
 )
 
 cli_py_library(
@@ -76,7 +79,10 @@ cli_py_library(
     srcs = ["agent.py"],
     imports = ["../../.."],
     pyi_deps = ["@cli_pip//pytest"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
+    visibility = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
+        "//factory/cli/tests:__subpackages__",
+    ],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/support:model",
@@ -123,7 +129,10 @@ cli_py_library(
     name = "remote_script",
     srcs = ["remote_script.py"],
     imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
+    visibility = [
+        "//factory/cli/src/tbhbdev/testing/fixtures:__pkg__",
+        "//factory/cli/tests:__subpackages__",
+    ],
     deps = [
         ":agent",
         ":agent_driver",

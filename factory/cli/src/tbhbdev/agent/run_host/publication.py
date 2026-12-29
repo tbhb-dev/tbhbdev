@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx2
 
-from tbhbdev.agent import credentials, push, rescue, review_post
+from tbhbdev.agent import afakt_answer, credentials, push, rescue, review_post
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.run_host import publication_plan, republish
 from tbhbdev.agent.run_host.state import (
@@ -42,8 +42,9 @@ def post_review(run: Run, prepared: Prepared) -> int:
     if run.files.uncertain:
         run.files.write("log", "review not posted: harness shutdown unconfirmed\n")
         return NO_REVIEW
+    source = review_post if run.host.afakt is None else afakt_answer
     try:
-        return 0 if review_post.posted(run, prepared) else NO_REVIEW
+        return 0 if source.posted(run, prepared) else NO_REVIEW
     except RunInterruptedError:
         # A signal during posting follows the run interrupt path and records 143.
         raise

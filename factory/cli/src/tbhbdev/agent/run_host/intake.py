@@ -45,6 +45,10 @@ def load(args: argparse.Namespace, tmpdir: Path) -> tuple[Run, str]:
     text = Path(args.prompt or files.path("prompt")).read_text()
     if args.request is not None:
         files.receive(parsed)
+    if args.prompt is not None and host.afakt is not None:
+        # The client reads this file, and `text` has lost the line ends.
+        exact = Path(args.prompt).read_text(newline="")
+        runfiles.atomic(files.path("prompt"), exact)
     run = Run(
         files,
         parsed,

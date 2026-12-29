@@ -4,25 +4,25 @@ import asyncio
 import io
 import json
 import os
-import socketserver
 import stat
 import subprocess
 import sys
-import tempfile
 import threading
-from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from tbhbdev.agent import afakt_client, app_server
+from tbhbdev.testing.fixtures.afakt import ID, POSTED, RUNNING, ended, serving
 from tbhbdev.testing.fixtures.agent_cli_example import run_agent
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from tbhbdev.testing.fixtures.afakt import Afakt, Answer
 
 THREAD = '{"type":"thread.started","thread_id":"thread"}\n'
 
@@ -140,17 +140,13 @@ def test_frame_supports_long_messages() -> None:
 
 # The afakt client's tests are here, because a test file of their own would
 # take test_reach_budget over its 407 files.
-ID = "agent_launch_01m9x00000000000000000000a"
-LOCATION = f"/api/v1/agent-launches/{ID}/result"
-POSTED = (202, {"launch_id": ID}, LOCATION)
-RUNNING = (202, {"launch_id": ID, "outcome": "running"})
+LOCATION = POSTED[2]
 LINE = "afakt launch: "
 REQUEST: dict[str, object] = {
     "worker": "example",
     "harness_settings": {"allowed_commands": [{"command": "cat"}]},
 }
 FAST = afakt_client.Timing(read=0.2, poll=0.01)
-type Answer = str | tuple[int, object] | tuple[int, object, str]
 STARTER = """
 import json, os, pathlib, subprocess, sys
 spec = pathlib.Path(sys.argv[1])
@@ -159,70 +155,10 @@ subprocess.run([sys.executable, "-m", "tbhbdev.agent.afakt_client", *sys.argv[1:
 """
 
 
-def ended(outcome: str = "succeeded", launch_id: str = ID) -> Answer:
-    body = {"launch_id": launch_id, "outcome": outcome, "reason": "why"}
-    return 200, body | {"stdout": "the answer\n", "stderr": "a note\n"}
-
-
-class Afakt(socketserver.ThreadingUnixStreamServer):
-    """Give one scripted answer to each request, in order.
-
-    An answer is `(status, body)` or `(status, body, location)`. "drop" closes
-    without one, "hang" sends none until the test ends, and "refuse" answers
-    that the launch runs and then takes the socket away for a moment.
-    """
-
-    def __init__(self, path: Path) -> None:
-        self.answers: list[Answer] = []
-        self.seen: list[tuple[str, object]] = []
-        self.answered = threading.Semaphore(0)
-        self.release = threading.Event()
-        super().__init__(str(path), AfaktHandler)
-
-
-class AfaktHandler(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        server = cast("Afakt", self.server)
-        length = int(self.headers.get("Content-Length", 0))
-        sent = json.loads(self.rfile.read(length) or b"null")
-        server.seen.append((self.command, sent))
-        answer = server.answers.pop(0)
-        if answer == "refuse":
-            path = Path(str(server.server_address))
-            away = path.rename(f"{path}.away")
-            threading.Timer(0.3, away.rename, [path]).start()
-            answer = RUNNING
-        server.answered.release()
-        if answer == "hang":
-            server.release.wait()
-        if isinstance(answer, str):
-            return
-        status, body, *location = answer
-        self.send_response(status)
-        for value in location:
-            self.send_header("Location", value)
-        self.end_headers()
-        self.wfile.write(b"" if body is None else json.dumps(body).encode())
-
-    def do_POST(self) -> None:
-        self.do_GET()
-
-    @override
-    def log_message(self, format: str, *args: object) -> None:
-        """A Unix socket has no client address to log."""
-
-
 @pytest.fixture
 def afakt() -> Iterator[Afakt]:
-    # A Unix socket's path has to be short.
-    with (
-        tempfile.TemporaryDirectory(dir="/tmp") as folder,
-        Afakt(Path(folder) / "s") as server,
-    ):
-        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+    with serving() as server:
         yield server
-        server.release.set()
-        server.shutdown()
 
 
 def arguments(server: Afakt, tmp_path: Path, **changes: object) -> list[str]:
