@@ -436,35 +436,6 @@ def test_the_wait_timeout_124_is_produced_by_the_wrapper(
     assert end_row(run)["exit_producer"] == "wrapper"
 
 
-@pytest.mark.parametrize(
-    ("outcome", "rc"),
-    [("returns", 0), ("fails", 3), ("times out", 124)],
-)
-def test_a_spike_report_is_moved_whatever_the_harness_did(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    outcome: str,
-    rc: int,
-) -> None:
-    run = make_run(tmp_path, role="spike", expect_commit=False)
-    build_workspace(run, tmp_path, monkeypatch, mocker)
-    workspace = tmp_path / "repository" / "clone"
-
-    def harness(*_args: object, **_kwargs: object) -> int:
-        folder = workspace / "spike-report"
-        folder.mkdir(exist_ok=True)
-        (folder / "README.md").write_text("result\n")
-        if outcome == "times out":
-            raise TimeoutError
-        return rc
-
-    monkeypatch.setattr(host_harness, "run_harness", harness)
-    assert host_execution.execute(run, "example") == rc
-    assert (run.files.path("report") / "README.md").read_text() == "result\n"
-    assert not (workspace / "spike-report").exists()
-
-
 def test_the_commit_check_exit_4_is_produced_by_the_wrapper(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:

@@ -1,37 +1,23 @@
 """A spike writes its report into its checkout; the host moves it and checks it."""
 
 import shutil
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import runfiles
-from tbhbdev.agent.worktree import git as worktree_git
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tbhbdev.agent.run_host.state import Run
 
 FOLDER = "spike-report"
 
 
 def prepare(workspace: Path) -> Path:
-    """Create the report folder in WORKSPACE and keep it out of Git."""
-    exclude = Path(
-        worktree_git.run(
-            workspace,
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            "info/exclude",
-        )
-    )
-    line = f"/{FOLDER}/\n"
-    text = exclude.read_text() if exclude.exists() else ""
-    if line not in text.splitlines(keepends=True):
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        exclude.write_text(
-            text + ("" if text.endswith("\n") or not text else "\n") + line
-        )
-    return runfiles.private_dir(workspace / FOLDER)
+    """Create the report folder in WORKSPACE, which its own .gitignore hides."""
+    folder = runfiles.private_dir(workspace / FOLDER)
+    (folder / ".gitignore").write_text("*\n")
+    return folder
 
 
 def collect(run: Run, workspace: Path) -> None:
@@ -40,6 +26,7 @@ def collect(run: Run, workspace: Path) -> None:
     target = run.files.path("report")
     if source.is_dir() and not source.is_symlink() and not target.exists():
         shutil.move(source, target)
+        (target / ".gitignore").unlink(missing_ok=True)
 
 
 def check(run: Run, workspace: Path, rc: int) -> int:

@@ -489,8 +489,5 @@ cli_py_library(
     imports = ["../../.."],
     pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/worktree:git",
-    ],
+    deps = ["//factory/cli/src/tbhbdev/agent:runfiles"],
 )
