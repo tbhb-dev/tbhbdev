@@ -2,9 +2,11 @@
 description: Agent isolation constraints, coordination, and cleanup.
 generated:
   - role: generated
-    harness: codex
-    model: openai:gpt-6
-    at: "2026-11-27T14:44:32Z"
+    harness: claude-code:2.1.330
+    model: anthropic:claude-opus-5-6
+    effort: high
+    session: sha-256-64:1d6335e9de5e554e
+    at: "2026-12-29T17:50:42Z"
 status: stable
 tags: [agent-tools]
 title: Agent isolation limits
@@ -63,7 +65,7 @@ If a build harness fails, run-host keeps its exit status, log, and worktree. Com
 
 Each claim writes a random run ID to the local metadata and the remote `<name>.owner` file before extracting inputs. Remote commands read the ID from the first line of stdin and compare it with `<name>.owner`. The ID stays out of SSH arguments and host audit logs. The tmux start passes run-host `--owned`, and run-host checks `<name>.owner` first. The file must be a regular file, never a symlink. Its mode must be 0600 and its owner the running user. Its content must be the ID followed by a newline. An empty ID, a missing file, a directory, a named pipe or any other content refuses the start with exit status 1 and leaves the earlier run's files untouched. Run-host writes its log and return code for a failed start only while it holds `<name>.run.lock`. A refusal before that point leaves every record unchanged. Later commands check that ID before they act. A mismatch or missing owner archives local metadata and reports `not owner`. After a transfer error, the driver retains metadata only when a remote owner check succeeds. The driver sends the raw brief and starts run-host with the configured `--host`. Every tmux call uses `-f /dev/null`, and session creation passes an absolute executable with separate arguments.
 
-`kill` closes the tmux session to notify the supervisor with SIGHUP. The supervisor stops its children before it records the return code. The coordinator writes 137 only after the session closes and the grace period elapses without a return code, and only while no supervisor holds `<name>.run.lock`. A held lock means the supervisor is still publishing, so the coordinator leaves the return code to it. It also writes `<name>.rc.fallback`, which makes `clean` require `--force` because processes might still run.
+`kill` writes `<name>.stop` and closes the tmux session to notify the supervisor with SIGHUP. The supervisor ignores that signal once the harness ended, but it reads the file before it posts a review. The supervisor stops its children before it records the return code. The coordinator writes 137 only after the session closes and the grace period elapses without a return code, and only while no supervisor holds `<name>.run.lock`. A held lock means the supervisor is still publishing, so the coordinator leaves the return code to it. It also writes `<name>.rc.fallback`, which makes `clean` require `--force` because processes might still run.
 
 The host keeps a bare mirror at `$XDG_STATE_HOME/tbhbdev/agent-mirrors/<git host>/<owner>/<repo>.git`. An empty or unset `XDG_STATE_HOME` uses `~/.local/state`. Only host git touches the mirror, under its `agent-mirror.lock`. Before launch, the supervisor makes a separate run clone at `<account clone>/.worktrees/agent-<name>`. That clone has its own `.git` directory. Inspection output from both repositories is untrusted.
 

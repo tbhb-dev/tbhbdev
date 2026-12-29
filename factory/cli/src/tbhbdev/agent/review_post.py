@@ -38,6 +38,7 @@ VERDICTS = frozenset({"GO", "BLOCK", "NO-GO"})
 DRAFT_NAME = re.compile(r"review-([1-9][0-9]*)(?:\.doc)?\.md")
 DRAFT_LIMIT = 64 * 1024
 TIMEOUT = httpx2.Timeout(20.0, connect=5.0)
+MAYBE_POSTED = "look at the pull request, the review may be there"
 
 
 class PostRefusedError(review_doc.ReviewError):
@@ -200,6 +201,45 @@ def pull_head(data: object) -> str | None:
     return sha if isinstance(sha, str) else None
 
 
+def check_approval(url: str, token: str, commit: str) -> None:
+    """Refuse an approval unless the pull request is open at COMMIT.
+
+    Raises:
+        PostRefusedError: The head moved, or the pull request isn't open.
+    """
+    pull = api("GET", url, token)
+    if pull_head(pull) != commit:
+        message = "the pull request head moved since the run judged it"
+        raise PostRefusedError(message)
+    if cast("JSON", pull).get("state") != "open":
+        message = "the pull request isn't open"
+        raise PostRefusedError(message)
+
+
+def send(run: Run, url: str, token: str, payload: JSON | None) -> object:
+    """Send the one POST that a run may make.
+
+    Raises:
+        PostRefusedError: The run sent a POST before, it was stopped, or the POST
+            failed.
+    """
+    # A stop writes `stop` first and then looks for `review.sent`. This does the
+    # reverse, so at least one of the two sees the other, without a lock.
+    try:
+        run.files.path("review.sent").touch(0o600, exist_ok=False)
+    except FileExistsError:
+        message = f"the run already sent one; {MAYBE_POSTED}"
+        raise PostRefusedError(message) from None
+    if run.files.path("stop").exists(follow_symlinks=False):
+        message = "the run was stopped before the post"
+        raise PostRefusedError(message)
+    try:
+        return api("POST", url, token, payload)
+    except PostRefusedError as exc:
+        message = f"{exc}; {MAYBE_POSTED}"
+        raise PostRefusedError(message) from exc
+
+
 def compare(run: Run, path: str) -> object:
     """Read the diff with the review run's read-only App permissions."""
     try:
@@ -229,7 +269,7 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
 
     Raises:
         PostRefusedError: A check fails, the event contradicts the verdict line, an
-            approval's head moved, or GitHub refuses.
+            approval no longer fits the pull request, or `send` refuses.
     """
     fields, body = validate(sub)
     review_doc.scan_post(body, "the review", gitleaks=host_gitleaks())
@@ -238,13 +278,18 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
     event = str(fields["event"])
     if problem := event_problem(sub.verdict, event):
         raise PostRefusedError(problem)
-    if event == "APPROVE" and pull_head(api("GET", base, token)) != sub.commit:
-        message = "the pull request head moved since the run judged it"
-        raise PostRefusedError(message)
+
+    def request(method: str, path: str, payload: JSON | None) -> object:
+        if method != "POST":
+            return api(method, path, token, payload)
+        if event == "APPROVE":
+            check_approval(base, token, sub.commit)
+        return send(run, path, token, payload)
+
     # submit_review validates the rendered body from the current directory.
     with contextlib.chdir(sub.root):
         return review_doc.submit_review(
-            lambda method, path, payload: api(method, path, token, payload),
+            request,
             review_doc.ReviewSubmission(
                 base, sub.commit, body, event, fields if sub.document else None
             ),
@@ -412,8 +457,8 @@ def post_size_review(run: Run) -> None:
         raise PostRefusedError(message)
     token = _posting_token(run, credentials.SIZE_REVIEW_POST_PERMISSIONS)
     _, owner, name = repo.parts(run.request.repo)
-    api(
-        "POST",
+    send(
+        run,
         f"{gh_app_api.API}/repos/{owner}/{name}/statuses/{head}",
         token,
         {

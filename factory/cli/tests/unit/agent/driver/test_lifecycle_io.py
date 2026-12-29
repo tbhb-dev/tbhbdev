@@ -313,6 +313,26 @@ def test_kill_host_rc(remote: Remote) -> None:
     )
 
 
+@pytest.mark.parametrize("sent", [False, True])
+@pytest.mark.parametrize("kill_rc", ["143\n", None])
+def test_kill_says_whether_a_review_may_be_posted(
+    remote: Remote,
+    capsys: pytest.CaptureFixture[str],
+    kill_rc: str | None,
+    *,
+    sent: bool,
+) -> None:
+    assert launch(remote) == 0
+    remote.configure(kill_rc=kill_rc)
+    if sent:
+        remote.file(".review.sent", "")
+    capsys.readouterr()
+    assert command("kill") == 0
+    line = "sample: the review may already be posted, look at the pull request\n"
+    assert capsys.readouterr().out == (line if sent else "")
+    assert (remote.state / "sample.stop").stat().st_mode & 0o777 == 0o600
+
+
 def test_kill_fallback(remote: Remote, monkeypatch: pytest.MonkeyPatch) -> None:
     assert launch(remote) == 0
     ticking(monkeypatch)
@@ -491,8 +511,10 @@ def test_kill_grace_and_poll_bounds(
         host: model.Host,
         name: tuple[str, str],
         *,
+        sent: bool,
         timeout: float,
     ) -> transport.Reading:
+        assert sent
         assert settings == config
         assert host == run.host
         assert name == ("sample", metadata.load(CONFIG, "sample").owner)
@@ -507,7 +529,7 @@ def test_kill_grace_and_poll_bounds(
     assert timeouts == [min(30, grace + 2), 1]
     assert sleeps == [0.5]
     assert scripts == [
-        remote_run.session("sample", "kill-session", CONFIG.sockets_dir),
+        remote_run.stop("sample", CONFIG.sockets_dir),
         remote_run.fallback("sample", CONFIG.sockets_dir),
     ]
 
