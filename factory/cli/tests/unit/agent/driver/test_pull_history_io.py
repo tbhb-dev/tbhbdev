@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 BOT = "tbhb-dev-agent-reviews[bot]"
 PULL = "repos/o/r/pulls/7"
-CHECKS = "repos/o/r/commits/abc/check-runs"
 
 
 def page(path: str, number: int = 1) -> str:
@@ -61,11 +60,7 @@ def serve(monkeypatch: pytest.MonkeyPatch, answers: dict[str, object]) -> list[s
 
 
 def empty() -> dict[str, object]:
-    return {
-        page(f"{PULL}/reviews"): [],
-        page(f"{PULL}/comments"): [],
-        page(CHECKS): {"check_runs": []},
-    }
+    return {page(f"{PULL}/reviews"): [], page(f"{PULL}/comments"): []}
 
 
 def test_nothing_to_show(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -73,7 +68,6 @@ def test_nothing_to_show(monkeypatch: pytest.MonkeyPatch) -> None:
     assert pull_history.material("o/r", 7, "", "abc") == (
         ("Issues", "The description names no issue."),
         ("Earlier reviews", "There is no earlier review."),
-        ("Checks at the head", "There is no check at the head."),
     )
 
 
@@ -92,16 +86,10 @@ def test_material(monkeypatch: pytest.MonkeyPatch) -> None:
                 comment(202, 2, "tbhb", line=5, in_reply_to_id=201),
                 comment(203, 1, BOT, line=None, original_line=None),
             ],
-            page(CHECKS): {
-                "check_runs": [
-                    {"name": "lint", "conclusion": "success", "status": "completed"},
-                    {"name": "test", "conclusion": None, "status": "queued"},
-                ]
-            },
         },
     )
     body = "See Issue: O/R#3 and Issue: x/y#4.\nIssue: O/R#3"
-    issues, reviews, checks = pull_history.material("o/r", 7, body, "abc")
+    issues, reviews = pull_history.material("o/r", 7, body, "abc")
     assert issues[1] == (
         "O/R#3: A title\n\nIts body.\n\n"
         "x/y#4: in another repository, so its text is left out."
@@ -114,7 +102,6 @@ def test_material(monkeypatch: pytest.MonkeyPatch) -> None:
         f"Comment 201 by {BOT} on a.py:4 (outdated)\ntext 201\n\n"
         f"Comment 203 by {BOT} on a.py\ntext 203"
     )
-    assert checks[1] == "lint: success\ntest: queued"
     assert [path for path in reads if "issues" in path] == ["repos/o/r/issues/3"]
 
 
