@@ -526,6 +526,19 @@ cli_py_library(
     ],
 )
 
+cli_py_library(
+    name = "afakt_prompt",
+    srcs = ["afakt_prompt.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":render",
+        "//factory/cli/src/tbhbdev/agent/worktree:git",
+        "//factory/cli/src/tbhbdev/content:review",
+        "//factory/cli/src/tbhbdev/content:review_commands",
+    ],
+)
+
 py_binary(
     name = "afakt_client",
     srcs = ["afakt_client.py"],

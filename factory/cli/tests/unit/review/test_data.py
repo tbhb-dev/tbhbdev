@@ -10,15 +10,6 @@ from jsonschema import Draft202012Validator
 from tbhbdev.review import review
 
 
-def test_template_matches_constant() -> None:
-    template = (
-        files("tbhbdev.review")
-        .joinpath("data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
-        .read_text(encoding="utf-8")
-    )
-    assert template == review.TEMPLATE
-
-
 def test_draft_schema_is_valid_and_matches_constant() -> None:
     schema = json.loads(
         files("tbhbdev.review")

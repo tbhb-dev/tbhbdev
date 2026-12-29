@@ -134,6 +134,7 @@ cli_py_library(
     data = [
         "//factory/cli:schemas",
         "//factory/cli/src/tbhbdev:package_schemas",
+        "//factory/cli/src/tbhbdev/review:data",
     ],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
