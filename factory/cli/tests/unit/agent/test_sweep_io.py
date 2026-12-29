@@ -333,6 +333,8 @@ def test_sweep_removes_shipped_build_records_with_the_checkout(
     archive.write_text("example archive")
     record = env.r / "example.build"
     record.write_text("example record")
+    sent = env.r / "example.review.sent"
+    sent.touch()
     marker = env.r / "example.keep"
     if keep:
         marker.touch()
@@ -347,7 +349,7 @@ def test_sweep_removes_shipped_build_records_with_the_checkout(
     assert "remove run files" not in out
     assert tree.exists() is (not old)
     assert marker.exists() is keep
-    for path in (folder, archive, record):
+    for path in (folder, archive, record, sent):
         assert path.exists() is (keep or not old)
 
 

@@ -137,7 +137,7 @@ def test_exclusive_markers_refuse_symlinks(host: Path, suffix: str) -> None:
 def test_scripts_have_fixed_path_socket_and_git_environment() -> None:
     config = settings()
     scripts = [
-        remote_run.session("sample", "kill-session", config.sockets_dir),
+        remote_run.stop("sample", config.sockets_dir),
         remote_run.read("sample", config.sockets_dir),
         remote_run.read("sample", config.sockets_dir, answer=True),
         remote_run.fallback("sample", config.sockets_dir),
@@ -190,7 +190,7 @@ def test_run_directory_symlinks_are_not_followed(host: Path, component: str) -> 
     [
         "read",
         "fallback",
-        "session",
+        "stop",
         "keep",
         "clean",
         "log",
@@ -213,7 +213,7 @@ def test_owner_check_precedes_every_effect(
     scripts = {
         "read": remote_run.read("sample", settings().sockets_dir),
         "fallback": remote_run.fallback("sample", settings().sockets_dir),
-        "session": remote_run.session("sample", "kill-session", settings().sockets_dir),
+        "stop": remote_run.stop("sample", settings().sockets_dir),
         "keep": remote_cleanup.keep("sample"),
         "clean": remote_cleanup.clean(
             "example-org/example-repo", "sample", "stamp", sockets_dir, force=False

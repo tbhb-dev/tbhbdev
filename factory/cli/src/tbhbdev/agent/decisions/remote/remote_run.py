@@ -14,6 +14,22 @@ def session(name: str, command: str, sockets_dir: str) -> str:
     return owned(name) + socket_root(sockets_dir) + f"tmux_state {command} ag-{name}\n"
 
 
+def stop(name: str, sockets_dir: str) -> str:
+    """Write the stop file, then close the session.
+
+    Run-host ignores SIGHUP once its harness ended, but reads that file.
+    """
+    path = f'"$d/{name}{files.STOP}"'
+    return (
+        owned(name)
+        + socket_root(sockets_dir)
+        + f"""safe_file {path}
+( : > {path} ) || exit "$?"
+tmux_state kill-session ag-{name}
+"""
+    )
+
+
 def _header(name: str) -> str:
     return f"""field "$d/{name}{files.PHASE}" 756e6b6e6f776e
 field "$exit_code_path" -
@@ -79,6 +95,17 @@ fi
 """
         )
     return header + f"safe_file {log}\nif test -f {log}; then head -c 65536 {log}; fi\n"
+
+
+def review_sent(name: str, sockets_dir: str) -> str:
+    """Read the run's state, then print 1 if the run may have posted a review."""
+    return (
+        session(name, "has-session", sockets_dir)
+        + _exit_code_path(name)
+        + _header(name)
+        + f"""if test -e "$d/{name}{files.REVIEW_SENT}"; then printf '1\\n'; fi
+"""
+    )
 
 
 def log_idle(name: str, minutes: int) -> str:

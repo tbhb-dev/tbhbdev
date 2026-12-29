@@ -140,6 +140,8 @@ elif name == "tmux":
         if not control.get("session", False):
             sys.stderr.write("can't find session: ag-sample")
             sys.exit(1)
+        # A stop writes its file before the session closes.
+        assert (run / "sample.stop").exists() or (run / "sample.exit_code").exists()
         control["session"] = False
         if control.get("kill_rc") is not None:
             (run / "sample.exit_code").write_text(control["kill_rc"])

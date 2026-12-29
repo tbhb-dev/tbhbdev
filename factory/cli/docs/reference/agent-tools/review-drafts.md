@@ -2,12 +2,11 @@
 description: Drafting, checking, posting, and responding to pull request reviews.
 generated:
   - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
+    harness: claude-code:2.1.330
+    model: anthropic:claude-opus-5-6
     effort: high
-    surface: exec
-    session: sha-256-64:0e394517628b7795
-    at: "2026-11-26T17:32:53Z"
+    session: sha-256-64:1d6335e9de5e554e
+    at: "2026-12-29T17:50:42Z"
 status: stable
 tags: [agent-tools]
 title: Review drafts
@@ -47,5 +46,7 @@ The schema 2 prompt renderer uses four templates. Tier 1 uses `tier-1.txt` for t
 For a re-review, `delta.txt` supplies the previously reviewed head as Base-reviewed. The reviewer judges changes between that head and the new head, records what changed, and keeps unresolved findings by reference. The renderer can also return the schema 2 draft skeleton on its own.
 
 A review run ends its final message with a `VERDICT: GO`, `VERDICT: BLOCK` or `VERDICT: NO-GO` line for the coordinator. Include the full reviewed head after the verdict. The host refuses to post a draft whose event contradicts that line: `GO` needs `APPROVE` or `COMMENT`, and `BLOCK` or `NO-GO` needs `REQUEST_CHANGES`. The host appends a `Generated-by: LLM` trailer and sets the GitHub review's `commit_id`.
+
+A run sends at most one review. Right before the request, the host creates `<name>.review.sent` in the run directory and refuses if that file exists or if `agent kill` wrote `<name>.stop`. When `agent kill` finds the marker, it prints that the review may already be posted. If the request fails or GitHub's answer gets lost, the host doesn't send the review again, so look at the pull request before you start another review.
 
 Every prompt includes the correctness (C), security (S), tests and coverage (T), docs (D), and scope (P) checklists. Each question has a stable numbered ID such as C1 or S1. The review floor retains its R and FE IDs.

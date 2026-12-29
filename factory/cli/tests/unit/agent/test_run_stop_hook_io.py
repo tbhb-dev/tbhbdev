@@ -369,7 +369,7 @@ def _github_poster(
         body = cast("dict[str, object] | None", options.get("json"))
         posted.append((method, url, body))
         data: dict[str, object] = (
-            {"head": {"sha": head}} if method == "GET" else {"id": 99}
+            {"state": "open", "head": {"sha": head}} if method == "GET" else {"id": 99}
         )
         return httpx2.Response(
             200 if method == "GET" else 201,

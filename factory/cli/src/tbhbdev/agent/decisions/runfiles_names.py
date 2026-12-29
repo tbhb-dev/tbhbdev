@@ -31,6 +31,7 @@ EXIT_PRODUCER = ".exit_producer"
 TERMINAL = ".terminal.json"
 PROVIDER_USAGE = ".provider-usage.json"
 REVIEW = ".review"
+REVIEW_SENT = ".review.sent"
 BASE = ".base"
 FETCHED_BASES = ".fetched_bases"
 HEAD = ".head"
@@ -76,6 +77,7 @@ SUFFIXES = (
     TERMINAL,
     PROVIDER_USAGE,
     REVIEW,
+    REVIEW_SENT,
     BASE,
     FETCHED_BASES,
     HEAD,

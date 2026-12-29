@@ -79,6 +79,10 @@ def _kill_recorded(files: runfiles.RunFiles, *, unlocked: bool) -> int | None:
     return None
 
 
+def _report_sent(name: str) -> None:
+    print(f"{name}: the review may already be posted, look at the pull request")
+
+
 def kill_local(files: runfiles.RunFiles, wait_seconds: int) -> int:
     results: list[int] = []
 
@@ -99,9 +103,14 @@ def kill_local(files: runfiles.RunFiles, wait_seconds: int) -> int:
         return False
 
     deadline = time.monotonic() + wait_seconds
-    if not polling.until(killed, deadline=deadline, interval=0.1):
-        message = f"{files.name}: timed out waiting for a process group"
-        raise Invalid(message)
+    try:
+        if not polling.until(killed, deadline=deadline, interval=0.1):
+            message = f"{files.name}: timed out waiting for a process group"
+            raise Invalid(message)
+    finally:
+        # Look only after writing `stop`: `review_post.send` does the reverse.
+        if files.path("review.sent").exists(follow_symlinks=False):
+            _report_sent(files.name)
     return results[0]
 
 
@@ -277,7 +286,15 @@ def _retry_stop_call[Result](run: Run, call: Callable[[], Result]) -> Result:
 
 
 def kill(settings: Settings, run: Run) -> int:
-    _retry_stop_call(run, lambda: close_session(settings, run))
+    _retry_stop_call(
+        run,
+        lambda: transport.shell(
+            settings,
+            run.host,
+            remote_run.stop(run.name, settings.sockets_dir),
+            transport.Stdin(run.owner),
+        ),
+    )
     deadline = time.monotonic() + settings.kill_grace_seconds + 2
     readings: list[transport.Reading] = []
 
@@ -289,6 +306,7 @@ def kill(settings: Settings, run: Run) -> int:
                     settings,
                     run.host,
                     (run.name, run.owner),
+                    sent=True,
                     timeout=min(30, max(1, deadline - time.monotonic())),
                 ),
             )
@@ -302,6 +320,8 @@ def kill(settings: Settings, run: Run) -> int:
 
     polling.until(finished, deadline=deadline, interval=0.5)
     reading = readings[-1]
+    if reading.text:
+        _report_sent(run.name)
     action = rules.kill(reading.exit_code, session=reading.session, expired=True)
     if action == "write":
         transport.shell(
