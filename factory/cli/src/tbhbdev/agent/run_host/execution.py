@@ -23,7 +23,7 @@ from tbhbdev.agent import (
 )
 from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.runfiles_names import DESIGNS
-from tbhbdev.agent.model import Harness, Invalid, Profile
+from tbhbdev.agent.model import SPIKE_ROLE, Harness, Invalid, Profile
 from tbhbdev.agent.run_host import (
     completion,
     design_report,
@@ -32,6 +32,7 @@ from tbhbdev.agent.run_host import (
     preflight,
     publication,
     run_usage,
+    spike,
     sweep_first,
     tool_use,
     trace,
@@ -257,6 +258,8 @@ def _run_split_build(
 
 
 def _check(run: Run, prepared: Prepared, rc: int) -> int:
+    if run.request.role == SPIKE_ROLE:
+        return spike.check(run, rc)
     if rc == 0 and run.request.profile is Profile.REVIEW:
         return publication.post_review(run, prepared)
     if rc == TIMEOUT_EXIT and run.request.profile is Profile.BUILD:
@@ -292,11 +295,15 @@ def prepare_brief(
             # Only literal path suggestions inform Go brief selection.
             paths.extend(path.partition(":")[0] for path in parse_touches(text))
         go_context = go_sections.render(kind, workspace, paths, tracked.split("\0"))
+    report = None
+    if run.request.role == SPIKE_ROLE:
+        report = str(runfiles.private_dir(run.files.path("report")))
     prompt = render.brief(
         text + go_context,
         profile=run.request.profile,
         harness=run.request.harness,
         start_ref=run.request.start_ref,
+        report=report,
     )
     if run.request.profile is Profile.REVIEW:
         prompt = f"{prompt.rstrip('\n')}\n\n{design_report.section(run, text)}\n"

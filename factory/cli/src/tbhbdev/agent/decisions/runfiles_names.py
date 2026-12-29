@@ -18,6 +18,7 @@ OUT = ".out"
 FINAL = ".out.final"
 PLAN_OUT = ".plan.out"
 PLANS = ".plans"
+REPORT = ".report"
 LOG = ".log"
 BUILD = ".build"
 CLI = ".cli"
@@ -48,6 +49,8 @@ COMMANDS = ".commands.jsonl"
 # A publication result is at most 300 characters.
 END_FIELD_BYTES = 512
 END_FIELDS = ("branch", "pr", "publication", "exit_producer")
+# The run files that are folders.
+DIRECTORIES = (CLI, PLANS, REPORT)
 SUFFIXES = (
     REQUEST,
     PROMPT,
@@ -60,6 +63,7 @@ SUFFIXES = (
     FINAL,
     PLAN_OUT,
     PLANS,
+    REPORT,
     LOG,
     BUILD,
     CLI_ARCHIVE,

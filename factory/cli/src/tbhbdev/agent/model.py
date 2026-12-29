@@ -34,6 +34,8 @@ Settings = config_model.Settings
 
 # The run request's schema version. A reader refuses any other version.
 REQUEST_VERSION = 2
+# The role of a run that ends in a report folder: no commit, push or pull request.
+SPIKE_ROLE = "spike"
 
 
 class RunKind(StrEnum):

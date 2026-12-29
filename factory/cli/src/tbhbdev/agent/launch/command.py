@@ -213,6 +213,8 @@ def prepare_run(loaded: Settings, args: argparse.Namespace) -> Run:
     _refuse_host_names(args, loaded)
     plan.check_steer(args)
     plan.check_repo(args)
+    if launch_profile == "spike":
+        plan.apply_spike(args)
     if args.model is not None:
         plan.check_model(
             plan.harness_for(args),

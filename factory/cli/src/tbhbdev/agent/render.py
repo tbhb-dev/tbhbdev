@@ -47,6 +47,13 @@ BUILD_PUBLICATION = (
     "`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`. "
     "Then run `tbhbdev pr create` with your draft."
 )
+SPIKE_INSTRUCTIONS = (
+    "This run is a spike: never commit, push or open a pull request. "
+    "Write your report and the code and raw results it cites in this one folder, "
+    "and name the report `README.md`: {report}\n"
+    "The run fails without `README.md` there. "
+    "Put a short summary in your final answer."
+)
 REWRITE_RESCUE_BODY = (
     "If the pull request body starts with the line "
     f"`{UNFINISHED_MARK}`, rescue opened it: before the last push, write the real "
@@ -72,12 +79,15 @@ def brief(
     profile: Profile | None = None,
     harness: Harness | None = None,
     start_ref: str | None = None,
+    report: str | None = None,
 ) -> str:
     if harness is Harness.AGY:
         text = f"{AGY_SUBAGENTS}\n{text}"
     elif harness is Harness.CODEX:
         text = f"{CODEX_SUBAGENTS}\n{text}"
-    if profile is Profile.BUILD and start_ref is not None:
+    if report is not None:
+        text = f"{SPIKE_INSTRUCTIONS.format(report=report)}\n{text}"
+    elif profile is Profile.BUILD and start_ref is not None:
         branch = start_ref.removeprefix("refs/heads/")
         text = (
             "Commit your changes locally and update the existing pull request branch.\n"

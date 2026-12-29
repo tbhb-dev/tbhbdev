@@ -47,6 +47,7 @@ DEFAULT_LAUNCH_PROFILES: tuple[LaunchProfile, ...] = (
     LaunchProfile("design", Profile.BUILD, _LARGE),
     LaunchProfile("design-review", Profile.REVIEW, _LARGE),
     LaunchProfile("plan", Profile.BUILD, _LARGE),
+    LaunchProfile("spike", Profile.BUILD, _LARGE),
     LaunchProfile("plan-review", Profile.REVIEW, _LARGE),
     LaunchProfile("triage", Profile.BUILD, _SMALL),
     LaunchProfile("merge", Profile.BUILD, _SMALL),
