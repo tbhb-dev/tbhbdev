@@ -107,7 +107,7 @@ def draft_event_problem(workspace: Path, verdict: str) -> str | None:
             event = "APPROVE" if go else "REQUEST_CHANGES"
         else:
             event = str(cast("JSON", parse_frontmatter(text)[0])["event"])
-    except ValueError, KeyError, OSError:
+    except ValueError, KeyError, TypeError, OSError:
         return None
     return event_problem(verdict, event)
 

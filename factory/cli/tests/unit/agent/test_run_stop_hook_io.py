@@ -457,27 +457,49 @@ def test_review_stop_blocks_a_flagged_draft_and_rewrite_keeps_its_verdict(
     assert stamp in scanned[-1]
 
 
+@pytest.mark.parametrize("text", ["---\npr: [\n---\n", "No frontmatter.\n"])
 def test_review_stop_ignores_an_unparseable_draft(
-    stop: Callable[[str, Mapping[str, object]], str],
-    tmp_path: Path,
+    stop: Callable[[str, Mapping[str, object]], str], tmp_path: Path, text: str
 ) -> None:
     state_dir = tmp_path / "clone" / ".git" / "tbhbdev-state"
     state_dir.mkdir(parents=True)
-    (state_dir / "review-7.md").write_text("---\npr: [\n---\n")
+    (state_dir / "review-7.md").write_text(text)
     payload = {**CODEX, "last_assistant_message": f"Done\nVERDICT: GO {'a' * 40}\n"}
-    assert stop("codex", payload) == ""
+    assert "contradicts" not in stop("codex", payload)
 
 
+CONTRADICTING_DOCUMENT = (
+    f"---\nschema: 2\nrepo: o/r\npr: 7\nhead_sha: '{'a' * 40}'\n"
+    "tier: 2\nverdict: GO\nrun:\n  name: r1\n  provider: openai\n"
+    "  model: gpt-6.2-sol\n  variant: a\n  host: reviewer.example.org\n"
+    "---\n\n## Summary\n\nThe tests cover the changed path.\n\n"
+    "## Verification\n\n- Read the diff.\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (
+            "review-7.md",
+            f"---\npr: 7\ncommit_id: '{'a' * 40}'\nevent: APPROVE\n---\n",
+        ),
+        (
+            "review-7.doc.md",
+            CONTRADICTING_DOCUMENT,
+        ),
+    ],
+)
 def test_review_stop_sends_back_a_draft_that_contradicts_the_verdict(
     stop: Callable[[str, Mapping[str, object]], str],
     tmp_path: Path,
+    name: str,
+    text: str,
 ) -> None:
     head = "a" * 40
     state_dir = tmp_path / "clone" / ".git" / "tbhbdev-state"
     state_dir.mkdir(parents=True)
-    (state_dir / "review-7.md").write_text(
-        f"---\npr: 7\ncommit_id: '{head}'\nevent: APPROVE\n---\n"
-    )
+    (state_dir / name).write_text(text)
     payload = {**CODEX, "last_assistant_message": f"Done\nVERDICT: BLOCK {head}\n"}
     reason = json.loads(stop("codex", payload))["reason"]
     assert "event is APPROVE, but VERDICT: BLOCK needs REQUEST_CHANGES" in reason

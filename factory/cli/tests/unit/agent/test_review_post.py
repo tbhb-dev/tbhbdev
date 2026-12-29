@@ -331,6 +331,7 @@ OTHER_HEAD = "b" * 40
         f"VERDICT: GO {HEAD} extra",
         "VERDICT:GO",
         "verdict: GO",
+        '{"result": "Review complete."}',
     ],
 )
 def test_a_review_without_a_final_verdict_does_not_post(
@@ -340,6 +341,8 @@ def test_a_review_without_a_final_verdict_does_not_post(
     run.files.path("out.final").unlink()
     if answer is not None:
         run.files.write("out", answer)
+        if answer.startswith("{"):  # An output schema excuses no review.
+            run.files.write("schema.json", '{"type": "object"}')
     monkeypatch.setattr(credentials, "review_post_token", forbidden)
     assert not review_post.posted(run, prepared)
     assert "review not posted: no verdict line" in run.files.path("log").read_text()
@@ -400,18 +403,6 @@ def test_review_post_without_a_codex_final_file(
     api = Api(monkeypatch)
     assert review_post.posted(run, prepared)
     assert [method for method, _, _ in api.calls] == ["POST"]
-
-
-def test_a_review_with_an_output_schema_does_not_post(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run, prepared = make(tmp_path, draft("APPROVE"))
-    run.files.path("out.final").unlink()
-    run.files.write("schema.json", '{"type": "object"}')
-    run.files.write("out", '{"result": "Review complete."}')
-    monkeypatch.setattr(credentials, "review_post_token", forbidden)
-    assert not review_post.posted(run, prepared)
-    assert "review not posted: no verdict line" in run.files.path("log").read_text()
 
 
 APPROVE_THEN_COMMENT = draft("APPROVE").replace(
@@ -782,36 +773,30 @@ def test_post_failures_are_logged(
     assert not run.files.path("review").exists()
 
 
-def test_any_2xx_post_is_a_success(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run, prepared = make(tmp_path, draft())
-    monkeypatch.setattr(credentials, "review_post_token", mint_token)
-    Api(monkeypatch).created = reply(202, {"id": 8})
-    assert review_post.posted(run, prepared)
-    assert run.files.path("review").read_text() == "github.com/o/r#7 8"
-
-
 @pytest.mark.parametrize(
-    "outcome",
+    ("outcome", "identifier"),
     [
-        httpx2.Response(204),
-        reply(201, {}),
-        reply(202, {}),
-        reply(200, []),
-        reply(201, {"id": "x"}),
-        httpx2.Response(200, text="OK"),
-        httpx2.Response(200, text="not json"),
+        (reply(202, {"id": 8}), "8"),
+        (httpx2.Response(204), "unknown"),
+        (reply(201, {}), "unknown"),
+        (reply(202, {}), "unknown"),
+        (reply(200, []), "unknown"),
+        (reply(201, {"id": "x"}), "unknown"),
+        (httpx2.Response(200, text="OK"), "unknown"),
+        (httpx2.Response(200, text="not json"), "unknown"),
     ],
 )
-def test_a_2xx_post_without_an_integer_id_counts_as_posted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: httpx2.Response
+def test_any_2xx_post_counts_as_posted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: httpx2.Response,
+    identifier: str,
 ) -> None:
     run, prepared = make(tmp_path, draft())
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     Api(monkeypatch).created = outcome
     assert review_post.posted(run, prepared)
-    assert run.files.path("review").read_text() == "github.com/o/r#7 unknown"
+    assert run.files.path("review").read_text() == f"github.com/o/r#7 {identifier}"
 
 
 def request_for(profile: Profile) -> RunRequest:
