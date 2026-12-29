@@ -115,22 +115,22 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_cue_macos_arm64",
         build_file_content = _EXPORT.format("cue"),
-        sha256 = "9f8959a8a8bee82db08facd890b138f285c0b850b8b18125086761c0fded58a5",
-        url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_darwin_arm64.tar.gz",
+        sha256 = "c12ca54c1badddea1422e14c5a1276abc38b107e1cf32b4aeb2df57403f78347",
+        url = "https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_darwin_arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_cue_linux_x86_64",
         build_file_content = _EXPORT.format("cue"),
-        sha256 = "6f763cc20c42174344fbead70737714d63a50c3fa7ec71179e67974c4f9c5f81",
-        url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz",
+        sha256 = "94ea726212617b7bcfaca76d93f4750828c5f4998e52f787d04f14ac159dde39",
+        url = "https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_linux_amd64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_cue_linux_arm64",
         build_file_content = _EXPORT.format("cue"),
-        sha256 = "20b99a70821f358413318d80c956d36214aa98f61307af19130d31c3490b8451",
-        url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_arm64.tar.gz",
+        sha256 = "a1bf67ed18efb1d8ba1d76c15246bd8e948765860add6067b0bab383b1380be1",
+        url = "https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_linux_arm64.tar.gz",
     )
 
     http_archive(
@@ -373,8 +373,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_cue_windows_x86_64",
         build_file_content = _EXPORT.format("cue.exe"),
-        sha256 = "c2b17fc673b1395704cf4db657327c5f9da831edab5164531ec315ba05bb95b4",
-        url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_windows_amd64.zip",
+        sha256 = "90e90e51bdfdaa55922071b0df2ca40b9cef9f8b72d3e803c711b0b1368465e5",
+        url = "https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_windows_amd64.zip",
     )
 
     http_archive(
