@@ -510,6 +510,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/agent:afakt_client",
         "//factory/cli/src/tbhbdev/agent:app_server",
+        "//factory/cli/src/tbhbdev/testing/fixtures:afakt",
         "//factory/cli/src/tbhbdev/testing/fixtures:agent_cli_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

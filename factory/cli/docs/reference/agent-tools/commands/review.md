@@ -2,12 +2,12 @@
 description: Review drafts, threads, policy checks and the run host's review posting.
 generated:
   - role: generated
-    harness: claude-code:2.1.330
+    harness: claude-code:claude
     model: anthropic:claude-opus-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:83d70aa0131155b7
-    at: "2026-12-29T18:12:56Z"
+    session: sha-256-64:bf54d0d6992d3a33
+    at: "2026-12-29T20:50:47Z"
 status: stable
 tags: [agent-tools]
 title: Review commands
@@ -43,4 +43,4 @@ The host posts `APPROVE`, `REQUEST_CHANGES`, or `COMMENT` against the pinned com
 
 The review ends with the host's `Generated-by: LLM` trailer, which includes the run's `variant` when supplied. Antigravity reviews accept `--effort auto`, and the trailer uses the effort from a known model name. The review gate reads the commit from GitHub's `commit_id` and the provider from the trailer.
 
-For a review in afakt, `agent/afakt_answer.py` reads the draft from the run's output instead of a draft file. [Form of the answer](../review-drafts.md#answer-of-a-review-in-afakt) The host refuses the review if the run's provider wrote part of the change, or if the provider of a commit or of the run is unknown. Before an approval it also compares the merge base on GitHub with the one that the agent reviewed. The trailer has no session and no harness version, and ends with `launch=` and the ID of the launch in afakt. No launch uses this path yet.
+For a review in afakt, `agent/afakt_answer.py` reads the draft from the run's output instead of a draft file. [Form of the answer](../review-drafts.md#answer-of-a-review-in-afakt) The host refuses the review if the run's provider wrote part of the change, or if the provider of a commit or of the run is unknown. Before an approval it also compares the merge base on GitHub with the one that the agent reviewed. The trailer has no session and no harness version, and ends with `launch=` and the ID of the launch in afakt. The run host takes this path for a host with the [`[agent.host.afakt]` table](../agent-configuration.md#host-for-runs-in-afakt).

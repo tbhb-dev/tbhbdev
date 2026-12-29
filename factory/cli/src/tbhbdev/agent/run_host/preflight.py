@@ -23,11 +23,16 @@ def preflight(run: Run) -> None:
     if program != "tbhbdev":
         run.files.write("log", f"run-path: tbhbdev={program}\n")
     if run.request.profile is Profile.REVIEW:
-        references = next(
-            c for c in run.settings.credentials if c.account == run.request.account
-        )
-        credentials.require_reviews_app(references)
-        agent_host_tools.account_tool("gitleaks")
+        check_posting(run)
+
+
+def check_posting(run: Run) -> None:
+    """Refuse a review that this host couldn't post."""
+    references = next(
+        c for c in run.settings.credentials if c.account == run.request.account
+    )
+    credentials.require_reviews_app(references)
+    agent_host_tools.account_tool("gitleaks")
 
 
 def announce_access(run: Run) -> None:

@@ -67,6 +67,8 @@ class Prepared:
     bases: tuple[Path, ...] = ()
     start: str | None = None
     setup_steps: dict[str, float] = dataclasses.field(default_factory=dict)
+    # What starts in place of a harness for a run in afakt.
+    client: tuple[str, ...] | None = None
 
 
 class RunInterruptedError(Exception):

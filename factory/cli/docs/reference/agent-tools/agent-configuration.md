@@ -2,12 +2,12 @@
 description: Agent settings, run requests, and host preparation.
 generated:
   - role: generated
-    harness: claude-code:2.1.330
+    harness: claude-code:claude
     model: anthropic:claude-opus-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:e2bf1f05321470cb
-    at: "2026-12-29T19:02:44Z"
+    session: sha-256-64:bf54d0d6992d3a33
+    at: "2026-12-29T20:50:47Z"
 status: stable
 tags: [agent-tools]
 title: Agent configuration
@@ -80,6 +80,10 @@ One `[[agent.host]]` entry can have the optional table `[agent.host.afakt]`. It 
 An entry with this table can't set `auto_select = true`, and a second entry with the table fails validation.
 
 A Mac that also takes ordinary runs has two entries with different names. Both share the Mac's slots, so set the same `max_concurrent_runs` and the same `accounts` in both. The parser can't check this, because it doesn't know that the two names are one Mac.
+
+The run host reads its own account's configuration, so the table has to be there too. Without it, the host starts an ordinary harness for the run.
+
+The host takes only reviews of `tbhb-dev/afakt` with `claude` or `codex`. The time limit of such a run is the lower one of its `--timeout` and `max_run_minutes`. It has to be from 600 to 7200 seconds, and the host refuses a run with another limit or with none. The launch in afakt ends 120 seconds before that limit, and the host's client ends 30 seconds before it.
 
 The run index has `"afakt": true` for each run on such a host. `tbhbdev session-archive fetch` writes the status `unsupported` in the manifests of these runs. When a run's log names its launch, `agent kill` prints the last line that starts with `afakt launch: `.
 

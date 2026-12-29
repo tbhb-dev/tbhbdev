@@ -25,6 +25,7 @@ from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.runfiles_names import DESIGNS
 from tbhbdev.agent.model import SPIKE_ROLE, Harness, Invalid, Profile
 from tbhbdev.agent.run_host import (
+    afakt,
     completion,
     design_report,
     environment,
@@ -112,18 +113,13 @@ def _execute(
         if not run.files.path("request.json").exists():
             run.files.receive(run.request)
         run.files.write("phase", "check")
-        preflight.preflight(run)
-        prepared = process_group.prepare(
-            lambda: workspace.prepare_workspace(run),
-            run.files,
-            run.deadline,
-            run.settings.kill_grace_seconds,
-        )
+        prepared = _prepare(run)
         run.setup_steps.update(prepared.setup_steps)
         completion.record_index(run, prepared, None)
         run.files.write("phase", "workspace")
-        worktree = Path(prepared.paths.worktree)
-        prepare_brief(run, worktree, text, preflight_only=preflight_only)
+        if prepared.client is None:
+            worktree = Path(prepared.paths.worktree)
+            prepare_brief(run, worktree, text, preflight_only=preflight_only)
         if prepared.delivery.signing is not None:
             agent = credentials.signing_agent(
                 prepared.delivery.signing, run.tmpdir, run.deadline
@@ -149,6 +145,18 @@ def _execute(
         span.set_attribute("process.exit.code", rc)
         span.end()
     return rc
+
+
+def _prepare(run: Run) -> Prepared:
+    if run.host.afakt is not None:
+        return afakt.prepare(run)
+    preflight.preflight(run)
+    return process_group.prepare(
+        lambda: workspace.prepare_workspace(run),
+        run.files,
+        run.deadline,
+        run.settings.kill_grace_seconds,
+    )
 
 
 def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:

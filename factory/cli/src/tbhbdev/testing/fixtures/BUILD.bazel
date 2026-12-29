@@ -160,3 +160,53 @@ cli_py_library(
         "@cli_pip//pytest_mock",
     ],
 )
+
+cli_py_library(
+    name = "afakt",
+    srcs = ["afakt.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
+cli_py_library(
+    name = "afakt_host",
+    srcs = ["afakt_host.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/support:json",
+        "@cli_pip//pytest_mock",
+    ],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":afakt",
+        "//factory/cli/src/tbhbdev:cue_runtime",
+        "//factory/cli/src/tbhbdev/agent:admission",
+        "//factory/cli/src/tbhbdev/agent:bazel_servers",
+        "//factory/cli/src/tbhbdev/agent:cli_bundle",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:lifecycle",
+        "//factory/cli/src/tbhbdev/agent:process_group",
+        "//factory/cli/src/tbhbdev/agent:sweep",
+        "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/agent/decisions:cli_bundle",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/launch:ship",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+        "//factory/cli/src/tbhbdev/agent/run_host:afakt",
+        "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
+        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
+        "//factory/cli/src/tbhbdev/agent/run_host:intake",
+        "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
+        "//factory/cli/src/tbhbdev/support:polling",
+        "//factory/cli/src/tbhbdev/support:ssh",
+        "//factory/cli/src/tbhbdev/testing:cue",
+        "//factory/cli/src/tbhbdev/testing:files",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_config",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
+        "//factory/cli/src/tbhbdev/testing/builders:remote_script",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)

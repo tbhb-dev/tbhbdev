@@ -38,6 +38,7 @@ from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.sessions import LAUNCH_FILE
 from tbhbdev.identity.trailers import utc
 from tbhbdev.install.hooks import run_hooks
+from tbhbdev.support import host_tools
 from tbhbdev.support.files import open_log
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
@@ -132,6 +133,31 @@ def _open_streams(
     return out, events, streams
 
 
+def _command(
+    run: Run,
+    prepared: Prepared,
+    plan: tuple[str, Path] | None,
+    *,
+    preflight_only: bool,
+) -> tuple[tuple[str, ...], dict[str, str]]:
+    """What to start, and its whole environment."""
+    if prepared.client is not None:
+        env = {"HOME": prepared.paths.home, "PATH": host_tools.search()}
+        return prepared.client, env
+    _, paths, _, _ = _phase_inputs(run, prepared, plan)
+    value, executable = preflight.resolve_harness(run, paths, install=not run.sub_runs)
+    command = harness_command(run, prepared, value, executable, plan=plan)
+    if preflight_only:
+        log_hook_tools(run, prepared.paths)
+        return command, value.env
+    env = _harness_env(run, prepared, value, executable, plan)
+    log_argv(run, command)
+    if run.steer:
+        socket = app_server.socket_path(run.files.root, run.files.name)
+        command = app_server.launch_command(command, socket)
+    return command, env
+
+
 def run_harness(
     run: Run,
     prepared: Prepared,
@@ -143,18 +169,11 @@ def run_harness(
     starting = time.monotonic()
     if _timeout_expired(run, skip=preflight_only):
         return TIMEOUT_EXIT
-    _, paths, _, out_name = _phase_inputs(run, prepared, plan)
-    value, executable = preflight.resolve_harness(run, paths, install=not run.sub_runs)
-    command = harness_command(run, prepared, value, executable, plan=plan)
+    _, _, _, out_name = _phase_inputs(run, prepared, plan)
+    command, env = _command(run, prepared, plan, preflight_only=preflight_only)
     if preflight_only:
-        log_hook_tools(run, prepared.paths)
-        run.files.write("log", f"preflight ok: {executable}\n")
+        run.files.write("log", f"preflight ok: {command[0]}\n")
         return 0
-    env = _harness_env(run, prepared, value, executable, plan)
-    log_argv(run, command)
-    if run.steer:
-        socket = app_server.socket_path(run.files.root, run.files.name)
-        command = app_server.launch_command(command, socket)
     out, events, streams = _open_streams(run, stack, out_name, plan)
     if _timeout_expired(run, deadline=True):
         return TIMEOUT_EXIT
