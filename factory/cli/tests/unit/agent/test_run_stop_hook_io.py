@@ -466,3 +466,18 @@ def test_review_stop_ignores_an_unparseable_draft(
     (state_dir / "review-7.md").write_text("---\npr: [\n---\n")
     payload = {**CODEX, "last_assistant_message": f"Done\nVERDICT: GO {'a' * 40}\n"}
     assert stop("codex", payload) == ""
+
+
+def test_review_stop_sends_back_a_draft_that_contradicts_the_verdict(
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+) -> None:
+    head = "a" * 40
+    state_dir = tmp_path / "clone" / ".git" / "tbhbdev-state"
+    state_dir.mkdir(parents=True)
+    (state_dir / "review-7.md").write_text(
+        f"---\npr: 7\ncommit_id: '{head}'\nevent: APPROVE\n---\n"
+    )
+    payload = {**CODEX, "last_assistant_message": f"Done\nVERDICT: BLOCK {head}\n"}
+    reason = json.loads(stop("codex", payload))["reason"]
+    assert "event is APPROVE, but VERDICT: BLOCK needs REQUEST_CHANGES" in reason

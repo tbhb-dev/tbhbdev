@@ -77,7 +77,8 @@ def make(
         (directory / name).write_text(text)
     files = runfiles.RunFiles(tmp_path / "runs", "r1")
     record_sessions(directory, files.name)
-    files.write("out.final", f"Review complete.\nVERDICT: GO {HEAD}\n")
+    verdict = "BLOCK" if "event: REQUEST_CHANGES" in (text or "") else "GO"
+    files.write("out.final", f"Review complete.\nVERDICT: {verdict} {HEAD}\n")
     request = RunRequest(
         repo="github.com/o/r",
         commit=HEAD,
@@ -366,6 +367,23 @@ def test_a_review_accepts_each_verdict_line_form(
 
 
 @pytest.mark.parametrize(
+    ("verdict", "event"),
+    [("BLOCK", "APPROVE"), ("NO-GO", "APPROVE"), ("GO", "REQUEST_CHANGES")],
+)
+def test_a_draft_that_contradicts_the_verdict_does_not_post(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verdict: str, event: str
+) -> None:
+    changes = event == "REQUEST_CHANGES"
+    run, prepared = make(tmp_path, draft(event, findings=changes))
+    run.files.write("out.final", f"Review complete.\nVERDICT: {verdict} {HEAD}\n")
+    monkeypatch.setattr(credentials, "review_post_token", mint_token)
+    api = Api(monkeypatch)
+    assert not review_post.posted(run, prepared)
+    assert api.calls == []
+    assert f"event is {event}" in run.files.path("log").read_text()
+
+
+@pytest.mark.parametrize(
     ("kind", "schema"),
     [(RunKind.EXEC, False), (RunKind.EXEC, True)],
 )
@@ -535,6 +553,7 @@ def test_host_and_cli_prefer_the_same_draft(
             "Occurs when: a caller retries a write.\n\n## Verification",
         )
     run, prepared = make(tmp_path, text, "review-7.doc.md")
+    run.files.write("out.final", f"Review complete.\nVERDICT: {verdict} {HEAD}\n")
     directory = tmp_path / "ws" / ".git" / "tbhbdev-state"
     (directory / "review-7.md").write_text("An invalid standard draft.")
     monkeypatch.setattr(review, "draft_directory", lambda: directory)

@@ -53,6 +53,7 @@ class Submission:
     stamp: str
     root: Path
     document: bool = False
+    verdict: str | None = None  # None: the run's output schema replaces the line.
 
 
 def find_draft(workspace: Path) -> tuple[int, str, bool]:
@@ -84,6 +85,28 @@ def draft_scan_problems(workspace: Path) -> tuple[int, list[tuple[int, str]]] | 
     except ValueError, OSError:
         return None
     return number, problems
+
+
+def event_problem(verdict: str, event: str) -> str | None:
+    """Why the draft's event contradicts the verdict line; COMMENT decides nothing."""
+    wanted = "APPROVE" if verdict == "GO" else "REQUEST_CHANGES"
+    if event in {wanted, "COMMENT"}:
+        return None
+    return f"the draft's event is {event}, but VERDICT: {verdict} needs {wanted}"
+
+
+def draft_event_problem(workspace: Path, verdict: str) -> str | None:
+    """Compare a workspace's review draft with the verdict; None if unreadable."""
+    try:
+        number, text, document = find_draft(workspace)
+        if document:
+            go = review.parse_document(text, number).verdict == "GO"
+            event = "APPROVE" if go else "REQUEST_CHANGES"
+        else:
+            event = str(cast("JSON", parse_frontmatter(text)[0])["event"])
+    except ValueError, KeyError, OSError:
+        return None
+    return event_problem(verdict, event)
 
 
 def validate_document(sub: Submission) -> tuple[JSON, str]:
@@ -200,13 +223,16 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
     """Validate, then post once; return the review id, or None if GitHub sent none.
 
     Raises:
-        PostRefusedError: A check fails, an approval's head moved, or GitHub refuses.
+        PostRefusedError: A check fails, the event contradicts the verdict line, an
+            approval's head moved, or GitHub refuses.
     """
     fields, body = validate(sub)
     review_doc.scan_post(body, "the review", gitleaks=host_gitleaks())
     _, owner, name = repo.parts(sub.repository)
     base = f"https://api.github.com/repos/{owner}/{name}/pulls/{sub.number}"
     event = str(fields["event"])
+    if sub.verdict and (problem := event_problem(sub.verdict, event)):
+        raise PostRefusedError(problem)
     if event == "APPROVE" and pull_head(api("GET", base, token)) != sub.commit:
         message = "the pull request head moved since the run judged it"
         raise PostRefusedError(message)
@@ -310,8 +336,8 @@ def final_verdict_line(run: Run) -> str:
     return ""
 
 
-def check_verdict(run: Run) -> None:
-    """Require a final `VERDICT: GO|BLOCK|NO-GO` line, with the run's sha if any."""
+def check_verdict(run: Run) -> str:
+    """Read the final `VERDICT: GO|BLOCK|NO-GO` line, with the run's sha if any."""
     label, _, rest = final_verdict_line(run).partition(" ")
     verdict, _, sha = rest.partition(" ")
     if (
@@ -319,7 +345,7 @@ def check_verdict(run: Run) -> None:
         and verdict in VERDICTS
         and (not sha or sha == run.request.commit)
     ):
-        return
+        return verdict
     message = "no verdict line at the end of the final answer, or it names another head"
     raise PostRefusedError(message)
 
@@ -368,8 +394,8 @@ def posted(run: Run, prepared: Prepared) -> bool:
             post_size_review(run)
             return True
         # A supplied output schema defines the final answer's format.
-        if not run.files.path("schema.json").is_file():
-            check_verdict(run)
+        schema = run.files.path("schema.json").is_file()
+        verdict = None if schema else check_verdict(run)
         number, text, document = find_draft(workspace)
         trailer = stamp(run, workspace)
         token = _posting_token(run, credentials.REVIEW_POST_PERMISSIONS)
@@ -381,6 +407,7 @@ def posted(run: Run, prepared: Prepared) -> bool:
             trailer,
             workspace,
             document,
+            verdict,
         )
         identifier = create(sub, token, run)
     except review_doc.ReviewError as refusal:
