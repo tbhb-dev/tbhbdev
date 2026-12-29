@@ -357,10 +357,25 @@ def test_kill_shows_the_last_launch_of_a_run_in_afakt(
         remote.file(".log", log)
     if sent:
         remote.file(".review.sent", "")
+    call = transport.call_bytes
+
+    def over_ssh(
+        host: model.Host,
+        command: tuple[str, ...],
+        stdin: transport.Stdin,
+        *,
+        timeout: float,
+    ) -> bytes:
+        # REMOTE stands in for a machine behind SSH.
+        plain = dataclasses.replace(host, afakt=None)
+        return call(plain, command, stdin, timeout=timeout)
+
     host = dataclasses.replace(CONFIG.hosts[0], afakt=AFAKT)
     config = dataclasses.replace(CONFIG, hosts=(host,))
     capsys.readouterr()
-    assert lifecycle.kill(config, metadata.load(config, "sample")) == 0
+    with pytest.MonkeyPatch.context() as patches:
+        patches.setattr(transport, "call_bytes", over_ssh)
+        assert lifecycle.kill(config, metadata.load(config, "sample")) == 0
     marker = "sample: the review may already be posted, look at the pull request\n"
     assert capsys.readouterr().out == (marker if sent else "") + line
 
