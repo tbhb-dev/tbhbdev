@@ -451,7 +451,10 @@ def test_material(mocker: MockerFixture) -> None:
             },
         },
     )
-    body = "See Issue: O/R#3 and Issue: x/y#4.\nIssue: O/R#3"
+    body = (
+        "See [the issue](https://github.com/O/R/issues/3) and Issue: x/y#4, not "
+        "https://github.com/o/r/pull/5.\nIssue: o/r#3"
+    )
     issues, earlier, checks = pull_history.material("o/r", 7, body, "abc")
     assert issues[1] == (
         "O/R#3: A title\n\nIts body.\n\n"

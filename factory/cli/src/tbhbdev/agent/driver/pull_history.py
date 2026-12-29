@@ -18,8 +18,11 @@ PER_PAGE = 100
 PAGE_LIMIT = 10
 OPERATOR = "tbhb"
 REVIEWERS = frozenset({"tbhb-dev-agent-reviews[bot]", OPERATOR})
+_NAME = rf"{repo.OWNER.pattern}/{repo.REPO.pattern}"
+# The line that the tools write, or a link anywhere in the text.
 ISSUE = re.compile(
-    rf"\bIssue:[ \t]*({repo.OWNER.pattern}/{repo.REPO.pattern})#([1-9][0-9]*)"
+    rf"\bIssue:[ \t]*(?P<line>{_NAME}#[1-9][0-9]*)"
+    rf"|https://github\.com/(?P<link>{_NAME}/issues/[1-9][0-9]*)"
 )
 
 
@@ -60,8 +63,12 @@ def _author(item: JSON) -> str:
 
 def _issues(repository: str, body: str) -> str:
     texts: list[str] = []
-    for named, number in dict.fromkeys(ISSUE.findall(body)):
-        ref = f"{named}#{number}"
+    refs: dict[str, str] = {}
+    for match in ISSUE.finditer(body):
+        ref = match["line"] or match["link"].replace("/issues/", "#")
+        refs.setdefault(ref.casefold(), ref)
+    for ref in refs.values():
+        named, _, number = ref.partition("#")
         if named.casefold() != repository.casefold():
             texts.append(f"{ref}: in another repository, so its text is left out.")
             continue
