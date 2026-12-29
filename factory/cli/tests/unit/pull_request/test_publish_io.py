@@ -19,7 +19,7 @@ from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request.draft import DRAFT
-from tbhbdev.testing.builders.pr_draft_samples import GEN, SUBAGENT
+from tbhbdev.testing.builders.pr_draft_samples import BASE, GEN, SUBAGENT
 from tbhbdev.testing.fixtures import pr_test_support
 from tbhbdev.testing.fixtures.pr_test_support import (
     OPENER,
@@ -29,6 +29,7 @@ from tbhbdev.testing.fixtures.pr_test_support import (
     TARGET,
     VISIBILITY_READ,
     World,
+    auto_merge_argvs,
     base_case,
     edit_cases,
     ledgers,
@@ -448,3 +449,35 @@ def test_create_warns_when_the_write_fails(
         "warning: the PR is open, but the ledger was not updated: "
         "[Errno 28] No space left on device\n"
     )
+
+
+def test_create_turns_auto_merge_on(world: World) -> None:
+    write_draft(world)
+    assert run_main("create") == 0
+    calls = [c["argv"] for c in world.calls("gh.auto")]
+    assert calls == auto_merge_argvs("1", "tbhb-dev/tbhbdev")
+
+
+@pytest.mark.parametrize(
+    ("failing", "calls"), [("auto-merge id", 1), ("auto-merge", 2)]
+)
+def test_create_warns_when_github_refuses_auto_merge(
+    world: World, capsys: pytest.CaptureFixture[str], failing: str, calls: int
+) -> None:
+    url = "https://github.com/tbhb-dev/tbhbdev/pull/1\n"
+    refused: dict[str, object] = {"rc": 1, "stdout": "", "stderr": "not\nallowed"}
+    cases = {"repo view --json": base_case(TARGET, "PUBLIC"), failing: refused}
+    world.fake("gh", stdout=url, cases=cases)
+    write_draft(world)
+    assert run_main("create") == 0
+    assert len(world.calls("gh.auto")) == calls
+    assert capsys.readouterr() == (
+        url,
+        "warning: auto-merge is off for PR 1: not allowed\n",
+    )
+
+
+def test_create_leaves_a_draft_alone(world: World) -> None:
+    write_draft(world, "---\ndraft: true\n---\n" + BASE)
+    assert run_main("create") == 0
+    assert world.calls("gh.auto") == []

@@ -47,6 +47,31 @@ def invoke_gh(
     return done.returncode, done.stdout
 
 
+AUTO_MERGE = (
+    "mutation($id: ID!) { enablePullRequestAutoMerge("
+    "input: {pullRequestId: $id, mergeMethod: MERGE}) { clientMutationId } }"
+)
+
+
+def enable_auto_merge(number: str, repo: str) -> None:
+    """Let GitHub merge PR N of github.com's ``repo`` once its ruleset is met.
+
+    The mutation only turns auto-merge on. ``gh pr merge --auto`` would merge at
+    once where no rule holds the pull request back. A failure only warns: the
+    pull request is open either way.
+    """
+    gh = pr_tools.find_tool(GH)
+    view = ["pr", "view", number, "--repo", f"github.com/{repo}", "--json", "id"]
+    done = pr_tools.run([gh, *view, "--jq", ".id"])
+    if done.returncode == 0:
+        fields = ["-f", f"query={AUTO_MERGE}", "-f", f"id={done.stdout.strip()}"]
+        host = ["--hostname", "github.com"]
+        done = pr_tools.run([gh, "api", "graphql", *host, *fields])
+    if done.returncode != 0:
+        why = " ".join((done.stderr or done.stdout).split())
+        print(f"warning: auto-merge is off for PR {number}: {why}", file=sys.stderr)
+
+
 def gh_json(argv: Sequence[str]) -> list[JSON]:
     """A gh command's JSON list output.
 

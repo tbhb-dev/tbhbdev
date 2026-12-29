@@ -20,6 +20,8 @@ Both default to `.github/PULL_REQUEST_DRAFT.md`.
 
 `pr create --issue OWNER/REPO#N` adds an `Issue: OWNER/REPO#N` trailer to the body, linking the pull request on the issue's timeline. When `--issue` is omitted, `pr create` reads `TBHBDEV_ISSUE` for the same reference. `--dry-run` prints the command and rendered body.
 
+`pr create` turns on GitHub's auto-merge for the pull request it opens, and `pr ready` does it for a draft. GitHub then merges the pull request, or adds it to the merge queue, once the branch's ruleset is met. If GitHub refuses auto-merge, the command warns and the pull request stays open.
+
 `pr check` and `pr create` report the draft line when a GitHub closing keyword such as `Fixes` precedes an issue reference. The factory closes issues after its closure checks.
 
 `pr edit DRAFT --pr N [--issue OWNER/REPO#N]` updates pull request N and requires the draft path.

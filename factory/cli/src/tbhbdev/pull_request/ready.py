@@ -59,7 +59,9 @@ def require_own_author(number: int, repo: str) -> None:
 
 
 def ready(numbers: Sequence[int]) -> int:
-    """Mark each pull request ready, in order, stopping at the first failure.
+    """Mark each pull request ready and turn its auto-merge on, in order.
+
+    Stops at the first pull request that can't be marked ready.
 
     Raises:
         SystemExit: A pull request's author isn't this agent's account.
@@ -73,4 +75,5 @@ def ready(numbers: Sequence[int]) -> int:
         status = pr_github.invoke_gh(words, "")[0]  # pragma: no mutate
         if status:
             return status
+        pr_github.enable_auto_merge(str(number), repo)
     return 0
