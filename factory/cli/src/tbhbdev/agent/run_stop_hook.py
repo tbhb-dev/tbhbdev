@@ -219,7 +219,7 @@ def draft_scan_reason(workspace: Path) -> str | None:
 
 
 def review_reason(run: StopRun, answer: str) -> str | None:
-    """Check the verdict format and secret scan for this review."""
+    """Check the verdict's format, the draft's event, and the secret scan."""
     if "size_head" in run:
         size_head = run["size_head"]
         final_line = answer.rstrip().rpartition("\n")[2]
@@ -229,12 +229,19 @@ def review_reason(run: StopRun, answer: str) -> str | None:
             f"Finish the sizing review with VERDICT: SPLIT {size_head} "
             f"or VERDICT: OVERRIDE {size_head} as the final line."
         )
-    if not any(VERDICT.fullmatch(line) for line in answer.splitlines()):
+    verdicts = [line for line in answer.splitlines() if VERDICT.fullmatch(line)]
+    if not verdicts:
         return (
             "Finish the review and include a VERDICT: GO, VERDICT: BLOCK or "
             "VERDICT: NO-GO line."
         )
-    return draft_scan_reason(Path(run["workspace"]))
+    workspace = Path(run["workspace"])
+    if why := review_post.draft_event_problem(workspace, verdicts[-1].split()[1]):
+        return (
+            f"The review contradicts itself: {why}. Correct the one that's wrong, "
+            "and finish with your verdict."
+        )
+    return draft_scan_reason(workspace)
 
 
 def retry(run: StopRun, reason: str) -> bool:

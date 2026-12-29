@@ -77,7 +77,8 @@ def make(
         (directory / name).write_text(text)
     files = runfiles.RunFiles(tmp_path / "runs", "r1")
     record_sessions(directory, files.name)
-    files.write("out.final", f"Review complete.\nVERDICT: GO {HEAD}\n")
+    verdict = "BLOCK" if "event: REQUEST_CHANGES" in (text or "") else "GO"
+    files.write("out.final", f"Review complete.\nVERDICT: {verdict} {HEAD}\n")
     request = RunRequest(
         repo="github.com/o/r",
         commit=HEAD,
@@ -330,6 +331,7 @@ OTHER_HEAD = "b" * 40
         f"VERDICT: GO {HEAD} extra",
         "VERDICT:GO",
         "verdict: GO",
+        '{"result": "Review complete."}',
     ],
 )
 def test_a_review_without_a_final_verdict_does_not_post(
@@ -339,6 +341,8 @@ def test_a_review_without_a_final_verdict_does_not_post(
     run.files.path("out.final").unlink()
     if answer is not None:
         run.files.write("out", answer)
+        if answer.startswith("{"):  # An output schema excuses no review.
+            run.files.write("schema.json", '{"type": "object"}')
     monkeypatch.setattr(credentials, "review_post_token", forbidden)
     assert not review_post.posted(run, prepared)
     assert "review not posted: no verdict line" in run.files.path("log").read_text()
@@ -358,7 +362,9 @@ def test_a_review_without_a_final_verdict_does_not_post(
 def test_a_review_accepts_each_verdict_line_form(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str
 ) -> None:
-    run, prepared = make(tmp_path, draft())
+    blocks = "GO" not in line.replace("NO-GO", "").split()
+    text = draft("REQUEST_CHANGES", findings=True) if blocks else draft()
+    run, prepared = make(tmp_path, text)
     run.files.write("out.final", f"Review complete.\n{line}\n")
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     Api(monkeypatch)
@@ -366,20 +372,33 @@ def test_a_review_accepts_each_verdict_line_form(
 
 
 @pytest.mark.parametrize(
-    ("kind", "schema"),
-    [(RunKind.EXEC, False), (RunKind.EXEC, True)],
+    ("verdict", "event"),
+    [
+        ("BLOCK", "APPROVE"),
+        ("NO-GO", "APPROVE"),
+        ("BLOCK", "COMMENT"),
+        ("GO", "REQUEST_CHANGES"),
+    ],
 )
+def test_a_draft_that_contradicts_the_verdict_does_not_post(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verdict: str, event: str
+) -> None:
+    changes = event == "REQUEST_CHANGES"
+    run, prepared = make(tmp_path, draft(event, findings=changes))
+    run.files.write("out.final", f"Review complete.\nVERDICT: {verdict} {HEAD}\n")
+    monkeypatch.setattr(credentials, "review_post_token", mint_token)
+    api = Api(monkeypatch)
+    assert not review_post.posted(run, prepared)
+    assert api.calls == []
+    assert f"event is {event}" in run.files.path("log").read_text()
+
+
 def test_review_post_without_a_codex_final_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: RunKind, *, schema: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run, prepared = make(tmp_path, draft("REQUEST_CHANGES", findings=True))
     run.files.path("out.final").unlink()
-    if schema:
-        run.files.write("schema.json", '{"type": "object"}')
-        run.files.write("out", '{"result": "Review complete."}')
-    elif kind is RunKind.EXEC:
-        run.files.write("out", f"Review complete.\nVERDICT: NO-GO {HEAD}\n")
-    monkeypatch.setattr(run, "request", replace(run.request, kind=kind))
+    run.files.write("out", f"Review complete.\nVERDICT: NO-GO {HEAD}\n")
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     api = Api(monkeypatch)
     assert review_post.posted(run, prepared)
@@ -535,6 +554,7 @@ def test_host_and_cli_prefer_the_same_draft(
             "Occurs when: a caller retries a write.\n\n## Verification",
         )
     run, prepared = make(tmp_path, text, "review-7.doc.md")
+    run.files.write("out.final", f"Review complete.\nVERDICT: {verdict} {HEAD}\n")
     directory = tmp_path / "ws" / ".git" / "tbhbdev-state"
     (directory / "review-7.md").write_text("An invalid standard draft.")
     monkeypatch.setattr(review, "draft_directory", lambda: directory)
@@ -753,36 +773,30 @@ def test_post_failures_are_logged(
     assert not run.files.path("review").exists()
 
 
-def test_any_2xx_post_is_a_success(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run, prepared = make(tmp_path, draft())
-    monkeypatch.setattr(credentials, "review_post_token", mint_token)
-    Api(monkeypatch).created = reply(202, {"id": 8})
-    assert review_post.posted(run, prepared)
-    assert run.files.path("review").read_text() == "github.com/o/r#7 8"
-
-
 @pytest.mark.parametrize(
-    "outcome",
+    ("outcome", "identifier"),
     [
-        httpx2.Response(204),
-        reply(201, {}),
-        reply(202, {}),
-        reply(200, []),
-        reply(201, {"id": "x"}),
-        httpx2.Response(200, text="OK"),
-        httpx2.Response(200, text="not json"),
+        (reply(202, {"id": 8}), "8"),
+        (httpx2.Response(204), "unknown"),
+        (reply(201, {}), "unknown"),
+        (reply(202, {}), "unknown"),
+        (reply(200, []), "unknown"),
+        (reply(201, {"id": "x"}), "unknown"),
+        (httpx2.Response(200, text="OK"), "unknown"),
+        (httpx2.Response(200, text="not json"), "unknown"),
     ],
 )
-def test_a_2xx_post_without_an_integer_id_counts_as_posted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: httpx2.Response
+def test_any_2xx_post_counts_as_posted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: httpx2.Response,
+    identifier: str,
 ) -> None:
     run, prepared = make(tmp_path, draft())
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     Api(monkeypatch).created = outcome
     assert review_post.posted(run, prepared)
-    assert run.files.path("review").read_text() == "github.com/o/r#7 unknown"
+    assert run.files.path("review").read_text() == f"github.com/o/r#7 {identifier}"
 
 
 def request_for(profile: Profile) -> RunRequest:
