@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+from functools import partial
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
@@ -17,17 +18,23 @@ from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api, runtime, signing
 from tbhbdev.testing.builders.agent_host_example import (
     build_settings,
+    constant,
     git,
     host_settings,
+    pull_requests_app_settings,
     repository,
     run_request,
 )
 from tbhbdev.testing.builders.credential_values import VALUES, reader
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
     from tbhbdev.agent.model import Credentials, Settings
+    from tbhbdev.testing.fakes.connect import FakeConnect
 
 
 BUILD_REFUSAL = "pull-requests App token unavailable; build refused"
@@ -143,17 +150,21 @@ def test_review_token_failure_never_delivers_the_broad_token(
     fake_reader: list[str],
     failure: type[Exception],
 ) -> None:
-    def fail(*_: object) -> str:
+    def fail(*_: object, **_keywords: object) -> api.Minted:
         message = "unprinted-app-material"
         raise failure(message)
 
-    monkeypatch.setattr(credentials, "installation_token", fail)
+    monkeypatch.setitem(VALUES, "example/app/pem", "example-pem")
+    monkeypatch.setattr(api, "mint_token", fail)
     with pytest.raises(Invalid) as caught:
         credentials.deliver(
             run_request(profile="review", commit="0" * 40), host_settings(), tmp_path
         )
-    assert str(caught.value) == "reviews App token unavailable; review refused"
-    assert fake_reader == []
+    assert str(caught.value) == (
+        "reviews App token unavailable; review refused "
+        f"(step: mint; error: {failure.__name__})"
+    )
+    assert fake_reader == ["example/app/client", "example/app/pem"]
     assert {p.name for p in tmp_path.iterdir()} == {"xdg"}
 
 
@@ -174,17 +185,22 @@ def test_anonymous_docker_reads_no_docker_credential(
 
 @pytest.mark.parametrize("value", ["", " ", "\n\t", None])
 def test_claude_empty_or_failed_read_names_profile_and_reference(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    value: str | None,
 ) -> None:
     def read(reference: str, **_kwargs: object) -> str:
         if reference != "example/primary/token":
             return VALUES[reference]
         if value is None:
-            message = "marker-value-that-must-not-escape"
+            message = "example read error"
             raise secrets.SecretsError(message)
         return value
 
     monkeypatch.setattr(secrets, "read", read)
+    no_wait = partial(credentials.read, pause=constant(None))
+    mocker.patch.object(credentials, "read", autospec=True, side_effect=no_wait)
     with pytest.raises(Invalid) as caught:
         credentials.deliver(
             run_request(harness="claude", claude_profile="primary", reason="example"),
@@ -194,9 +210,8 @@ def test_claude_empty_or_failed_read_names_profile_and_reference(
     assert (
         str(caught.value)
         == "Claude capacity source primary cannot read credential reference "
-        "example/primary/token"
+        "example/primary/token" + (": example read error" if value is None else "")
     )
-    assert "marker-value" not in str(caught.value)
 
 
 def test_unknown_claude_profile(tmp_path: Path) -> None:
@@ -234,9 +249,7 @@ def test_installation_token_is_read_only(
     )
     references = host_settings().credentials[0]
     if failure:
-        with pytest.raises(
-            Invalid if failure == "host" else runtime.GitHubAppError
-        ) as caught:
+        with pytest.raises(Invalid) as caught:
             credentials.installation_token(references, repository)
         if failure == "host":
             assert str(caught.value) == "reviews app supports github.com repositories"
@@ -731,3 +744,160 @@ def test_harness_mints_permissions_for_the_profile(
     else:
         assert scopes == [REVIEW_PERMISSIONS]
     assert all(keywords["repository"] == request.repo for keywords in seen)
+
+
+PLANTED = "planted-value-never-shown"
+NO_ANSWER = "no Connect endpoint answered GET /v1/vaults"
+REFUSALS = {
+    "build": BUILD_REFUSAL,
+    "review": "reviews App token unavailable; review refused",
+}
+BOTH_PROFILES = pytest.mark.parametrize("profile", REFUSALS)
+# The real reader, which `fake_reader` replaces in each test.
+READ = secrets.read
+
+
+@pytest.fixture
+def fake(connect: Callable[[], FakeConnect], mocker: MockerFixture) -> FakeConnect:
+    """A Connect API that holds each credential a build or a review reads."""
+    server = connect()
+    server.token = PLANTED
+    server.tokens = {PLANTED: None}
+    vault = server.vault("example")
+    for item in ("app", "pr"):
+        server.item(vault, item, client=PLANTED, pem=PLANTED)
+    server.item(vault, "docker", value=PLANTED)
+    server.item(vault, "signing", key=PLANTED)
+
+    def connected(**_kwargs: object) -> secrets.Connect:
+        return secrets.Connect(server.token, [server.url])
+
+    mocker.patch.object(secrets, "read", autospec=False, new=READ)
+    mocker.patch.object(secrets, "connect", autospec=True, side_effect=connected)
+    minted = api.Minted("minted-token", 3600)
+    mocker.patch.object(api, "mint_token", autospec=True, side_effect=constant(minted))
+    return server
+
+
+@pytest.fixture
+def pauses(mocker: MockerFixture) -> list[float]:
+    """Record each pause before a second read, and don't wait."""
+    return record_pauses(mocker, lambda: None)
+
+
+def record_pauses(mocker: MockerFixture, during: Callable[[], None]) -> list[float]:
+    """Pass a pause to `read` that records its length and calls DURING."""
+    waited: list[float] = []
+
+    def pause(seconds: float) -> None:
+        waited.append(seconds)
+        during()
+
+    read = partial(credentials.read, pause=pause)
+    mocker.patch.object(credentials, "read", autospec=True, side_effect=read)
+    return waited
+
+
+def deliver(profile: str, tmp_path: Path) -> credentials.Delivery:
+    commit = "a" * 40 if profile == "review" else None
+    request = run_request(profile=profile, commit=commit)
+    return credentials.deliver(request, pull_requests_app_settings(), tmp_path)
+
+
+def refusal(profile: str, tmp_path: Path) -> str:
+    with pytest.raises(Invalid) as caught:
+        deliver(profile, tmp_path)
+    return str(caught.value)
+
+
+@BOTH_PROFILES
+def test_a_read_that_fails_once_lets_the_run_start(
+    tmp_path: Path, mocker: MockerFixture, fake: FakeConnect, profile: str
+) -> None:
+    def recover() -> None:
+        fake.status = None
+
+    fake.status = 503
+    waited = record_pauses(mocker, recover)
+    deliver(profile, tmp_path)
+    assert "minted-token" in (tmp_path / "gh/hosts.yml").read_text()
+    assert waited == [credentials.READ_PAUSE]
+
+
+@BOTH_PROFILES
+def test_a_second_failed_read_refuses_with_the_step_and_the_text(
+    tmp_path: Path, fake: FakeConnect, pauses: list[float], profile: str
+) -> None:
+    fake.status = 503
+    assert refusal(profile, tmp_path) == (
+        f"{REFUSALS[profile]} (step: client id read; error: {NO_ANSWER})"
+    )
+    assert fake.requests == [("GET", "/v1/vaults")] * 2
+    assert pauses == [credentials.READ_PAUSE]
+
+
+@BOTH_PROFILES
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_a_denied_read_refuses_at_once(
+    tmp_path: Path, fake: FakeConnect, pauses: list[float], profile: str, status: int
+) -> None:
+    fake.status = status
+    assert refusal(profile, tmp_path) == (
+        f"{REFUSALS[profile]} (step: client id read; "
+        f"error: Connect refused GET /v1/vaults: HTTP {status})"
+    )
+    assert (len(fake.requests), pauses) == (1, [])
+
+
+@pytest.mark.parametrize(
+    ("reference", "error"),
+    [
+        ("absent/app/client", "no vault 'absent'"),
+        ("example/absent/client", "no item 'absent' in vault 'example'"),
+        ("example/app/absent", "no field 'absent' in item 'app'"),
+        ("example/app", "'example/app' is not a vault/item/field"),
+        ("example/app/pem?x", "'example/app/pem?x' has an unsupported reference query"),
+    ],
+)
+@BOTH_PROFILES
+@pytest.mark.usefixtures("fake")
+def test_a_wrong_reference_refuses_at_once(
+    pauses: list[float], profile: str, reference: str, error: str
+) -> None:
+    refs = dataclasses.replace(
+        pull_requests_app_settings().credentials[0],
+        pull_requests_app_client_id=reference,
+        reviews_app_client_id=reference,
+    )
+    commit = "a" * 40 if profile == "review" else None
+    with pytest.raises(Invalid) as caught:
+        credentials.github_token(run_request(profile=profile, commit=commit), refs)
+    assert f"(step: client id read; error: {error}" in str(caught.value)
+    assert pauses == []
+
+
+@BOTH_PROFILES
+@pytest.mark.parametrize("place", ["body", "fields"])
+def test_a_refusal_never_shows_a_value_from_an_answer_of_connect(
+    tmp_path: Path, fake: FakeConnect, pauses: list[float], profile: str, place: str
+) -> None:
+    if place == "body":
+        fake.raw = PLANTED.encode()
+    for item in fake.items["v1"].values():
+        item["fields"] = [PLANTED]
+    message = refusal(profile, tmp_path)
+    assert PLANTED not in message
+    assert "error: Connect sent an unexpected response" in message
+    assert pauses == [credentials.READ_PAUSE]
+
+
+@BOTH_PROFILES
+@pytest.mark.parametrize("kind", [OSError, ValueError])
+def test_a_refusal_names_only_the_class_of_another_error(
+    mocker: MockerFixture, tmp_path: Path, profile: str, kind: type[Exception]
+) -> None:
+    record_pauses(mocker, lambda: None)
+    mocker.patch.object(secrets, "read", autospec=True, side_effect=kind(PLANTED))
+    assert refusal(profile, tmp_path) == (
+        f"{REFUSALS[profile]} (step: client id read; error: {kind.__name__})"
+    )

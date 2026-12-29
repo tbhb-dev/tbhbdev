@@ -34,6 +34,7 @@ from tbhbdev import userconfig
 from tbhbdev.secrets_connect import (
     Connect,
     ConnectUnavailableError,
+    RefusedError,
     SecretsError,
     _ExplicitConnect,
     _objects,
@@ -256,18 +257,18 @@ def parse_ref(ref: str) -> tuple[str, str, str]:
     Strip the optional `?ssh-format=openssh` query and refuse any other query.
 
     Raises:
-        SecretsError: REF has another shape.
+        RefusedError: REF has another shape.
     """
     path, separator, query = ref.partition("?")
     if separator and query != "ssh-format=openssh":
         message = f"{ref!r} has an unsupported reference query"
-        raise SecretsError(message)
+        raise RefusedError(message)
     parts = path.removeprefix("op://").split("/")
     if len(parts) != REF_PARTS or not all(parts):
         message = (
             f"{ref!r} is not a vault/item/field or op://vault/item/field reference"
         )
-        raise SecretsError(message)
+        raise RefusedError(message)
     return parts[0], parts[1], parts[2]
 
 
@@ -293,10 +294,10 @@ def _fields(raw: JSON) -> list[JSON]:
 def _one(matches: list[JSON], what: str) -> JSON:
     if not matches:
         message = f"no {what}"
-        raise SecretsError(message)
+        raise RefusedError(message)
     if len(matches) > 1:
         message = f"more than one {what}"
-        raise SecretsError(message)
+        raise RefusedError(message)
     return matches[0]
 
 
