@@ -11,6 +11,7 @@ from tbhbdev.testing.fixtures import pr_test_support
 from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
 from tbhbdev.testing.fixtures.pr_test_support import (
     World,
+    auto_merge_argvs,
     gh_argvs,
     ready_cases,
     run_main,
@@ -176,3 +177,14 @@ def test_ready_rejects_a_pr_that_is_not_a_number() -> None:
     with pytest.raises(SystemExit) as info:
         run_main("ready", "abc")
     assert info.value.code == 2
+
+
+def test_ready_turns_auto_merge_on_for_each_pull_request(world: World) -> None:
+    cases = ready_cases()
+    cases[READY_VIEW.replace("45", "46")] = cases[READY_VIEW]
+    world.fake("gh", cases=cases)
+    assert run_main("ready", "45", "46") == 0
+    assert [c["argv"] for c in world.calls("gh.auto")] == [
+        *auto_merge_argvs("45", "tbhb-dev/example"),
+        *auto_merge_argvs("46", "tbhb-dev/example"),
+    ]

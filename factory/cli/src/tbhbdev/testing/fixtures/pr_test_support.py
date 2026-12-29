@@ -69,6 +69,10 @@ elif called.startswith("api --hostname github.com --paginate --slurp "):
     spec = cases.get(called, {{
         "rc": 0, "stdout": '[[{{"commit": {{"message": "plain"}}}}]]', "stderr": ""
     }})
+elif called.endswith("--json id --jq .id"):
+    spec = cases.get("auto-merge id", {{"rc": 0, "stdout": "PR_1\\n", "stderr": ""}})
+elif "enablePullRequestAutoMerge" in called:
+    spec = cases.get("auto-merge", {{"rc": 0, "stdout": "{{}}", "stderr": ""}})
 else:
     spec = next((v for k, v in cases.items() if called.startswith(k)), spec)
 draft = ".github/PULL_REQUEST_DRAFT.md"
@@ -85,9 +89,12 @@ record = {{
     "draft": open(draft).read() if os.path.exists(draft) else None,
     "links": {{n: os.readlink(n) for n in os.listdir(".") if os.path.islink(n)}},
 }}
-# The visibility read has its own log, so it never shifts the other gh calls.
-repo = ".repo" if called.startswith("repo view") else ""
-with open(os.path.join(here, name + repo + ".log"), "a") as log:
+# The visibility read and auto-merge have their own logs, so they never shift the
+# other gh calls.
+kind = ".repo" if called.startswith("repo view") else ""
+if called.endswith("--json id --jq .id") or "enablePullRequestAutoMerge" in called:
+    kind = ".auto"
+with open(os.path.join(here, name + kind + ".log"), "a") as log:
     log.write(json.dumps(record) + "\\n")
 sys.stdout.write(spec["stdout"])
 sys.stderr.write(spec["stderr"])
@@ -397,6 +404,20 @@ def ready_cases(
 def gh_argvs(world: World) -> list[list[str]]:
     calls = world.calls("gh.repo") + world.calls("gh")
     return [cast("list[str]", c["argv"]) for c in calls]
+
+
+def auto_merge_argvs(number: str, repo: str) -> list[list[str]]:
+    """The gh calls that turn auto-merge on for one pull request."""
+    view = ["pr", "view", number, "--repo", f"github.com/{repo}"]
+    query = (
+        "query=mutation($id: ID!) { enablePullRequestAutoMerge("
+        "input: {pullRequestId: $id, mergeMethod: MERGE}) { clientMutationId } }"
+    )
+    graphql = ["api", "graphql", "--hostname", "github.com"]
+    return [
+        [*view, "--json", "id", "--jq", ".id"],
+        [*graphql, "-f", query, "-f", "id=PR_1"],
+    ]
 
 
 def branch_cases(**changes: object) -> dict[str, dict[str, object]]:
