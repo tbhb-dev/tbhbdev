@@ -4,8 +4,9 @@ import base64
 import os
 import re
 import subprocess  # nosec B404
-from functools import partial
 lazy from pathlib import Path
+
+from tbhbdev.support.model import Invalid
 
 # git@github.com:tbhb-dev/x, ssh://git@github.com/tbhb-dev/x(.git) and
 # https://github.com/tbhb-dev/x, with an optional user, port and trailing slash,
@@ -97,10 +98,10 @@ def hardened_env(path: str) -> dict[str, str]:
     return env
 
 
-def run_git(
+def hardened_command(
     clone: Path, *args: str, executable: str, path: str, token: str | None = None
-) -> str:
-    """Run `executable` as Git on `clone` with hardened options; return stdout."""
+) -> tuple[list[str], dict[str, str], int]:
+    """The hardened command, environment and timeout that run `args` on `clone`."""
     env = hardened_env(path)
     env.update(git_token_env(token))
     command = [executable]
@@ -116,26 +117,59 @@ def run_git(
     offline = [*command, "-c", "protocol.allow=never"]
     online = args[0] in ("fetch", "ls-remote")
     invocation = [*command, "-c", "http.followRedirects=false"] if online else offline
-    output = partial(
-        subprocess.check_output,
-        env=env,
-        cwd="/",
-        text=True,
-        stderr=subprocess.PIPE,
-        timeout=30,
-    )
     timeout = 300 if args[0] in ("fetch", "clone") else 30
     if args[0] == "init":
-        return output([*invocation, *args]).strip()
+        return [*invocation, *args], env, timeout
     query = ("config", "--null", "--name-only", "--get-regexp", r"^(filter|merge)\.")
     try:
-        keys = output([*offline, *query])
+        keys = subprocess.check_output(  # nosec B603
+            [*offline, *query],
+            env=env,
+            cwd="/",
+            text=True,
+            stderr=subprocess.PIPE,
+            timeout=30,
+        )
     except subprocess.CalledProcessError as exc:
         if exc.returncode != 1:
             raise
         keys = ""
-    invocation.extend((*driver_overrides(keys), *args))
-    return output(invocation, timeout=timeout).strip()
+    return [*invocation, *driver_overrides(keys), *args], env, timeout
+
+
+def run_git(
+    clone: Path, *args: str, executable: str, path: str, token: str | None = None
+) -> str:
+    """Run `executable` as Git on `clone` with hardened options; return stdout."""
+    command, env, timeout = hardened_command(
+        clone, *args, executable=executable, path=path, token=token
+    )
+    return subprocess.check_output(  # nosec B603
+        command,
+        env=env,
+        cwd="/",
+        text=True,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+    ).strip()
+
+
+def read_bytes(clone: Path, *args: str, executable: str, path: str) -> bytes:
+    """Like `run_git`, but return the exact bytes of stdout.
+
+    Raises:
+        Invalid: Git can't run, fails or takes too long.
+    """
+    try:
+        command, env, timeout = hardened_command(
+            clone, *args, executable=executable, path=path
+        )
+        return subprocess.check_output(  # nosec B603
+            command, env=env, cwd="/", stderr=subprocess.PIPE, timeout=timeout
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        message = f"git {args[0]} failed in {clone}"
+        raise Invalid(message) from exc
 
 
 def driver_overrides(keys: str) -> list[str]:
