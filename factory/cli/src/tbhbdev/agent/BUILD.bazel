@@ -550,3 +550,24 @@ py_binary(
         "@cli_pip//httpx2",
     ],
 )
+
+# `cli_py_library` asks each dependency for this name, and a binary has none.
+alias(
+    name = "afakt_client_init_import",
+    actual = ":afakt_client",
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "afakt_answer",
+    srcs = ["afakt_answer.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":afakt_client",
+        ":review_post",
+        ":runfiles",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
