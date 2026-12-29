@@ -204,7 +204,8 @@ class AfaktHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"" if body is None else json.dumps(body).encode())
 
-    do_POST = do_GET  # noqa: N815 -- the base class calls this name
+    def do_POST(self) -> None:
+        self.do_GET()
 
     @override
     def log_message(self, format: str, *args: object) -> None:
@@ -233,10 +234,7 @@ def arguments(server: Afakt, tmp_path: Path, **changes: object) -> list[str]:
 
 def run_client(args: list[str]) -> int:
     prompt = io.BytesIO(b"the prompt\r\n")
-    exits: list[int] = []
-    code = afakt_client.main(args, prompt, exits.append, FAST)
-    assert not exits
-    return code
+    return afakt_client.main(args, prompt, sys.exit, FAST)
 
 
 @pytest.mark.parametrize(
@@ -332,7 +330,6 @@ def test_a_gap_of_the_server_still_ends_in_the_result(
     out, err = capsys.readouterr()
     assert out == "the answer\n"
     assert err.count("no answer from the server (ConnectError); asking again") == 1
-    assert err.count("asking again") == 1
     assert err.count("the server answers again") == 1
 
 

@@ -29,7 +29,7 @@ from tbhbdev.support.json import as_dict, as_str
 LAUNCH_ID = re.compile(r"agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}")
 
 
-class Failed(Exception):  # noqa: N818 -- the message says what happened
+class LaunchError(Exception):
     """The client ends without an answer."""
 
 
@@ -48,12 +48,12 @@ class Spec:
         typed = all(map(isinstance, values, kinds, strict=True))
         if not typed or not as_str(self.worker):
             message = "SPEC has a value of the wrong type, so nothing was sent"
-            raise Failed(message)
+            raise LaunchError(message)
         settings = as_dict(self.request.get("harness_settings")) or {}
         commands = settings.get("allowed_commands")
         if not isinstance(commands, list) or not commands:
             message = "the request has no allowed commands, so nothing was sent"
-            raise Failed(message)
+            raise LaunchError(message)
 
     @property
     def worker(self) -> object:
@@ -129,17 +129,17 @@ def submit(client: httpx2.Client, spec: Spec, prompt: str, lines: Lines) -> str:
         )
     except httpx2.HTTPError as exc:
         message = f"{unknown}: no answer ({type(exc).__name__})"
-        raise Failed(message) from None
+        raise LaunchError(message) from None
     # The server names the launch in `Location` also when it answers an error.
     location = answer.headers.get("Location", "")
     launch_id = location.removeprefix("/api/v1/agent-launches/")
     launch_id = launch_id.removesuffix("/result")
     if not LAUNCH_ID.fullmatch(launch_id):
         message = f"{unknown}: the server answered {status_of(answer)}"
-        raise Failed(message)
+        raise LaunchError(message)
     if body_of(answer).get("launch_id", launch_id) != launch_id:
         message = f"{unknown}: Location and body name different launches"
-        raise Failed(message)
+        raise LaunchError(message)
     return launch_id
 
 
@@ -159,7 +159,7 @@ def ended(
     body = body_of(answer)
     if answer.status_code not in (200, 202) or body.get("launch_id") != launch_id:
         message = f"{name}: no result for this launch: {status_of(answer)}"
-        raise Failed(message)
+        raise LaunchError(message)
     return None if body.get("outcome") == "running" else body
 
 
@@ -171,16 +171,12 @@ def wait(
     gap = False
     while True:
         answer = read(client, path, timing.read)
-        if isinstance(answer, str):
-            if not gap:
-                lines.say(f"{name}: no answer from the server ({answer}); asking again")
-            gap = True
-        else:
-            if gap:
-                lines.say(f"{name}: the server answers again")
-            gap = False
-            if (result := ended(answer, launch_id, name)) is not None:
-                return result
+        if gap != isinstance(answer, str):
+            gap = not gap
+            start = f"no answer from the server ({answer}); asking again"
+            lines.say(f"{name}: {start if gap else 'the server answers again'}")
+        if not isinstance(answer, str) and (body := ended(answer, launch_id, name)):
+            return body
         time.sleep(timing.poll)
 
 
@@ -190,7 +186,7 @@ def launch(spec: Spec, record: Path, prompt: str, lines: Lines, timing: Timing) 
         descriptor = os.open(record, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
         message = f"the record {record.name} exists, so nothing was sent"
-        raise Failed(message) from None
+        raise LaunchError(message) from None
     with os.fdopen(descriptor, "w") as out:
         json.dump({"worker": spec.worker, "launch_id": None}, out)
     with httpx2.Client(
@@ -232,7 +228,7 @@ def main(
         threading.Thread(target=watch, args=watched, daemon=True).start()
         prompt = (stdin or sys.stdin.buffer).read().decode()
         code = launch(spec, record, prompt, lines, timing or Timing())
-    except Failed as exc:
+    except LaunchError as exc:
         lines.say(str(exc))
     finally:
         if code:
