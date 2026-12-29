@@ -192,6 +192,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/content:makers",
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:trailers",

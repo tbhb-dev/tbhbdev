@@ -3,6 +3,7 @@
 
 import pytest
 
+from tbhbdev.content import makers
 from tbhbdev.identity.models import SLUGS
 from tbhbdev.identity.records import HASH_RE
 from tbhbdev.identity.trailers import ATTR_PAIR, llm_trailers
@@ -13,6 +14,9 @@ OLD = "b" * 40
 APP = "reviews-app[bot]"
 LAUNCH = "sha-256-64:" + "2" * 16
 OTHER_LAUNCH = "sha-256-64:" + "3" * 16
+CLAUDE = "LLM model=anthropic:opus"
+CODEX = "LLM model=openai:gpt"
+TOOL = "tbhbdev command=pr-create"
 ATTRIBUTION = gate.Attribution(
     llm_trailers,
     ATTR_PAIR,
@@ -288,3 +292,30 @@ def test_a_bypass_refuses_a_commit_that_only_a_tool_signed() -> None:
     assert gate.provider_refusal(APP, no_own, ATTRIBUTION) == (
         "the branch has no Generated-by trailer naming a provider"
     )
+
+
+@pytest.mark.parametrize(
+    ("commits", "providers", "why"),
+    [
+        ([[CLAUDE]], {"anthropic"}, None),
+        ([[CODEX]], {"openai"}, None),
+        ([[CLAUDE], [CODEX]], {"anthropic", "openai"}, None),
+        ([[CLAUDE, CODEX]], {"anthropic", "openai"}, None),
+        ([[CLAUDE, TOOL]], {"anthropic"}, None),
+        ([[CLAUDE], []], {"anthropic"}, "commit 1 has no Generated-by trailer"),
+        ([[TOOL]], set(), "commit 0 has no known provider in its Generated-by trailer"),
+        (
+            [["LLM model=opus"]],
+            set(),
+            "commit 0 has no known provider in its Generated-by trailer",
+        ),
+    ],
+)
+def test_the_providers_of_commits(
+    commits: list[list[str]], providers: set[str], why: str | None
+) -> None:
+    read = {
+        str(n): makers.generated(values, ATTR_PAIR.findall)
+        for n, values in enumerate(commits)
+    }
+    assert makers.builder_providers(read) == (providers, why)
