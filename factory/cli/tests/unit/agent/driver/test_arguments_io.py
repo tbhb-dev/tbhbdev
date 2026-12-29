@@ -31,6 +31,7 @@ def test_heal_requires_at_least_one_host() -> None:
 
 def test_command_help_contract() -> None:
     help_text = parser("example agent").format_help()
-    assert "{wait,status,collect,kill,clean,keep,log,diff,send,heal}" in help_text
+    verbs = "{wait,status,collect,kill,clean,keep,log,diff,send,heal,windows}"
+    assert verbs in help_text
     assert "exec" not in help_text
     assert "steer an active Codex run" in help_text

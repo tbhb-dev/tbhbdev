@@ -450,6 +450,7 @@ cli_py_library(
         ":settings",
         ":ssh_serve",
         ":sweep",
+        ":windows",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent/bundle:run",
@@ -519,5 +520,18 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:locks",
+    ],
+)
+
+cli_py_library(
+    name = "windows",
+    srcs = ["windows.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        "//factory/cli/src/tbhbdev/support:arguments",
+        "//factory/cli/src/tbhbdev/support:ssh",
+        "//factory/cli/src/tbhbdev/support:terminal",
     ],
 )

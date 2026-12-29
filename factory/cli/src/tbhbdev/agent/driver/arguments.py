@@ -27,4 +27,5 @@ def parser(prog: str) -> argparse.ArgumentParser:
     send.add_argument("message", metavar="MESSAGE")
     heal = verbs.add_parser("heal", help="bring named hosts to the latest CLI build")
     heal.add_argument("hosts", nargs="+", metavar="HOST")
+    verbs.add_parser("windows", help="launch, check, or stop a run on Windows")
     return command
