@@ -39,7 +39,10 @@ alias(
         "@bazel_tools//src/conditions:linux_x86_64": "@temporal_linux_amd64//:temporal",
         "@bazel_tools//src/conditions:windows_x64": "@temporal_windows_amd64//:temporal.exe",
     }),
-    visibility = ["//factory/workflows:__subpackages__"],
+    visibility = [
+        "//factory/dispatcher/internal/e2e:__pkg__",
+        "//factory/workflows:__subpackages__",
+    ],
 )
 
 GO_TARGETS = [

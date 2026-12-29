@@ -21,6 +21,12 @@ vendors:
   output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
   testkit: {in: go.tbhb.dev/tbhbdev/factory/support/testkit}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  require: {in: github.com/stretchr/testify/require}
+  temporal_api:
+    in:
+      - go.temporal.io/api/**
+      - go.temporal.io/sdk/**
+      - google.golang.org/grpc/codes
 
 components:
   main: {in: cmd/tbhbdev-dispatcher}
@@ -28,6 +34,7 @@ components:
   leaf: {in: internal/cmd}
   httpserver: {in: internal/adapters/httpserver}
   jetstream: {in: internal/adapters/jetstream}
+  temporal: {in: internal/adapters/temporal}
   parked: {in: internal/cmd/parked}
   route: {in: internal/domain/route}
   derive: {in: internal/domain/derive}
@@ -35,11 +42,14 @@ components:
 
 deps:
   main: {mayDependOn: [cli]}
-  cli: {mayDependOn: [leaf, parked, httpserver, jetstream], canUse: [cobra, command, errs, output]}
+  cli:
+    mayDependOn: [leaf, parked, httpserver, jetstream, temporal, route]
+    canUse: [cobra, command, errs, output]
   leaf: {canUse: [cobra, output]}
   parked: {mayDependOn: [parked, route], canUse: [cobra, output]}
   httpserver: {mayDependOn: [httpserver]}
   route: {mayDependOn: [route]}
   derive: {canUse: [envelope]}
-  jetstream: {mayDependOn: [derive, route], canUse: [nats]}
-  e2e: {canUse: [testkit, testscript]}
+  jetstream: {mayDependOn: [derive, route], canUse: [nats, envelope]}
+  temporal: {mayDependOn: [route], canUse: [temporal_api]}
+  e2e: {mayDependOn: [cli], canUse: [testkit, testscript, nats, require, temporal_api]}

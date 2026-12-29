@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/netip"
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
@@ -51,7 +52,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(cmd.NewCmdServe(ctx, httpserver.Serve), cmd.NewCmdHealthcheck(ctx, httpserver.Probe),
+
+	run := func(ctx context.Context, address netip.AddrPort) error { return serve(ctx, address, getenv) }
+	root.AddCommand(cmd.NewCmdServe(ctx, run), cmd.NewCmdHealthcheck(ctx, httpserver.Probe),
 		cmd.NewCmdVersion(version, &writer), parked.NewCmd(ctx, jetstream.List, &writer))
 
 	err = root.ExecuteContext(ctx)

@@ -1,0 +1,68 @@
+{
+  "planEvents": false,
+  "rules": [
+    {
+      "name": "alerts",
+      "provider": "derived",
+      "events": [
+        "grafana_alert"
+      ],
+      "live": false
+    },
+    {
+      "name": "issue-open",
+      "provider": "github",
+      "events": [
+        "issues"
+      ],
+      "actions": [
+        "opened"
+      ],
+      "workflowType": "Issue",
+      "workflowId": "issue/{{.repository}}/{{.number}}",
+      "signal": "issue_opened",
+      "live": false
+    },
+    {
+      "name": "pr-open",
+      "provider": "github",
+      "events": [
+        "pull_request"
+      ],
+      "actions": [
+        "opened"
+      ],
+      "emptyBuildKey": true,
+      "workflowType": "PR",
+      "workflowId": "pr/{{.repository}}/{{.number}}",
+      "signal": "pr_opened",
+      "live": false
+    },
+    {
+      "name": "plan-open",
+      "provider": "github",
+      "events": [
+        "issues"
+      ],
+      "actions": [
+        "opened"
+      ],
+      "issueType": "Plan",
+      "workflowType": "Plan",
+      "workflowId": "plan/{{.issue.node_id}}",
+      "signal": "plan_opened",
+      "rejectDuplicate": true,
+      "live": true
+    },
+    {
+      "name": "plan-event",
+      "provider": "github",
+      "excludeAction": "opened",
+      "issueType": "Plan",
+      "workflowId": "plan/{{.issue.node_id}}",
+      "signal": "plan_event",
+      "dropNotFound": true,
+      "live": true
+    }
+  ]
+}

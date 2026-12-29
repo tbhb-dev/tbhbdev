@@ -10,11 +10,25 @@ go_test(
     name = "e2e_test",
     srcs = ["dispatcher_test.go"],
     args = ["-test.timeout=30s"],
-    data = glob(["testdata/**"]) + ["//factory/dispatcher/cmd/tbhbdev-dispatcher"],
-    env = {"DISPATCHER_BINARY": "$(rlocationpath //factory/dispatcher/cmd/tbhbdev-dispatcher)"},
+    data = glob(["testdata/**"]) + [
+        "//factory/dispatcher/cmd/tbhbdev-dispatcher",
+        "//factory/workflows:temporal_cli",
+    ],
+    env = {
+        "DISPATCHER_BINARY": "$(rlocationpath //factory/dispatcher/cmd/tbhbdev-dispatcher)",
+        "TEMPORAL_CLI": "$(rlocationpath //factory/workflows:temporal_cli)",
+    },
     visibility = ["//factory/dispatcher:__pkg__"],
     deps = [
+        "//factory/dispatcher/internal/cli",
         "//factory/support/testkit",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@com_github_nats_io_nats_server_v2//server",
         "@com_github_rogpeppe_go_internal//testscript",
+        "@com_github_stretchr_testify//require",
+        "@io_temporal_go_sdk//testsuite",
+        "@io_temporal_go_sdk//worker",
+        "@io_temporal_go_sdk//workflow",
     ],
 )
