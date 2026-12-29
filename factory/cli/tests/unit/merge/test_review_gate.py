@@ -276,3 +276,15 @@ def test_author_lines_of_another_run_do_not_refuse_the_caller() -> None:
     ]
     caller = {"run": LAUNCH + "0", "session": "sha-256-64:" + "4" * 16}
     assert gate.caller_refusal(others, caller, ATTRIBUTION) is None
+
+
+def test_a_bypass_refuses_a_commit_that_only_a_tool_signed() -> None:
+    commits = {"c" * 40: tool_trailer()}
+    pull = gate.Pull(HEAD, [GOOD], [], commits, frozenset(commits))
+    assert gate.provider_refusal(APP, pull, ATTRIBUTION) == (
+        f"commit {'c' * 40} has no known provider in its Generated-by trailer"
+    )
+    no_own = gate.Pull(HEAD, [GOOD], [], commits, frozenset())
+    assert gate.provider_refusal(APP, no_own, ATTRIBUTION) == (
+        "the branch has no Generated-by trailer naming a provider"
+    )

@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict, cast
 
+from tbhbdev.content import makers
 from tbhbdev.identity.trailers import KEY_GEN, WRAPPED_VALUE
 lazy from tbhbdev.support.json import JSON
 
@@ -21,7 +22,6 @@ if TYPE_CHECKING:
 MIN_APPROVALS = 1
 
 HEAD_SHA = re.compile(r"[0-9a-f]{40}")
-PROVIDERS = frozenset({"anthropic", "openai", "gcp.gemini"})
 
 # The lines that name the run that wrote or opened a pull request.
 AUTHOR_LINE = re.compile(
@@ -69,20 +69,11 @@ class Attribution:
         return [attrs for _, attrs in self.generated_by_kind(text)]
 
     def generated_by_kind(self, text: str) -> list[tuple[bool, dict[str, str]]]:
-        """Read each Generated-by trailer, flagged when a tool wrote it.
-
-        A tool trailer is a ``tbhbdev`` value with a ``command``; it names no
-        harness.
-        """
-        found = [
-            (value, dict(self.attr_pattern.findall(value)))
-            for key, value in self.trailers(text)
-            if key == KEY_GEN
-        ]
-        return [
-            (value.startswith("tbhbdev") and "command" in attrs, attrs)
-            for value, attrs in found
-        ]
+        """Read each Generated-by trailer, flagged when a tool wrote it."""
+        return makers.generated(
+            (value for key, value in self.trailers(text) if key == KEY_GEN),
+            self.attr_pattern.findall,
+        )
 
     def known_harness(self, harness: str) -> bool:
         """Whether the harness name before any version is recognized."""
@@ -191,27 +182,19 @@ def evaluate(app: str, pull: Pull, attribution: Attribution) -> list[str]:
 
 def provider(attrs: Mapping[str, str]) -> str | None:
     """The provider named by a canonical provider:model attribute."""
-    name, _, model = attrs.get("model", "").partition(":")
-    name = name.casefold()
-    return name if name in PROVIDERS and model else None
+    return makers.provider(attrs.get("model", ""))
 
 
 def builder_providers(
     pull: Pull, attribution: Attribution
 ) -> tuple[set[str], str | None]:
     """The providers that built the branch, or why they can't all be told."""
-    builders: set[str] = set()
-    for sha in sorted(pull.own):
-        generated = attribution.generated_by_kind(pull.commits.get(sha, ""))
-        if not generated:
-            return builders, f"commit {sha} has no Generated-by trailer"
-        named = [provider(attrs) for tool, attrs in generated if not tool]
-        if None in named:
-            return builders, (
-                f"commit {sha} has no known provider in its Generated-by trailer"
-            )
-        builders.update(name for name in named if name)
-    return builders, None
+    return makers.builder_providers(
+        {
+            sha: attribution.generated_by_kind(pull.commits.get(sha, ""))
+            for sha in pull.own
+        }
+    )
 
 
 def provider_refusal(app: str, pull: Pull, attribution: Attribution) -> str | None:

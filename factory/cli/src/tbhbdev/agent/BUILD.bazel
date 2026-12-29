@@ -282,6 +282,8 @@ cli_py_library(
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/worktree:git",
+        "//factory/cli/src/tbhbdev/content:makers",
         "//factory/cli/src/tbhbdev/content:review",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/identity:models",

@@ -95,6 +95,7 @@ The two-review requirement for these paths is suspended by operator decision of 
 | `.github/actions/**` | Selects and runs the tests in CI and propagates their failures. |
 | `.github/rulesets/**` | Sets branch protection, approval requirements, and required checks. Planned, the folder isn't present yet. |
 | `factory/cli/src/tbhbdev/merge/**` | The merge code decides when a pull request may merge. |
+| `factory/cli/src/tbhbdev/content/makers.py` | The merge code asks it which providers wrote a change. |
 | `factory/cli/src/tbhbdev/review/**` | The review code decides which runs clear a head commit. |
 | `factory/cli/src/tbhbdev/review/data/**` | The review checklist, template, and schema decide what a review run must cover. |
 | `factory/cli/src/tbhbdev/review/prompt_data/**` | The tier prompts decide what each review run checks. |
