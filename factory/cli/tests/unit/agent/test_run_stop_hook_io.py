@@ -429,10 +429,8 @@ def test_review_stop_blocks_a_flagged_draft_and_rewrite_keeps_its_verdict(
         "state.Run", SimpleNamespace(files=runfiles.RunFiles(tmp_path / "runs", "r1"))
     )
     with pytest.raises(review_doc.ReviewError, match="rule tbhb-private-canary"):
-        review_post.create(
-            review_post.Submission("github.com/o/r", 7, draft, head, stamp, clone),
-            "minted",
-            fake_run,
+        review_post.checked(
+            review_post.Submission("github.com/o/r", 7, draft, head, stamp, clone, "GO")
         )
 
     clean = draft.replace(flagged, "safe prose")
@@ -443,14 +441,9 @@ def test_review_stop_blocks_a_flagged_draft_and_rewrite_keeps_its_verdict(
 
     posted: list[tuple[str, str, dict[str, object] | None]] = []
     monkeypatch.setattr(httpx2, "request", _github_poster(head, posted))
-    assert (
-        review_post.create(
-            review_post.Submission("github.com/o/r", 7, clean, head, stamp, clone),
-            "minted",
-            fake_run,
-        )
-        == 99
-    )
+    sub = review_post.Submission("github.com/o/r", 7, clean, head, stamp, clone, "GO")
+    parts = review_post.checked(sub)
+    assert review_post.create(sub, parts, "minted", fake_run) == 99
     assert posted[-1][0] == "POST"
     assert posted[-1][2] is not None
     assert posted[-1][2]["event"] == "APPROVE"

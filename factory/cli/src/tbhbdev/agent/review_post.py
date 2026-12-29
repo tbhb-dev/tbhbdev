@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+from urllib.parse import quote
 
 import httpx2
 
@@ -29,14 +30,17 @@ from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.review import review, review_doc
 from tbhbdev.support.github import tls as github_tls
-lazy from tbhbdev.support.json import JSON
+lazy from tbhbdev.support.json import JSON, as_dict
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 VERDICTS = frozenset({"GO", "BLOCK", "NO-GO"})
 DRAFT_NAME = re.compile(r"review-([1-9][0-9]*)(?:\.doc)?\.md")
 DRAFT_LIMIT = 64 * 1024
+OUTPUT_LIMIT = 16 * 1024 * 1024
 TIMEOUT = httpx2.Timeout(20.0, connect=5.0)
 MAYBE_POSTED = "look at the pull request, the review may be there"
 
@@ -55,8 +59,11 @@ class Submission:
     commit: str
     stamp: str
     root: Path
+    verdict: str
     document: bool = False
-    verdict: str = "GO"
+    # The merge base that a review in afakt saw the change from. Such a review
+    # can't post a comment, and its approval needs the same merge base on GitHub.
+    merge_base: str | None = None
 
 
 def find_draft(workspace: Path) -> tuple[int, str, bool]:
@@ -201,21 +208,6 @@ def pull_head(data: object) -> str | None:
     return sha if isinstance(sha, str) else None
 
 
-def check_approval(url: str, token: str, commit: str) -> None:
-    """Refuse an approval unless the pull request is open at COMMIT.
-
-    Raises:
-        PostRefusedError: The head moved, or the pull request isn't open.
-    """
-    pull = api("GET", url, token)
-    if pull_head(pull) != commit:
-        message = "the pull request head moved since the run judged it"
-        raise PostRefusedError(message)
-    if cast("JSON", pull).get("state") != "open":
-        message = "the pull request isn't open"
-        raise PostRefusedError(message)
-
-
 def send(run: Run, url: str, token: str, payload: JSON | None) -> object:
     """Send the one POST that a run may make.
 
@@ -264,26 +256,72 @@ def host_gitleaks() -> str:
         raise PostRefusedError(str(exc)) from None
 
 
-def create(sub: Submission, token: str, run: Run) -> int | None:
-    """Validate, then post once; return the review id, or None if GitHub sent none.
+def checked(sub: Submission) -> tuple[JSON, str]:
+    """The frontmatter and body to post, after every check that needs no token.
 
     Raises:
-        PostRefusedError: A check fails, the event contradicts the verdict line, an
-            approval no longer fits the pull request, or `send` refuses.
+        PostRefusedError: A check fails, or the event contradicts the verdict line.
     """
     fields, body = validate(sub)
     review_doc.scan_post(body, "the review", gitleaks=host_gitleaks())
-    _, owner, name = repo.parts(sub.repository)
-    base = f"https://api.github.com/repos/{owner}/{name}/pulls/{sub.number}"
     event = str(fields["event"])
     if problem := event_problem(sub.verdict, event):
         raise PostRefusedError(problem)
+    if sub.merge_base and event == "COMMENT":
+        message = "the draft's event is COMMENT, but a review in afakt needs a decision"
+        raise PostRefusedError(message)
+    return fields, body
+
+
+def live_merge_base(run: Run, pull: object, repository: str, head: str) -> object:
+    """GitHub's merge base of HEAD and the branch that PULL now merges into."""
+    # `base.sha` can be older than the branch, so compare with the branch itself.
+    base = as_dict((as_dict(pull) or {}).get("base")) or {}
+    ref = quote(str(base.get("ref")))
+    found = compare(run, f"{repository}/compare/{ref}...{head}?per_page=1")
+    return (as_dict((as_dict(found) or {}).get("merge_base_commit")) or {}).get("sha")
+
+
+def check_approval(run: Run, sub: Submission, repository: str, token: str) -> None:
+    """Refuse an approval unless the pull request is open and as the run judged it.
+
+    Raises:
+        PostRefusedError: The head or the merge base moved, or it isn't open.
+    """
+    pull = api("GET", f"{repository}/pulls/{sub.number}", token)
+    if pull_head(pull) != sub.commit:
+        message = "the pull request head moved since the run judged it"
+        raise PostRefusedError(message)
+    if cast("JSON", pull).get("state") != "open":
+        message = "the pull request isn't open"
+        raise PostRefusedError(message)
+    if sub.merge_base and sub.merge_base != live_merge_base(
+        run, pull, repository, sub.commit
+    ):
+        message = "the pull request has another merge base than the run judged"
+        raise PostRefusedError(message)
+
+
+def create(
+    sub: Submission, review_parts: tuple[JSON, str], token: str, run: Run
+) -> int | None:
+    """Post what `checked` returned once; return the review id if GitHub sent one.
+
+    Raises:
+        PostRefusedError: An approval no longer fits the pull request, or `send`
+            refuses.
+    """
+    fields, body = review_parts
+    _, owner, name = repo.parts(sub.repository)
+    repository = f"https://api.github.com/repos/{owner}/{name}"
+    base = f"{repository}/pulls/{sub.number}"
+    event = str(fields["event"])
 
     def request(method: str, path: str, payload: JSON | None) -> object:
         if method != "POST":
             return api(method, path, token, payload)
         if event == "APPROVE":
-            check_approval(base, token, sub.commit)
+            check_approval(run, sub, repository, token)
         return send(run, path, token, payload)
 
     # submit_review validates the rendered body from the current directory.
@@ -382,8 +420,22 @@ def makers(clone: Path, base: str, head: str) -> set[str]:
     return providers
 
 
+def harness_slug(run: Run) -> str:
+    """The name that trailers give the run's harness."""
+    return identity_models.SLUGS[_identity_key(run.request.harness)]
+
+
 def stamp(run: Run, workspace: Path) -> str:
-    """Build the host-written attribution for the review."""
+    """Build the attribution from the session that the run's hooks recorded."""
+    return trailer(run, *run_session(run, workspace, harness_slug(run)))
+
+
+def trailer(run: Run, session: str, harness: str) -> str:
+    """Build the host-written attribution for the review.
+
+    Raises:
+        PostRefusedError: The run's effort or a value doesn't fit the grammar.
+    """
     request = run.request
     key = _identity_key(request.harness)
     try:
@@ -391,7 +443,6 @@ def stamp(run: Run, workspace: Path) -> str:
     except Invalid as exc:
         raise PostRefusedError(str(exc)) from exc
     model, effort = identity_models.model_effort(key, request.model, raw_effort)
-    session, harness = run_session(run, workspace, identity_models.SLUGS[key])
     value = identity_trailers.format_value(
         {
             "effort": effort or "",
@@ -414,7 +465,7 @@ def final_verdict_line(run: Run) -> str:
     for suffix in ("out.final", "out"):
         try:
             answer = runfiles.read_owned(
-                run.files.path(suffix), 16 * 1024 * 1024, "review output"
+                run.files.path(suffix), OUTPUT_LIMIT, "review output"
             )
         except FileNotFoundError:
             continue
@@ -470,32 +521,47 @@ def post_size_review(run: Run) -> None:
     run.files.write("review", f"{owner}/{name}@{head} {verdict}")
 
 
-def posted(run: Run, prepared: Prepared) -> bool:
-    """Ensure the run's review is posted and recorded."""
+def _read(run: Run, workspace: Path) -> Submission:
+    """The draft that the run left in its checkout, with its final verdict."""
+    verdict = check_verdict(run)
+    number, text, document = find_draft(workspace)
+    commit = run.request.commit or ""
+    signed = stamp(run, workspace)
+    return Submission(
+        run.request.repo, number, text, commit, signed, workspace, verdict, document
+    )
+
+
+def _submit(run: Run, read: Callable[[], Submission]) -> None:
+    sub = read()
+    parts = checked(sub)
+    # The posting token exists only from here on.
+    token = _posting_token(run, credentials.REVIEW_POST_PERMISSIONS)
+    identifier = create(sub, parts, token, run)
+    run.files.write(
+        "review", f"{sub.repository}#{sub.number} {identifier or 'unknown'}"
+    )
+
+
+def _once(run: Run, step: Callable[[], None]) -> bool:
+    """Run STEP unless the run has posted already, and log why it refused."""
     if run.files.path("review").exists():
         return True
-    workspace = Path(prepared.paths.worktree)
     try:
-        if run.request.variant == SIZE_REVIEW:
-            post_size_review(run)
-            return True
-        verdict = check_verdict(run)
-        number, text, document = find_draft(workspace)
-        trailer = stamp(run, workspace)
-        token = _posting_token(run, credentials.REVIEW_POST_PERMISSIONS)
-        sub = Submission(
-            run.request.repo,
-            number,
-            text,
-            run.request.commit or "",
-            trailer,
-            workspace,
-            document,
-            verdict,
-        )
-        identifier = create(sub, token, run)
+        step()
     except review_doc.ReviewError as refusal:
         run.files.write("log", f"review not posted: {refusal}\n")
         return False
-    run.files.write("review", f"{run.request.repo}#{number} {identifier or 'unknown'}")
     return True
+
+
+def post(run: Run, read: Callable[[], Submission]) -> bool:
+    """Ensure the review that READ returns is checked, posted and recorded."""
+    return _once(run, lambda: _submit(run, read))
+
+
+def posted(run: Run, prepared: Prepared) -> bool:
+    """Ensure the run's review is posted and recorded."""
+    if run.request.variant == SIZE_REVIEW:
+        return _once(run, lambda: post_size_review(run))
+    return post(run, lambda: _read(run, Path(prepared.paths.worktree)))
