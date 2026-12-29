@@ -291,7 +291,7 @@ def test_afakt_gets_a_list_that_it_takes() -> None:
     assert {"command": "command -v"} in entries
     assert {"command": "tree", "refused_options": ["-o"]} in entries
     assert not {entry["command"] for entry in entries} & {"git", "gh", "tbhbdev"}
-    assert not afakt_refuses("find . -name '*.py' | xargs sed -n 1p | sort -u")
+    assert not afakt_refuses("find . -name '*.py' | sed -n 1p | sort -u")
 
 
 def test_the_reason_names_the_command_and_the_list() -> None:

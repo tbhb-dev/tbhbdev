@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""The commands that a review may use to read files and write shell text.
+"""The file and shell commands that a review may run.
 
 `tbhbdev.guard.review_commands` applies them on this host. `allowed_commands`
 writes them out for a launch in afakt.

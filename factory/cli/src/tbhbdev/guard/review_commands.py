@@ -23,7 +23,7 @@ from tbhbdev.guard.shell_commands import SHELLS, Scanner, shell_script, skip_pre
 # `tbhbdev.agent.run_stop_hook` sets it for every run.
 RUN = "TBHBDEV_RUN_STOP"
 
-# The list. A program that isn't here, in `FILES` or in `SHELL` is refused.
+# The list, with `FILES` and `SHELL`. A program that isn't on it is refused.
 GIT = frozenset({
     "blame", "cat-file", "diff", "grep", "log", "ls-files", "ls-tree", "merge-base",
     "rev-list", "rev-parse", "show", "show-ref", "status",
