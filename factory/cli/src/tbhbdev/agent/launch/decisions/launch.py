@@ -152,8 +152,13 @@ def check_repo(args: argparse.Namespace) -> None:
         raise Invalid(message)
 
 
-def apply_spike(args: argparse.Namespace) -> None:
+def apply_spike(args: argparse.Namespace, launch_profile: str) -> None:
     """Make ARGS a spike run: no commit, and the spike role."""
+    if launch_profile != "spike":
+        if args.role == SPIKE_ROLE:
+            message = "--role spike applies to the spike profile only"
+            raise Invalid(message)
+        return
     if args.expect_commit or args.role not in (None, SPIKE_ROLE):
         message = "a spike takes neither --expect-commit nor another --role"
         raise Invalid(message)

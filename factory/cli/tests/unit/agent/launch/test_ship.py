@@ -16,7 +16,7 @@ from tbhbdev.agent.decisions import request
 from tbhbdev.agent.launch import command, rotation, ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions.metadata import Run
-from tbhbdev.agent.model import Harness, Invalid, Profile
+from tbhbdev.agent.model import SPIKE_ROLE, Harness, Invalid, Profile
 from tbhbdev.agent.transport import Inputs
 from tbhbdev.config import model as cm
 from tbhbdev.support import ssh
@@ -197,6 +197,43 @@ def test_overrides_security_pin_and_errors(isolated_home: Path) -> None:
     sel = rotation.select(cfg, "review", _a(model="claude-x", effort="low"))
     rotation.apply(tgt, Profile.REVIEW, sel)
     assert (tgt.profile, tgt.harness, tgt.model) == ("review", "claude", "claude-x")
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--expect-commit"], ["--role", "ci_fix"], []],
+    ids=["commit", "role", "ok"],
+)
+def test_prepare_run_makes_a_spike_run_without_a_commit(
+    isolated_home: Path, mocker: MockerFixture, extra: list[str]
+) -> None:
+    assert isolated_home.is_dir()
+    mocker.patch.object(
+        command.driver_launch,
+        "prepare",
+        autospec=True,
+        return_value=Run("r1", LINUX, DRIVER_BUILD, "today", "owner"),
+    )
+    base = ["--host", LINUX.name, "--repo", "o/r", "--profile", "spike", *extra]
+    args = command.build_parser("p").parse_args([*base, "r1", "b.md"])
+    if extra:
+        with pytest.raises(Invalid, match="a spike takes neither"):
+            command.prepare_run(settings(), args)
+        return
+    command.prepare_run(settings(), args)
+    assert (args.expect_commit, args.role) == (False, SPIKE_ROLE)
+
+
+def test_prepare_run_refuses_the_spike_role_on_another_profile(
+    isolated_home: Path,
+) -> None:
+    assert isolated_home.is_dir()
+    base = ["--host", LINUX.name, "--repo", "o/r", "--profile", "build"]
+    args = command.build_parser("p").parse_args(
+        [*base, "--role", "spike", "r1", "b.md"]
+    )
+    with pytest.raises(Invalid, match="applies to the spike profile only"):
+        command.prepare_run(settings(), args)
 
 
 def test_prepare_run_rotates_and_guards_steer(

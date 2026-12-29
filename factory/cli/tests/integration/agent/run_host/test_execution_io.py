@@ -618,6 +618,37 @@ def test_codex_preflight_without_github_reference(
     assert not run.files.path("launched").exists()
 
 
+def test_a_spike_reports_into_an_excluded_folder_of_its_checkout(
+    tmp_path: Path,
+) -> None:
+    run = make_run(tmp_path, role="spike")
+    _, workspace = repository(tmp_path / "repository")
+    exclude = workspace / ".git" / "info" / "exclude"
+    for _ in range(2):
+        host_execution.prepare_brief(
+            run, workspace, "example task", preflight_only=True
+        )
+    folder = workspace / "spike-report"
+    prompt = run.files.path("prompt").read_text()
+    assert f"name the report `README.md`: {folder}\n" in prompt
+    assert exclude.read_text().splitlines().count("/spike-report/") == 1
+    (folder / "probe.py").write_text("print(1)\n")
+    assert git(workspace, "status", "--porcelain") == ""
+
+
+def test_a_spike_check_moves_the_report_and_needs_its_readme(tmp_path: Path) -> None:
+    run = make_run(tmp_path, role="spike")
+    workspace = tmp_path / "work"
+    (workspace / "spike-report").mkdir(parents=True)
+    ready = preparation(run)
+    paths = dataclasses.replace(ready.paths, worktree=str(workspace))
+    prepared = dataclasses.replace(ready, paths=paths)
+    assert host_execution._check(run, prepared, 0) == 1  # noqa: SLF001
+    report = run.files.path("report")
+    assert report.is_dir()
+    assert f"no README.md in {report}" in run.files.path("log").read_text()
+
+
 @pytest.mark.parametrize("harness", Harness)
 def test_the_brief_carries_the_harness_subagent_rule(
     tmp_path: Path, harness: Harness

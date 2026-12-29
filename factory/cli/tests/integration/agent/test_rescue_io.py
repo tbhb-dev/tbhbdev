@@ -1,5 +1,6 @@
 """Exercise fault publication with real Git and Gitleaks."""
 
+import dataclasses
 import os
 import re
 import signal
@@ -15,8 +16,8 @@ import httpx2
 import pytest
 
 from tbhbdev.agent import process_group, push, rescue, runfiles
-from tbhbdev.agent.model import Profile
-from tbhbdev.agent.run_host import completion, harness, state
+from tbhbdev.agent.model import SPIKE_ROLE, Profile
+from tbhbdev.agent.run_host import completion, harness, spike, state
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
@@ -515,6 +516,26 @@ def test_timeout_rescue_pushes_branch_without_opening_a_draft_pr(
     assert f"fault publication: {result} (exit_code=124)\n" in log
     assert "draft pull request:" not in log
     assert [call.args[0].method for call in pulls.call_args_list] == ["GET"]
+
+
+@pytest.mark.parametrize("change", ["timeout", "no report"])
+def test_a_failed_spike_leaves_a_dirty_checkout_unpublished(
+    checkout: tuple[Path, str, Mock], change: str, pulls: Mock
+) -> None:
+    workspace, base, _remote = checkout
+    run, ready = launched_run(workspace, base)
+    run.request = dataclasses.replace(run.request, role=SPIKE_ROLE)
+    (workspace / "tracked").write_text("unfinished\n")
+    rc = 124 if change == "timeout" else spike.check(run, workspace, 0)
+    assert rc == (124 if change == "timeout" else 1)
+
+    assert completion.finish(run, ready, None, rc) == rc
+
+    assert git(workspace, "rev-parse", "HEAD") == base
+    assert git(workspace, "status", "--porcelain") == "M tracked"
+    assert not git(workspace.parent / "origin", "for-each-ref", "refs/heads/agent")
+    assert not run.files.path("publication").exists()
+    assert not pulls.called
 
 
 def launched_run(

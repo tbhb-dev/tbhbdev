@@ -95,6 +95,7 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent/run_host:end_record",
+        "//factory/cli/src/tbhbdev/agent/run_host:spike",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "@cli_pip//pytest",
     ],
@@ -165,17 +166,6 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "@cli_pip//opentelemetry_api",
         "@cli_pip//opentelemetry_sdk",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_spike",
-    srcs = ["test_spike.py"],
-    imports = ["../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent/run_host:spike",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "@cli_pip//pytest",
     ],
 )
