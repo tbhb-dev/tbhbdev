@@ -64,13 +64,34 @@ class Delivery:
     gh_token: StoredToken | None = field(default=None, repr=False)
 
 
-def read(reference: str, *, label: str) -> str:
+# How long to wait before the second and last read of a credential.
+READ_PAUSE = 1.0
+
+
+class _ReadError(Invalid):
+    def __init__(self, message: str, error: Exception) -> None:
+        # A SecretsError never holds a value. The text of another error can.
+        known = isinstance(error, secrets.SecretsError)
+        self.detail = str(error) if known else type(error).__name__
+        super().__init__(f"{message}: {self.detail}")
+
+
+def read(
+    reference: str, *, label: str, pause: Callable[[float], None] | None = time.sleep
+) -> str:
+    """Read a credential, and once more after a PAUSE if the failure can pass.
+
+    Without a PAUSE, there's no second read.
+    """
+    message = f"{label} cannot read credential reference {reference}"
     try:
         value = secrets.read(reference, resolve=host_tools.resolve)
-    except secrets.SecretsError, OSError, ValueError:
-        value = ""
+    except (secrets.SecretsError, OSError, ValueError) as error:
+        if pause is None or isinstance(error, secrets.RefusedError):
+            raise _ReadError(message, error) from None
+        pause(READ_PAUSE)
+        return read(reference, label=label, pause=None)
     if not value.strip():
-        message = f"{label} cannot read credential reference {reference}"
         raise Invalid(message)
     return value
 
@@ -94,8 +115,9 @@ def installation_token(
 class _TokenStepError(Invalid):
     def __init__(self, step: str, error: Exception) -> None:
         super().__init__(str(error))
-        self.step = step
-        self.error_name = type(error).__name__
+        # The text of any error but a failed read can hold a credential.
+        detail = error.detail if isinstance(error, _ReadError) else type(error).__name__
+        self.failure = f"(step: {step}; error: {detail})"
 
 
 def pull_requests_token(
@@ -193,8 +215,6 @@ def _app_token(
             permissions=permissions,
         ).token
     except TOKEN_ERRORS as error:
-        if app == "reviews" and permissions == REVIEW_PERMISSIONS:
-            raise
         raise _TokenStepError(step, error) from None
 
 
@@ -230,8 +250,8 @@ def github_token(
     if request.profile is not Profile.BUILD:
         try:
             return installation_token(references, request.repo)
-        except TOKEN_ERRORS:
-            message = "reviews App token unavailable; review refused"
+        except _TokenStepError as error:
+            message = f"reviews App token unavailable; review refused {error.failure}"
             raise Invalid(message) from None
     return push_token(request.repo, references, build_permissions)
 
@@ -257,10 +277,7 @@ def push_token(
     try:
         return pull_requests_token(references, repository, permissions)
     except _TokenStepError as error:
-        message = (
-            "pull-requests App token unavailable; build refused "
-            f"(step: {error.step}; error: {error.error_name})"
-        )
+        message = f"pull-requests App token unavailable; build refused {error.failure}"
         raise Invalid(message) from None
 
 
@@ -314,10 +331,7 @@ def review_post_token(
     try:
         return installation_token(references, request.repo, permissions)
     except _TokenStepError as error:
-        message = (
-            f"{review_token_unavailable(permissions)} "
-            f"(step: {error.step}; error: {error.error_name})"
-        )
+        message = f"{review_token_unavailable(permissions)} {error.failure}"
         raise Invalid(message) from None
 
 

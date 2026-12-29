@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 # The Connect SDK creates httpx sessions and raises httpx exceptions.
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 CLIENT_ERROR = 400
+# Connect denies access, or knows no such vault or item.
+REFUSALS = frozenset({401, 403, 404})
 NOT_FOUND = 404
 SERVER_ERROR = 500
 # The methods a second endpoint may repeat after the first may have received
@@ -30,6 +32,10 @@ IDEMPOTENT = frozenset({"GET", "PUT", "DELETE"})
 
 class SecretsError(Exception):
     """A secrets operation failed. The message never holds a value or token."""
+
+
+class RefusedError(SecretsError):
+    """The reference is wrong or access is denied, so a second try fails too."""
 
 
 def _object(value: object) -> JSON:
@@ -125,7 +131,7 @@ class Connect:
                 return None
             if status >= CLIENT_ERROR:
                 message = f"Connect refused {method} {path}: HTTP {status}"
-                raise SecretsError(message)
+                raise (RefusedError if status in REFUSALS else SecretsError)(message)
             self._urls.remove(url)
             self._urls.insert(0, url)
             if not response.content:

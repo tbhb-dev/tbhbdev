@@ -2,6 +2,7 @@
 
 import dataclasses
 import subprocess
+from functools import partial
 from typing import TYPE_CHECKING, override
 from unittest.mock import Mock
 
@@ -20,6 +21,15 @@ lazy from tbhbdev.support.json import Json
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
+
+
+@pytest.fixture(autouse=True)
+def _no_wait(mocker: MockerFixture) -> None:
+    """Pass a pause to `read` that doesn't wait."""
+    read = partial(credentials.read, pause=ex.constant(None))
+    mocker.patch.object(credentials, "read", autospec=True, side_effect=read)
 
 
 def test_fresh_token_and_deliver(
@@ -66,22 +76,22 @@ PR_VALUES = {
 
 
 @pytest.mark.parametrize(
-    ("scenario", "step", "error_name"),
+    ("scenario", "step", "error"),
     [
         ("missing_client", "configuration", "Invalid"),
         ("missing_pem", "configuration", "Invalid"),
         ("non_github_host", "configuration", "Invalid"),
-        ("client_read", "client id read", "Invalid"),
-        ("key_read", "key read", "Invalid"),
+        ("client_read", "client id read", "distinctive-client-read-failure"),
+        ("key_read", "key read", "distinctive-key-read-failure"),
         ("mint_gh_app_error", "mint", "GitHubAppError"),
         ("mint_os_error", "mint", "OSError"),
     ],
 )
-def test_build_refusal_names_failed_step_and_error_class(
+def test_build_refusal_names_failed_step_and_error(
     monkeypatch: pytest.MonkeyPatch,
     scenario: str,
     step: str,
-    error_name: str,
+    error: str,
 ) -> None:
     refs = ex.pull_requests_app_settings().credentials[0]
     req = ex.run_request(
@@ -113,7 +123,7 @@ def test_build_refusal_names_failed_step_and_error_class(
     monkeypatch.setattr(gh_app_api, "mint_token", fake_mint)
     with pytest.raises(Invalid) as caught:
         credentials.github_token(req, refs)
-    assert str(caught.value) == f"{BUILD_REFUSAL} (step: {step}; error: {error_name})"
+    assert str(caught.value) == f"{BUILD_REFUSAL} (step: {step}; error: {error})"
     assert caught.value.__cause__ is None
 
 
@@ -330,10 +340,11 @@ REVIEW_VALUES = {
     "example/app/pem": "fake-review-key-value",
 }
 REVIEW_ERROR_MARKER = "distinctive-review-token-error"
+REVIEW_READ_ERROR = "distinctive-review-read-error"
 REVIEW_FAILURES = [
     ("missing_configuration", "configuration", "Invalid"),
-    ("client_read", "client id read", "Invalid"),
-    ("key_read", "key read", "Invalid"),
+    ("client_read", "client id read", REVIEW_READ_ERROR),
+    ("key_read", "key read", REVIEW_READ_ERROR),
     ("mint_app_error", "mint", "GitHubAppError"),
     ("mint_os_error", "mint", "OSError"),
 ]
@@ -356,7 +367,7 @@ def refuse_review_token(monkeypatch: pytest.MonkeyPatch, scenario: str) -> None:
             ("client_read", "example/app/client"),
             ("key_read", "example/app/pem"),
         }:
-            raise secrets.SecretsError(REVIEW_ERROR_MARKER)
+            raise secrets.SecretsError(REVIEW_READ_ERROR)
         return REVIEW_VALUES[reference]
 
     def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
@@ -370,14 +381,14 @@ def refuse_review_token(monkeypatch: pytest.MonkeyPatch, scenario: str) -> None:
     credentials.review_post_token(request, settings)
 
 
-@pytest.mark.parametrize(("scenario", "step", "error_name"), REVIEW_FAILURES)
-def test_review_post_refusal_names_failed_step_and_error_class(
-    monkeypatch: pytest.MonkeyPatch, scenario: str, step: str, error_name: str
+@pytest.mark.parametrize(("scenario", "step", "error"), REVIEW_FAILURES)
+def test_review_post_refusal_names_failed_step_and_error(
+    monkeypatch: pytest.MonkeyPatch, scenario: str, step: str, error: str
 ) -> None:
     with pytest.raises(Invalid) as caught:
         refuse_review_token(monkeypatch, scenario)
     assert str(caught.value) == (
-        f"reviews App token unavailable (step: {step}; error: {error_name})"
+        f"reviews App token unavailable (step: {step}; error: {error})"
     )
 
 
@@ -412,7 +423,7 @@ def test_build_refusal_redacts_secrets_references_and_underlying_message(
         if (scenario == "client_read" and reference == "example/pr/client") or (
             scenario == "key_read" and reference == "example/pr/pem"
         ):
-            raise secrets.SecretsError(distinctive)
+            raise ValueError(distinctive)
         return PR_VALUES[reference]
 
     def fake_mint(*_args: object, **_kwargs: object) -> gh_app_api.Minted:
