@@ -196,11 +196,11 @@ def launch(spec: Spec, record: Path, prompt: str, lines: Lines, timing: Timing) 
         timeout=timing.post,
     ) as client:
         launch_id = submit(client, spec, prompt, lines)
-        known = {"worker": spec.worker, "launch_id": launch_id}
-        write_atomic(record, json.dumps(known))
         name = f"launch {launch_id} on worker {spec.worker}"
         going = f"{name}, which may go on if this run stops"
         lines.say(going)
+        known = {"worker": spec.worker, "launch_id": launch_id}
+        write_atomic(record, json.dumps(known))
         result = wait(client, launch_id, going, lines, timing)
     outcome = result.get("outcome")
     if outcome == "succeeded":
