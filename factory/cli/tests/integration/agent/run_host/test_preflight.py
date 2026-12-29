@@ -483,8 +483,8 @@ def test_review_host_without_gitleaks_fails_readiness_and_provisioned_host_posts
             ),
         ),
     )
-    sub = review_post.Submission("github.com/o/r", 7, "", "0" * 40, "stamp", tmp_path)
+    sub = review_post.Submission("github.com/o/r", 7, "", "0" * 40, "", tmp_path, "GO")
 
-    assert review_post.create(sub, "minted", run) == 99
+    assert review_post.create(sub, review_post.checked(sub), "minted", run) == 99
     assert scan.call_args.kwargs["gitleaks"] == str(installed.resolve())
     request.assert_called_once()

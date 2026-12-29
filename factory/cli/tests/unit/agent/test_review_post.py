@@ -457,7 +457,7 @@ def test_a_bad_draft_posts_nothing(
 
 def test_host_refuses_a_standalone_verdict_line(tmp_path: Path) -> None:
     text = draft("APPROVE").replace("The tests cover the changed path.", "VERDICT: GO")
-    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, tmp_path)
+    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, tmp_path, "GO")
     with pytest.raises(
         review_post.PostRefusedError,
         match="Remove the standalone verdict line from Summary",
@@ -477,7 +477,7 @@ def test_host_refuses_a_standalone_verdict_line(tmp_path: Path) -> None:
 )
 def test_host_accepts_ordinary_prose_in_summary(summary: str, tmp_path: Path) -> None:
     text = draft("APPROVE").replace("The tests cover the changed path.", summary)
-    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, tmp_path)
+    sub = review_post.Submission("github.com/o/r", 7, text, HEAD, STAMP, tmp_path, "GO")
     fields, body = review_post.validate(sub)
     assert fields["event"] == "APPROVE"
     assert f"## Summary\n\n{summary}\n" in body
@@ -504,7 +504,7 @@ def test_validate_finds_the_pinned_cue_outside_a_checkout(
     cast("MockType", cue_runtime.resolve).side_effect = resolve
     text = document() if schema_two else draft("APPROVE")
     sub = review_post.Submission(
-        "github.com/o/r", 7, text, HEAD, STAMP, checkout, document=schema_two
+        "github.com/o/r", 7, text, HEAD, STAMP, checkout, "GO", document=schema_two
     )
     assert review_post.validate(sub)[0]["event"] == "APPROVE"
 
@@ -591,7 +591,7 @@ def test_host_refuses_invalid_schema_two_drafts(
 ) -> None:
     text = document().replace(original, replacement)
     sub = review_post.Submission(
-        "github.com/o/r", 7, text, HEAD, STAMP, tmp_path, document=True
+        "github.com/o/r", 7, text, HEAD, STAMP, tmp_path, "GO", document=True
     )
     with pytest.raises(review_post.PostRefusedError, match=message):
         review_post.validate(sub)
@@ -604,12 +604,12 @@ def test_host_refuses_an_invalid_rendered_review(
     text = document()
     assert review.check_document(text, 7, lint=False) == []
     sub = review_post.Submission(
-        "github.com/o/r", 7, text, HEAD, f"{STAMP} text", tmp_path, document=True
+        "github.com/o/r", 7, text, HEAD, f"{STAMP} text", tmp_path, "GO", document=True
     )
     api = Api(monkeypatch)
     run, _ = make(tmp_path, None)
     with pytest.raises(review_doc.ReviewError, match="Write Verification"):
-        review_post.create(sub, MINTED, run)
+        review_post.create(sub, review_post.checked(sub), MINTED, run)
     assert api.calls == []
 
 

@@ -260,6 +260,8 @@ def test_review_post_failure_sets_the_completion_status(
             nested_yaml = "[" * 1000 + "]" * 1000
             draft = draft.replace("pr: 7", f"pr: {nested_yaml}")
         (directory / "review-7.md").write_text(draft)
+        monkeypatch.setattr(review_post, "host_gitleaks", constant("gitleaks"))
+        monkeypatch.setattr(review_post.review_doc, "scan_post", Mock())
         monkeypatch.setattr(
             credentials,
             "review_post_token",
@@ -805,7 +807,7 @@ def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
         assert "cannot verify topic on origin" in (run.files.path("log").read_text())
 
 
-def test_create_scans_a_review_before_any_request(
+def test_a_review_is_scanned_before_any_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     refusal = review_post.review_doc.ReviewError("flagged")
@@ -814,9 +816,9 @@ def test_create_scans_a_review_before_any_request(
     monkeypatch.setattr(review_post, "validate", Mock(return_value=({}, "")))
     request = Mock()
     monkeypatch.setattr(httpx2, "request", request)
-    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "stamp", tmp_path)
+    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "", tmp_path, "GO")
     with pytest.raises(review_post.review_doc.ReviewError, match="flagged"):
-        review_post.create(sub, "minted", Mock())
+        review_post.checked(sub)
     request.assert_not_called()
 
 
@@ -863,9 +865,9 @@ def test_a_review_post_finds_gitleaks_outside_run_hosts_path(
     monkeypatch.setattr(review_post, "validate", Mock(return_value=({}, "body")))
     request = Mock()
     monkeypatch.setattr(httpx2, "request", request)
-    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "stamp", tmp_path)
+    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "", tmp_path, "GO")
     with pytest.raises(review_post.review_doc.ReviewError, match="flagged"):
-        review_post.create(sub, "minted", Mock())
+        review_post.checked(sub)
     assert scan.call_args.kwargs["gitleaks"] == str(gitleaks)
     request.assert_not_called()
 
@@ -877,7 +879,7 @@ def test_a_review_post_without_gitleaks_is_refused(
     monkeypatch.setattr(review_post, "validate", Mock(return_value=({}, "body")))
     request = Mock()
     monkeypatch.setattr(httpx2, "request", request)
-    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "stamp", tmp_path)
+    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "", tmp_path, "GO")
     with pytest.raises(review_post.PostRefusedError, match="gitleaks was not found"):
-        review_post.create(sub, "minted", Mock())
+        review_post.checked(sub)
     request.assert_not_called()

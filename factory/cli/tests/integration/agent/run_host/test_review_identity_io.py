@@ -1,18 +1,28 @@
-"""Check the identity prerequisites and the single post of headless reviews."""
+"""Check who made a headless review, and that the host posts it once."""
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, cast, override
 
 import httpx2
 import pytest
-lazy from pytest_mock import MockerFixture
+lazy from pytest_mock import MockerFixture, MockType
 
-from tbhbdev.agent import credentials, lifecycle, review_post, runfiles
+from tbhbdev.agent import (
+    afakt_answer,
+    credentials,
+    lifecycle,
+    review_post,
+    runfiles,
+)
 from tbhbdev.agent.model import Harness, Invalid, RunPaths
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import publication, state
+from tbhbdev.content.review import check_review
+from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.identity.records import hx, sha256_64
+from tbhbdev.merge import review_gate
+from tbhbdev.merge.github import ATTRIBUTION
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
@@ -158,6 +168,205 @@ def test_makers_leaves_out_what_main_holds(tmp_path: Path) -> None:
 )
 def test_provider_of(harness: Harness, model: str | None, expected: str | None) -> None:
     assert review_post.provider_of(harness, model) == expected
+
+
+LAUNCH = f"agent_launch_{'0' * 26}"
+OTHER = "b" * 40
+ANSWER = """Done.
+<review-draft>
+---
+pr: 7
+commit_id: 'HEAD'
+event: APPROVE
+---
+
+## Summary
+
+The tests cover the changed path.
+
+## Verification
+
+- Read the diff.
+</review-draft>
+
+VERDICT: GO HEAD
+"""
+
+
+class Launch:
+    """A run whose launch in afakt has answered, and a fake GitHub."""
+
+    def __init__(self, tmp_path: Path, mocker: MockerFixture) -> None:
+        self.clone = tmp_path / "home" / "worktree"
+        self.clone.mkdir(parents=True)
+        git(self.clone, "init", "--initial-branch=main")
+        self.root = commit(self.clone, "root")
+        self.base = commit(self.clone, "initial")
+        self.live_base = "main"
+        self.answer, self.record = ANSWER, json.dumps({"launch_id": LAUNCH})
+        self.maker, self.live_head = "openai:gpt", ""
+        self.request: dict[str, object] = {
+            "harness": "claude",
+            "model": "claude-opus-5-5",
+            "claude_profile": "primary",
+        }
+        self.pr = "7"
+        self.tmp_path = tmp_path
+        self.calls: list[tuple[str, str]] = []
+        self.body = self.log = ""
+        self.token = mocker.patch.object(
+            credentials, "review_post_token", autospec=True, return_value="fake"
+        )
+        mocker.patch.object(
+            credentials, "fetch_token", autospec=True, return_value="reader"
+        )
+        mocker.patch.object(httpx2, "request", autospec=True, side_effect=self.github)
+
+    def github(self, method: str, url: str, **options: object) -> httpx2.Response:
+        self.calls.append((method, url.partition("/example-repo/")[2]))
+        data: object = {
+            "state": "open",
+            "head": {"sha": self.live_head},
+            "base": {"ref": "a#b"},
+        }
+        if "/compare/" in url:
+            sha = git(self.clone, "merge-base", self.live_base, self.live_head)
+            data = {"merge_base_commit": {"sha": sha}}
+        elif method == "POST":
+            self.body = cast("dict[str, str]", options["json"])["body"]
+            data = {"id": 9}
+        return httpx2.Response(200, json=data, request=httpx2.Request(method, url))
+
+    def posted(self) -> bool:
+        git(self.clone, "switch", "-c", "work")
+        head = commit(self.clone, message(self.maker))
+        git(self.clone, "switch", "main")
+        commit(self.clone, "main moves on")
+        git(self.clone, "switch", "work")
+        self.live_head = self.live_head or head
+        run = make_run(
+            self.tmp_path,
+            profile="review",
+            commit=head,
+            reason="review",
+            attributes={"tbhb.brief.pr": self.pr, "tbhb.run.merge_base": self.base},
+            **self.request,
+        )
+        run.files.write("out", self.answer.replace("HEAD", head))
+        if self.record:
+            run.files.write("afakt.json", self.record)
+        result = afakt_answer.posted(run, preparation(run))
+        log = run.files.path("log")
+        self.log = log.read_text() if log.exists() else ""
+        assert result == run.files.path("review").exists() == bool(self.body)
+        return result
+
+
+@pytest.fixture
+def launch(tmp_path: Path, mocker: MockerFixture, stub_gitleaks: MockType) -> Launch:
+    del stub_gitleaks
+    use_cue(mocker)
+    return Launch(tmp_path, mocker)
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"answer": ANSWER.replace("GO HEAD", f"GO {OTHER}")}, "one verdict line"),
+        ({"answer": ANSWER.replace("GO HEAD", "GO")}, "one verdict line"),
+        ({"answer": f"{ANSWER}Bye.\n"}, "one verdict line"),
+        ({"answer": ANSWER.replace("'HEAD'", f"'{OTHER}'")}, "isn't the commit"),
+        ({"answer": ANSWER.replace(": GO", ": BLOCK")}, "event is APPROVE"),
+        ({"answer": ANSWER.replace("APPROVE", "COMMENT")}, "needs a decision"),
+        ({"answer": f"<review-draft>\n</review-draft>\n{ANSWER}"}, "exactly one"),
+        ({"answer": "\n"}, "answer of the launch is empty"),
+        ({"answer": ANSWER.replace("Read", "x" * 65536)}, "exceeds 64 KiB"),
+        ({"record": ""}, "No such file"),
+        ({"record": "{"}, "Expecting property name"),
+        ({"record": '{"launch_id": null}'}, "no valid ID"),
+        ({"record": json.dumps({"launch_id": f"{LAUNCH}0"})}, "no valid ID"),
+        ({"maker": "anthropic:opus"}, "anthropic wrote part of the change"),
+        ({"maker": "unknown"}, "no known provider"),
+        ({"request": {"harness": "codex", "model": "unknown"}}, "model is unknown"),
+        ({"pr": "0"}, "names no pull request"),
+    ],
+)
+def test_an_answer_that_does_not_fit_makes_no_posting_token(
+    launch: Launch, changes: dict[str, object], reason: str
+) -> None:
+    vars(launch).update(changes)
+    assert not launch.posted()
+    assert reason in launch.log
+    launch.token.assert_not_called()
+    assert launch.calls == []
+
+
+def test_an_answer_with_a_secret_makes_no_posting_token(
+    launch: Launch, stub_gitleaks: MockType
+) -> None:
+    stub_gitleaks.side_effect = SystemExit("flagged")
+    assert not launch.posted()
+    assert "flagged" in launch.log
+    launch.token.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("changed", "reason"),
+    [("live_head", "head moved"), ("live_base", "another merge base")],
+)
+def test_an_approval_of_a_changed_pull_request_is_refused(
+    launch: Launch, changed: str, reason: str
+) -> None:
+    setattr(launch, changed, launch.root)
+    assert not launch.posted()
+    assert reason in launch.log
+
+
+def test_a_blocking_verdict_posts_whatever_the_live_base_is(launch: Launch) -> None:
+    finding = "- F1: P1 correctness A row is lost. Occurs when: a caller retries."
+    sections = f"## Findings\n\n{finding}\n\n## Verification"
+    blocking = ANSWER.replace("APPROVE", "REQUEST_CHANGES").replace(": GO", ": BLOCK")
+    launch.answer = blocking.replace("## Verification", sections)
+    launch.live_base = launch.root
+    assert launch.posted(), launch.log
+    assert launch.calls == [("POST", "pulls/7/reviews")]
+
+
+@pytest.mark.parametrize(
+    ("harness", "slug", "model", "maker"),
+    [
+        ("claude", "claude-code", "claude-opus-5-5", "openai:gpt"),
+        ("codex", "codex", "gpt-6.2-sol", "anthropic:opus"),
+    ],
+)
+def test_a_review_in_afakt_names_its_launch(
+    launch: Launch, harness: str, slug: str, model: str, maker: str
+) -> None:
+    profile = "primary" if harness == "claude" else None
+    launch.request = {"harness": harness, "model": model, "claude_profile": profile}
+    launch.maker = maker
+    planted = launch.clone / ".git" / "tbhbdev-state" / "review-8.md"
+    planted.parent.mkdir()
+    planted.write_text("A planted draft.")
+    assert launch.posted(), launch.log
+    # The comparison names the branch, which has moved on since.
+    compared = f"compare/a%23b...{launch.live_head}?per_page=1"
+    assert launch.calls == [
+        ("GET", "pulls/7"),
+        ("GET", compared),
+        ("POST", "pulls/7/reviews"),
+    ]
+    assert not check_review(launch.body, event="APPROVE", posted=True)
+    trailer = launch.body.rstrip().rpartition("\n")[2]
+    assert trailer.endswith(f";launch={LAUNCH}")
+    assert "unknown attribute launch" in check_message(trailer)[0]
+    attrs = review_gate.review_attribution(launch.body, ATTRIBUTION)
+    assert (attrs["harness"], review_gate.provider(attrs)) == (
+        slug,
+        review_post.provider_of(Harness(harness), model),
+    )
+    assert ATTRIBUTION.launch(attrs) == sha256_64("example")
+    assert "session" not in attrs
 
 
 HEAD = "a" * 40
