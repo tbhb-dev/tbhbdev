@@ -1,3 +1,5 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
@@ -532,5 +534,17 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/worktree:git",
         "//factory/cli/src/tbhbdev/content:review",
         "//factory/cli/src/tbhbdev/content:review_commands",
+    ],
+)
+
+py_binary(
+    name = "afakt_client",
+    srcs = ["afakt_client.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:json",
+        "@cli_pip//httpx2",
     ],
 )
