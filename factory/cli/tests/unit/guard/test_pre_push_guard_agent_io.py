@@ -92,7 +92,7 @@ def agent_session(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("context", ["session", "account", "launcher", "human", "run"])
-def test_run_name_is_required_for_agent_pushes_to_the_org(
+def test_run_name_is_not_required_for_agent_pushes_to_the_org(
     repo: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -110,10 +110,38 @@ def test_run_name_is_required_for_agent_pushes_to_the_org(
     head = commit(repo)
     row = f"HEAD {head} refs/heads/agent/topic {ZERO}\n"
     monkeypatch.setattr(sys, "stdin", io.StringIO(row))
-    denied = context not in {"human", "run"}
     url = git(repo, "remote", "get-url", "--push", "publish")
-    assert pg.main(["publish", url], "p") == int(denied)
-    assert (pg.RUN_NAME_ENV in capsys.readouterr().err) == denied
+    assert pg.main(["publish", url], "p") == 0
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.usefixtures("agent_session")
+@pytest.mark.parametrize("ref", ["refs/heads/main", "refs/heads/feature/x"])
+def test_a_session_with_no_run_name_cannot_push_main_or_a_feature_branch(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    ref: str,
+) -> None:
+    git(repo, "remote", "add", "publish", "https://github.com/tbhb-dev/example.git")
+    row = f"HEAD {commit(repo)} {ref} {ZERO}\n"
+    monkeypatch.setattr(sys, "stdin", io.StringIO(row))
+    url = git(repo, "remote", "get-url", "--push", "publish")
+    assert pg.main(["publish", url], "p") == 1
+    assert capsys.readouterr().err.startswith(ref)
+
+
+@pytest.mark.usefixtures("agent_session")
+def test_a_session_with_no_run_name_still_needs_signed_agent_commits(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "remote", "add", "publish", "https://github.com/tbhb-dev/example.git")
+    head = agent_commit(repo, None)
+    row = f"HEAD {head} refs/heads/agent/topic {ZERO}\n"
+    monkeypatch.setattr(sys, "stdin", io.StringIO(row))
+    url = git(repo, "remote", "get-url", "--push", "publish")
+    assert pg.main(["publish", url], "p") == 1
+    assert "lacks a valid agent signature" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("repo", "agent_session")

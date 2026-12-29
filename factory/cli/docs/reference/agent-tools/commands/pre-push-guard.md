@@ -30,6 +30,7 @@ The guard accepts local signatures offline.
 When it needs the registered keys, it makes one request per push with a five-second timeout.
 If the request fails, the guard accepts the local key alone and explains the fallback when it refuses a commit.
 
+An agent session that is not a managed run sets no `TBHBDEV_RUN_NAME`, and its push needs none: it gets the rules below and no run-branch rule.
 From a detected agent session, every branch creation or update must target a remote branch under `agent/` or `renovate/`, including when the push sends no new commits.
 Agents may delete only `agent/` branches.
 The guard names each refused ref.
