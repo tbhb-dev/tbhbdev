@@ -25,6 +25,7 @@ cli_py_library(
     srcs = ["git.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = [":model"],
 )
 
 cli_py_library(

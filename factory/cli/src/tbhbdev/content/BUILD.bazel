@@ -161,3 +161,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )
+
+cli_py_library(
+    name = "review_commands",
+    srcs = ["review_commands.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)

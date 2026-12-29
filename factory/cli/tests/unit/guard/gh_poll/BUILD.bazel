@@ -13,6 +13,7 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/content:review_commands",
         "//factory/cli/src/tbhbdev/guard:git_hooks",
         "//factory/cli/src/tbhbdev/guard:review_commands",
         "//factory/cli/src/tbhbdev/guard/gh_poll:command",

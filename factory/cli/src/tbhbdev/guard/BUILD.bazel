@@ -83,6 +83,7 @@ cli_py_library(
         ":git_command",
         ":refusal",
         ":shell_commands",
+        "//factory/cli/src/tbhbdev/content:review_commands",
     ],
 )
 

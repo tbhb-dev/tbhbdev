@@ -8,12 +8,13 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.agent import worktree_checkout
+from tbhbdev.agent import model, worktree_checkout
 from tbhbdev.agent.worktree import git as worktree_git
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     HostGitOptions,
+    commit,
     git,
     repository,
     run_request,
@@ -379,3 +380,19 @@ def test_git_sends_the_token_as_an_environment_header(
     assert "example-credential" not in " ".join(map(str, command))  # type: ignore[call-overload]
     worktree_git.run(tmp_path, "init")
     assert "GIT_CONFIG_COUNT" not in seen[1][1]
+
+
+@pytest.mark.parametrize("bare", [False, True])
+def test_read_bytes_keeps_every_byte(tmp_path: Path, *, bare: bool) -> None:
+    seed, clone = repository(tmp_path)
+    repo = tmp_path / "origin" if bare else clone
+    data = b"one\r\ntwo \xff\n\n"
+    (seed / "blob").write_bytes(data)
+    oid = git(seed, "hash-object", "-w", "blob").strip()
+    commit(seed, "add the blob")
+    git(seed, "push", str(tmp_path / "origin"), "main")
+    if not bare:
+        git(clone, "fetch", "origin")
+    assert worktree_git.read_bytes(repo, "cat-file", "blob", oid) == data
+    with pytest.raises(model.Invalid, match="git cat-file failed"):
+        worktree_git.read_bytes(repo, "cat-file", "blob", "0" * 40)

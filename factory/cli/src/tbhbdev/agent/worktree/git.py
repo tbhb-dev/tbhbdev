@@ -15,3 +15,10 @@ def run(clone: Path, *args: str, token: str | None = None) -> str:
         path=host_tools.search(),
         token=token,
     )
+
+
+def read_bytes(clone: Path, *args: str) -> bytes:
+    """Like `run`, but return the exact bytes of stdout, or raise `Invalid`."""
+    return git_repo.read_bytes(
+        clone, *args, executable=host_tools.resolve("git"), path=host_tools.search()
+    )
