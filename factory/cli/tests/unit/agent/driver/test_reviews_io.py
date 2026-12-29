@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import os
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, NoReturn
@@ -10,25 +11,29 @@ from typing import TYPE_CHECKING, NoReturn
 import pytest
 
 from tbhbdev.agent import cleanup, metadata, runfiles, transport
-from tbhbdev.agent.driver import reviews, startup
+from tbhbdev.agent.driver import pull_history, reviews, startup
 from tbhbdev.agent.launch import ship
 from tbhbdev.agent.model import Invalid, Profile, RunRequest
-from tbhbdev.support import ssh
+from tbhbdev.support import ssh, tools
 from tbhbdev.testing.builders import driver_scenarios
 from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 from tbhbdev.testing.fixtures.agent_cli_example import command, launch, run_agent
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from pytest_mock import MockerFixture
 
     from tbhbdev.agent.launch.decisions.metadata import Run
+    from tbhbdev.support.json import JSON
     from tbhbdev.testing.builders.agent_driver import Remote
 
 
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
 RUNNING = transport.Reading("running", None, launched=True, session=True, text="")
+BOT = "tbhb-dev-agent-reviews[bot]"
+PULL = "repos/o/r/pulls/7"
+CHECKS = "repos/o/r/commits/abc/check-runs"
 
 
 def launch_as(name: str, remote: Remote, *options: str) -> int:
@@ -365,3 +370,126 @@ def test_a_different_role_or_class_alone_is_still_a_duplicate(
     second.request = changes[field]
     with pytest.raises(Invalid, match="hasn't ended"):
         refuse_live_duplicate(second)
+
+
+def history_page(path: str, number: int = 1) -> str:
+    return f"{path}?per_page=100&page={number}"
+
+
+def github_review(number: int, login: str, body: str = "") -> JSON:
+    return {
+        "id": number,
+        "user": {"login": login},
+        "state": "COMMENTED",
+        "commit_id": "abc",
+        "submitted_at": f"day {number}",
+        "body": body,
+    }
+
+
+def github_comment(number: int, review_id: int, login: str, **fields: object) -> JSON:
+    base: JSON = {"id": number, "pull_request_review_id": review_id, "path": "a.py"}
+    return base | {"user": {"login": login}, "body": f"text {number}"} | fields
+
+
+def serve_github(mocker: MockerFixture, answers: dict[str, object]) -> list[str]:
+    """Answer each read from ``answers``; a path it lacks fails."""
+    reads: list[str] = []
+
+    def gh(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        command, path = argv
+        assert command == "api"
+        reads.append(path)
+        if path not in answers:
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 404\n")
+        answer = answers[path]
+        text = answer if isinstance(answer, str) else json.dumps(answer)
+        return subprocess.CompletedProcess(argv, 0, text, "")
+
+    mocker.patch.object(tools, "gh", autospec=True, side_effect=gh)
+    return reads
+
+
+def no_history() -> dict[str, object]:
+    return {
+        history_page(f"{PULL}/reviews"): [],
+        history_page(f"{PULL}/comments"): [],
+        history_page(CHECKS): {"check_runs": []},
+    }
+
+
+def test_nothing_to_show(mocker: MockerFixture) -> None:
+    serve_github(mocker, no_history())
+    assert pull_history.material("o/r", 7, "", "abc") == (
+        ("Issues", "The description names no issue."),
+        ("Earlier reviews", "There is no earlier review."),
+        ("Checks at the head", "There is no check at the head."),
+    )
+
+
+def test_material(mocker: MockerFixture) -> None:
+    other = github_review(9, "other")
+    first = [github_review(1, BOT, "first"), *[other] * 99]
+    others = [github_comment(n, 9, "other") for n in range(100)]
+    reads = serve_github(
+        mocker,
+        {
+            "repos/o/r/issues/3": {"title": "A title", "body": "Its body."},
+            history_page(f"{PULL}/reviews"): first,
+            history_page(f"{PULL}/reviews", 2): [github_review(2, "tbhb")],
+            history_page(f"{PULL}/comments"): others,
+            history_page(f"{PULL}/comments", 2): [
+                github_comment(201, 1, BOT, line=None, original_line=4),
+                github_comment(202, 2, "tbhb", line=5, in_reply_to_id=201),
+                github_comment(203, 1, BOT, line=None, original_line=None),
+            ],
+            history_page(CHECKS): {
+                "check_runs": [
+                    {"name": "lint", "conclusion": "success", "status": "completed"},
+                    {"name": "test", "conclusion": None, "status": "queued"},
+                ]
+            },
+        },
+    )
+    body = (
+        "See [the issue](https://github.com/O/R/issues/3) and Issue: x/y#4, not "
+        "https://github.com/o/r/pull/5.\nIssue: o/r#3"
+    )
+    issues, earlier, checks = pull_history.material("o/r", 7, body, "abc")
+    assert issues[1] == (
+        "O/R#3: A title\n\nIts body.\n\n"
+        "x/y#4: in another repository, so its text is left out."
+    )
+    assert earlier[1] == (
+        "Review 2 by tbhb (the operator)\nState: COMMENTED\nCommit: abc\n"
+        "Date: day 2\n\n(no text)\n\n"
+        "Comment 202 by tbhb (the operator) on a.py:5, a reply to 201\ntext 202\n\n"
+        f"Review 1 by {BOT}\nState: COMMENTED\nCommit: abc\nDate: day 1\n\nfirst\n\n"
+        f"Comment 201 by {BOT} on a.py:4 (outdated)\ntext 201\n\n"
+        f"Comment 203 by {BOT} on a.py\ntext 203"
+    )
+    assert checks[1] == "lint: success\ntest: queued"
+    assert [path for path in reads if "issues" in path] == ["repos/o/r/issues/3"]
+
+
+@pytest.mark.parametrize(
+    ("answers", "why"),
+    [
+        ({}, "HTTP 404"),
+        ({history_page(f"{PULL}/reviews"): "<html>"}, "gh returned no JSON"),
+        (
+            {
+                history_page(f"{PULL}/reviews", n): [github_review(n, "other")] * 100
+                for n in range(1, 12)
+            },
+            "fills 10 pages",
+        ),
+    ],
+)
+def test_a_read_that_cannot_finish(
+    mocker: MockerFixture, answers: dict[str, object], why: str
+) -> None:
+    reads = serve_github(mocker, answers)
+    with pytest.raises(Invalid, match=why):
+        pull_history.material("o/r", 7, "", "abc")
+    assert len(reads) <= 10

@@ -62,7 +62,7 @@ def test_bypass_needs_an_expected_head(tools: Tools) -> None:
         (
             "Generated-by: tbhbdev command=pr-create",
             APP_REVIEW["body"],
-            "branch has no Generated-by trailer naming a provider",
+            "has no known provider",
         ),
     ],
 )

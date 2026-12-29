@@ -16,6 +16,8 @@ from tbhbdev.agent import credentials, host_tools, runfiles
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.content import makers as content_makers
 from tbhbdev.content.review import check_review
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.identity import models as identity_models
@@ -295,14 +297,50 @@ def run_session(run: Run, workspace: Path, slug: str) -> tuple[str, str]:
     raise PostRefusedError(message)
 
 
+def _identity_key(harness: Harness) -> str:
+    """The name that the identity tables give HARNESS."""
+    return identity_models.ANTIGRAVITY if harness is Harness.AGY else harness.value
+
+
+def provider_of(harness: Harness, model: str | None) -> str | None:
+    """The provider of the model that HARNESS runs, or None if it can't be told."""
+    named, _ = identity_models.model_effort(_identity_key(harness), model, None)
+    return content_makers.provider(named or "")
+
+
+def makers(clone: Path, base: str, head: str) -> set[str]:
+    """The providers that wrote the commits of ``base..head`` in ``clone``.
+
+    Raises:
+        Invalid: Git fails, there is no commit, or one has no known provider.
+    """
+    log = worktree_git.read_bytes(
+        clone, "log", "--no-show-signature", "-z", "--format=%H%n%B", f"{base}..{head}"
+    )
+    commits: dict[str, list[tuple[bool, dict[str, str]]]] = {}
+    for record in filter(None, log.decode(errors="replace").split("\0")):
+        sha, _, message = record.partition("\n")
+        commits[sha] = content_makers.generated(
+            (
+                value
+                for key, value in identity_trailers.llm_trailers(message)
+                if key == identity_trailers.KEY_GEN
+            ),
+            identity_trailers.ATTR_PAIR.findall,
+        )
+    if not commits:
+        message = f"there is no commit in {base}..{head}"
+        raise Invalid(message)
+    providers, why = content_makers.builder_providers(commits)
+    if why:
+        raise Invalid(why)
+    return providers
+
+
 def stamp(run: Run, workspace: Path) -> str:
     """Build the host-written attribution for the review."""
     request = run.request
-    key = (
-        identity_models.ANTIGRAVITY
-        if request.harness is Harness.AGY
-        else request.harness.value
-    )
+    key = _identity_key(request.harness)
     try:
         raw_effort = requests.review_effort(request)
     except Invalid as exc:
