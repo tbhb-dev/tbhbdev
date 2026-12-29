@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.launch.decisions.launcher import is_reviewer
 from tbhbdev.agent.model import (
+    SPIKE_ROLE,
     Harness,
     Invalid,
     Profile,
@@ -149,6 +150,19 @@ def check_repo(args: argparse.Namespace) -> None:
             "--repo, --ref, --fetch-ref or --start-ref"
         )
         raise Invalid(message)
+
+
+def apply_spike(args: argparse.Namespace, launch_profile: str) -> None:
+    """Make ARGS a spike run: no commit, and the spike role."""
+    if launch_profile != "spike":
+        if args.role == SPIKE_ROLE:
+            message = "--role spike applies to the spike profile only"
+            raise Invalid(message)
+        return
+    if args.expect_commit or args.role not in (None, SPIKE_ROLE):
+        message = "a spike takes neither --expect-commit nor another --role"
+        raise Invalid(message)
+    args.expect_commit, args.role = False, SPIKE_ROLE
 
 
 def check_options(args: argparse.Namespace, profile: Profile) -> bool:

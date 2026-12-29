@@ -5,7 +5,7 @@ import os
 import shutil
 import subprocess  # nosec B404
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,7 +23,7 @@ from tbhbdev.agent import (
 )
 from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.runfiles_names import DESIGNS
-from tbhbdev.agent.model import Harness, Invalid, Profile
+from tbhbdev.agent.model import SPIKE_ROLE, Harness, Invalid, Profile
 from tbhbdev.agent.run_host import (
     completion,
     design_report,
@@ -32,6 +32,7 @@ from tbhbdev.agent.run_host import (
     preflight,
     publication,
     run_usage,
+    spike,
     sweep_first,
     tool_use,
     trace,
@@ -141,6 +142,9 @@ def _execute(
         run.files.write("log", f"{message}\n")
     finally:
         stack.enter_context(process_group.ignore_signals())
+        if run.request.role == SPIKE_ROLE and prepared is not None:
+            with suppress(OSError):
+                spike.collect(run, Path(prepared.paths.worktree))
         rc = completion.finish(run, prepared, agent, rc)
         span.set_attribute("process.exit.code", rc)
         span.end()
@@ -257,6 +261,8 @@ def _run_split_build(
 
 
 def _check(run: Run, prepared: Prepared, rc: int) -> int:
+    if run.request.role == SPIKE_ROLE:
+        return spike.check(run, Path(prepared.paths.worktree), rc)
     if rc == 0 and run.request.profile is Profile.REVIEW:
         return publication.post_review(run, prepared)
     if rc == TIMEOUT_EXIT and run.request.profile is Profile.BUILD:
@@ -292,11 +298,15 @@ def prepare_brief(
             # Only literal path suggestions inform Go brief selection.
             paths.extend(path.partition(":")[0] for path in parse_touches(text))
         go_context = go_sections.render(kind, workspace, paths, tracked.split("\0"))
+    report = None
+    if run.request.role == SPIKE_ROLE:
+        report = str(spike.prepare(workspace))
     prompt = render.brief(
         text + go_context,
         profile=run.request.profile,
         harness=run.request.harness,
         start_ref=run.request.start_ref,
+        report=report,
     )
     if run.request.profile is Profile.REVIEW:
         prompt = f"{prompt.rstrip('\n')}\n\n{design_report.section(run, text)}\n"

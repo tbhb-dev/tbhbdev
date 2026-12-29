@@ -64,6 +64,17 @@ def test_new_pull_request_brief() -> None:
     )
 
 
+def test_spike_brief_names_the_report_folder_and_leaves_out_publication() -> None:
+    spike = render.brief("example", profile=Profile.BUILD, report="/runs/x.report")
+    assert spike.startswith(FINAL_ONLY)
+    assert "never commit, push or open a pull request" in spike
+    assert "`README.md`: /runs/x.report" in spike
+    assert "`tbhbdev pr create`" not in spike
+    assert "git push" not in spike
+    assert render.BEFORE_PUSH not in spike
+    assert spike.endswith("\nexample")
+
+
 def test_review_brief() -> None:
     review = render.brief("example", profile=Profile.REVIEW)
     assert review.startswith(FINAL_ONLY)

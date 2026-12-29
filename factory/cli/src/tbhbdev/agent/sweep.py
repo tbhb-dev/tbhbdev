@@ -368,7 +368,7 @@ def _remove_run_records(runs_dir: Path, name: str) -> None:
             for suffix in runfiles_names.SUFFIXES:
                 entry = f"{name}{suffix}"
                 with suppress(OSError):
-                    if suffix in (runfiles_names.CLI, runfiles_names.PLANS):
+                    if suffix in runfiles_names.DIRECTORIES:
                         cache.remove_owned_dir(runs_dir.parent.parent, runs_dir / entry)
                         continue
                     st = os.stat(entry, dir_fd=fd, follow_symlinks=False)

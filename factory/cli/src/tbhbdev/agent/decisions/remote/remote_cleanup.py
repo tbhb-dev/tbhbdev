@@ -127,7 +127,7 @@ mkdir -p "$trash" || exit "$?"
         path = f'"$d/{name}{suffix}"'
         check, kind = (
             ("check_directory", "d")
-            if suffix in (files.CLI, files.PLANS)
+            if suffix in files.DIRECTORIES
             else ("safe_file", "f")
         )
         command += (

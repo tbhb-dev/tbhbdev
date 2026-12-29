@@ -279,6 +279,7 @@ cli_py_library(
         ":preflight",
         ":publication",
         ":run_usage",
+        ":spike",
         ":state",
         ":sweep_first",
         ":tool_use",
@@ -480,4 +481,13 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/support:json",
     ],
+)
+
+cli_py_library(
+    name = "spike",
+    srcs = ["spike.py"],
+    imports = ["../../.."],
+    pyi_deps = [":state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/agent:runfiles"],
 )

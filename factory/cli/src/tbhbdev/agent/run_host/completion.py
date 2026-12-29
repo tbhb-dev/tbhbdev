@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 lazy import subprocess  # nosec B404
 
 from tbhbdev.agent import process_group, rescue, runfiles
-from tbhbdev.agent.model import Harness, Invalid
+from tbhbdev.agent.model import SPIKE_ROLE, Harness, Invalid
 from tbhbdev.agent.run_host import (
     auth,
     bazel_cache,
@@ -128,6 +128,8 @@ def _write_terminal(run: Run, rc: int) -> None:
 
 
 def _rescue(run: Run, prepared: Prepared | None, rc: int) -> None:
+    if run.request.role == SPIKE_ROLE:
+        return
     with suppress(Exception), ExitStack() as failure:
         failure.callback(run.files.write, "log", "fault publication failed\n")
         publish_fault(run, prepared, rc)

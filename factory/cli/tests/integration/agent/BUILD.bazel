@@ -171,6 +171,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:completion",
         "//factory/cli/src/tbhbdev/agent/run_host:harness",
+        "//factory/cli/src/tbhbdev/agent/run_host:spike",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/support:host_tools",
