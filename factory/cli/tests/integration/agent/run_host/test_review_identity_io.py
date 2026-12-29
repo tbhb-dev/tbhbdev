@@ -20,7 +20,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     preparation,
 )
-from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
+from tbhbdev.testing.cue import use_cue
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -194,8 +194,9 @@ class GitHub:
 
 
 @pytest.fixture
-def github(mocker: MockerFixture, review_cue: None, stub_gitleaks: object) -> GitHub:
-    del review_cue, stub_gitleaks
+def github(mocker: MockerFixture, stub_gitleaks: object) -> GitHub:
+    del stub_gitleaks
+    use_cue(mocker)
     return GitHub(mocker)
 
 

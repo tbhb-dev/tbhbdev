@@ -132,7 +132,7 @@ BASE = "https://api.github.com/repos/o/r/pulls/7"
 BASE_SHA = "b" * 40
 COMPARE = f"{BASE.rpartition('/pulls/')[0]}/compare/{BASE_SHA}...{HEAD}?per_page=1"
 STAMP = "Generated-by: LLM harness=codex;model=m1"
-OPEN = {"state": "open", "head": {"sha": HEAD}}
+OPEN = {"state": "open", "head": {"sha": HEAD}, "base": {"sha": BASE_SHA}}
 
 
 class Api:
@@ -141,9 +141,7 @@ class Api:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[tuple[str, str, dict[str, str] | None]] = []
         self.tokens: list[str] = []
-        self.pull: httpx2.Response | Exception = reply(
-            200, OPEN | {"base": {"sha": BASE_SHA}}
-        )
+        self.pull: httpx2.Response | Exception = reply(200, OPEN)
         self.comparison = reply(
             200,
             {"files": [{"filename": "cache.py", "patch": "@@ -1 +1 @@\n-old\n+new"}]},
