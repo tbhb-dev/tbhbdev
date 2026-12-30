@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 import time
 from contextlib import contextmanager
@@ -154,6 +155,8 @@ def _with_size_exempt(request: RunRequest) -> RunRequest:
     """REQUEST with its repository's PR_SIZE_EXEMPT, which a run can't read."""
     if not request.repo:
         return request
+    if (inherited := os.environ.get(_EXEMPT)) is not None:
+        return replace(request, size_exempt=inherited)
     value, why = actions_variable(request.repo, _EXEMPT)
     # A repository without the variable has nothing to report.
     if why and f"variable {_EXEMPT} was not found" not in why:

@@ -282,6 +282,11 @@ def test_prepare_run_rotates_and_guards_steer(
 REPO = "example-org/example-repo"
 
 
+@pytest.fixture(autouse=True)
+def no_inherited_exemption(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PR_SIZE_EXEMPT", raising=False)
+
+
 def launch_reading(
     mocker: MockerFixture, folder: Path, read: tuple[str, str], *options: str
 ) -> tuple[transport.Inputs, MockType]:
@@ -368,3 +373,15 @@ def test_launch_without_an_exemption_leaves_the_environment_alone(
     lines = capsys.readouterr().err.splitlines()
     said = [line for line in lines if "PR_SIZE_EXEMPT" in line]
     assert said == ([f"no exemption from PR_SIZE_EXEMPT: {why}"] if reported else [])
+
+
+@pytest.mark.usefixtures("isolated_home")
+def test_an_exemption_in_the_launch_environment_wins_without_a_read(
+    mocker: MockerFixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PR_SIZE_EXEMPT", "docs/**")
+    shipped, asked = launch_reading(
+        mocker, tmp_path, ("api/**", ""), "--repo", REPO, "--harness", "codex"
+    )
+    asked.assert_not_called()
+    assert run_environment(shipped)["PR_SIZE_EXEMPT"] == "docs/**"
