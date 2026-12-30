@@ -265,3 +265,38 @@ def test_missing_config_ignores_mise_shims(
 
     with pytest.raises(SystemExit, match=r"^vale not found$"):
         resolve("vale", checkout)
+
+
+def test_unpinned_tool_uses_the_newest_mise_install_off_path(
+    checkout: Path,
+) -> None:
+    executable(checkout.parent / "mise/installs/cocogitto/6.0.0/x86_64/cog")
+    newest = executable(checkout.parent / "mise/installs/cocogitto/7.0.0/arm64/cog")
+
+    assert resolve("cog", checkout) == str(newest)
+
+
+@pytest.mark.parametrize(
+    ("versions", "expected"),
+    [(("9.0.0", "10.0.0"), "10.0.0"), (("3.9.0", "3.30.0"), "3.30.0")],
+)
+def test_unpinned_tool_picks_the_highest_version_not_the_last_name(
+    checkout: Path, versions: tuple[str, ...], expected: str
+) -> None:
+    for version in versions:
+        executable(checkout.parent / f"mise/installs/cocogitto/{version}/cog")
+    want = checkout.parent / f"mise/installs/cocogitto/{expected}/cog"
+
+    assert resolve("cog", checkout) == str(want)
+
+
+def test_unpinned_tool_skips_links_and_names_that_are_not_versions(
+    checkout: Path,
+) -> None:
+    installs = checkout.parent / "mise/installs/cocogitto"
+    real = executable(installs / "7.0.0/cog")
+    executable(installs / "latest/cog")
+    executable(installs / "9.0.0-rc1/cog")
+    (installs / "99.0.0").symlink_to(installs / "7.0.0")
+
+    assert resolve("cog", checkout) == str(real)

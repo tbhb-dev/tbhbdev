@@ -37,6 +37,27 @@ def installed_executable(root: Path, key: str, pin: str, name: str) -> str | Non
     return None
 
 
+def _newest_install(root: Path, key: str, name: str) -> str | None:
+    """Find NAME in the highest-numbered mise install of KEY.
+
+    A checkout that doesn't pin the tool, such as an afakt checkout on macOS
+    where no mise install directory is on PATH, uses it. Links and names that
+    aren't versions, such as "latest", are skipped.
+    """
+    installs = root / "installs" / key.replace(":", "-").replace("/", "-")
+    if not installs.is_dir():
+        return None
+    versions = {
+        tuple(map(int, entry.name.split("."))): entry.name
+        for entry in installs.iterdir()
+        if re.fullmatch(r"\d+(\.\d+)*", entry.name) and not entry.is_symlink()
+    }
+    for _, version in sorted(versions.items(), reverse=True):
+        if executable := installed_executable(root, key, version, name):
+            return executable
+    return None
+
+
 def _run_mise(args: list[str], top: Path, timeout: int) -> tuple[str, str]:
     try:
         result = subprocess.run(  # nosec B603
@@ -149,5 +170,7 @@ def resolve(name: str, top: Path, *, unwrapped: bool = False) -> str:
     )
     if executable := shutil.which(name, path=path):
         return str(Path(executable).absolute())
+    if executable := _newest_install(root, key, name):
+        return executable
     message = f"{name} not found"
     raise SystemExit(message)
