@@ -4,6 +4,6 @@
   "private": true,
   "description": "The pinned sandbox-runtime the sandbox_runtime role installs",
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.83"
+    "@anthropic-ai/sandbox-runtime": "0.0.84"
   }
 }
