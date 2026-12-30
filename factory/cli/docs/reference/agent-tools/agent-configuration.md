@@ -83,6 +83,8 @@ A Mac that also takes ordinary runs has two entries with different names. Both s
 
 The run host reads its own account's configuration, so the table has to be there too. Without it, the host starts an ordinary harness for the run.
 
+For a host with this table, the launcher and commands like `agent wait` or `agent kill` start everything on their own machine, without SSH. The login shell from `shell` runs each command in the home folder. It gets `HOME`, `USER`, `LOGNAME`, `SHELL`, the system's `PATH` and, if it's set, `XDG_STATE_HOME`, but no other variable of the caller. So the run reads the configuration in its home folder, even if the caller sets `XDG_CONFIG_HOME`. The launcher's record `NAME.json` and the run's files are in the same state folder. The host's `account` has to be the account that starts the command, or the command fails.
+
 The host takes only reviews of `tbhb-dev/afakt` with `claude` or `codex`. The time limit of such a run is the lower one of its `--timeout` and `max_run_minutes`. It has to be from 600 to 7200 seconds, and the host refuses a run with another limit or with none. The launch in afakt ends 120 seconds before that limit, and the host's client ends 30 seconds before it.
 
 The run index has `"afakt": true` for each run on such a host. `tbhbdev session-archive fetch` writes the status `unsupported` in the manifests of these runs. When a run's log names its launch, `agent kill` prints the last line that starts with `afakt launch: `.

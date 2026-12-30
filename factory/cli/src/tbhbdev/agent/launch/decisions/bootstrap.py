@@ -97,6 +97,8 @@ IFS= read -r given || exit 73
 test -n "$given" || exit 73
 set -C
 for p in "$d/{name}."*; do
+    # A launcher on this machine keeps its own record in the same folder.
+    if test "$p" = "$d/{name}.json"; then continue; fi
     if test -e "$p" || test -L "$p"; then exit 73; fi
 done
 ( printf '%s\\n' "$given" > "$d/{name}.owner" ) || exit 73
@@ -129,7 +131,11 @@ def start(
     *,
     steer: bool = False,
 ) -> tuple[str, ...]:
-    """Start the bundle from DIGESTS, reading the owner and ship time on stdin."""
+    """Start the bundle from DIGESTS, reading the owner and ship time on stdin.
+
+    A tmux server that already runs doesn't give a new session the variables of its
+    caller, so the command names the state folder itself.
+    """
     sha256, scan_sha256 = digests
     cli = _cli_path(name)
     command = shlex.join(
@@ -155,6 +161,7 @@ def start(
         + verify(cli, sha256)
         + f'tmux -S "$s/agents" -f /dev/null new-session -d -s ag-{name} '
         + '/usr/bin/env "TBHBDEV_CLI_BUNDLE_SECONDS=$bundle_seconds" '
+        + '${XDG_STATE_HOME:+"XDG_STATE_HOME=$state"} '
         + f'"{cli}/bin/tbhbdev" {command}'
     )
     return ("/bin/sh", "-c", script)

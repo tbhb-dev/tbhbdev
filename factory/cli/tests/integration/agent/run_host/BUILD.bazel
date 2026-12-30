@@ -255,6 +255,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:afakt",
         "//factory/cli/src/tbhbdev/agent/run_host:execution",
         "//factory/cli/src/tbhbdev/agent/run_host:harness",
+        "//factory/cli/src/tbhbdev/agent/run_host:intake",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/content:review",

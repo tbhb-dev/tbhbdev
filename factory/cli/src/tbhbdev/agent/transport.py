@@ -1,7 +1,11 @@
-"""Bounded ssh calls and one private input stream; no lifecycle decisions."""
+"""Bounded calls to a run host with one private input stream; no lifecycle decisions."""
 
+import os
+import pwd
 import re
+import shlex
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import runfiles_names as files
@@ -61,6 +65,42 @@ def call(
     return call_bytes(host, command, stdin, timeout=timeout).decode(errors="replace")
 
 
+def _local_argv(host: Host, command: tuple[str, ...]) -> tuple[str, ...]:
+    """Build arguments to execute COMMAND on this machine as an SSH login would.
+
+    The login shell starts in the home folder. Of the caller's variables it gets
+    only the state folder, so that the launcher and the run share one.
+
+    Raises:
+        Invalid: HOST's account isn't the one that runs this process.
+    """
+    account = pwd.getpwuid(os.getuid()).pw_name
+    if host.account != account:
+        message = (
+            f"{host.name}: a run there starts on this machine, "
+            f"so account {account!r} can't start it for {host.account!r}"
+        )
+        raise Invalid(message)
+    shell = f"/bin/{host.shell}"
+    variables = {
+        "HOME": str(Path.home()),
+        "USER": account,
+        "LOGNAME": account,
+        "SHELL": shell,
+        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+    }
+    if state := os.environ.get("XDG_STATE_HOME"):
+        variables["XDG_STATE_HOME"] = state
+    return (
+        "/usr/bin/env",
+        "-i",
+        *(f"{name}={value}" for name, value in variables.items()),
+        shell,
+        "-c",
+        f"cd && exec {shlex.join(command)}",
+    )
+
+
 def call_bytes(
     host: Host,
     command: tuple[str, ...],
@@ -69,9 +109,12 @@ def call_bytes(
     timeout: float = 30,
 ) -> bytes:
     data = b"" if stdin is None else stdin.encode()
-    args = ssh.ssh_argv(
-        host.name, command, account=host.account, login_shell=host.shell
-    )
+    if host.afakt is None:
+        args = ssh.ssh_argv(
+            host.name, command, account=host.account, login_shell=host.shell
+        )
+    else:
+        args = _local_argv(host, command)
     code, output, stderr = ssh.run_args(host.name, args, data, timeout=timeout)
     if code == COLLISION:
         message = f"{host.name}: run name collision"
