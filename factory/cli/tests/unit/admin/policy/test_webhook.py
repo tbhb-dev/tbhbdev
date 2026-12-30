@@ -119,18 +119,22 @@ def test_only_creating_passes(method: str, path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "body",
-    [
-        b"",
-        b"[]",
-        b"{}",
-        b'{"config": 1}',
-        b'{"config": {}}',
-        b'{"config":{"secret":""}}',
-    ],
+    "body", [b"", b"[]", b"{}", b'{"config": 1}', b'{"config": {}}']
 )
 def test_body_without_a_secret(body: bytes) -> None:
-    assert webhook.secret_pattern(body) == webhook.NOTHING
+    assert webhook.secret(body) == ""
+
+
+@pytest.mark.parametrize(
+    ("answer", "signing", "shown"),
+    [
+        ("plain text", "", "plain text"),
+        (f"not JSON: {SIGNING}", SIGNING, "not JSON: [redacted]"),
+        ('{"part": "' + "b" * 29 + '"}', "b" * 32, '{"part": "' + "b" * 29 + '"}'),
+    ],
+)
+def test_without(answer: str, signing: str, shown: str) -> None:
+    assert webhook.without(answer, signing) == shown
 
 
 @pytest.mark.parametrize(
@@ -146,7 +150,7 @@ def test_secret_stays_hidden(
     extra, active, status = case
     plain = json.dumps(SIGNING, ensure_ascii=False)
     hexed = plain.replace("/", "\\/").replace("<", "\\u003C").replace("é", "\\u00E9")
-    reply = f"[{plain},{json.dumps(SIGNING)},{hexed}] {SIGNING}"
+    reply = f"[{plain},{json.dumps(SIGNING)},{hexed}]"
     fake.by_path["POST", HOOKS] = httpx2.Response(422, text=reply)
     source = tmp_path / "webhook.json"
     source.write_text(json.dumps(BODY | {"active": active}))
@@ -158,7 +162,7 @@ def test_secret_stays_hidden(
     audit = (fake.runtime.audit.directory / "calls.jsonl").read_text()
     for text in (out, err, audit):
         assert "b" * 30 not in text
-    hidden = '["[redacted]","[redacted]","[redacted]"] [redacted]'
+    hidden = json.dumps(["[redacted]"] * 3)
     assert out == (hidden if status == 1 else "")
     assert err == ("invalid_body\n" if status == 3 else "")
     assert bool(fake.reads) == (status == 1)

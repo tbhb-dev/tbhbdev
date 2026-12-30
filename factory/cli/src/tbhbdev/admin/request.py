@@ -131,9 +131,8 @@ def private_key(runtime: Runtime) -> str:
     return key
 
 
-def redact(text: str, token: str, key: str, hidden: str = webhook.NOTHING) -> str:
-    """Remove the token, the key, and each match of the pattern ``hidden``."""
-    text = re.sub(hidden, "[redacted]", text)
+def redact(text: str, token: str, key: str, secret: str = "") -> str:
+    text = webhook.without(text, secret)
     return SENSITIVE.sub(
         "[redacted]", text.replace(token, "[redacted]").replace(key, "[redacted]")
     )
@@ -181,7 +180,7 @@ def send(
                 msg = "redirect_refused"
                 raise RefusedError(msg)
             text = data.decode(errors="replace")
-            redacted = redact(text, minted.token, key, webhook.secret_pattern(body))
+            redacted = redact(text, minted.token, key, webhook.secret(body))
             return response.status_code, redacted, redacted != text
     except gh_app_api.TokenResponseError as exc:
         msg = f"request_failed (HTTP {exc.status_code})"
