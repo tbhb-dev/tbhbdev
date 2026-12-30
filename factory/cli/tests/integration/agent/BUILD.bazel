@@ -35,7 +35,6 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/agent:credentials",
-        "//factory/cli/src/tbhbdev/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
@@ -74,15 +73,18 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:worktree_checkout",
         "//factory/cli/src/tbhbdev/agent/sandbox_policy:stubs",
         "//factory/cli/src/tbhbdev/agent/worktree:clone",
         "//factory/cli/src/tbhbdev/agent/worktree:git",
         "//factory/cli/src/tbhbdev/agent/worktree:mirror",
+        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

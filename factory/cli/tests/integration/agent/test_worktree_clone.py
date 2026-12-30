@@ -5,13 +5,15 @@ import subprocess
 from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
-from tbhbdev.agent import worktree_checkout
+from tbhbdev.agent import gh_refresh, worktree_checkout
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.sandbox_policy import stubs
 from tbhbdev.agent.worktree import clone as worktree_clone
 from tbhbdev.agent.worktree import git as worktree_git
 from tbhbdev.agent.worktree import mirror as worktree_mirror
+from tbhbdev.guard import pre_push_guard
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     git,
@@ -242,3 +244,169 @@ def test_build_git_uses_the_run_gh_credential(
         timeout=10,
     )
     assert output.endswith(value)
+
+
+def test_checkout_shows_only_the_refs_this_launch_fetched(tmp_path: Path) -> None:
+    seed, clone = repository(tmp_path)
+    old = commit(seed, "old tip")
+    git(seed, "push", "origin", "HEAD:refs/heads/old-topic", "HEAD:refs/heads/topic")
+    first = run_request(fetch_refs=["refs/heads/old-topic", "refs/heads/topic"])
+    worktree_checkout.create(clone, "first", first)
+    new = commit(seed, "new tip")
+    git(seed, "push", "origin", "HEAD:refs/heads/topic")
+
+    path = worktree_checkout.create(
+        clone, "second", run_request(fetch_refs=["refs/heads/topic"])
+    )
+
+    assert git(path, "rev-parse", "origin/fetched/heads/topic") == new
+    git(path, "fetch", "origin")
+    assert git(path, "for-each-ref", "--format=%(refname)", "refs/remotes/origin") == (
+        "refs/remotes/origin/HEAD\n"
+        "refs/remotes/origin/fetched/heads/topic\n"
+        "refs/remotes/origin/main"
+    )
+    mirror = worktree_mirror.mirror_path(tmp_path, first.repo)
+    assert git(mirror, "rev-parse", "refs/heads/fetched/heads/old-topic") == old
+
+
+@pytest.mark.parametrize("profile", ["build", "review"])
+@pytest.mark.parametrize("xdg", [False, True, "alias", "parent-alias"])
+def test_prelaunch_git_protocol(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    profile: str,
+    xdg: bool | str,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    if not xdg:
+        monkeypatch.delenv("XDG_STATE_HOME")
+    if xdg == "alias":
+        target = tmp_path / "state-target"
+        target.mkdir()
+        alias = tmp_path / "state-alias"
+        alias.symlink_to(target, target_is_directory=True)
+        monkeypatch.setenv("XDG_STATE_HOME", str(alias))
+    if xdg == "parent-alias":
+        state = tmp_path / "state"
+        state.mkdir()
+        target = tmp_path / "parent-target"
+        target.mkdir()
+        (state / "tbhbdev").symlink_to(target, target_is_directory=True)
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    (clone / ".worktrees").mkdir()
+    full_sha = "c" * 40
+    request = run_request(
+        profile=profile, commit=full_sha if profile == "review" else None
+    )
+    mirror = worktree_mirror.mirror_path(tmp_path, request.repo)
+    workspace = clone / ".worktrees" / "agent-protocol"
+    calls: list[tuple[Path, tuple[str, ...]]] = []
+
+    responses = {"ls-remote": "ref: refs/heads/main\tHEAD", "rev-parse": full_sha}
+    responses |= {"symbolic-ref": "refs/heads/main"}
+    own_branches = ["tbhbdev-review"] if profile == "review" else ["agent/protocol*"]
+
+    def checked(path: Path, *args: str) -> str:
+        # The mirror tests assert the fetch flags. This test checks when it runs.
+        calls.append(
+            (path, args[:1] if path == mirror and args[0] == "fetch" else args)
+        )
+        if args[0] == "clone":
+            (workspace / ".git").mkdir()
+        return responses.get(args[0], "")
+
+    mocker.patch.object(worktree_git, "run", autospec=True, side_effect=checked)
+
+    assert worktree_checkout.create(clone, "protocol", request) == workspace
+    reference = "refs/heads/main" if profile == "build" else full_sha
+    checkout = (
+        ("checkout", "-b", "agent/protocol", full_sha, "--")
+        if profile == "build"
+        else ("checkout", "--detach", full_sha, "--")
+    )
+    options = ("clone", "--no-local", "--no-hardlinks", "--no-checkout", "--template=")
+    helper = ("config", "--add", "credential.https://github.com.helper")
+    values = ("", gh_refresh.credential_helper()) if profile == "build" else ()
+    assert calls == [
+        (mirror, ("init", "--bare", "--template=")),
+        (mirror, (*options, str(mirror), str(workspace))),
+        (
+            workspace,
+            (
+                "config",
+                "remote.origin.pushurl",
+                "https://github.com/tbhb-dev/example-repo.git",
+            ),
+        ),
+        (workspace, ("config", "core.hooksPath", str(workspace / ".git" / "hooks"))),
+        *((workspace, (*helper, value)) for value in values),
+        (mirror, ("ls-remote", "--symref", "--end-of-options", "origin", "HEAD")),
+        (mirror, ("check-ref-format", "--branch", "main")),
+        (mirror, ("fetch",)),
+        (mirror, ("symbolic-ref", "HEAD", "refs/heads/main")),
+        (
+            mirror,
+            ("rev-parse", "--verify", "--end-of-options", reference + "^{commit}"),
+        ),
+        (workspace, ("for-each-ref", "--format=%(refname)", "refs/remotes/origin")),
+        (mirror, ("symbolic-ref", "HEAD")),
+        (workspace, ("remote", "set-branches", "origin", "main", *own_branches)),
+        *[(mirror, ("for-each-ref", "--format=%(refname)", "refs/heads/agent/"))]
+        * (profile == "build"),
+        (
+            workspace,
+            (
+                "fetch",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--no-recurse-submodules",
+                "origin",
+            ),
+        ),
+        (workspace, ("remote", "set-head", "origin", "--auto")),
+        (workspace, checkout),
+    ]
+    assert workspace.is_dir()
+    assert workspace.stat().st_mode & 0o777 == 0o700
+    assert (workspace / ".git" / "hooks" / "pre-commit").is_file()
+    assert (workspace / ".git/config.worktree").read_text() == ""
+    assert (workspace / ".git/commondir").read_text() == ".\n"
+    assert list((workspace / ".git/modules").iterdir()) == []
+    assert (mirror / "config").read_text() == worktree_mirror.MIRROR_CONFIG.format(
+        url="https://github.com/tbhb-dev/example-repo.git"
+    )
+    assert {p.name for p in mirror.iterdir()} == {"config", "agent-mirror.lock"}
+
+
+def test_build_push_updates_its_tracking_ref_for_the_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, clone = repository(tmp_path)
+    worktree_checkout.create(clone, "other", run_request())
+    mirror = worktree_mirror.mirror_path(tmp_path, run_request().repo)
+    for other in ("agent/push-2", "agent/push2", "agent/push-3/sub", "agent/other"):
+        git(mirror, "update-ref", f"refs/heads/{other}", "refs/heads/main")
+    path = worktree_checkout.create(clone, "push", run_request())
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "--bare", str(remote))
+    git(path, "config", "remote.origin.pushurl", str(remote))
+    git(path, "fetch", "origin")
+    assert git(path, "for-each-ref", "refs/remotes/origin/agent") == ""
+    config = git(path, "config", "--get-all", "remote.origin.fetch")
+    assert "^refs/heads/agent/push-3/sub" in config
+    assert "agent/other" not in config
+    first = commit(path, "first publish")
+    git(
+        path,
+        "-c",
+        "core.hooksPath=/dev/null",
+        "push",
+        "origin",
+        "HEAD:refs/heads/agent/push",
+    )
+    monkeypatch.chdir(path)
+    ref = "refs/heads/agent/push"
+    assert pre_push_guard.fetched_tip("origin", ref, None) == first
