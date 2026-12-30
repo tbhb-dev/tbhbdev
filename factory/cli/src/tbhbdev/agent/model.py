@@ -100,6 +100,7 @@ class RunRequest:
     It holds every run field and no credential. `commit` is the resolved commit
     of a review run, and `startup_deadline_seconds` bounds the run's startup.
     `attributes` are the `--attr` pairs, which become resource attributes.
+    `size_exempt` is the repository's PR_SIZE_EXEMPT, for the run's environment.
     The schema version is `REQUEST_VERSION`.
     """
 
@@ -129,3 +130,4 @@ class RunRequest:
     attributes: tuple[tuple[str, str], ...] = ()
     job_kind: str | None = None
     plan_model: str | None = None
+    size_exempt: str | None = None

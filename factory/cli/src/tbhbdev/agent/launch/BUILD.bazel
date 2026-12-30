@@ -59,6 +59,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:arguments",
         "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/support:ssh",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 
