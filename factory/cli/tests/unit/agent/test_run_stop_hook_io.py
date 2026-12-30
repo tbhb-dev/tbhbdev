@@ -3,6 +3,7 @@
 import io
 import json
 from pathlib import Path
+from subprocess import CompletedProcess
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
@@ -200,12 +201,46 @@ def test_build_blocks_an_over_limit_branch_until_the_cap(
         return run_stop_hook.size_gate.SizeCounts(558, 400, 600, 1500, "code")
 
     monkeypatch.setattr(run_stop_hook.size_gate, "size_counts", count)
+    monkeypatch.setenv("PR_SIZE_EXEMPT", "")
     for _ in range(run_stop_hook.MAX_BLOCKS):
         reason = json.loads(stop("claude", CLAUDE))["reason"]
         assert "558" in reason
         assert "limit 400" in reason
     assert calls[0] == (run["start"], run["reference"])
     assert stop("claude", CLAUDE) == ""
+
+
+@pytest.mark.parametrize("exempt", [True, False])
+def test_build_over_the_limit_reads_the_repository_variable(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+    mocker: MockerFixture,
+    exempt: bool,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    git(clone, "remote", "set-url", "--push", "origin", "https://github.com/o/r.git")
+    run.update(profile="build", start=git(clone, "rev-parse", "HEAD"))
+    commit(clone, "finished")
+
+    def count(
+        *_: object, env: Mapping[str, str] | None = None, **__: object
+    ) -> run_stop_hook.size_gate.SizeCounts:
+        failed = None if env and env["PR_SIZE_EXEMPT"] == "api/**" else "code"
+        return run_stop_hook.size_gate.SizeCounts(558, 400, 600, 1500, failed)
+
+    mocker.patch.object(run_stop_hook.size_gate, "size_counts", count)
+    answer = (0, "api/**\n", "") if exempt else (1, "", "HTTP 403\n")
+    gh = mocker.patch.object(pr_tools, "gh", return_value=CompletedProcess([], *answer))
+    output = stop("claude", CLAUDE)
+    if exempt:
+        assert output == ""
+    else:
+        assert json.loads(output)["reason"].endswith(
+            "what remains. no exemption from PR_SIZE_EXEMPT: HTTP 403"
+        )
+    gh.assert_called_once_with(["variable", "get", "PR_SIZE_EXEMPT", "--repo", "o/r"])
 
 
 def test_build_sizes_a_start_ref_run_from_its_start_excluding_the_default_branch(

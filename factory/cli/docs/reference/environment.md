@@ -2,12 +2,12 @@
 description: Environment variable bindings, defaults, owners, secret flags, and planned ports generated from the schema registry.
 generated:
   - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.3-astra
-    effort: medium
-    surface: exec
-    session: sha-256-64:07dcce4c94879e2c
-    at: "2026-12-19T23:01:07Z"
+    harness: claude-code:2.1.330
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:0c2c05b30fa7e5bb
+    at: "2026-12-30T00:41:30Z"
 status: stable
 tags: [config, environment]
 title: Environment reference
@@ -109,6 +109,7 @@ type: Reference
 | `PATH` | `runtime.search_path` | `runtime` | search path | Default path from the OS or path for run tools | agent, `gh` shim | `environment` | No | active |
 | `PREK_SKIP` | `runtime.prek_skip` | `runtime` | nonempty hook skip list | absent | pre-push guard | `environment` | No | active |
 | `PR_AUTHOR` | `runtime.pr_author` | `runtime` | account identifier | no author exemption | pr size helper | `environment` | No | planned |
+| `PR_SIZE_EXEMPT` | `runtime.pr_size_exempt` | `runtime` | colon-separated Git attribute patterns | Actions variable of the repository, over the size limit | pr size helper, `pr check`, `pr create`, agent stop hook | `environment` | No | active |
 | `PYTEST_DEBUG_TEMPROOT` | `runtime.pytest_temp_root` | `runtime` | directory | run temp dir | agent run handoff | `environment` | No | active |
 | `PYTEST_XDIST_AUTO_NUM_WORKERS` | `runtime.pytest_workers` | `runtime` | integer | 4 on run host | agent run handoff | `environment` | No | active |
 | `PYTHONDONTWRITEBYTECODE` | `Dropped (installer writes only)` | `dropped` | 1 marker | child installer forces 1 | install command line | none | No | planned |

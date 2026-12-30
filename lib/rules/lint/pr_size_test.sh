@@ -185,6 +185,26 @@ printf '*.py -pr-size\n' >.gitattributes
 lines 401 'x = 1' >source.py
 commit
 check 1 401 402
+# PR_SIZE_EXEMPT adds patterns, and .gitattributes wins where both match.
+new_repo variable
+printf 'api/counted.py pr-size\n' >.gitattributes
+commit
+base=$("$git" rev-parse HEAD)
+mkdir -p api/deep docs
+lines 401 'x = 1' >api/deep/a.py
+lines 402 'x = 1' >docs/a.py
+lines 9 'x = 1' >api/counted.py
+commit
+check 1 812 812
+PR_SIZE_EXEMPT='' check 1 812 812
+PR_SIZE_EXEMPT='api/**' check 1 411 411
+PR_SIZE_EXEMPT='api/**:docs/*.py:' check 0 9 9
+PR_SIZE_EXEMPT='*' check 0 9 9
+for pattern in 'a b' $'a\tb' $'a\nb' '"a"' '!a'; do
+  status=0
+  output=$(PR_SIZE_EXEMPT="api/**:$pattern" count_json 0 0 null 2>&1) || status=$?
+  [[ $status == 1 && $output == *"pr_size_count: PR_SIZE_EXEMPT has a pattern with"*"at its start: $pattern"* ]] || exit 1
+done
 for path in BUILD BUILD.bazel MODULE.bazel tool.bzl; do
   new_repo "$path"
   lines 401 'x = 1' >"$path"

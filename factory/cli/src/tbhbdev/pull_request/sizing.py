@@ -4,6 +4,7 @@
 
 import contextlib
 import sys
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -146,7 +147,8 @@ def check_size(args: argparse.Namespace, checked: Checked) -> None:
             branch, explicit_base=explicit_base, dry_run=dry_run
         )
         _, head_branch = pr_tools.git("branch", "--show-current")
-        counts = size_gate.size_counts(
+        counter = partial(
+            size_gate.size_counts,
             base,
             "HEAD",
             default_ref=default_ref,
@@ -154,6 +156,7 @@ def check_size(args: argparse.Namespace, checked: Checked) -> None:
             scc=pr_tools.find_tool(SCC),
             git=pr_tools.git_executable(),
         )
+        counts = size_gate.counts_with_variable(counter, ask=not dry_run)
     except size_gate.SizeCountError as exc:
         size_unavailable(checked, str(exc))
         return
