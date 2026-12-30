@@ -5,9 +5,9 @@
 # is true. Never delete an old version here; point the link back at it to roll back.
 codex_acp_account: agent
 codex_acp_package: "@agentclientprotocol/codex-acp"
-codex_acp_version: 2.16.0
+codex_acp_version: 2.18.0
 # npm registry dist.integrity for codex_acp_version (refreshed with the version pin).
-codex_acp_integrity: sha512-f5s88idNuplfN+nIULVmw3tqGGUlJZQ9gMaprpFOksb+KCx9HJ1BmRKv6XhJ67I3Fw4qVctNWO5W9gxpwKcJ0w==
+codex_acp_integrity: sha512-OXeyd7mG8ZOIGGiW+ZwoW6G6Exm1VC/+UH9gVGKa/PwH50fY4e3zTCccPgpFhYVDs1CbfC7cJIQTdE+M0FyPNg==
 codex_acp_activate: true
 codex_acp_tarball_url: "https://registry.npmjs.org/{{ codex_acp_package }}/-/codex-acp-{{ codex_acp_version }}.tgz"
 # The account's home, which the role reads from the host's account database.
