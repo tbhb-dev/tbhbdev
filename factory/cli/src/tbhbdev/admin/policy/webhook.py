@@ -8,7 +8,7 @@ from tbhbdev.admin.policy.paths import ORG
 lazy from tbhbdev.support.json import JSON
 
 ORG_HOOKS = re.compile(rf"{ORG}/hooks")
-EVENT = re.compile(r"[a-z_]+")
+EVENT = re.compile(r"[a-z0-9_]+")
 # A match of the whole authority leaves no room for a user, password, or port.
 HOST = re.compile(r"(?:[a-z0-9-]+\.)+tbhb\.dev", re.IGNORECASE | re.ASCII)
 MIN_SECRET = 32

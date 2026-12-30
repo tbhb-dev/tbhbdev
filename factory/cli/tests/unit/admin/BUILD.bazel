@@ -14,7 +14,7 @@ repo_files(
 filegroup(
     name = "package_files",
     testonly = False,
-    srcs = glob(["*.py"]) + ["//factory/cli/tests/unit/admin/policy:package_files"],
+    srcs = glob(["*.py"]),
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 
@@ -120,7 +120,10 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/admin:audit",
+        "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/admin:request",
+        "//factory/cli/src/tbhbdev/admin/policy:rules",
+        "//factory/cli/src/tbhbdev/admin/policy:webhook",
         "//factory/cli/src/tbhbdev/testing/fixtures:admin_request",
         "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",

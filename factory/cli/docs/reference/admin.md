@@ -78,7 +78,7 @@ tbhbdev admin call POST /orgs/tbhb-dev/hooks --json - --reason 'create webhook' 
 }
 ```
 
-The body and `config` accept these keys alone, and all are required. `name` is `web` and `active` is a boolean. `events` lists one or more names without repeats, each made of lowercase letters and underscores, so `*` fails. `url` uses `https`, names a host below `tbhb.dev` and has a path, without a user, password, port, query or fragment. `content_type` is `json`, `insecure_ssl` is the text `"0"` and `secret` has at least 32 characters. Any other body is refused before the command reads a credential. The command replaces the secret with `[redacted]` if GitHub's response repeats it.
+The body and `config` accept these keys alone, and all are required. `name` is `web` and `active` is a boolean. `events` lists one or more names without repeats, each made of lowercase letters, digits and underscores, so `*` fails. `url` uses `https`, names a host below `tbhb.dev` and has a path, without a user, password, port, query or fragment. `content_type` is `json`, `insecure_ssl` is the text `"0"` and `secret` has at least 32 characters. Any other body is refused before the command reads a credential. The command replaces the secret with `[redacted]` if GitHub's response repeats it.
 
 The policy denies editing webhooks, their configuration, deliveries and pings, and all repository webhooks.
 
