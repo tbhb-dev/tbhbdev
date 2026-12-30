@@ -76,5 +76,8 @@ cli_py_library(
     srcs = ["webhook.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:json"],
+    deps = [
+        ":paths",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )

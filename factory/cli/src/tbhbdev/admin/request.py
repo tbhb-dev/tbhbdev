@@ -131,8 +131,8 @@ def private_key(runtime: Runtime) -> str:
     return key
 
 
-def redact(text: str, token: str, key: str, secret: str = "") -> str:
-    text = webhook.without(text, secret)
+def redact(text: str, token: str, key: str, signing: str = "") -> str:
+    text = webhook.without(text, signing)
     return SENSITIVE.sub(
         "[redacted]", text.replace(token, "[redacted]").replace(key, "[redacted]")
     )

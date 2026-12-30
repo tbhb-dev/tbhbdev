@@ -4,8 +4,10 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from tbhbdev.admin.policy.paths import ORG
 lazy from tbhbdev.support.json import JSON
 
+ORG_HOOKS = re.compile(rf"{ORG}/hooks")
 EVENT = re.compile(r"[a-z_]+")
 # A match of the whole authority leaves no room for a user, password, or port.
 HOST = re.compile(r"(?:[a-z0-9-]+\.)+tbhb\.dev", re.IGNORECASE | re.ASCII)
@@ -65,6 +67,13 @@ def accepted(body: JSON) -> bool:
         and accepted_events(body["events"])
         and accepted_config(body["config"])
     )
+
+
+def refusal(method: str, path: str, body: JSON | None) -> str:
+    """Refuse a new organization webhook outside the accepted form."""
+    if method == "POST" and ORG_HOOKS.fullmatch(path) and not accepted(body or {}):
+        return "invalid_body"
+    return ""
 
 
 def secret(body: bytes) -> str:
