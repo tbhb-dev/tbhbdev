@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tbhbdev.pull_request import github as pr_github
 from tbhbdev.testing.fixtures import pr_test_support
 from tbhbdev.testing.fixtures.fake_tool import PR_ORIGIN as ORIGIN
 from tbhbdev.testing.fixtures.pr_test_support import (
@@ -24,7 +25,7 @@ host_names = pr_test_support.host_names
 world = pr_test_support.world
 
 READY_VIEW = "pr view 45 --repo github.com/tbhb-dev/example --json author --jq"
-READY_ME = "api --hostname github.com user --jq .login"
+READY_ME = pr_test_support.READY_ME
 READY_REPO = "github.com/tbhb-dev/example"
 
 
@@ -39,7 +40,7 @@ def test_ready_marks_the_pull_request_ready(world: World) -> None:
             "--jq",
             ".author.login",
         ],
-        ["api", "--hostname", "github.com", "user", "--jq", ".login"],
+        [*pr_github.ACCOUNT_LOGIN_ARGS],
         ["pr", "ready", "45", "--repo", READY_REPO],
     ]
     assert [c["stdin"] for c in world.calls("gh")] == ["", "", ""]
@@ -53,7 +54,7 @@ def test_ready_uses_origin_push_url_for_a_mirror(world: World, tmp_path: Path) -
     assert run_main("ready", "45") == 0
     assert gh_argvs(world) == [
         [*READY_VIEW.split(), ".author.login"],
-        READY_ME.split(),
+        [*pr_github.ACCOUNT_LOGIN_ARGS],
         ["pr", "ready", "45", "--repo", READY_REPO],
     ]
 
@@ -62,6 +63,51 @@ def test_ready_accepts_a_pull_request_the_driver_opened(world: World) -> None:
     world.fake("gh", cases=ready_cases(author="app/tbhb-dev-agent-pull-requests"))
     assert run_main("ready", "45") == 0
     assert gh_argvs(world)[-1] == ["pr", "ready", "45", "--repo", READY_REPO]
+
+
+def test_ready_reads_the_account_through_viewer_when_user_is_forbidden(
+    world: World,
+) -> None:
+    """An App's installation token gets 403 on `/user` but can read `viewer`."""
+    cases = ready_cases(author="agent[bot]", me="agent[bot]")
+    cases["api --hostname github.com user"] = {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "Resource not accessible by integration (HTTP 403)",
+    }
+    world.fake("gh", cases=cases)
+    assert run_main("ready", "45") == 0
+    argvs = gh_argvs(world)
+    assert [*pr_github.ACCOUNT_LOGIN_ARGS] in argvs
+    assert not any("user" in a for a in argvs)
+    assert argvs[-1] == ["pr", "ready", "45", "--repo", READY_REPO]
+
+
+def test_ready_refuses_an_app_author_that_is_not_the_viewer_byte_for_byte(
+    world: World,
+) -> None:
+    """`app/NAME` and `NAME[bot]` don't match, so only the driver App passes."""
+    world.fake("gh", cases=ready_cases(author="app/other-bot", me="other-bot[bot]"))
+    with pytest.raises(SystemExit, match=r"isn't this agent's account$"):
+        run_main("ready", "45")
+    assert not any(a[:2] == ["pr", "ready"] for a in gh_argvs(world))
+
+
+def test_ready_refuses_when_viewer_fails_even_if_user_would_answer(
+    world: World,
+) -> None:
+    cases = ready_cases()
+    cases[READY_ME] = {"rc": 1, "stdout": "agent\n", "stderr": "viewer denied"}
+    cases["api --hostname github.com user"] = {
+        "rc": 0,
+        "stdout": "agent\n",
+        "stderr": "",
+    }
+    world.fake("gh", cases=cases)
+    message = r"isn't this agent's account: viewer denied$"
+    with pytest.raises(SystemExit, match=message):
+        run_main("ready", "45")
+    assert not any(a[:2] == ["pr", "ready"] for a in gh_argvs(world))
 
 
 @pytest.mark.parametrize(

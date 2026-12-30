@@ -388,7 +388,7 @@ def gh_list(items: list[dict[str, object]], rc: int = 0) -> dict[str, object]:
 
 
 READY_VIEW = "pr view 45 --repo github.com/tbhb-dev/example --json author --jq"
-READY_ME = "api --hostname github.com user --jq .login"
+READY_ME = "api graphql --hostname github.com -f query={ viewer { login } }"
 
 
 def ready_cases(

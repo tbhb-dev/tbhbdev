@@ -14,6 +14,14 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.tools import GH
 lazy from tbhbdev.support.json import JSON
 
+# GitHub answers 403 on `/user` for an App's installation token, but `viewer`
+# works for it and for a user token. An App's login reads `NAME[bot]` here.
+ACCOUNT_LOGIN_ARGS = (
+    *("api", "graphql", "--hostname", "github.com"),
+    *("-f", "query={ viewer { login } }"),
+    *("--jq", ".data.viewer.login"),
+)
+
 
 def gh_data(
     done: subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes],

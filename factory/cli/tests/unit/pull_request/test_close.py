@@ -17,6 +17,7 @@ from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.content.model import Refused
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, close, opened, repository
+from tbhbdev.pull_request import github as pr_github
 from tbhbdev.support import tools
 from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.fakes.native_status import NativeStatusClient, duplicate_reply
@@ -71,7 +72,7 @@ class Gh:
             return subprocess.CompletedProcess(
                 argv, self.list_rc, self.list_out, "no list"
             )
-        if argv[:4] == ["api", "--hostname", "github.com", "user"]:
+        if argv[:2] == ["api", "graphql"]:
             return subprocess.CompletedProcess(
                 argv, self.me_rc, f"{self.me}\n", "no me"
             )
@@ -144,7 +145,7 @@ def test_a_pr_without_opened_by_by_the_agent_account_is_closed_on_that_basis(
 ) -> None:
     gh.view["body"] = "Why.\n"
     assert close.main(["pr", "close", "7", "--reason", "stale"], env=ENV) == 0
-    assert ["api", "--hostname", "github.com", "user", "--jq", ".login"] in gh.calls
+    assert [*pr_github.ACCOUNT_LOGIN_ARGS] in gh.calls
     assert gh.calls[-1][-1] == (
         "Closed on the basis that its GitHub author is the agent account tbhb-agent"
         f" and it has no Opened-by line.\n\nstale\n\n{trailer_line()}\n"
