@@ -108,6 +108,7 @@ def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
     expected = shlex.split(
         "tmux -S '$s/agents' -f /dev/null new-session -d -s ag-run "
         "/usr/bin/env 'TBHBDEV_CLI_BUNDLE_SECONDS=$bundle_seconds' "
+        """'${XDG_STATE_HOME:+XDG_STATE_HOME=$state}' """
         "'$d/run.cli/bin/tbhbdev' agent run run --host "
         f"{shlex.quote(LINUX.name)} --owned --cli-sha256 {digest} "
         f"--scan-sha256 {SCAN_DIGEST}{extra}"
