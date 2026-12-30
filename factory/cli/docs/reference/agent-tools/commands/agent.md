@@ -26,7 +26,7 @@ type: Reference
 It refuses either input with a 1Password reference (`op://`), a private key header, or any of the token prefixes `ghp_`, `github_pat_`, `sk-ant-`, `AKIA` or `xoxb-`.
 It exits nonzero and reports the input and the refusal kind without including the matched text.
 
-For a repository run, `agent launch` reads the Actions variable `PR_SIZE_EXEMPT` of that repository with the caller's GitHub sign-in, and sets a nonempty value in the run's environment. If the read fails, the launch prints the reason and goes on without the value. A repository without the variable gets no line.
+For a repository run, `agent launch` reads the Actions variable `PR_SIZE_EXEMPT` of that repository with the caller's GitHub sign-in, and sets a nonempty value in the run's environment. If the read fails, the launch prints the reason and goes on without the value. The launch doesn't print a line for a repository without the variable.
 
 Launch a Codex build with `agent launch --steer` to accept messages while its turn is active.
 Run `agent send RUN "MESSAGE"` to steer that turn. `send` applies the same credential check as `launch` before contacting the run host.
