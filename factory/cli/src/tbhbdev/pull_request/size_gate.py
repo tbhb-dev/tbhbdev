@@ -8,8 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import tools as pr_tools
-from tbhbdev.support import process
+from tbhbdev.support import process, tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -147,12 +146,9 @@ def _repository_variable() -> tuple[str, str]:
     """The Actions variable PR_SIZE_EXEMPT of origin's repository, or why not."""
     try:
         repo = pr_repository.origin_repository(allow_push_fallback=True)
-        done = pr_tools.gh(["variable", "get", EXEMPT, "--repo", repo])
     except SystemExit as exc:
         return "", str(exc)
-    if done.returncode != 0:
-        return "", " ".join(done.stderr.split())
-    return done.stdout.removesuffix("\n"), ""
+    return tools.actions_variable(repo, EXEMPT)
 
 
 def counts_with_variable(
