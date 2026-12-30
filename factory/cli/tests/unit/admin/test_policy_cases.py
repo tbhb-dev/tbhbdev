@@ -353,7 +353,7 @@ REFUSALS: list[tuple[str, str, str, object]] = [
     ("broad_visibility", "DELETE", "/ORGS/TBHB-DEV/ACTIONS/RUNNER-GROUPS/7/", None),
     ("endpoint_denied", "POST", "/repos/tbhb-dev/widget/hooks", {}),
     ("endpoint_denied", "GET", "/repos/tbhb-dev/widget/hooks/7/pings", None),
-    ("endpoint_denied", "POST", "/orgs/tbhb-dev/hooks", {}),
+    ("invalid_body", "POST", "/orgs/tbhb-dev/hooks", {}),
     ("endpoint_denied", "PATCH", "/orgs/tbhb-dev/hooks/7", {}),
     ("broad_visibility", "POST", "/orgs/tbhb-dev/actions/runner-groups", {"name": "g"}),
     (

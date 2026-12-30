@@ -66,6 +66,18 @@ cli_py_library(
         ":graphql",
         ":paths",
         ":ruleset",
+        ":webhook",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "webhook",
+    srcs = ["webhook.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":paths",
         "//factory/cli/src/tbhbdev/support:json",
     ],
 )

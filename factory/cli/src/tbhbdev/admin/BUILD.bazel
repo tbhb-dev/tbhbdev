@@ -63,6 +63,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/admin/policy:paths",
         "//factory/cli/src/tbhbdev/admin/policy:rules",
         "//factory/cli/src/tbhbdev/admin/policy:ruleset",
+        "//factory/cli/src/tbhbdev/admin/policy:webhook",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/support:base_dirs",

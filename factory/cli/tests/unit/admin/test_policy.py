@@ -173,7 +173,7 @@ def test_org_issue_definitions(
     [
         ("GET", "/orgs/tbhb-dev/hooks", "allowed"),
         ("DELETE", "/orgs/tbhb-dev/hooks/42", "allowed"),
-        ("POST", "/orgs/tbhb-dev/hooks", "endpoint_denied"),
+        ("POST", "/orgs/tbhb-dev/hooks", "invalid_body"),
         ("PATCH", "/orgs/tbhb-dev/hooks/42", "endpoint_denied"),
         ("GET", "/orgs/tbhb-dev/hooks/42", "endpoint_denied"),
         ("DELETE", "/orgs/tbhb-dev/hooks", "endpoint_denied"),

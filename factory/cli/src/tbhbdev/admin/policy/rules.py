@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit
 
-from tbhbdev.admin.policy import deployment, graphql, ruleset
+from tbhbdev.admin.policy import deployment, graphql, ruleset, webhook
 from tbhbdev.admin.policy.paths import ORG, SELF_REPOSITORY
 from tbhbdev.admin.policy.paths import PART as _PART
 from tbhbdev.admin.policy.paths import REPO as _REPO
@@ -16,9 +16,10 @@ OWNED = re.compile(rf"/(?:repos|orgs)/({_PART})(?:/|$)")
 REVIEW = re.compile(rf"{_REPO}/pulls/[0-9]+/reviews(?:/|$)")
 MERGE = re.compile(rf"{_REPO}/pulls/[0-9]+/merge")
 PACKAGES = re.compile(rf"{ORG}/packages(?:/{_PART})*")
-# Creating or editing a webhook requires a rule that checks config.url.
+# A POST also needs a body that webhook.refusal passes. Editing stays denied.
 ORG_HOOKS = {
-    "GET": re.compile(rf"{ORG}/hooks"),
+    "GET": webhook.ORG_HOOKS,
+    "POST": webhook.ORG_HOOKS,
     "DELETE": re.compile(rf"{ORG}/hooks/[0-9]+"),
 }
 FORK_APPROVAL = "/actions/permissions/fork-pr-contributor-approval"
@@ -277,9 +278,11 @@ def explicit_refusal(
         return "approval_or_merge"
     if method == "GET":
         return ""
-    return write_refusal(
-        method, path, body or {}, protected, release_app_id
-    ) or deployment.deployment_refusal(method, path, body)
+    return (
+        write_refusal(method, path, body or {}, protected, release_app_id)
+        or deployment.deployment_refusal(method, path, body)
+        or webhook.refusal(method, path, body)
+    )
 
 
 def permission_for(method: str, path: str) -> str:

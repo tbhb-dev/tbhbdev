@@ -40,7 +40,7 @@ Audit records moved from `tbhbdev/admin` to `tbhb/admin-app` in the state direct
 
 ## Policy and exits
 
-The allowlist covers settings, protection, Actions secrets and variables, environments, self-hosted runners and runner groups, custom properties, contents, and pull requests. Unknown endpoints fail closed. The policy only passes the `tbhb-dev` owner, and it never approves or merges a pull request. Protection writes can activate a ruleset with `{"enforcement":"active"}` or enable required signatures or administrator enforcement. A `POST` to a repository's `rulesets` endpoint also passes when the body creates an active branch ruleset with an empty bypass actor list. Its rules must come from the live `main` ruleset: `deletion`, `non_fast_forward`, `required_linear_history`, `required_signatures`, `pull_request` with exactly one approval, merge or squash merges only (a non-empty list of distinct `merge` and `squash`; never `rebase`), no code owner review and no required reviewer team, and `required_status_checks` that name only `conclusion`, bound to no app or to the Actions app with `integration_id` 15368. A new ruleset adds restrictions and never removes one. Security analysis settings fail closed on all repositories. Settings updates accept explicit field lists.
+The allowlist covers settings, protection, Actions secrets and variables, environments, self-hosted runners and runner groups, custom properties, contents, pull requests, and organization webhooks. Unknown endpoints fail closed. The policy only passes the `tbhb-dev` owner, and it never approves or merges a pull request. Protection writes can activate a ruleset with `{"enforcement":"active"}` or enable required signatures or administrator enforcement. A `POST` to a repository's `rulesets` endpoint also passes when the body creates an active branch ruleset with an empty bypass actor list. Its rules must come from the live `main` ruleset: `deletion`, `non_fast_forward`, `required_linear_history`, `required_signatures`, `pull_request` with exactly one approval, merge or squash merges only (a non-empty list of distinct `merge` and `squash`; never `rebase`), no code owner review and no required reviewer team, and `required_status_checks` that name only `conclusion`, bound to no app or to the Actions app with `integration_id` 15368. A new ruleset adds restrictions and never removes one. Security analysis settings fail closed on all repositories. Settings updates accept explicit field lists.
 
 A repository ruleset `PUT` that policy would otherwise refuse can use an approval in the packaged `approved_changes.toml`. Send all six writable fields from the current ruleset and edit only the approved rule parameters. The lookup requires write access to see the bypass actors. Its result must identify the repository and ruleset. An unreadable or incomplete ruleset keeps the refusal. An approved write records its decision names in `approval_decisions`. Dry runs skip the lookup, so this exception cannot authorize a dry run. GitHub uses separate read and write requests, leaving a window in which concurrent edits can go undetected.
 
@@ -54,7 +54,33 @@ Repository creation and settings updates accept `visibility: public`, `visibilit
 
 An archive-only `PATCH` to a repository (`{"archived": true}`) passes unless the repository is protected. The monorepo (`tbhb-dev/tbhbdev`) is always protected, and `[admin] protected_repositories` in [user config](config.md) adds more repositories. An unreadable or malformed config refuses archive calls as `repository_removal` and leaves other calls unaffected.
 
-For `tbhb-dev`, use `GET /orgs/{org}/hooks` to list organization webhooks and `DELETE /orgs/{org}/hooks/{id}` to delete one by numeric ID. The policy denies creating or editing webhooks.
+For `tbhb-dev`, use `GET /orgs/{org}/hooks` to list organization webhooks and `DELETE /orgs/{org}/hooks/{id}` to delete one by numeric ID.
+
+A `POST` to `/orgs/tbhb-dev/hooks` creates an organization webhook. This example reads the body from standard input:
+
+```sh
+tbhbdev admin call POST /orgs/tbhb-dev/hooks --json - --reason 'create webhook' <webhook.json
+```
+
+`webhook.json` has this form, with a real secret in place of the placeholder:
+
+```json
+{
+  "name": "web",
+  "active": true,
+  "events": ["pull_request", "push"],
+  "config": {
+    "url": "https://example.tbhb.dev/webhooks/github",
+    "content_type": "json",
+    "insecure_ssl": "0",
+    "secret": "<random text of at least 32 characters>"
+  }
+}
+```
+
+The body and `config` accept these keys alone, and all are required. `name` is `web` and `active` is a boolean. `events` lists one or more names without repeats, each made of lowercase letters, digits and underscores, so `*` fails. `url` uses `https`, names a host below `tbhb.dev` and has a path, without a user, password, port, query or fragment. `content_type` is `json`, `insecure_ssl` is the text `"0"` and `secret` has at least 32 characters. Any other body is refused before the command reads a credential. The command replaces the secret with `[redacted]` if GitHub's response repeats it.
+
+The policy denies editing webhooks, their configuration, deliveries and pings, and all repository webhooks.
 
 To create a public runner group, send a `POST` with `visibility: selected` and `selected_repository_ids: [1500063928]` for `tbhb-dev/afakt`. Include the group name in a `PATCH`. GitHub rejects repository IDs on this endpoint. A `PATCH` with `visibility: selected` and no repository IDs clears the repository list. Before enabling public access or changing `selected_workflows`, the tool reads the group and its repositories. The group must have `selected` visibility and list only afakt. A concurrent change between the check and the write can escape detection.
 
@@ -79,7 +105,7 @@ A refusal exits 3 with its code on standard error. Usage errors exit 2. HTTP err
 | `foreign_owner` | A repository or organization path whose owner isn't `tbhb-dev` |
 | `ambiguous_path` | Routing ambiguity or an invalid identifier |
 | `invalid_method` | Method outside `GET`, `POST`, `PUT`, `PATCH`, `DELETE` |
-| `invalid_body` | Unreadable JSON or a body other than an object |
+| `invalid_body` | Unreadable JSON, a body other than an object, or a new webhook outside the accepted form |
 | `endpoint_denied` | Unknown endpoint, GraphQL, or runner registration tokens |
 | `unknown_setting` | Setting outside the field allowlist |
 | `audit_unavailable` | Unsafe log or failure to append or sync |
