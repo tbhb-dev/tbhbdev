@@ -64,6 +64,7 @@ _FIELDS = frozenset(
         "attributes",
         "job_kind",
         "plan_model",
+        "size_exempt",
     }
 )
 
@@ -76,6 +77,7 @@ _REQUIRED_FIELDS = _FIELDS - {
     "attributes",
     "job_kind",
     "plan_model",
+    "size_exempt",
 }
 
 
@@ -294,6 +296,8 @@ def to_dict(request: RunRequest) -> JSON:
         data["job_kind"] = request.job_kind
     if request.plan_model is not None:
         data["plan_model"] = request.plan_model
+    if request.size_exempt is not None:
+        data["size_exempt"] = request.size_exempt
     return data
 
 
@@ -414,6 +418,7 @@ def parse(data: JSON) -> RunRequest:
         attributes=_attributes(data.get("attributes")),
         job_kind=_maybe_text(data, "job_kind"),
         plan_model=_maybe_text(data, "plan_model"),
+        size_exempt=_maybe_text(data, "size_exempt"),
     )
     validate(request)
     return request

@@ -55,6 +55,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/config:host_names",
         "//factory/cli/src/tbhbdev/config:model",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
+        "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/scan_config:source",
         "//factory/cli/src/tbhbdev/support:arguments",
         "//factory/cli/src/tbhbdev/support:host_tools",
