@@ -265,3 +265,12 @@ def test_missing_config_ignores_mise_shims(
 
     with pytest.raises(SystemExit, match=r"^vale not found$"):
         resolve("vale", checkout)
+
+
+def test_unpinned_tool_uses_the_newest_mise_install_off_path(
+    checkout: Path,
+) -> None:
+    executable(checkout.parent / "mise/installs/cocogitto/6.0.0/x86_64/cog")
+    newest = executable(checkout.parent / "mise/installs/cocogitto/7.0.0/arm64/cog")
+
+    assert resolve("cog", checkout) == str(newest)

@@ -149,5 +149,12 @@ def resolve(name: str, top: Path, *, unwrapped: bool = False) -> str:
     )
     if executable := shutil.which(name, path=path):
         return str(Path(executable).absolute())
+    # A checkout that does not pin the tool, such as an afakt checkout on macOS
+    # where mise installs have no directory on PATH, uses the newest install.
+    installs = root / "installs" / key.replace(":", "-").replace("/", "-")
+    if installs.is_dir():
+        for version in sorted(installs.iterdir(), reverse=True):
+            if executable := installed_executable(root, key, version.name, name):
+                return executable
     message = f"{name} not found"
     raise SystemExit(message)
