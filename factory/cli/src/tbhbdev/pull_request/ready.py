@@ -39,12 +39,7 @@ def require_own_author(number: int, repo: str) -> None:
     me = pr_tools.run_bytes(
         [
             pr_tools.find_tool(GH),
-            "api",
-            "--hostname",
-            "github.com",
-            "user",
-            "--jq",
-            ".login",
+            *pr_github.ACCOUNT_LOGIN_ARGS,
         ]
     )
     problem = own_author_problem(
