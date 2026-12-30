@@ -429,7 +429,11 @@ cli_py_library(
     data = [":size_gate_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:process"],
+    deps = [
+        ":repository",
+        ":tools",
+        "//factory/cli/src/tbhbdev/support:process",
+    ],
 )
 
 filegroup(

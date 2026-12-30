@@ -1,17 +1,24 @@
 """PR size counts and sizing verdicts."""
 
 import json
+import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
+from tbhbdev.pull_request import repository as pr_repository
+from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.support import process
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 DATA = Path(__file__).with_name("size_gate_data")
 COUNT_KEYS = ("code_lines", "code_limit", "raw_lines", "raw_limit")
 SIZE_REVIEW = "size-review"
 COUNTER_TIMEOUT = 60
+EXEMPT = "PR_SIZE_EXEMPT"
 
 
 @dataclass(frozen=True)
@@ -23,6 +30,8 @@ class SizeCounts:
     failed: str | None
     imported_lines: int | None = None
     branch_exempt: bool = False
+    note: str = ""
+    """What PR_SIZE_EXEMPT did to the count, for the user."""
 
 
 class SizeCountError(Exception):
@@ -45,6 +54,8 @@ def print_counts(command: str, counts: SizeCounts, branch: str) -> None:
             ".github/pr-size-exempt-branches.txt",
             file=output,
         )
+    if counts.note:
+        print(counts.note, file=output)
 
 
 def size_counts(  # noqa: PLR0913 -- refs, branch name and counter tools are independent inputs.
@@ -130,6 +141,41 @@ def size_counts(  # noqa: PLR0913 -- refs, branch name and counter tools are ind
         imported_lines=data["imported_lines"],
         branch_exempt=data["branch_exempt"],
     )
+
+
+def _repository_variable() -> tuple[str, str]:
+    """The Actions variable PR_SIZE_EXEMPT of origin's repository, or why not."""
+    try:
+        repo = pr_repository.origin_repository(allow_push_fallback=True)
+        done = pr_tools.gh(["variable", "get", EXEMPT, "--repo", repo])
+    except SystemExit as exc:
+        return "", str(exc)
+    if done.returncode != 0:
+        return "", " ".join(done.stderr.split())
+    return done.stdout.removesuffix("\n"), ""
+
+
+def counts_with_variable(
+    count: Callable[..., SizeCounts], *, ask: bool = True
+) -> SizeCounts:
+    """Count, and over the limit count again with the repository's exemptions.
+
+    COUNT is ``size_counts`` with its arguments bound. The counter reads
+    PR_SIZE_EXEMPT from the environment, so GitHub is asked only without it.
+    """
+    counts = count()
+    value = os.environ.get(EXEMPT)
+    if value is None:
+        if counts.failed is None or not ask:
+            return counts
+        value, why = _repository_variable()
+        if why:
+            return replace(counts, note=f"no exemption from {EXEMPT}: {why}")
+        counts = count(env={**os.environ, EXEMPT: value})
+    if value:
+        note = f"{EXEMPT} exempts {value} from the size limit"
+        return replace(counts, note=note)
+    return counts
 
 
 def size_verdict(line: str, head: str) -> str | None:

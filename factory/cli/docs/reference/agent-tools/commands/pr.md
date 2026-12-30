@@ -2,11 +2,12 @@
 description: Checking, creating, editing, readying, rerunning, closing and rebasing pull requests, and reading their checks.
 generated:
   - role: generated
-    harness: codex:0.177.1
-    model: openai:gpt-6.2-sol
-    surface: exec
-    session: sha-256-64:9ffd10260487cfc6
-    at: "2026-12-12T20:07:45Z"
+    harness: claude-code:2.1.330
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:0c2c05b30fa7e5bb
+    at: "2026-12-30T00:33:01Z"
 status: stable
 tags: [agent-tools]
 title: Pull request commands
@@ -55,7 +56,7 @@ Unlike `pr rebase`, it isn't limited to Renovate pull requests.
 
 The counter compares `HEAD` with the merge base of `HEAD` and the draft's base branch. For a draft based on a different branch from the default, the counter finds each branch's merge base with `HEAD` and merges those two commits. It compares the resulting tree with `HEAD`. If the merge conflicts, the counter uses the common ancestor of `HEAD` and the default branch. If `origin`'s default branch is unknown, the counter uses the draft's explicit base alone.
 
-Install `scc` with `mise install` or use the Bazel tool shims. The counter uses the same exemptions as CI for lockfiles, generated files, vendor files, test data, snapshots, and prose. Configuration languages count only toward the raw limit. A repository exempts its own paths with `-pr-size` in `.gitattributes`, and the counter reads that file from the base branch.
+Install `scc` with `mise install` or use the Bazel tool shims. The counter uses the same exemptions as CI for lockfiles, generated files, vendor files, test data, snapshots, and prose. Configuration languages count only toward the raw limit. A repository exempts its own paths with `-pr-size` in `.gitattributes`, and the counter reads that file from the base branch. `PR_SIZE_EXEMPT` exempts more paths with patterns such as `api/**:docs/**`, from the environment or, over the limit and outside a dry run, from the repository's Actions variable, and `pr-size` in `.gitattributes` overrules it.
 
 `tbhbdev pr checks N` reads pull request N in the current repository.
 It reads checks from the head commit by its hash, including all pages of check runs and commit statuses.

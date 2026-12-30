@@ -59,6 +59,22 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/pr-size.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/full" "$work/added"
+# PR_SIZE_EXEMPT holds more exemptions, as .gitattributes patterns with colons
+# between them. Git reads them below the repository's .gitattributes, so a
+# pr-size there wins.
+: >"$work/exempt"
+globs=${PR_SIZE_EXEMPT:-}:
+while [[ -n $globs ]]; do
+  glob=${globs%%:*} globs=${globs#*:}
+  case $glob in
+  '') ;;
+  *[$' \t\r\n']* | '"'* | '!'*)
+    echo "pr_size_count: PR_SIZE_EXEMPT has a pattern with whitespace, or with \" or ! at its start: $glob" >&2
+    exit 1
+    ;;
+  *) printf '%s -pr-size\n' "$glob" >>"$work/exempt" ;;
+  esac
+done
 paths=() raw_only=() prose=()
 section=paths
 while IFS= read -r line; do
@@ -123,7 +139,7 @@ while IFS= read -r -d '' path; do
   if awk -F': ' '$NF == "set" || $NF == "true" {found=1} END {exit !found}' <<<"$attributes"; then continue; fi
   # A repository exempts its own paths with -pr-size in .gitattributes. The
   # base's file decides, so a pull request can't exempt itself.
-  attributes=$("$git" check-attr --source="$policy_base" pr-size -- "$path")
+  attributes=$("$git" -c core.attributesFile="$work/exempt" check-attr --source="$policy_base" pr-size -- "$path")
   if [[ $attributes == *': pr-size: unset' ]]; then continue; fi
   specs=("$path")
   [[ -z $old ]] || specs=("$old" "$path")

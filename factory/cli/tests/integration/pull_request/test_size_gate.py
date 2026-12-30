@@ -82,6 +82,112 @@ def test_size_count_matches_rules_counting(
     assert sg.size_counts(base, "HEAD") == expected
 
 
+@pytest.fixture
+def exempt_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """A change over the limit in api/ and docs/; the base commit's hash."""
+    monkeypatch.chdir(tmp_path)
+    git(tmp_path, "init", "-q")
+    (tmp_path / ".gitattributes").write_text("api/counted.py pr-size\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
+    base = git(tmp_path, "rev-parse", "HEAD")
+    counts = {"api/deep/a.py": 401, "docs/a.py": 402, "api/counted.py": 9}
+    for name, lines in counts.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x = 1\n" * lines)
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "change")
+    return base
+
+
+@pytest.mark.parametrize(
+    ("patterns", "lines"),
+    [("", 812), ("api/**", 411), ("api/**:docs/*.py", 9), ("api/**:docs/*.py:", 9)],
+)
+def test_variable_exempts_what_gitattributes_does_not_count(
+    exempt_repo: str, monkeypatch: pytest.MonkeyPatch, patterns: str, lines: int
+) -> None:
+    monkeypatch.setenv("PR_SIZE_EXEMPT", patterns)
+    counts = sg.size_counts(exempt_repo, "HEAD")
+    assert (counts.code_lines, counts.raw_lines) == (lines, lines)
+
+
+@pytest.mark.parametrize("pattern", ["a b", "a\tb", "a\nb", '"a"', "!a"])
+def test_variable_with_a_refused_pattern_names_it(
+    exempt_repo: str, monkeypatch: pytest.MonkeyPatch, pattern: str
+) -> None:
+    monkeypatch.setenv("PR_SIZE_EXEMPT", f"api/**:{pattern}")
+    with pytest.raises(sg.SizeCountError) as refusal:
+        sg.size_counts(exempt_repo, "HEAD")
+    assert str(refusal.value) == (
+        "pr_size_count: PR_SIZE_EXEMPT has a pattern with whitespace, "
+        f'or with " or ! at its start: {pattern}'
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (
+            subprocess.CompletedProcess([], 0, "api/**:docs/**\n", ""),
+            (None, "PR_SIZE_EXEMPT exempts api/**:docs/** from the size limit"),
+        ),
+        (
+            subprocess.CompletedProcess([], 0, "docs/**\n", ""),
+            (410, "PR_SIZE_EXEMPT exempts docs/** from the size limit"),
+        ),
+        (
+            subprocess.CompletedProcess([], 1, "", "HTTP 403\n"),
+            (812, "no exemption from PR_SIZE_EXEMPT: HTTP 403"),
+        ),
+        (
+            SystemExit("gh not found"),
+            (812, "no exemption from PR_SIZE_EXEMPT: gh not found"),
+        ),
+    ],
+    ids=["exempts", "still-over", "no-answer", "no-gh"],
+)
+def test_over_the_limit_asks_github_once(
+    exempt_repo: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    answer: subprocess.CompletedProcess[str] | SystemExit,
+    expected: tuple[int | None, str],
+) -> None:
+    lines, note = expected
+    monkeypatch.delenv("PR_SIZE_EXEMPT")
+    monkeypatch.setattr(pr_sizing, "_size_base", Mock(return_value=(exempt_repo, None)))
+    monkeypatch.setattr(pr_tools, "find_tool", Mock(return_value="scc"))
+    monkeypatch.setattr(pr_repository, "origin_repository", Mock(return_value="o/r"))
+    gh = Mock(side_effect=[answer])
+    monkeypatch.setattr(pr_tools, "gh", gh)
+    checked = pr_draft.Checked([], meta={"base": "main"})
+    pr_sizing.check_size(argparse.Namespace(command="create", draft="d.md"), checked)
+    why = f"{lines} lines, limit 400: split into stacked PRs"
+    assert checked.problems == ([(1, why)] if lines else [])
+    assert capsys.readouterr().err == f"{note}\n"
+    gh.assert_called_once_with(["variable", "get", "PR_SIZE_EXEMPT", "--repo", "o/r"])
+
+
+@pytest.mark.parametrize(
+    ("failed", "dry_run"), [(None, False), ("code", True)], ids=["within", "dry-run"]
+)
+def test_github_is_not_asked(
+    monkeypatch: pytest.MonkeyPatch, failed: str | None, dry_run: bool
+) -> None:
+    monkeypatch.delenv("PR_SIZE_EXEMPT")
+    counts = sg.SizeCounts(401, 400, 401, 1500, failed)
+    monkeypatch.setattr(sg, "size_counts", Mock(return_value=counts))
+    monkeypatch.setattr(pr_tools, "git", git_exits())
+    monkeypatch.setattr(pr_tools, "find_tool", Mock(return_value="scc"))
+    gh = Mock()
+    monkeypatch.setattr(pr_tools, "gh", gh)
+    args = argparse.Namespace(command="create", draft="d.md", dry_run=dry_run)
+    pr_sizing.check_size(args, pr_draft.Checked([], meta={"base": "main"}))
+    gh.assert_not_called()
+
+
 @pytest.mark.parametrize("command", ["check", "create"])
 @pytest.mark.parametrize(
     "head_branch", ["agent/cleanup-module", "agent/other", "agent/self-exempt"]
@@ -369,6 +475,8 @@ def mock_pr_tools(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def gh_targets_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Set but empty, so a count over the limit doesn't ask GitHub.
+    monkeypatch.setenv("PR_SIZE_EXEMPT", "")
     monkeypatch.setattr(pr_repository, "target_is_origin", Mock(return_value=True))
 
 

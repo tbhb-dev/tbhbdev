@@ -6,7 +6,7 @@ title: Go standard
 description: Small, typed, formatted Go modules, packages, functions, and pull requests with no ambient process state.
 status: active
 owner: tools
-updated: "2026-12-08"
+updated: "2026-12-30"
 ---
 
 # Go standard
@@ -44,6 +44,7 @@ This standard applies to all Go modules and Go source, test, and build files in 
 Each Go module declares Bazel test targets for `golangci_lint_test`, `go_mod_tidy_test`, `go_mod_scan_test`, `go_deadcode_test`, `govulncheck_test`, and `format_test`.
 Root `//:nogo` checks Go packages during compilation, and `//:gazelle_test` verifies generated `BUILD.bazel` files.
 `@tbhb_rules//lint:pr_size` enforces pull request line limits in the `pr-size` CI job.
+The Actions variable `PR_SIZE_EXEMPT` lists exempt paths.
 In pull requests and merge groups, `design-report` counts lines containing code in non-test declarations and exported package-level names for each workspace package.
 Each metric can grow to its target.
 If the base count is already higher, the job accepts that count or a reduction.

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
@@ -180,12 +181,14 @@ def size_reason(run: StopRun, start: str) -> str | None:
     reference = run["reference"]
     try:
         with contextlib.chdir(run["workspace"]):
-            counts = size_gate.size_counts(
+            counter = partial(
+                size_gate.size_counts,
                 start,
                 reference,
                 default_ref=run.get("default_ref"),
                 head_branch=reference.removeprefix("refs/heads/"),
             )
+            counts = size_gate.counts_with_variable(counter)
     except size_gate.SizeCountError, OSError:
         return None
     if counts.failed is None:
@@ -198,8 +201,9 @@ def size_reason(run: StopRun, start: str) -> str | None:
     return (
         f"The branch has {count} {counts.failed} lines, limit {limit}: pull "
         "request creation refuses it. Trim the change or split it to a first "
-        "slice that fits, commit it, and say in the pull request what remains."
-    )
+        "slice that fits, commit it, and say in the pull request what remains. "
+        f"{counts.note}"
+    ).rstrip()
 
 
 def draft_scan_reason(workspace: Path) -> str | None:
