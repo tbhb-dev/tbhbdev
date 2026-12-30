@@ -35,9 +35,9 @@ from tbhbdev.config import agent as config
 from tbhbdev.config import host_names
 from tbhbdev.config import model as config_model
 from tbhbdev.identity import worker_identity
-from tbhbdev.pull_request.size_gate import EXEMPT, repository_variable
 from tbhbdev.scan_config import source
 from tbhbdev.support import arguments, host_tools, ssh
+from tbhbdev.support.tools import actions_variable
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -49,6 +49,7 @@ _OPTIONAL = ("--ref", "--start-ref", "--reason", "--plan-model")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _NO_HOST = 3
+_EXEMPT = "PR_SIZE_EXEMPT"
 _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
 
 
@@ -153,10 +154,10 @@ def _with_size_exempt(request: RunRequest) -> RunRequest:
     """REQUEST with its repository's PR_SIZE_EXEMPT, which a run can't read."""
     if not request.repo:
         return request
-    value, why = repository_variable(request.repo)
+    value, why = actions_variable(request.repo, _EXEMPT)
     # A repository without the variable has nothing to report.
-    if why and f"variable {EXEMPT} was not found" not in why:
-        print(f"no exemption from {EXEMPT}: {why}", file=sys.stderr)
+    if why and f"variable {_EXEMPT} was not found" not in why:
+        print(f"no exemption from {_EXEMPT}: {why}", file=sys.stderr)
     return replace(request, size_exempt=value or None)
 
 

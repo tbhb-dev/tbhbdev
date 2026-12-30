@@ -161,7 +161,7 @@ def test_over_the_limit_asks_github_once(
     monkeypatch.setattr(pr_tools, "find_tool", Mock(return_value="scc"))
     monkeypatch.setattr(pr_repository, "origin_repository", Mock(return_value="o/r"))
     gh = Mock(side_effect=[answer])
-    monkeypatch.setattr(pr_tools, "gh", gh)
+    monkeypatch.setattr(support_tools, "gh", gh)
     checked = pr_draft.Checked([], meta={"base": "main"})
     pr_sizing.check_size(argparse.Namespace(command="create", draft="d.md"), checked)
     why = f"{lines} lines, limit 400: split into stacked PRs"
@@ -182,7 +182,7 @@ def test_github_is_not_asked(
     monkeypatch.setattr(pr_tools, "git", git_exits())
     monkeypatch.setattr(pr_tools, "find_tool", Mock(return_value="scc"))
     gh = Mock()
-    monkeypatch.setattr(pr_tools, "gh", gh)
+    monkeypatch.setattr(support_tools, "gh", gh)
     args = argparse.Namespace(command="create", draft="d.md", dry_run=dry_run)
     pr_sizing.check_size(args, pr_draft.Checked([], meta={"base": "main"}))
     gh.assert_not_called()

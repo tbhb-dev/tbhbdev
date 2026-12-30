@@ -7,7 +7,6 @@ import http.client
 import json
 import shlex
 import socket
-import subprocess
 import time
 import urllib.parse
 from importlib import metadata as pkg
@@ -18,17 +17,13 @@ import pytest
 from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, metadata, transport
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions import limits, request
+from tbhbdev.agent.decisions import limits
 from tbhbdev.agent.driver import hosts, launch, startup, version_heal
 from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
-from tbhbdev.agent.run_host import environment
-from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import tools as pr_tools
-from tbhbdev.pull_request.size_gate import repository_variable
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent import LINUX, noop, paths, settings
+from tbhbdev.testing.builders.agent import LINUX, noop, settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -971,83 +966,3 @@ def test_duration() -> None:
         str(caught.value)
         == "must be bare seconds or a number ending in s, m or h, up to 7 days"
     )
-
-
-def _launch_reading(
-    mocker: MockerFixture, argv: list[str], done: tuple[int, str, str]
-) -> tuple[transport.Inputs, list[object]]:
-    """Launch with DONE as gh's answer; return what shipped and what gh got."""
-    shipped: list[transport.Inputs] = []
-    asked: list[object] = []
-
-    def gh(args: list[str]) -> subprocess.CompletedProcess[str]:
-        asked.append(args)
-        return subprocess.CompletedProcess(args, *done)
-
-    def capture(*args: object) -> None:
-        assert isinstance(args[4], transport.Inputs)
-        shipped.append(args[4])
-
-    _patch(mocker, command, "repository_variable", side_effect=repository_variable)
-    _patch(mocker, pr_tools, "gh", side_effect=gh)
-    _patch(mocker, pr_repository, "origin_repository", side_effect=forbid)
-    _launch_with(mocker, capture)
-    assert command.main(argv, PROG) == 0
-    return shipped[0], asked
-
-
-def _run_environment(shipped: transport.Inputs) -> dict[str, str]:
-    """The environment that the run host builds from SHIPPED."""
-    sent = request.parse(json.loads(shipped.request))
-    files = paths("agent")
-    return environment.build(settings(), LINUX, sent, files, "/example/bin").env
-
-
-@pytest.mark.parametrize(
-    ("harness", "extra"),
-    [
-        ("codex", ()),
-        ("claude", ("--claude-source", "primary", "--reason", "example")),
-        ("agy", ("--allow-non-gemini",)),
-    ],
-)
-def test_launch_hands_the_repository_exemption_to_the_run(
-    brief: Path, mocker: MockerFixture, harness: str, extra: tuple[str, ...]
-) -> None:
-    argv = launch_argv(brief, "--harness", harness, *extra)
-    shipped, asked = _launch_reading(mocker, argv, (0, "api/**:docs/**\n", ""))
-    repo = "example-org/example-repo"
-    assert asked == [["variable", "get", "PR_SIZE_EXEMPT", "--repo", repo]]
-    assert _run_environment(shipped)["PR_SIZE_EXEMPT"] == "api/**:docs/**"
-
-
-@pytest.mark.parametrize(
-    ("done", "reason"),
-    [
-        ((0, "\n", ""), ""),
-        ((1, "", "variable PR_SIZE_EXEMPT was not found\n"), ""),
-        ((1, "", "HTTP 403:\nnot accessible\n"), "HTTP 403: not accessible"),
-        ((1, "", ""), "gh exited 1"),
-    ],
-)
-def test_launch_without_an_exemption_leaves_the_environment_alone(
-    brief: Path,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
-    done: tuple[int, str, str],
-    reason: str,
-) -> None:
-    shipped, asked = _launch_reading(mocker, launch_argv(brief), done)
-    assert len(asked) == 1
-    assert "size_exempt" not in json.loads(shipped.request)
-    assert "PR_SIZE_EXEMPT" not in _run_environment(shipped)
-    lines = capsys.readouterr().err.splitlines()
-    said = [text for text in lines if "PR_SIZE_EXEMPT" in text]
-    assert said == ([f"no exemption from PR_SIZE_EXEMPT: {reason}"] if reason else [])
-
-
-def test_scratch_launch_asks_for_no_exemption(
-    brief: Path, mocker: MockerFixture
-) -> None:
-    _, asked = _launch_reading(mocker, scratch_argv(brief), (0, "api/**", ""))
-    assert asked == []

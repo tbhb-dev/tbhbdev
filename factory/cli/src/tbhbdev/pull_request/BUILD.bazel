@@ -431,8 +431,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":repository",
-        ":tools",
         "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 
