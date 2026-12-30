@@ -14,7 +14,7 @@ repo_files(
 filegroup(
     name = "package_files",
     testonly = False,
-    srcs = glob(["*.py"]),
+    srcs = glob(["*.py"]) + ["//factory/cli/tests/unit/admin/policy:package_files"],
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 

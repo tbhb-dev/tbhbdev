@@ -22,7 +22,7 @@ from tbhbdev.admin.environment import (
     weakens_environment,
     whole_number,
 )
-from tbhbdev.admin.policy import deployment, paths, rules, ruleset
+from tbhbdev.admin.policy import deployment, paths, rules, ruleset, webhook
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.support.base_dirs import load_base_dirs
@@ -131,7 +131,15 @@ def private_key(runtime: Runtime) -> str:
     return key
 
 
-def redact(text: str, token: str, key: str) -> str:
+def spellings(char: str) -> str:
+    """A pattern for CHAR as plain text and as each JSON escape of it."""
+    escape = re.escape(json.dumps(char)[1:-1])
+    return rf"(?:\\?{re.escape(char)}|(?i:{escape}|\\u{ord(char):04x}))"
+
+
+def redact(text: str, token: str, key: str, secret: str = "") -> str:
+    if secret:
+        text = re.sub("".join(map(spellings, secret)), "[redacted]", text)
     return SENSITIVE.sub(
         "[redacted]", text.replace(token, "[redacted]").replace(key, "[redacted]")
     )
@@ -179,7 +187,7 @@ def send(
                 msg = "redirect_refused"
                 raise RefusedError(msg)
             text = data.decode(errors="replace")
-            redacted = redact(text, minted.token, key)
+            redacted = redact(text, minted.token, key, webhook.secret(body))
             return response.status_code, redacted, redacted != text
     except gh_app_api.TokenResponseError as exc:
         msg = f"request_failed (HTTP {exc.status_code})"

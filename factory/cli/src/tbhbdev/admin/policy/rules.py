@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit
 
-from tbhbdev.admin.policy import deployment, graphql, ruleset
+from tbhbdev.admin.policy import deployment, graphql, ruleset, webhook
 from tbhbdev.admin.policy.paths import ORG, SELF_REPOSITORY
 from tbhbdev.admin.policy.paths import PART as _PART
 from tbhbdev.admin.policy.paths import REPO as _REPO
@@ -16,9 +16,10 @@ OWNED = re.compile(rf"/(?:repos|orgs)/({_PART})(?:/|$)")
 REVIEW = re.compile(rf"{_REPO}/pulls/[0-9]+/reviews(?:/|$)")
 MERGE = re.compile(rf"{_REPO}/pulls/[0-9]+/merge")
 PACKAGES = re.compile(rf"{ORG}/packages(?:/{_PART})*")
-# Creating or editing a webhook requires a rule that checks config.url.
+# A POST also needs the body that webhook.accepted passes. Editing stays denied.
 ORG_HOOKS = {
     "GET": re.compile(rf"{ORG}/hooks"),
+    "POST": re.compile(rf"{ORG}/hooks"),
     "DELETE": re.compile(rf"{ORG}/hooks/[0-9]+"),
 }
 FORK_APPROVAL = "/actions/permissions/fork-pr-contributor-approval"
@@ -333,6 +334,12 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
     permission = permission_for(method, canonical)
     if not permission:
         return Decision(allowed=False, code="endpoint_denied", path=canonical)
+    if (
+        method == "POST"
+        and permission == "organization_hooks"
+        and not webhook.accepted(payload)
+    ):
+        return Decision(allowed=False, code="invalid_body", path=canonical)
     if (
         method != "GET"
         and re.fullmatch(_REPO, canonical)
