@@ -16,6 +16,7 @@ from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request import publish as pr_publish
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.review import review, review_doc
+from tbhbdev.support import tools as support_tools
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     git,
@@ -232,7 +233,8 @@ def test_build_over_the_limit_reads_the_repository_variable(
 
     mocker.patch.object(run_stop_hook.size_gate, "size_counts", count)
     answer = (0, "api/**\n", "") if exempt else (1, "", "HTTP 403\n")
-    gh = mocker.patch.object(pr_tools, "gh", return_value=CompletedProcess([], *answer))
+    done = CompletedProcess([], *answer)
+    gh = mocker.patch.object(support_tools, "gh", return_value=done)
     output = stop("claude", CLAUDE)
     if exempt:
         assert output == ""

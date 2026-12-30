@@ -169,6 +169,8 @@ def build(
     harness = request.harness
     profile = request.profile
     env = environment(host, harness, paths, request.account, tool_search)
+    if request.size_exempt is not None:
+        env["PR_SIZE_EXEMPT"] = request.size_exempt
     detail: CodexPolicy | ClaudePolicy | AgyPolicy
     if harness is Harness.CODEX:
         codex = settings.codex

@@ -17,17 +17,18 @@ from tbhbdev.agent.launch import command, rotation, ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions.metadata import Run
 from tbhbdev.agent.model import SPIKE_ROLE, Harness, Invalid, Profile
+from tbhbdev.agent.run_host import environment
 from tbhbdev.agent.transport import Inputs
 from tbhbdev.config import model as cm
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent import AFAKT, LINUX, settings
+from tbhbdev.testing.builders.agent import AFAKT, LINUX, paths, settings
 from tbhbdev.testing.builders.driver_run import BUILD as DRIVER_BUILD
 from tbhbdev.testing.builders.run_request import BUILD
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pytest_mock import MockerFixture
+    from pytest_mock import MockerFixture, MockType
 
 DIGEST = "a" * 64
 SCAN = '[[rules]]\nid = "tbhb-private-canary"\n'
@@ -276,3 +277,111 @@ def test_prepare_run_rotates_and_guards_steer(
     args2 = command.build_parser("p").parse_args(base)
     command.prepare_run(settings(), args2)
     assert (args2.harness, args2.model) == ("codex", "gpt-6.2-sol")
+
+
+REPO = "example-org/example-repo"
+
+
+@pytest.fixture(autouse=True)
+def no_inherited_exemption(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PR_SIZE_EXEMPT", raising=False)
+
+
+def launch_reading(
+    mocker: MockerFixture, folder: Path, read: tuple[str, str], *options: str
+) -> tuple[transport.Inputs, MockType]:
+    """Launch with READ as GitHub's answer for PR_SIZE_EXEMPT.
+
+    Returns what shipped, and the double of the read.
+    """
+    brief = folder / "brief.md"
+    brief.write_text("Carry out the example.\n")
+    bundle = (b"cli", "a" * 40, "b" * 64)
+    for target, name, result in (
+        (command.cli_bundle, "installed", bundle),
+        (transport, "shell", "0.5 4 33554432 16777216 100 0 - -"),
+        (transport, "call", ""),
+        (command.startup, "poll_launch", 0),
+    ):
+        mocker.patch.object(target, name, autospec=True, return_value=result)
+    mocker.patch.object(command.settings, "load", autospec=True, side_effect=settings)
+    asked = mocker.patch.object(
+        command, "actions_variable", autospec=True, return_value=read
+    )
+    sent = mocker.patch.object(ship, "send", autospec=True)
+    # A review of a full commit hash needs no scan config and no ref lookup.
+    argv = [
+        *("--host", LINUX.name, "--profile", "review", "--ref", "c" * 40),
+        *("--model", "example-model", "--effort", "high", *options),
+        *("sample", str(brief)),
+    ]
+    assert command.main(argv, "tbhbdev agent launch") == 0
+    shipped: object = sent.call_args.args[4]
+    assert isinstance(shipped, transport.Inputs)
+    return shipped, asked
+
+
+def run_environment(shipped: transport.Inputs) -> dict[str, str]:
+    """The environment that the run host builds from SHIPPED."""
+    sent = request.parse(json.loads(shipped.request))
+    files = paths("agent")
+    return environment.build(settings(), LINUX, sent, files, "/example/bin").env
+
+
+@pytest.mark.usefixtures("isolated_home")
+@pytest.mark.parametrize(
+    "options",
+    [
+        ("--repo", REPO, "--harness", "codex"),
+        (
+            *("--repo", REPO, "--harness", "claude"),
+            *("--claude-source", "primary", "--reason", "example"),
+        ),
+        ("--repo", REPO, "--harness", "agy", "--allow-non-gemini"),
+    ],
+)
+def test_launch_hands_the_repository_exemption_to_the_run(
+    mocker: MockerFixture, tmp_path: Path, options: tuple[str, ...]
+) -> None:
+    shipped, asked = launch_reading(mocker, tmp_path, ("api/**:docs/**", ""), *options)
+    asked.assert_called_once_with(REPO, "PR_SIZE_EXEMPT")
+    assert run_environment(shipped)["PR_SIZE_EXEMPT"] == "api/**:docs/**"
+
+
+@pytest.mark.usefixtures("isolated_home")
+@pytest.mark.parametrize(
+    ("why", "reported"),
+    [
+        ("", False),
+        ("variable PR_SIZE_EXEMPT was not found", False),
+        ("HTTP 403: not accessible", True),
+        ("gh not found", True),
+    ],
+)
+def test_launch_without_an_exemption_leaves_the_environment_alone(
+    mocker: MockerFixture,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    why: str,
+    *,
+    reported: bool,
+) -> None:
+    shipped, asked = launch_reading(mocker, tmp_path, ("", why), "--repo", REPO)
+    asked.assert_called_once_with(REPO, "PR_SIZE_EXEMPT")
+    assert "size_exempt" not in json.loads(shipped.request)
+    assert "PR_SIZE_EXEMPT" not in run_environment(shipped)
+    lines = capsys.readouterr().err.splitlines()
+    said = [line for line in lines if "PR_SIZE_EXEMPT" in line]
+    assert said == ([f"no exemption from PR_SIZE_EXEMPT: {why}"] if reported else [])
+
+
+@pytest.mark.usefixtures("isolated_home")
+def test_an_exemption_in_the_launch_environment_wins_without_a_read(
+    mocker: MockerFixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PR_SIZE_EXEMPT", "docs/**")
+    shipped, asked = launch_reading(
+        mocker, tmp_path, ("api/**", ""), "--repo", REPO, "--harness", "codex"
+    )
+    asked.assert_not_called()
+    assert run_environment(shipped)["PR_SIZE_EXEMPT"] == "docs/**"

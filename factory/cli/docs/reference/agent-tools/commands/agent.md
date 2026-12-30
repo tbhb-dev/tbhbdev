@@ -2,10 +2,12 @@
 description: Run coordination, host checks, fetch refs, and build run expectations.
 generated:
   - role: generated
-    harness: claude-code
+    harness: claude-code:2.1.330
     model: anthropic:claude-sonnet-5-6
-    session: sha-256-64:efb6b0c135ebb0eb
-    at: "2026-12-22T13:21:50Z"
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:b987a8dbde785079
+    at: "2026-12-30T02:28:07Z"
 status: stable
 tags: [agent-tools]
 title: Agent
@@ -23,6 +25,8 @@ type: Reference
 `tbhbdev agent launch` checks the brief and any `--schema` file before contacting the run host.
 It refuses either input with a 1Password reference (`op://`), a private key header, or any of the token prefixes `ghp_`, `github_pat_`, `sk-ant-`, `AKIA` or `xoxb-`.
 It exits nonzero and reports the input and the refusal kind without including the matched text.
+
+For a repository run, `agent launch` reads the Actions variable `PR_SIZE_EXEMPT` of that repository with the caller's GitHub sign-in, and sets a nonempty value in the run's environment. When the read fails, the reason appears in the launch output and the launch goes on. A repository that doesn't have the variable doesn't count as a failed read.
 
 Launch a Codex build with `agent launch --steer` to accept messages while its turn is active.
 Run `agent send RUN "MESSAGE"` to steer that turn. `send` applies the same credential check as `launch` before contacting the run host.

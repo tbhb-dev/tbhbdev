@@ -60,6 +60,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/launch:ship",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+        "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/config:model",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/src/tbhbdev/testing/builders:agent",

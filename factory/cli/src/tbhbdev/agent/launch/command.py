@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 import time
 from contextlib import contextmanager
@@ -37,16 +38,19 @@ from tbhbdev.config import model as config_model
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
 from tbhbdev.support import arguments, host_tools, ssh
+from tbhbdev.support.tools import actions_variable
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
     from tbhbdev.agent.launch.decisions.metadata import Run
+    from tbhbdev.agent.model import RunRequest
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--plan-model")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _NO_HOST = 3
+_EXEMPT = "PR_SIZE_EXEMPT"
 _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
 
 
@@ -145,6 +149,19 @@ def _scan_config(profile: Profile) -> source.ScanConfig:
         }
     )
     return scan
+
+
+def _with_size_exempt(request: RunRequest) -> RunRequest:
+    """REQUEST with its repository's PR_SIZE_EXEMPT, which a run can't read."""
+    if not request.repo:
+        return request
+    if (inherited := os.environ.get(_EXEMPT)) is not None:
+        return replace(request, size_exempt=inherited)
+    value, why = actions_variable(request.repo, _EXEMPT)
+    # A repository without the variable has nothing to report.
+    if why and f"variable {_EXEMPT} was not found" not in why:
+        print(f"no exemption from {_EXEMPT}: {why}", file=sys.stderr)
+    return replace(request, size_exempt=value or None)
 
 
 def _admit(
@@ -271,6 +288,7 @@ def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
         else None
     )
     scan = _scan_config(run.request.profile)
+    run.request = _with_size_exempt(run.request)
     bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
     steps["prepare"] = perf_counter() - began
     deadline = time.monotonic() + loaded.launch_wait_seconds
