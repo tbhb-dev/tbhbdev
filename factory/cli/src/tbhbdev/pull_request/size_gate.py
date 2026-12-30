@@ -143,15 +143,18 @@ def size_counts(  # noqa: PLR0913 -- refs, branch name and counter tools are ind
     )
 
 
-def _repository_variable() -> tuple[str, str]:
-    """The Actions variable PR_SIZE_EXEMPT of origin's repository, or why not."""
+def repository_variable(repo: str | None = None) -> tuple[str, str]:
+    """The Actions variable PR_SIZE_EXEMPT of REPO, or why not.
+
+    Without REPO it reads the repository of origin.
+    """
     try:
-        repo = pr_repository.origin_repository(allow_push_fallback=True)
+        repo = repo or pr_repository.origin_repository(allow_push_fallback=True)
         done = pr_tools.gh(["variable", "get", EXEMPT, "--repo", repo])
     except SystemExit as exc:
         return "", str(exc)
     if done.returncode != 0:
-        return "", " ".join(done.stderr.split())
+        return "", " ".join(done.stderr.split()) or f"gh exited {done.returncode}"
     return done.stdout.removesuffix("\n"), ""
 
 
@@ -168,7 +171,7 @@ def counts_with_variable(
     if value is None:
         if counts.failed is None or not ask:
             return counts
-        value, why = _repository_variable()
+        value, why = repository_variable()
         if why:
             return replace(counts, note=f"no exemption from {EXEMPT}: {why}")
         counts = count(env={**os.environ, EXEMPT: value})

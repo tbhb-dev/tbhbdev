@@ -27,6 +27,7 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
             "reason": "review" if harness is Harness.CLAUDE else None,
             "timeout": 900 if harness is Harness.AGY else None,
             "unsandboxed": True,
+            "size_exempt": "api/**:docs/**" if profile is Profile.BUILD else None,
         }
     )
     files = paths("agent")
@@ -78,6 +79,7 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         # Bazel's Go fetch rule rejects a count of 0, so no count is set at all.
         shell_env = config["shell_environment_policy"]["set"]
         assert shell_env.get("GIT_TRACE2_EVENT") == trace
+        assert shell_env.get("PR_SIZE_EXEMPT") == value.size_exempt
         assert "GIT_CONFIG_COUNT" not in shell_env
         assert (
             config["shell_environment_policy"]["set"]["SSH_AUTH_SOCK"]
