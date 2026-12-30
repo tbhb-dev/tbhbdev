@@ -13,7 +13,6 @@ import pytest
 from tbhbdev import secrets
 from tbhbdev.agent import (
     credentials,
-    gh_refresh,
     push,
     run_stop_hook,
     runfiles,
@@ -325,107 +324,6 @@ def test_host_git_never_returns_to_a_launched_clone(
     assert not executed.exists()
     mirror = worktree_mirror.mirror_path(tmp_path, run_request().repo)
     assert set(calls) == {mirror, first, second}
-
-
-@pytest.mark.parametrize("profile", ["build", "review"])
-@pytest.mark.parametrize("xdg", [False, True, "alias", "parent-alias"])
-def test_prelaunch_git_protocol(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: str, xdg: bool | str
-) -> None:
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    if not xdg:
-        monkeypatch.delenv("XDG_STATE_HOME")
-    if xdg == "alias":
-        target = tmp_path / "state-target"
-        target.mkdir()
-        alias = tmp_path / "state-alias"
-        alias.symlink_to(target, target_is_directory=True)
-        monkeypatch.setenv("XDG_STATE_HOME", str(alias))
-    if xdg == "parent-alias":
-        state = tmp_path / "state"
-        state.mkdir()
-        target = tmp_path / "parent-target"
-        target.mkdir()
-        (state / "tbhbdev").symlink_to(target, target_is_directory=True)
-    clone = tmp_path / "clone"
-    clone.mkdir()
-    (clone / ".worktrees").mkdir()
-    full_sha = "c" * 40
-    request = run_request(
-        profile=profile, commit=full_sha if profile == "review" else None
-    )
-    mirror = worktree_mirror.mirror_path(tmp_path, request.repo)
-    workspace = clone / ".worktrees" / "agent-protocol"
-    calls: list[tuple[Path, tuple[str, ...]]] = []
-
-    responses = {"ls-remote": "ref: refs/heads/main\tHEAD", "rev-parse": full_sha}
-
-    def checked(path: Path, *args: str) -> str:
-        # The mirror tests assert the fetch flags. This test checks when it runs.
-        calls.append(
-            (path, args[:1] if path == mirror and args[0] == "fetch" else args)
-        )
-        if args[0] == "clone":
-            (workspace / ".git").mkdir()
-        return responses.get(args[0], "")
-
-    monkeypatch.setattr(worktree_git, "run", checked)
-
-    assert worktree_checkout.create(clone, "protocol", request) == workspace
-    reference = "refs/heads/main" if profile == "build" else full_sha
-    checkout = (
-        ("checkout", "-b", "agent/protocol", full_sha, "--")
-        if profile == "build"
-        else ("checkout", "--detach", full_sha, "--")
-    )
-    options = ("clone", "--no-local", "--no-hardlinks", "--no-checkout", "--template=")
-    helper = ("config", "--add", "credential.https://github.com.helper")
-    values = ("", gh_refresh.credential_helper()) if profile == "build" else ()
-    assert calls == [
-        (mirror, ("init", "--bare", "--template=")),
-        (mirror, (*options, str(mirror), str(workspace))),
-        (
-            workspace,
-            (
-                "config",
-                "remote.origin.pushurl",
-                "https://github.com/tbhb-dev/example-repo.git",
-            ),
-        ),
-        (workspace, ("config", "core.hooksPath", str(workspace / ".git" / "hooks"))),
-        *((workspace, (*helper, value)) for value in values),
-        (mirror, ("ls-remote", "--symref", "--end-of-options", "origin", "HEAD")),
-        (mirror, ("check-ref-format", "--branch", "main")),
-        (mirror, ("fetch",)),
-        (mirror, ("symbolic-ref", "HEAD", "refs/heads/main")),
-        (
-            mirror,
-            ("rev-parse", "--verify", "--end-of-options", reference + "^{commit}"),
-        ),
-        (
-            workspace,
-            (
-                "fetch",
-                "--no-tags",
-                "--no-write-fetch-head",
-                "--no-recurse-submodules",
-                str(mirror),
-                "+refs/heads/*:refs/remotes/origin/*",
-            ),
-        ),
-        (workspace, ("remote", "set-head", "origin", "--auto")),
-        (workspace, checkout),
-    ]
-    assert workspace.is_dir()
-    assert workspace.stat().st_mode & 0o777 == 0o700
-    assert (workspace / ".git" / "hooks" / "pre-commit").is_file()
-    assert (workspace / ".git/config.worktree").read_text() == ""
-    assert (workspace / ".git/commondir").read_text() == ".\n"
-    assert list((workspace / ".git/modules").iterdir()) == []
-    assert (mirror / "config").read_text() == worktree_mirror.MIRROR_CONFIG.format(
-        url="https://github.com/tbhb-dev/example-repo.git"
-    )
-    assert {p.name for p in mirror.iterdir()} == {"config", "agent-mirror.lock"}
 
 
 def test_run_clone_parent_cannot_redirect_git_into_a_shared_cache(

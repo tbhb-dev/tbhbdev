@@ -176,6 +176,40 @@ def prepare_mirror(repository: str, url: str, stack: ExitStack) -> Path:
     return mirror
 
 
+def launch_branches(mirror: Path, name: str, request: RunRequest) -> list[str]:
+    """Name the mirror branches this launch fetched, as the clone tracks them.
+
+    The shared mirror also keeps refs that earlier launches asked for, so the
+    run takes back only the default branch, its own refs and a review commit.
+    A build also tracks its own branch, so that its pushes update the tracking
+    ref. The pattern may match nothing yet, which a plain name can't do.
+    """
+    # fetch_commit pointed the mirror's HEAD at the default branch.
+    default = worktree_git.run(mirror, "symbolic-ref", "HEAD")
+    refs = [default, *map(worktree_mirror.fetched_ref, request.fetch_refs)]
+    if request.commit is not None:
+        refs.append("refs/heads/tbhbdev-review")
+    if request.profile is Profile.BUILD:
+        refs.append(f"refs/heads/agent/{name}*")
+    return [ref.removeprefix("refs/heads/") for ref in refs]
+
+
+def other_run_refspecs(mirror: Path, name: str, request: RunRequest) -> list[str]:
+    """Exclude other runs' branches that the own-branch pattern would match.
+
+    A build `fix` must not get `agent/fix-2` from the mirror, now or by a later
+    fetch. The fetch pattern's `*` also crosses slashes but `for-each-ref`
+    patterns don't, so one listing is filtered by prefix.
+    """
+    if request.profile is not Profile.BUILD:
+        return []
+    own = f"refs/heads/agent/{name}"
+    listed = worktree_git.run(
+        mirror, "for-each-ref", "--format=%(refname)", "refs/heads/agent/"
+    ).splitlines()
+    return [f"^{ref}" for ref in listed if ref != own and ref.startswith(own)]
+
+
 def create(
     clone: Path,
     name: str,
@@ -201,20 +235,19 @@ def create(
     with ExitStack() as stack:
         discard = stack.enter_context(ExitStack())
         mirror = prepare_mirror(request.repo, url, stack)
-        read = request.profile is Profile.READ
         with worktree_errors.preparation_step("clone"):
             worktree.parent.mkdir(exist_ok=True)
-            if read:
+            if request.profile is Profile.READ:
                 # A read run only gets a scratch directory beside the shared tree.
                 worktree.mkdir(mode=0o700)
             else:
                 worktree_clone.clone_run(mirror, worktree, url, request.profile)
         discard.callback(discard_unlaunched, worktree)
-        if hook_env is not None and not read:
+        if hook_env is not None and request.profile is not Profile.READ:
             with worktree_errors.preparation_step("hook verification"):
                 worktree_hooks.verify_run_hooks(worktree, hook_env)
         commit = fetch_commit(mirror, request, url, token_source)
-        if read:
+        if request.profile is Profile.READ:
             with worktree_errors.preparation_step("read tree"):
                 worktree.joinpath("tree").symlink_to(
                     ensure_read_tree(
@@ -229,18 +262,31 @@ def create(
             return worktree
         prepare_hooks(worktree, name, commit, hook_env, request.start_ref)
         with worktree_errors.preparation_step("checkout"):
+            # The clone copied every mirror ref, so keep only this launch's.
+            for ref in worktree_git.run(
+                worktree, "for-each-ref", "--format=%(refname)", "refs/remotes/origin"
+            ).splitlines():
+                worktree_git.run(worktree, "update-ref", "-d", ref)
+            # A later `git fetch origin` then takes the same refs, no others.
+            worktree_git.run(
+                worktree, "remote", "set-branches", "origin",
+                *launch_branches(mirror, name, request),
+            )  # fmt: skip
+            for refspec in other_run_refspecs(mirror, name, request):
+                worktree_git.run(
+                    worktree, "config", "--add", "remote.origin.fetch", refspec
+                )
             worktree_git.run(
                 worktree, "fetch", "--no-tags", "--no-write-fetch-head",
-                "--no-recurse-submodules", str(mirror),
-                "+refs/heads/*:refs/remotes/origin/*",
+                "--no-recurse-submodules", "origin",
             )  # fmt: skip
             worktree_git.run(worktree, "remote", "set-head", "origin", "--auto")
-            if request.profile is Profile.BUILD:
-                worktree_git.run(
-                    worktree, "checkout", "-b", f"agent/{name}", commit, "--"
-                )
-            else:
-                worktree_git.run(worktree, "checkout", "--detach", commit, "--")
+            branch = (
+                ("-b", f"agent/{name}")
+                if request.profile is Profile.BUILD
+                else ("--detach",)
+            )
+            worktree_git.run(worktree, "checkout", *branch, commit, "--")
         with worktree_errors.preparation_step("git metadata"):
             worktree_clone.prepare_git(worktree)
             if (
