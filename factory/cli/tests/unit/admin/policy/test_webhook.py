@@ -119,10 +119,18 @@ def test_only_creating_passes(method: str, path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "body", [b"", b"[]", b"{}", b'{"config": 1}', b'{"config": {}}']
+    "body",
+    [
+        b"",
+        b"[]",
+        b"{}",
+        b'{"config": 1}',
+        b'{"config": {}}',
+        b'{"config":{"secret":""}}',
+    ],
 )
 def test_body_without_a_secret(body: bytes) -> None:
-    assert webhook.secret(body) == ""
+    assert webhook.secret_pattern(body) == webhook.NOTHING
 
 
 @pytest.mark.parametrize(

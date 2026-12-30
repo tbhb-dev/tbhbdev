@@ -10,6 +10,7 @@ EVENT = re.compile(r"[a-z_]+")
 # A match of the whole authority leaves no room for a user, password, or port.
 HOST = re.compile(r"(?:[a-z0-9-]+\.)+tbhb\.dev", re.IGNORECASE | re.ASCII)
 MIN_SECRET = 32
+NOTHING = "(?!)"  # A pattern that never matches.
 
 
 def accepted_url(url: object) -> bool:
@@ -67,9 +68,16 @@ def accepted(body: JSON) -> bool:
     )
 
 
-def secret(body: bytes) -> str:
-    """The webhook secret that a request body carries, or an empty string."""
+def spellings(char: str) -> str:
+    """A pattern for ``char`` as plain text and as each JSON escape of it."""
+    escape = re.escape(json.dumps(char)[1:-1])
+    return rf"(?:\\?{re.escape(char)}|(?i:{escape}|\\u{ord(char):04x}))"
+
+
+def secret_pattern(body: bytes) -> str:
+    """A pattern for the webhook secret in a request body, however it's spelled."""
     try:
-        return str(json.loads(body)["config"]["secret"])
+        signing = str(json.loads(body)["config"]["secret"])
     except ValueError, KeyError, TypeError:
-        return ""
+        return NOTHING
+    return "".join(map(spellings, signing)) or NOTHING
