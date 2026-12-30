@@ -104,6 +104,17 @@ def gh(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
     return run([find_tool(GH), *argv])
 
 
+def actions_variable(repo: str, name: str) -> tuple[str, str]:
+    """The GitHub Actions variable NAME of REPO, or why it can't be read."""
+    try:
+        done = gh(["variable", "get", name, "--repo", repo])
+    except SystemExit as exc:
+        return "", str(exc)
+    if done.returncode != 0:
+        return "", " ".join(done.stderr.split()) or f"gh exited {done.returncode}"
+    return done.stdout.removesuffix("\n"), ""
+
+
 def run(
     argv: Sequence[str], *, cwd: Path | None = None, stdin: str = ""
 ) -> subprocess.CompletedProcess[str]:

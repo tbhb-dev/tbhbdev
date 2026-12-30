@@ -107,7 +107,6 @@ ignore_imports = [
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.cli_build",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.version_check",
   "tbhbdev.agent.launch.command -> tbhbdev.identity.worker_identity",
-  "tbhbdev.agent.launch.command -> tbhbdev.pull_request.size_gate",
   "tbhbdev.agent.launch.command -> tbhbdev.scan_config.source",
   "tbhbdev.agent.launch.command -> tbhbdev.secrets",
   "tbhbdev.agent.launch.decisions.launch -> tbhbdev.identity.models",

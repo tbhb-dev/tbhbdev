@@ -48,6 +48,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/testing:cue",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",

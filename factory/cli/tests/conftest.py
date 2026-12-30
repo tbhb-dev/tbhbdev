@@ -143,12 +143,12 @@ def vale_clean(monkeypatch: pytest.MonkeyPatch) -> None:
 def no_repository_variable(monkeypatch: pytest.MonkeyPatch) -> None:
     """A launch finds no PR_SIZE_EXEMPT on GitHub unless a test reads one."""
 
-    def unset(_repo: str) -> tuple[str, str]:
+    def unset(_repo: str, _name: str) -> tuple[str, str]:
         return "", ""
 
     launch = sys.modules.get("tbhbdev.agent.launch.command")
     if launch is not None:
-        monkeypatch.setattr(launch, "repository_variable", unset)
+        monkeypatch.setattr(launch, "actions_variable", unset)
 
 
 @pytest.fixture(autouse=True)

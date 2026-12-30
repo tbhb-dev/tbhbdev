@@ -8,8 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.pull_request import tools as pr_tools
-from tbhbdev.support import process
+from tbhbdev.support import process, tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -143,19 +142,13 @@ def size_counts(  # noqa: PLR0913 -- refs, branch name and counter tools are ind
     )
 
 
-def repository_variable(repo: str | None = None) -> tuple[str, str]:
-    """The Actions variable PR_SIZE_EXEMPT of REPO, or why not.
-
-    Without REPO it reads the repository of origin.
-    """
+def _repository_variable() -> tuple[str, str]:
+    """The Actions variable PR_SIZE_EXEMPT of origin's repository, or why not."""
     try:
-        repo = repo or pr_repository.origin_repository(allow_push_fallback=True)
-        done = pr_tools.gh(["variable", "get", EXEMPT, "--repo", repo])
+        repo = pr_repository.origin_repository(allow_push_fallback=True)
     except SystemExit as exc:
         return "", str(exc)
-    if done.returncode != 0:
-        return "", " ".join(done.stderr.split()) or f"gh exited {done.returncode}"
-    return done.stdout.removesuffix("\n"), ""
+    return tools.actions_variable(repo, EXEMPT)
 
 
 def counts_with_variable(
@@ -171,7 +164,7 @@ def counts_with_variable(
     if value is None:
         if counts.failed is None or not ask:
             return counts
-        value, why = repository_variable()
+        value, why = _repository_variable()
         if why:
             return replace(counts, note=f"no exemption from {EXEMPT}: {why}")
         counts = count(env={**os.environ, EXEMPT: value})
