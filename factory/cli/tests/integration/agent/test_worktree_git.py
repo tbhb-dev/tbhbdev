@@ -11,6 +11,7 @@ lazy from pathlib import Path
 import pytest
 
 from tbhbdev.agent import afakt_prompt, model, render, worktree_checkout
+from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.agent.worktree import git as worktree_git
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import host_tools
@@ -297,7 +298,8 @@ def test_real_git_calls_have_bounded_operation_timeouts(
     worktree_checkout.create(clone, "timeouts", run_request())
     worktree_git.run(seed, "fetch", "origin")
     for command, timeout in calls:
-        assert timeout == (300 if "fetch" in command or "clone" in command else 30)
+        slow = {"fetch", "clone", "worktree", "checkout"}
+        assert timeout == (300 if slow & set(command) else 30)
 
 
 def test_every_git_call_has_a_fixed_host_cwd(
@@ -337,7 +339,9 @@ def test_git_clone_command_spells_metadata_directory(
     assert worktree_git.run(tmp_path, "status") == ""
 
 
-@pytest.mark.parametrize("command", ["init", "fetch", "clone", "status"])
+@pytest.mark.parametrize(
+    "command", ["init", "fetch", "clone", "worktree", "checkout", "status"]
+)
 @pytest.mark.parametrize("drivers", [False, True])
 def test_git_operation_timeouts_without_running_git(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, drivers: bool
@@ -352,7 +356,9 @@ def test_git_operation_timeouts_without_running_git(
                 return "filter.fixture.smudge\0"
             raise subprocess.CalledProcessError(1, argv)
         assert argv[-1] == command
-        assert kwargs["timeout"] == (300 if command in ("fetch", "clone") else 30)
+        assert kwargs["timeout"] == (
+            300 if command in ("fetch", "clone", "worktree", "checkout") else 30
+        )
         return " output \n"
 
     monkeypatch.setattr(subprocess, "check_output", output)
@@ -604,3 +610,22 @@ def test_a_change_over_the_limit_stays_whole(tmp_path: Path) -> None:
     prompt = afakt_prompt.build(clone, review)
     assert len(prompt.encode()) > afakt_prompt.LIMIT
     assert "+the last line\n" in section(prompt, "diff")
+
+
+def test_a_git_timeout_names_the_command_and_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def output(argv: list[str], **kwargs: object) -> str:
+        if "--get-regexp" in argv:
+            raise subprocess.CalledProcessError(1, argv)
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])  # type: ignore[arg-type]
+
+    monkeypatch.setattr(subprocess, "check_output", output)
+    with (
+        pytest.raises(model.Invalid) as caught,
+        worktree_errors.preparation_step("checkout"),
+    ):
+        worktree_git.run(tmp_path, "remote")
+    assert str(caught.value) == (
+        "run preparation failed at checkout: git remote ran out of time"
+    )

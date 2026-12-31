@@ -117,7 +117,9 @@ def hardened_command(
     offline = [*command, "-c", "protocol.allow=never"]
     online = args[0] in ("fetch", "ls-remote")
     invocation = [*command, "-c", "http.followRedirects=false"] if online else offline
-    timeout = 300 if args[0] in ("fetch", "clone") else 30
+    # A loaded host needs minutes for the commands that write the checkout.
+    slow = args[0] in ("fetch", "clone", "worktree", "checkout")
+    timeout = 300 if slow else 30
     if args[0] == "init":
         return [*invocation, *args], env, timeout
     query = ("config", "--null", "--name-only", "--get-regexp", r"^(filter|merge)\.")
@@ -144,14 +146,21 @@ def run_git(
     command, env, timeout = hardened_command(
         clone, *args, executable=executable, path=path, token=token
     )
-    return subprocess.check_output(  # nosec B603
-        command,
-        env=env,
-        cwd="/",
-        text=True,
-        stderr=subprocess.PIPE,
-        timeout=timeout,
-    ).strip()
+    try:
+        return subprocess.check_output(  # nosec B603
+            command,
+            env=env,
+            cwd="/",
+            text=True,
+            stderr=subprocess.PIPE,
+            timeout=timeout,
+        ).strip()
+    except subprocess.TimeoutExpired as exc:
+        # Name the command; a preparation error shows stderr.
+        message = f"git {args[0]} ran out of time"
+        raise subprocess.TimeoutExpired(
+            exc.cmd, timeout, output=exc.output, stderr=message
+        ) from None
 
 
 def read_bytes(clone: Path, *args: str, executable: str, path: str) -> bytes:

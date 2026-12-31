@@ -114,6 +114,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:render",
         "//factory/cli/src/tbhbdev/agent:worktree_checkout",
+        "//factory/cli/src/tbhbdev/agent/worktree:errors",
         "//factory/cli/src/tbhbdev/agent/worktree:git",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:host_tools",
