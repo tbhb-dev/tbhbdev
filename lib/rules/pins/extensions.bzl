@@ -202,22 +202,22 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_rumdl_macos_arm64",
         build_file_content = _EXPORT.format("rumdl"),
-        sha256 = "955132f6a20e44fcfb1bac4b1ae53996e463b00679ee27fb752f4f70c70531b6",
-        url = "https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-aarch64-apple-darwin.tar.gz",
+        sha256 = "6ee1a1063538cc8d999634d050540ce52f9dc4b166fc667d140d5703bfd0ff92",
+        url = "https://github.com/rvben/rumdl/releases/download/v0.4.4/rumdl-v0.4.4-aarch64-apple-darwin.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_rumdl_linux_x86_64",
         build_file_content = _EXPORT.format("rumdl"),
-        sha256 = "7aca5b15811abc34ce1a235d73b0936900a37dd09b639604f874f7d350610a92",
-        url = "https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-x86_64-unknown-linux-gnu.tar.gz",
+        sha256 = "ca0b6e1508e57ff0dfb370ac6567e08a969a8e89354b31ab41bbf3554e68388e",
+        url = "https://github.com/rvben/rumdl/releases/download/v0.4.4/rumdl-v0.4.4-x86_64-unknown-linux-gnu.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_rumdl_linux_arm64",
         build_file_content = _EXPORT.format("rumdl"),
-        sha256 = "3e5ba8a7dca71787cb3e1154e13957bc115f07e2254c7b1f755ac0bf37216291",
-        url = "https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-aarch64-unknown-linux-gnu.tar.gz",
+        sha256 = "3da7d55102f93641d27953b262a2f8dd4a7b6b56101744d5cad55d0bf80cb9a9",
+        url = "https://github.com/rvben/rumdl/releases/download/v0.4.4/rumdl-v0.4.4-aarch64-unknown-linux-gnu.tar.gz",
     )
 
     http_archive(
@@ -401,8 +401,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_rumdl_windows_x86_64",
         build_file_content = _EXPORT.format("rumdl.exe"),
-        sha256 = "c11b9f638c954cdc8701276519f95d8eee8a753cfb243c824e108e14d3a4915c",
-        url = "https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-x86_64-pc-windows-msvc.zip",
+        sha256 = "30eff563102c7d9012294ca371e7230ffba347dc3f61a389a6ddcee57b31e519",
+        url = "https://github.com/rvben/rumdl/releases/download/v0.4.4/rumdl-v0.4.4-x86_64-pc-windows-msvc.zip",
     )
 
     http_archive(
