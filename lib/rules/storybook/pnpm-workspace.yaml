@@ -1,5 +1,5 @@
 overrides:
-  glob@<14.0.2: 15.0.3
+  glob@<14.0.2: 15.0.14
 
 allowBuilds: {}
 autoInstallPeers: false
@@ -7,3 +7,6 @@ autoInstallPeers: false
 # Lock refreshes skip versions younger than 5 days (7200 minutes), the
 # same cooldown Renovate applies to version bumps.
 minimumReleaseAge: 7200
+minimumReleaseAgeExclude:
+  # Renovate security update: glob@15.0.14
+  - glob@15.0.14
