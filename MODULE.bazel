@@ -567,22 +567,22 @@ http_archive(
 http_archive(
     name = "api_oasdiff_linux_amd64",
     build_file_content = 'exports_files(["oasdiff"])',
-    sha256 = "bbea2c3c731e5f68fca65d459a239cc8cd55b2e9a0b67322c001c0c2d1ffb4c5",
-    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.43.0/oasdiff_1.43.0_linux_amd64.tar.gz",
+    sha256 = "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9",
+    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz",
 )
 
 http_archive(
     name = "api_oasdiff_linux_arm64",
     build_file_content = 'exports_files(["oasdiff"])',
-    sha256 = "486ec62e9bbd2c8e4f4223c873f5bac8348440bfb25e8c0b3cb8046e25745817",
-    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.43.0/oasdiff_1.43.0_linux_arm64.tar.gz",
+    sha256 = "10b4eaab5e1f43021a9963b9087710b0603c430cb14b24c5897568cffce275a9",
+    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_arm64.tar.gz",
 )
 
 http_archive(
     name = "api_oasdiff_macos",
     build_file_content = 'exports_files(["oasdiff"])',
-    sha256 = "fa712c8034ed9acef1c38c14210369e1e5713ba7d9baadc2a94bf95a99973455",
-    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.43.0/oasdiff_1.43.0_darwin_all.tar.gz",
+    sha256 = "a3e21a4d715f4b53ab2cef7cc5c8ec3da5916eefb60c318bf34a829ec0ab05ec",
+    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_darwin_all.tar.gz",
 )
 
 # Vale style packages, one per `Packages` URL in .vale.ini, pinned by digest, so //:vale_test and //:vale_sync never download from
