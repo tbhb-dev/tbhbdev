@@ -154,8 +154,8 @@ http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_
 http_file(
     name = "vale_google",
     downloaded_file_path = "Google.zip",
-    sha256 = "c1f61ae1c4cee3f2c2ffb2912fbbdff48a02c0e47e114dfd6435b15438171d97",
-    url = "https://github.com/errata-ai/Google/releases/download/v0.7.2/Google.zip",
+    sha256 = "b30d78b6a574c998dacb96a42c67b7820160ec570d8ea19dc2d322b227ca78f1",
+    url = "https://github.com/errata-ai/Google/releases/download/v0.8.0/Google.zip",
 )
 
 http_file(
