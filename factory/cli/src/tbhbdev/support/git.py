@@ -156,8 +156,8 @@ def run_git(
             timeout=timeout,
         ).strip()
     except subprocess.TimeoutExpired as exc:
-        # Name the command and the limit; a preparation error shows stderr.
-        message = f"git {args[0]} ran out of time after {timeout} seconds"
+        # Name the command; a preparation error shows stderr.
+        message = f"git {args[0]} ran out of time"
         raise subprocess.TimeoutExpired(
             exc.cmd, timeout, output=exc.output, stderr=message
         ) from None

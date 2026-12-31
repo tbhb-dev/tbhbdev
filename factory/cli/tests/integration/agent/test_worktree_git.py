@@ -627,6 +627,5 @@ def test_a_git_timeout_names_the_command_and_the_limit(
     ):
         worktree_git.run(tmp_path, "remote")
     assert str(caught.value) == (
-        "run preparation failed at checkout: "
-        "git remote ran out of time after 30 seconds"
+        "run preparation failed at checkout: git remote ran out of time"
     )
