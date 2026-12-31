@@ -10,6 +10,7 @@ from tbhbdev.guard.refusal import Refusal
 from tbhbdev.guard.shell_commands import (
     ASSIGNMENT,
     KEYWORDS,
+    TIMEOUTS,
     WRAPPERS,
     after_timeout_options,
     program_of,
@@ -129,6 +130,16 @@ def clears_token(program: str, args: list[str]) -> bool:
     )
 
 
+def after_wrapper(wrapper: str, rest: list[str]) -> list[str]:
+    """The words after a wrapper, its options and, for ``timeout``, its duration."""
+    if wrapper in TIMEOUTS:
+        return rest[after_timeout_options(rest, 1) :]
+    rest = rest[1:]
+    while rest and rest[0].startswith("-"):
+        rest = rest[1:]
+    return rest
+
+
 def unwrap(words: list[str]) -> tuple[list[str] | None, bool]:
     """The program's words after prefixes, and whether a repeater was passed.
 
@@ -153,12 +164,8 @@ def unwrap(words: list[str]) -> tuple[list[str] | None, bool]:
             rest = rest[1:]
         elif wrapper == "env":
             rest = env_rest(rest[1:])
-        elif wrapper == "timeout":
-            rest = rest[after_timeout_options(rest, 1) :]
-        elif wrapper in WRAPPERS:
-            rest = rest[1:]
-            while rest and rest[0].startswith("-"):
-                rest = rest[1:]
+        elif wrapper in WRAPPERS or wrapper in TIMEOUTS:
+            rest = after_wrapper(wrapper, rest)
         else:
             break
     return rest, repeating

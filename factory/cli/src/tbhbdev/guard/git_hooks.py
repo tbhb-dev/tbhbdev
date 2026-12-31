@@ -300,7 +300,7 @@ def verdict(text: str) -> Refusal | None:
     if assigns_key(lower):
         return REASON
     exported: dict[str, str] = {}
-    for prefix, words in simple_commands(text):
+    for prefix, words in simple_commands(text, timeout=False):
         if assigns_env(prefix) or bypasses(words):
             return REASON
         if program_of(words) == "git":

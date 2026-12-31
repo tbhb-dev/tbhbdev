@@ -202,3 +202,11 @@ def test_push_denied(command: str) -> None:
 @pytest.mark.parametrize("command", PUSH_ALLOWED)
 def test_push_allowed(command: str) -> None:
     assert guard.verdict(command) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["timeout 60 cat .git/hooks/pre-push", "gtimeout 60 cat .git/hooks/pre-push"],
+)
+def test_a_hook_file_read_under_timeout_is_refused_as_before(command: str) -> None:
+    assert guard.verdict(command) == guard.REASON
