@@ -101,7 +101,7 @@ def unwrapped(command: list[str]) -> list[str]:
         return []  # It only looks the program up.
     words = command
     while True:
-        rest = skip_prefix(words)
+        rest = skip_prefix(words, timeout=False)
         before = words[: len(words) - len(rest)]
         if "xargs" in before and before[-1] in XARGS_VALUES:
             words = ["xargs", *rest[1:]]

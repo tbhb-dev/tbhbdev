@@ -346,3 +346,10 @@ def test_outside_a_run_nothing_is_judged(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv(review_commands.RUN, '{"profile": "review"}')
     assert review_commands.verdict(" ") is None
     assert review_commands.verdict("bazel test //...") is not None
+
+
+@pytest.mark.parametrize(
+    "text", ["timeout 60 git status", "timeout 60 ls", "timeout 60"]
+)
+def test_a_review_may_not_run_timeout_as_before(text: str) -> None:
+    assert review_commands.refusal(text) is not None

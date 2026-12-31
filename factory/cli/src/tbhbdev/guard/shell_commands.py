@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NamedTuple, override
 
+from tbhbdev.guard.options import takes_value
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -14,6 +16,10 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 
 
 WRAPPERS = {"env", "command", "exec", "sudo", "nohup", "time", "builtin", "xargs"}
+
+
+TIMEOUTS = {"timeout", "gtimeout"}
+TIMEOUT_VALUES = {"-k", "-s", "--kill-after", "--signal"}
 
 
 KEYWORDS = {"if", "then", "do", "else", "elif", "while", "until", "!", "{", "}"}
@@ -187,8 +193,37 @@ class Scanner:
         return self.commands
 
 
-def skip_prefix(words: list[str]) -> list[str]:
-    """The command's words after env assignments, keywords and wrappers."""
+def after_timeout_options(words: list[str], i: int) -> int:
+    """The index past ``timeout``'s options and duration, from the word after it."""
+    while i < len(words) and words[i].startswith("-"):
+        word = words[i]
+        i += 1
+        if word == "--":
+            break
+        abbreviated = (
+            word.startswith("--")
+            and "=" not in word
+            and any(flag.startswith(word) for flag in TIMEOUT_VALUES)
+        )
+        if abbreviated or takes_value(word, TIMEOUT_VALUES):
+            i += 1
+    return i + 1
+
+
+def after_wrapper_options(words: list[str], i: int, program: str) -> int:
+    """The index past a wrapper's option words, from the word after it."""
+    while i < len(words) and words[i].startswith("-"):
+        value = program == "env" and words[i] in {"-u", "--unset", "-C", "--chdir"}
+        i += 2 if value else 1
+    return i
+
+
+def skip_prefix(words: list[str], *, timeout: bool = True) -> list[str]:
+    """The command's words after env assignments, keywords and wrappers.
+
+    ``timeout`` and its duration are skipped too, unless ``timeout`` is False.
+    """
+    timeouts = TIMEOUTS if timeout else ()
     i = 0
     while i < len(words):
         word = words[i]
@@ -196,15 +231,9 @@ def skip_prefix(words: list[str]) -> list[str]:
         if word in KEYWORDS or ASSIGNMENT.match(word):
             i += 1
         elif program in WRAPPERS:
-            i += 1
-            while i < len(words) and words[i].startswith("-"):
-                value = program == "env" and words[i] in {
-                    "-u",
-                    "--unset",
-                    "-C",
-                    "--chdir",
-                }
-                i += 2 if value else 1
+            i = after_wrapper_options(words, i + 1, program)
+        elif program in timeouts:
+            i = after_timeout_options(words, i + 1)
         else:
             break
     return words[i:]
@@ -232,23 +261,27 @@ class Simple(NamedTuple):
     words: list[str]
 
 
-def simple_commands(text: str) -> Iterator[Simple]:
+def simple_commands(text: str, *, timeout: bool = True) -> Iterator[Simple]:
     """Each simple command the shell would run, split from its prefix words.
 
     ``bash -c SCRIPT`` and ``eval`` are scanned in their place, under the
     shell's own prefix.
     """
     for command in Scanner(text).run():
-        words = skip_prefix(command)
+        words = skip_prefix(command, timeout=timeout)
         if not words:
             continue
         prefix = command[: len(command) - len(words)]
         program = program_of(words)
         if program in SHELLS:
             script = shell_script(words[1:])
-            inner = simple_commands(script) if script is not None else iter(())
+            inner = (
+                simple_commands(script, timeout=timeout)
+                if script is not None
+                else iter(())
+            )
         elif program == "eval":
-            inner = simple_commands(" ".join(words[1:]))
+            inner = simple_commands(" ".join(words[1:]), timeout=timeout)
         else:
             yield Simple(prefix, words)
             continue

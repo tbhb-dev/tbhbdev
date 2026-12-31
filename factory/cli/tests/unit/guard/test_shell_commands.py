@@ -52,3 +52,17 @@ def test_inner_script(words: list[str], body: str | None, expected: str | None) 
 def test_assignment_and_env_options_are_kept_as_prefix() -> None:
     found = list(guard.simple_commands("A=1 env -u NAME git commit -m x"))
     assert found == [(["A=1", "env", "-u", "NAME"], ["git", "commit", "-m", "x"])]
+
+
+@pytest.mark.parametrize(
+    ("words", "timeout", "expected"),
+    [
+        (["timeout", "-k", "5", "60", "gh", "run"], True, ["gh", "run"]),
+        (["gtimeout", "--sig", "KILL", "60", "gh"], True, ["gh"]),
+        (["timeout", "60", "gh", "run"], False, ["timeout", "60", "gh", "run"]),
+    ],
+)
+def test_skip_prefix_skips_timeout_only_when_asked(
+    words: list[str], timeout: bool, expected: list[str]
+) -> None:
+    assert guard.skip_prefix(words, timeout=timeout) == expected
