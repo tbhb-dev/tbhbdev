@@ -16,6 +16,9 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 WRAPPERS = {"env", "command", "exec", "sudo", "nohup", "time", "builtin", "xargs"}
 
 
+TIMEOUT_VALUES = {"-k", "-s", "--kill-after", "--signal"}
+
+
 KEYWORDS = {"if", "then", "do", "else", "elif", "while", "until", "!", "{", "}"}
 
 
@@ -187,6 +190,13 @@ class Scanner:
         return self.commands
 
 
+def after_timeout_options(words: list[str], i: int) -> int:
+    """The index past ``timeout``'s options and duration, from the word after it."""
+    while i < len(words) and words[i].startswith("-"):
+        i += 2 if words[i] in TIMEOUT_VALUES else 1
+    return i + 1
+
+
 def skip_prefix(words: list[str]) -> list[str]:
     """The command's words after env assignments, keywords and wrappers."""
     i = 0
@@ -205,6 +215,8 @@ def skip_prefix(words: list[str]) -> list[str]:
                     "--chdir",
                 }
                 i += 2 if value else 1
+        elif program == "timeout":
+            i = after_timeout_options(words, i + 1)
         else:
             break
     return words[i:]

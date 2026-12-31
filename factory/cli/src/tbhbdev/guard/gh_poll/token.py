@@ -11,6 +11,7 @@ from tbhbdev.guard.shell_commands import (
     ASSIGNMENT,
     KEYWORDS,
     WRAPPERS,
+    after_timeout_options,
     program_of,
 )
 
@@ -152,6 +153,8 @@ def unwrap(words: list[str]) -> tuple[list[str] | None, bool]:
             rest = rest[1:]
         elif wrapper == "env":
             rest = env_rest(rest[1:])
+        elif wrapper == "timeout":
+            rest = rest[after_timeout_options(rest, 1) :]
         elif wrapper in WRAPPERS:
             rest = rest[1:]
             while rest and rest[0].startswith("-"):
