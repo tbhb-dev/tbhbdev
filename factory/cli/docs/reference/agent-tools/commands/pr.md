@@ -21,7 +21,7 @@ Both default to `.github/PULL_REQUEST_DRAFT.md`.
 
 `pr create --issue OWNER/REPO#N` adds an `Issue: OWNER/REPO#N` trailer to the body, linking the pull request on the issue's timeline. When `--issue` is omitted, `pr create` reads `TBHBDEV_ISSUE` for the same reference. `--dry-run` prints the command and rendered body.
 
-`pr create` turns on GitHub's auto-merge for the pull request it opens, and `pr ready` does it for a draft. GitHub then merges the pull request, or adds it to the merge queue, once the branch's ruleset is met. If GitHub refuses auto-merge, the command warns and the pull request stays open.
+`pr create` turns on GitHub's auto-merge for a pull request it opens that isn't a draft. GitHub refuses auto-merge on a draft, so `pr ready` turns it on after marking the draft ready. GitHub then merges the pull request, or adds it to the merge queue, once the branch's ruleset is met. If GitHub refuses `pr create`, it warns and the pull request stays open.
 
 `pr check` and `pr create` report the draft line when a GitHub closing keyword such as `Fixes` precedes an issue reference. The factory closes issues after its closure checks.
 
@@ -29,7 +29,10 @@ Both default to `.github/PULL_REQUEST_DRAFT.md`.
 It reads the LLM trailers from the pull request's commits on GitHub and refuses the edit if it cannot list those commits.
 `pr edit --issue OWNER/REPO#N` places one `Issue: OWNER/REPO#N` line in its own paragraph before the final trailer paragraph, replacing any existing unfenced `Issue:` trailer line in the draft or on the pull request, and refuses an invalid reference before reading the draft or calling GitHub.
 When `--issue` is omitted, `pr edit` preserves a valid unfenced `Issue:` line already on the pull request and ignores `TBHBDEV_ISSUE`.
-`pr ready N [N...]` marks each one ready for review, only when the pull request's GitHub author is the account the agent's own `gh` runs as.
+`pr ready N [N...]` marks each one ready for review, only when the pull request's GitHub author is the account the agent's own `gh` runs as, and then turns auto-merge on.
+GitHub refuses auto-merge for a pull request that could merge at once. When the base branch has a merge queue and the merge state is `CLEAN` or `HAS_HOOKS`, `pr ready` puts the pull request into the queue at the head it read, with the same `gh pr merge` arguments as `merge`. It waits briefly while the merge state reads `UNKNOWN`. It never merges directly or goes around the ruleset. Without a merge queue it only warns.
+A second run succeeds when auto-merge is on or the pull request is in the queue. It's also the way to finish a pull request that somebody marked ready on GitHub's website.
+If GitHub refuses auto-merge and `pr ready` can't queue the pull request or rule out a merge queue, it prints the number and the reasons, goes on to the later numbers, and exits 1. A pull request that it can't mark ready stops the command.
 `pr retitle N TITLE` changes only the title of pull request N, leaving its body and labels as they were.
 It applies the title rules of `pr create` (a Conventional Commit header of at most 64 characters, and the secret scan).
 `pr rerun N` reads every page of runs for pull request N's current head commit and reruns the failed jobs of every failed run.

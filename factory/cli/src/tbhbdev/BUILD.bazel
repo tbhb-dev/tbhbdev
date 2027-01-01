@@ -250,6 +250,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/merge:remove",
         "//factory/cli/src/tbhbdev/monorepo:command",
         "//factory/cli/src/tbhbdev/monorepo:worktree_sweep",
+        "//factory/cli/src/tbhbdev/pr_ready:command",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/pull_request:rerun",

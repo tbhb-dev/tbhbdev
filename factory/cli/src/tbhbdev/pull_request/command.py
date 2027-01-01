@@ -35,7 +35,6 @@ from tbhbdev.pull_request.delete_orphan_branch import delete_orphan_branch
 from tbhbdev.pull_request.hook import hook
 from tbhbdev.pull_request.metadata import gh_args, target_of_pr, valid_issue_reference
 from tbhbdev.pull_request.prose import LINTERS
-from tbhbdev.pull_request.ready import ready
 from tbhbdev.pull_request.rebase import rebase
 from tbhbdev.pull_request.reopen import reopen
 from tbhbdev.pull_request.repository import repo_visibility
@@ -181,7 +180,6 @@ def main(
     by_pr = {
         "delete-branch": delete_pr_branch,
         "checks": checks,
-        "ready": ready,
         "rebase": rebase,
         "reopen": reopen,
         "update-branch": update_branch,

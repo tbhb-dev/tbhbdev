@@ -48,7 +48,7 @@ def test_command_table() -> None:
     table = command.COMMAND_MODULES
     assert (
         command.COMMANDS.keys()
-        == table.keys() - {"issue", "host-version-repair"}
+        == table.keys() - {"issue", "host-version-repair", "pr-ready"}
         == set(names.split())
     )
     modules = {

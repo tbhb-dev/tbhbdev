@@ -4,7 +4,7 @@
 
 import json
 import time
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from urllib.parse import quote
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
@@ -44,6 +44,10 @@ from tbhbdev.pull_request.metadata import NAME_WITH_OWNER, target_of_pr
 from tbhbdev.support.github.graphql import GraphQLError, graphql
 from tbhbdev.support.tools import gh
 lazy from tbhbdev.support.json import JSON
+
+if TYPE_CHECKING:
+    import subprocess  # nosec B404
+    from collections.abc import Sequence
 
 VIEW_FIELDS = (
     "title,body,headRefOid,baseRefName,state,isDraft,mergeable,"
@@ -219,24 +223,30 @@ def check_repository(target: str) -> None:
     require_merge_commits(done.stdout, target)
 
 
-def branch_rules(target: str, base: str) -> list[object]:
-    """Read every page of active rules for the base branch."""
+def branch_rules(target: str, base: str, *, host: str = "") -> list[object]:
+    """Read every page of active rules for the base branch, on ``host`` if given."""
     if not base:
         error = "not merging: gh pr view returned no base branch"
         raise SystemExit(error)
     endpoint = f"repos/{target}/rules/branches/{quote(base, safe='')}"
-    done = gh(["api", "--paginate", "--slurp", endpoint])
+    pin = ["--hostname", host] if host else []
+    done = gh(["api", *pin, "--paginate", "--slurp", endpoint])
     if done.returncode != 0:
         error = f"gh branch rules lookup failed: {' '.join(done.stderr.split())}"
         raise SystemExit(error)
     return parse_branch_rules(done.stdout)
 
 
-def queue_state(target: str, number: int) -> JSON:
-    """Read the PR's queue status."""
+def queue_state(target: str, number: int, *, host: str = "") -> JSON:
+    """Read the PR's queue status, on ``host`` if given."""
     owner, repo = target.split("/", 1)
+    pin = ["--hostname", host] if host else []
+
+    def pinned(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        return gh([*argv[:2], *pin, *argv[2:]])
+
     try:
-        data = graphql(gh, QUEUE_QUERY, owner=owner, repo=repo, number=number)
+        data = graphql(pinned, QUEUE_QUERY, owner=owner, repo=repo, number=number)
     except GraphQLError as exc:
         error = f"gh merge queue lookup failed: {exc}"
         raise SystemExit(error) from exc

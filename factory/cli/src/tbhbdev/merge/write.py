@@ -2,8 +2,9 @@
 # Copyright Tony Burns
 """The one route for merge-queue writes: gh, then a ledger entry.
 
-Every write the merge verbs make goes through ``gh_write``, which resolves gh
-the same way for each verb and, when gh succeeds, appends one line to
+Every write that the merge verbs and ``pr ready`` make to the queue goes through
+``gh_write``, which resolves gh the same way for each and, when gh succeeds,
+appends one line to
 ``<user store>/merge-writes.jsonl``: when, which verb, which pull request and
 the reason, if the verb takes one.
 A bypass merge goes through ``bypass_row`` instead: it writes the audit row to

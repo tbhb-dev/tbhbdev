@@ -29,6 +29,7 @@ COMMAND_MODULES = {
     "agent-env": ("tbhbdev.gh_app.shim", "agent_env"),
     "quota-protocol": ("tbhbdev.gh_app.shim", "quota_protocol"),
     "pr": ("tbhbdev.pull_request.command", "main"),
+    "pr-ready": ("tbhbdev.pr_ready.command", "main"),
     "review": ("tbhbdev.review.review", "main"),
     "run": ("tbhbdev.pull_request.rerun", "main"),
     "issue": ("tbhbdev.pull_request.close", "main"),
@@ -96,6 +97,10 @@ def pr(argv: list[str], prog: str) -> int:
     # Every close goes through close.py's checks: agent session, open PR, ledger.
     if argv[:1] == ["close"]:
         return _run("issue", prog, ["pr", *argv], prog=prog)
+    # Queueing takes the merge package, which the pull_request package may not
+    # import, so this table routes `pr ready` above both.
+    if argv[:1] == ["ready"]:
+        return _run("pr-ready", prog, argv, prog)
     return _run("pr", prog, argv, prog=prog, hook=argv[:1] == ["hook"])
 
 
@@ -110,7 +115,7 @@ def host(argv: list[str], prog: str) -> int:
 COMMANDS: dict[str, Callable[[list[str], str], int]] = {
     name: partial(_standard, name)
     for name in COMMAND_MODULES
-    if name not in {"issue", "host-version-repair"}
+    if name not in {"issue", "host-version-repair", "pr-ready"}
 }
 COMMANDS.update(
     {

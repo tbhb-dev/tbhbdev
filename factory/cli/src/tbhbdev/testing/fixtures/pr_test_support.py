@@ -33,7 +33,7 @@ from tbhbdev.testing.fixtures.fake_tool import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from pytest_mock import MockerFixture, MockType
 
@@ -75,6 +75,13 @@ elif "enablePullRequestAutoMerge" in called:
     spec = cases.get("auto-merge", {{"rc": 0, "stdout": "{{}}", "stderr": ""}})
 else:
     spec = next((v for k, v in cases.items() if called.startswith(k)), spec)
+if isinstance(spec, list):
+    # One answer per repeat of the same call; the last one stays.
+    with open(os.path.join(here, name + ".turns"), "a+") as turns:
+        turns.seek(0)
+        earlier = turns.read().splitlines().count(json.dumps(called))
+        turns.write(json.dumps(called) + "\\n")
+    spec = spec[min(earlier, len(spec) - 1)]
 draft = ".github/PULL_REQUEST_DRAFT.md"
 record = {{
     "argv": sys.argv[1:],
@@ -146,9 +153,12 @@ class World:
         rc: int = 0,
         stdout: str = "",
         stderr: str = "",
-        cases: dict[str, dict[str, object]] | None = None,
+        cases: Mapping[str, object] | None = None,
     ) -> None:
-        """A fake tool; ``cases`` answers the calls whose words start with a key."""
+        """A fake tool; ``cases`` answers the calls whose words start with a key.
+
+        A list of answers is used up in turn.
+        """
         write_fake(self.bin / name, FAKE.format(), version=TOOL_VERSIONS.get(name))
         spec = {
             "rc": rc,

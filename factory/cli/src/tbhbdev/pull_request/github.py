@@ -61,12 +61,13 @@ AUTO_MERGE = (
 )
 
 
-def enable_auto_merge(number: str, repo: str) -> None:
+def request_auto_merge(number: str, repo: str) -> str:
     """Let GitHub merge PR N of github.com's ``repo`` once its ruleset is met.
 
     The mutation only turns auto-merge on. ``gh pr merge --auto`` would merge at
-    once where no rule holds the pull request back. A failure only warns: the
-    pull request is open either way.
+    once where no rule holds the pull request back.
+
+    Returns an empty string once it's on, or else why it isn't.
     """
     gh = pr_tools.find_tool(GH)
     view = ["pr", "view", number, "--repo", f"github.com/{repo}", "--json", "id"]
@@ -75,9 +76,15 @@ def enable_auto_merge(number: str, repo: str) -> None:
         fields = ["-f", f"query={AUTO_MERGE}", "-f", f"id={done.stdout.strip()}"]
         host = ["--hostname", "github.com"]
         done = pr_tools.run([gh, "api", "graphql", *host, *fields])
-    if done.returncode != 0:
-        why = " ".join((done.stderr or done.stdout).split())
-        print(f"warning: auto-merge is off for PR {number}: {why}", file=sys.stderr)
+    if done.returncode == 0:
+        return ""
+    why = " ".join((done.stderr or done.stdout).split())
+    return why or f"gh exited {done.returncode}"
+
+
+def warn_auto_merge_off(number: str, why: str) -> None:
+    """Say that PR N has no auto-merge."""
+    print(f"warning: auto-merge is off for PR {number}: {why}", file=sys.stderr)
 
 
 def gh_json(argv: Sequence[str]) -> list[JSON]:
