@@ -43,6 +43,7 @@ This is the tbhb-dev constitution, short version, adopted by @tbhb. It binds eve
 - Review every change in proportion to what it can break. Where reviewers disagree, the heavier review applies.
 - Write down anything you repeat as a specification, and treat a running thing that differs from its specification as a fault.
 - A model's judgment never lowers a raised risk just by answering more favorably, and never replaces a rule's check.
+- The source of this constitution is sections 1 to 6 of `AGENTS.md` on `main` of tbhb-dev/afakt. It changes only through a pull request that @tbhb approves. Any agent may then bring other copies, such as those in `AGENTS.md` and `CLAUDE.md` files, in line with it word for word, the Laws included, through the usual review of their repository.
 
 ### 6. Reading these rules
 
