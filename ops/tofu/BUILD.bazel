@@ -18,9 +18,7 @@ PROVIDERS = {
     "random": "hashicorp/random",
 }
 
-# The OpenTofu binary for the host platform. The pin does not exist yet:
-# MODULE.bazel has no tofu entry and no @tofu_* repository, so this target
-# cannot build. See "Hold two Renovate updates that need planned migrations".
+# The OpenTofu binary for the host platform.
 pinned_binary(
     name = "tofu",
     binary = select({
@@ -71,6 +69,7 @@ sh_test(
         for platform, condition in PLATFORMS.items()
     }) + [
         "$(rlocationpath afakt-previews/versions.tf)",
+        "$(rlocationpath awerk-docs/versions.tf)",
         "$(rlocationpath awrel/versions.tf)",
         "$(rlocationpath bootstrap/versions.tf)",
         "$(rlocationpath dns/versions.tf)",
@@ -78,6 +77,7 @@ sh_test(
     ],
     data = [
         "afakt-previews/versions.tf",
+        "awerk-docs/versions.tf",
         "awrel/versions.tf",
         "bootstrap/versions.tf",
         "dns/versions.tf",

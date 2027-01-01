@@ -38,6 +38,7 @@ autolaunch
 autoupdater
 autouse
 avirt
+awerk
 awrel
 axllent
 backrefs

@@ -476,6 +476,122 @@ http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
+# OpenTofu and the provider mirror for //ops/tofu.
+
+http_archive(
+    name = "tofu_darwin_amd64",
+    build_file_content = 'exports_files(["tofu"])',
+    sha256 = "c4eea55d524073fc90244a035fb2c31a3f108bcedf16e7f449f0831e772d3287",
+    url = "https://github.com/opentofu/opentofu/releases/download/v1.13.0/tofu_1.13.0_darwin_amd64.zip",
+)
+
+http_archive(
+    name = "tofu_darwin_arm64",
+    build_file_content = 'exports_files(["tofu"])',
+    sha256 = "6e03dc4d12df57c0f7da38cb963f28e8d0418eb6f0762a2fc5eb3988da6b396d",
+    url = "https://github.com/opentofu/opentofu/releases/download/v1.13.0/tofu_1.13.0_darwin_arm64.zip",
+)
+
+http_archive(
+    name = "tofu_linux_amd64",
+    build_file_content = 'exports_files(["tofu"])',
+    sha256 = "ad494034a03aaa66d93fc1c2c164d01bedf21b44cfb8b616182cb69424a67672",
+    url = "https://github.com/opentofu/opentofu/releases/download/v1.13.0/tofu_1.13.0_linux_amd64.zip",
+)
+
+http_archive(
+    name = "tofu_linux_arm64",
+    build_file_content = 'exports_files(["tofu"])',
+    sha256 = "34dfd5c6d7de0372789d92dc0db52a9c710edac7cc2abef404a76a1fae6f2ef8",
+    url = "https://github.com/opentofu/opentofu/releases/download/v1.13.0/tofu_1.13.0_linux_arm64.zip",
+)
+
+# Match the provider versions and archive hashes in ops/tofu's lock files.
+
+http_file(
+    name = "provider_cloudflare_darwin_amd64",
+    downloaded_file_path = "terraform-provider-cloudflare_5.30.0_darwin_amd64.zip",
+    sha256 = "873edc434aca74b7ff6e8fa4176f11b0c7524c7aa33b3cc663d62de59c48bf75",
+    url = "https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_darwin_amd64.zip",
+)
+
+http_file(
+    name = "provider_cloudflare_darwin_arm64",
+    downloaded_file_path = "terraform-provider-cloudflare_5.30.0_darwin_arm64.zip",
+    sha256 = "eb54bc62f198588d0b03c671395e03fdc6500b706b9b9f25b5a535e9c6c65941",
+    url = "https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_darwin_arm64.zip",
+)
+
+http_file(
+    name = "provider_cloudflare_linux_amd64",
+    downloaded_file_path = "terraform-provider-cloudflare_5.30.0_linux_amd64.zip",
+    sha256 = "e6396e475cb58c23f1069328251c73435cc61af3d592201024eb66bc54831e88",
+    url = "https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_linux_amd64.zip",
+)
+
+http_file(
+    name = "provider_cloudflare_linux_arm64",
+    downloaded_file_path = "terraform-provider-cloudflare_5.30.0_linux_arm64.zip",
+    sha256 = "b746bc5455cff876a5609ddfa79cb55c79fa2532fa7c3b073b7df1146716946e",
+    url = "https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_linux_arm64.zip",
+)
+
+http_file(
+    name = "provider_onepassword_darwin_amd64",
+    downloaded_file_path = "terraform-provider-onepassword_3.5.0_darwin_amd64.zip",
+    sha256 = "66f1a7abd28cb98252e27170a95bcf6a2e5b9b5e99c507a4fdab668e418bff85",
+    url = "https://github.com/1password/terraform-provider-onepassword/releases/download/v3.5.0/terraform-provider-onepassword_3.5.0_darwin_amd64.zip",
+)
+
+http_file(
+    name = "provider_onepassword_darwin_arm64",
+    downloaded_file_path = "terraform-provider-onepassword_3.5.0_darwin_arm64.zip",
+    sha256 = "49da3c00d83d16610740b9170bfa44880f140b9bcb156d2f3019cbcba2226661",
+    url = "https://github.com/1password/terraform-provider-onepassword/releases/download/v3.5.0/terraform-provider-onepassword_3.5.0_darwin_arm64.zip",
+)
+
+http_file(
+    name = "provider_onepassword_linux_amd64",
+    downloaded_file_path = "terraform-provider-onepassword_3.5.0_linux_amd64.zip",
+    sha256 = "5dc7910f14de1d782ae11c2f2cb17fb03d9c77e69a7d5b95306760b5bb28774d",
+    url = "https://github.com/1password/terraform-provider-onepassword/releases/download/v3.5.0/terraform-provider-onepassword_3.5.0_linux_amd64.zip",
+)
+
+http_file(
+    name = "provider_onepassword_linux_arm64",
+    downloaded_file_path = "terraform-provider-onepassword_3.5.0_linux_arm64.zip",
+    sha256 = "70d01b125da9f7f3a56c40aba117bf9b7cab9b30fda946f5f87624cd2a59b475",
+    url = "https://github.com/1password/terraform-provider-onepassword/releases/download/v3.5.0/terraform-provider-onepassword_3.5.0_linux_arm64.zip",
+)
+
+http_file(
+    name = "provider_random_darwin_amd64",
+    downloaded_file_path = "terraform-provider-random_3.9.1_darwin_amd64.zip",
+    sha256 = "aaa51d905b0e80a28e02f9bee2cf6c91ffade7389d77ab9198aa12809ed04955",
+    url = "https://github.com/opentofu/terraform-provider-random/releases/download/v3.9.1/terraform-provider-random_3.9.1_darwin_amd64.zip",
+)
+
+http_file(
+    name = "provider_random_darwin_arm64",
+    downloaded_file_path = "terraform-provider-random_3.9.1_darwin_arm64.zip",
+    sha256 = "a2259540854d5f699c36b89244fb202ebb2c219b64669a51072687d04fb47152",
+    url = "https://github.com/opentofu/terraform-provider-random/releases/download/v3.9.1/terraform-provider-random_3.9.1_darwin_arm64.zip",
+)
+
+http_file(
+    name = "provider_random_linux_amd64",
+    downloaded_file_path = "terraform-provider-random_3.9.1_linux_amd64.zip",
+    sha256 = "624fb6ed552abc34a5aaac41e76a373da65ac08e524b09b672f29c60e6ac896a",
+    url = "https://github.com/opentofu/terraform-provider-random/releases/download/v3.9.1/terraform-provider-random_3.9.1_linux_amd64.zip",
+)
+
+http_file(
+    name = "provider_random_linux_arm64",
+    downloaded_file_path = "terraform-provider-random_3.9.1_linux_arm64.zip",
+    sha256 = "09aaf19b0d22726d2378e0e89fbbefc183494d7bd585759d6c4e69ba50951a2f",
+    url = "https://github.com/opentofu/terraform-provider-random/releases/download/v3.9.1/terraform-provider-random_3.9.1_linux_arm64.zip",
+)
+
 # Renovate refreshes the Go generator's offline proxy from its module files.
 http_archive(
     name = "api_client_go_modules",
