@@ -188,6 +188,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/merge:package_files",
         "//factory/cli/src/tbhbdev/monorepo:package_files",
         "//factory/cli/src/tbhbdev/pinned_tools:package_files",
+        "//factory/cli/src/tbhbdev/pr_ready:package_files",
         "//factory/cli/src/tbhbdev/pull_request:package_files",
         "//factory/cli/src/tbhbdev/repo:package_files",
         "//factory/cli/src/tbhbdev/review:package_files",

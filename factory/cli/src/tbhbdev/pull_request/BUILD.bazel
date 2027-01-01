@@ -123,7 +123,6 @@ cli_py_library(
         ":metadata",
         ":prose",
         ":publish",
-        ":ready",
         ":rebase",
         ":reopen",
         ":repository",

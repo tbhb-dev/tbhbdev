@@ -16,7 +16,13 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("hook").add_argument("harness", choices=[CLAUDE, CODEX, ANTIGRAVITY])
-    sub.add_parser("ready").add_argument("pr", type=int, nargs="+")
+    ready_help = (
+        "ready N [N...]: mark ready, then turn on auto-merge or queue; also for one"
+        " already ready, such as one marked ready on GitHub's website"
+    )
+    sub.add_parser("ready", help=ready_help, description=ready_help).add_argument(
+        "pr", type=int, nargs="+"
+    )
     sub.add_parser("rebase").add_argument("pr", type=int, nargs="+")
     again = sub.add_parser("rerun")
     again.add_argument("pr", type=int)

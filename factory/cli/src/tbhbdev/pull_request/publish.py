@@ -75,7 +75,8 @@ def create_pr(argv: list[str], body: str, root: str | None, *, dry_run: bool) ->
     # A draft waits: `pr ready` turns its auto-merge on.
     if ref is not None and "--draft" not in argv:
         repo, _, number = ref.partition("#")
-        pr_github.enable_auto_merge(number, repo)
+        if why := pr_github.request_auto_merge(number, repo):
+            pr_github.warn_auto_merge_off(number, why)
     if root is None:
         return 0
     return record_created(root, done.stdout)

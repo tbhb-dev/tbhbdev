@@ -478,6 +478,7 @@ def test_create_warns_when_github_refuses_auto_merge(
 
 
 def test_create_leaves_a_draft_alone(world: World) -> None:
+    # GitHub refuses auto-merge on a draft, so `pr ready` is what turns it on.
     write_draft(world, "---\ndraft: true\n---\n" + BASE)
     assert run_main("create") == 0
     assert world.calls("gh.auto") == []
