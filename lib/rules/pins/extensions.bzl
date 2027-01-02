@@ -55,29 +55,29 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_ast_grep_macos_arm64",
         build_file_content = _EXPORT.format("ast-grep"),
-        sha256 = "7954eab1e2803d1485f263377be7f359db6d3915312b5d773cd575eb009330b1",
-        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-apple-darwin.zip",
+        sha256 = "84f40ecf1732d4c3adf62a1a5e4b4d02f825f05cf82acdfcd71a85e7100fea2c",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-apple-darwin.zip",
     )
 
     http_archive(
         name = "tbhb_rules_ast_grep_linux_x86_64",
         build_file_content = _EXPORT.format("ast-grep"),
-        sha256 = "22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47",
-        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-unknown-linux-gnu.zip",
+        sha256 = "d45e3e09868fe7feda84a8d3ea507529c651b5a251e4a39b628a4030180b02e1",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-unknown-linux-gnu.zip",
     )
 
     http_archive(
         name = "tbhb_rules_ast_grep_linux_arm64",
         build_file_content = _EXPORT.format("ast-grep"),
-        sha256 = "5b44fd68e78744934b359b07badce347d4197ed50b341d50f1f99d056ecedb08",
-        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-unknown-linux-gnu.zip",
+        sha256 = "f69f77886e2facaf1ef953566f2dc50cbdc8a6ee0f491d77bbb213443fc7113b",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-unknown-linux-gnu.zip",
     )
 
     http_archive(
         name = "tbhb_rules_ast_grep_windows_x86_64",
         build_file_content = _EXPORT.format("ast-grep.exe"),
-        sha256 = "1f27ff60ee033bdfe5d7ea781a869e410b2d882d6c84a6afea8280fc4bbf0716",
-        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-pc-windows-msvc.zip",
+        sha256 = "815abb95d923b4468dc5cae419b8e5af337de2622711cff51545539294114295",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-pc-windows-msvc.zip",
     )
 
     http_archive(
