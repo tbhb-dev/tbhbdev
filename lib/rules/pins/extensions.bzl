@@ -136,22 +136,22 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_editorconfig_checker_macos_arm64",
         build_file_content = _EXPORT.format("editorconfig-checker"),
-        sha256 = "ff59f57717d95fc62b8e372c8051dbbb766f7d660942409a85d027b0feb2422c",
-        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.0.2/editorconfig-checker-darwin-all.tar.gz",
+        sha256 = "b3546685561e12478214289300ff6be7b84991c32026540f416ada8f62f98a32",
+        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.1.0/editorconfig-checker-darwin-all.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_editorconfig_checker_linux_x86_64",
         build_file_content = _EXPORT.format("editorconfig-checker"),
-        sha256 = "44efaef3ed14c6ab52eb87481d78e5e5c204796dccf26e2f4598a61ba17f8003",
-        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.0.2/editorconfig-checker-linux-amd64.tar.gz",
+        sha256 = "2f83e123eaa339172d06548ed726a969d774965b4ddc76cad314959080c2337e",
+        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.1.0/editorconfig-checker-linux-amd64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_editorconfig_checker_linux_arm64",
         build_file_content = _EXPORT.format("editorconfig-checker"),
-        sha256 = "abad76da8c9950fdc2a314bcd66969172aa823e9c595fa7e3a389a91e34d025e",
-        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.0.2/editorconfig-checker-linux-arm64.tar.gz",
+        sha256 = "ed84e86445d4880cc6098626b70c70e74348a9ce6831842fdc56f0cf16cd28e9",
+        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.1.0/editorconfig-checker-linux-arm64.tar.gz",
     )
 
     http_archive(
@@ -380,8 +380,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_editorconfig_checker_windows_x86_64",
         build_file_content = _EXPORT.format("editorconfig-checker.exe"),
-        sha256 = "857f8f74dfc259d73dac93573e37cf3ce01150787d7b139bf839549cc6b5beb9",
-        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.0.2/editorconfig-checker-windows-amd64.zip",
+        sha256 = "cbc1a782f7061f06cf58e8667c0b8e6c3e8f502760567e5b4d4198398478f5a3",
+        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.1.0/editorconfig-checker-windows-amd64.zip",
     )
 
     http_archive(
