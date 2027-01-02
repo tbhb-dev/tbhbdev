@@ -423,29 +423,29 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_temporal_linux_arm64",
         build_file_content = _EXPORT.format("temporal"),
-        sha256 = "f56b84b9df7c2cccd066e6e6bced63692b15783b7876b456410cc3d7974fbcc3",
-        url = "https://github.com/temporalio/cli/releases/download/v1.10.2/temporal_cli_1.10.2_linux_arm64.tar.gz",
+        sha256 = "5d95ec183531597b140f330c6b0ad8be711936fec8e83cc0b4334f4a454f7bd3",
+        url = "https://github.com/temporalio/cli/releases/download/v1.11.0/temporal_cli_1.11.0_linux_arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_temporal_linux_x86_64",
         build_file_content = _EXPORT.format("temporal"),
-        sha256 = "83393382bc386e64e6b18fd62e2f145662e38a130b075c9c71c4ff65eacf7894",
-        url = "https://github.com/temporalio/cli/releases/download/v1.10.2/temporal_cli_1.10.2_linux_amd64.tar.gz",
+        sha256 = "aa4f18975ef08c367052549568e06f94038a6c3755c4581fa1556f5eb62fa24f",
+        url = "https://github.com/temporalio/cli/releases/download/v1.11.0/temporal_cli_1.11.0_linux_amd64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_temporal_macos_arm64",
         build_file_content = _EXPORT.format("temporal"),
-        sha256 = "517b60d811253a8e2b109896ae6fbbd2f261d67bd07f8da85ba78e331f2bc0dc",
-        url = "https://github.com/temporalio/cli/releases/download/v1.10.2/temporal_cli_1.10.2_darwin_arm64.tar.gz",
+        sha256 = "ee09e808724092234551f530452f578e26622813b69815bb6af202f3dd7f31c2",
+        url = "https://github.com/temporalio/cli/releases/download/v1.11.0/temporal_cli_1.11.0_darwin_arm64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_temporal_windows_x86_64",
         build_file_content = _EXPORT.format("temporal.exe"),
-        sha256 = "1e5ae4120b19183bbe5c8ba27a6abf1edf3c8a4b416aac5a4feef08a38beaac5",
-        url = "https://github.com/temporalio/cli/releases/download/v1.10.2/temporal_cli_1.10.2_windows_amd64.zip",
+        sha256 = "73d53064380794bf3e411bc5e378be64988314114c0c09bcf4bdd637bf57e8cb",
+        url = "https://github.com/temporalio/cli/releases/download/v1.11.0/temporal_cli_1.11.0_windows_amd64.zip",
     )
 
     http_archive(
